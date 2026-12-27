@@ -37,8 +37,6 @@ const sorting = ref(false)
 const toSnooze = shallowRef<number[]>([])
 watch(snoozing, (open) => open && (toSnooze.value = mail.targets), { flush: 'sync' })
 
-const all = computed(() => mail.threads.every((t) => mail.checked.has(t.id)))
-
 /** Only Clear works while the list cannot be shown, so the focus goes there. */
 watch(ready, (now) => {
   if (now) return
@@ -99,14 +97,14 @@ defineExpose({
       <button
         type="button"
         role="checkbox"
-        :aria-checked="all ? 'true' : 'mixed'"
+        :aria-checked="mail.allChecked ? 'true' : 'mixed'"
         aria-label="Select all shown"
         data-tip="Select all shown"
         :disabled="!ready"
         class="mr-1.25 -ml-1.25 grid size-6 shrink-0 place-items-center rounded disabled:opacity-40"
         @click="mail.toggleAll()"
       >
-        <Tick :state="all || 'mixed'" />
+        <Tick :state="mail.allChecked || 'mixed'" />
       </button>
       <p class="tabular truncate font-semibold text-accent-ink">
         {{ mail.checked.size.toLocaleString() }} selected

@@ -99,6 +99,22 @@ describe('the header of the list', () => {
     await click('Select all shown')
     expect(mail.checked.size).toBe(0)
   })
+  it('goes by the rows, not by how many are selected', async () => {
+    const { mail } = await select(0)
+    const open = mail.threads[0]!
+    const other = mail.threads.find((t) => t.id !== open.id)!
+    await mail.open(open.id)
+    mail.filter({ search: other.subject })
+    await settle()
+    expect(mail.threads.map((t) => t.id)).toEqual([other.id])
+    await press('x')
+    expect(all()).toBe('mixed')
+    await click('Select all shown')
+    expect(new Set(mail.checked)).toEqual(new Set([open.id, other.id]))
+    expect(all()).toBe('true')
+    await click('Select all shown')
+    expect(mail.checked.size).toBe(0)
+  })
   it('says how many are selected, in a region that was there before', async () => {
     const { mail } = await select(0)
     const status = region('Conversations').querySelector('[role=status]')
@@ -235,19 +251,67 @@ describe('the actions for a selection', () => {
     expect(document.querySelector('[role=menu]')).toBeNull()
 
     // Still so while it loads again. Then what has left the list is let go.
-    let load = () => {}
+    // An app of an earlier test can ask too, so every request is let go.
+    const waiting: (() => void)[] = []
     api.threads = async (q) => {
-      await new Promise<void>((done) => (load = done))
+      await new Promise<void>((done) => waiting.push(done))
       const page = await threads(q)
       return { ...page, items: page.items.filter((t) => t.id !== ids[0]) }
     }
     await click('Try again', region('Conversations'))
     expect(region('Conversations').textContent).toContain('2 selected')
     expect([...bar().querySelectorAll('button')].every((b) => b.disabled)).toBe(true)
-    load()
+    waiting.forEach((done) => done())
     await settle()
     expect([...mail.checked]).toEqual([ids[1]])
     expect([...bar().querySelectorAll('button')].some((b) => b.disabled)).toBe(false)
+  })
+  it('close their menu when the list cannot be shown', async () => {
+    const { api, mail } = await select(2)
+    await press('h')
+    expect(document.querySelector('[role=menu]')).not.toBeNull()
+    api.threads = () => Promise.reject(refused)
+    await mail.refresh()
+    await settle()
+    expect(document.querySelector('[role=menu]')).toBeNull()
+    expect(document.activeElement!.textContent!.trim()).toBe('Clear')
+  })
+  it('work on the open conversation when a search finds nothing', async () => {
+    const { api, mail } = await select(0)
+    const open = mail.threads[0]!.id
+    await mail.open(open)
+    mail.filter({ search: 'nothing-has-this-word' })
+    await settle()
+    await press('x')
+    expect(control('Select all shown').attributes('aria-checked')).toBe('mixed')
+    const apply = vi.spyOn(api, 'apply')
+    await press('e')
+    expect(apply.mock.calls).toEqual([[[open], { type: 'archive' }]])
+  })
+  it('keep all that is still there after trying again, however far down', async () => {
+    const { api } = await start()
+    const mail = useMail()
+    const some = mail.threads[0]!
+    const rows = Array.from({ length: 200 }, (_, i) => ({ ...some, id: 1000 + i }))
+    const threads: typeof api.threads = async (q) => {
+      const from = Number(q.cursor ?? 0)
+      const next = from + q.limit
+      return { items: rows.slice(from, next), nextCursor: next < 200 ? `${next}` : null }
+    }
+    api.threads = threads
+    mail.go('inbox')
+    await settle()
+    while (mail.threads.length < 180) await mail.loadMore()
+    ;[1005, 1175].forEach(mail.toggle)
+    api.threads = () => Promise.reject(refused)
+    await mail.refresh()
+    await settle()
+    await click('Try again', region('Conversations'))
+    expect(control('Select all shown').attributes('aria-checked')).toBe('mixed')
+    api.threads = threads
+    await click('Try again', region('Conversations'))
+    expect([...mail.checked]).toEqual([1005, 1175])
+    expect(region('Conversations').textContent).not.toContain('Try again')
   })
   it('can still be let go when the list cannot be shown', async () => {
     const { api, mail } = await select(2)
@@ -256,6 +320,67 @@ describe('the actions for a selection', () => {
     await settle()
     await click('Clear')
     expect(mail.checked.size).toBe(0)
+  })
+})
+
+describe('a selection in the Unread list', () => {
+  /** Shows the unread mail, which leaves the list once it has been read. */
+  async function unread() {
+    const { api } = await start()
+    const mail = useMail()
+    mail.filter({ unread: true })
+    await settle()
+    return { api, mail, ids: mail.threads.map((t) => t.id) }
+  }
+  it('stays while its conversations are opened one after another', async () => {
+    const { api, mail, ids } = await unread()
+    const [a, b, c] = ids as [number, number, number]
+    ;[a, b, c].forEach(mail.toggle)
+    for (const id of [a, b, c]) {
+      await mail.open(id)
+      await settle()
+    }
+    expect([...mail.checked]).toEqual([a, b, c])
+    expect(mail.threads.map((t) => t.id)).toEqual(ids)
+    const apply = vi.spyOn(api, 'apply')
+    await press('e')
+    expect(apply.mock.calls).toEqual([[[a, b, c], { type: 'archive' }]])
+    expect(mail.threads.map((t) => t.id)).toEqual(ids.slice(3))
+  })
+  it('keeps one that was read before it was selected', async () => {
+    const { mail, ids } = await unread()
+    await mail.open(ids[0]!)
+    await press('x')
+    await mail.open(ids[1]!)
+    await settle()
+    expect(mail.targets).toEqual([ids[0]])
+    // Once let go, it leaves like any other mail that has been read.
+    mail.checked = new Set()
+    await mail.refresh()
+    expect(mail.threads.some((t) => t.id === ids[0])).toBe(false)
+  })
+  it('lets go of what is marked as read on purpose', async () => {
+    const { mail, ids } = await unread()
+    await mail.open(ids[0]!)
+    ids.slice(0, 2).forEach(mail.toggle)
+    await mail.open(ids[2]!)
+    await settle()
+    expect([...mail.checked]).toEqual(ids.slice(0, 2))
+    await mail.apply({ type: 'markRead' })
+    expect(mail.checked.size).toBe(0)
+  })
+})
+
+describe('the command palette', () => {
+  it('closes when what it was opened for has left, and acts on nothing else', async () => {
+    const { api, mail, ids } = await select(1, 1)
+    await mail.open(mail.threads[0]!.id)
+    await settle()
+    await press('k', { ctrlKey: true, metaKey: true })
+    await api.apply(ids, { type: 'archive' })
+    await vi.waitFor(() => expect(mail.checked.size).toBe(0))
+    await settle()
+    expect(useUi().palette).toBe(false)
   })
 })
 
@@ -577,11 +702,12 @@ describe('the message, while others are selected', () => {
       : 'Choose a category'
     await mail.open(open.id)
     await settle()
+    mail.toggle(mail.threads.find((t) => t.id !== open.id)!.id)
+    await settle()
     const button = control(name, region('Reading pane'))
     const apply = vi.spyOn(api, 'apply')
     await button.trigger('click')
     expect(button.attributes('aria-expanded')).toBe('true')
-    mail.toggle(mail.threads.find((t) => t.id !== open.id)!.id)
     await click('Travel', region('Category'))
     expect(apply.mock.calls.map(([ids, a]) => [ids, a.type])).toEqual([[[open.id], 'categorize']])
   })
@@ -595,6 +721,22 @@ describe('the message, while others are selected', () => {
     await click('Travel', region('Category'))
     expect(document.activeElement).toBe(button.element)
     expect(button.text()).toBe('Travel')
+  })
+  it('never has two menus open, wherever its own was clicked', async () => {
+    const { mail } = await select(1, 1)
+    const open = mail.threads.find((t) => t.categoryId && !mail.checked.has(t.id))!
+    await mail.open(open.id)
+    await settle()
+    await click(mail.categoryById.get(open.categoryId!)!.name, pane())
+    // A click beside the items gives the focus to the menu itself, not to the page.
+    const menu = region('Category') as HTMLElement
+    menu.focus()
+    expect(document.activeElement).toBe(menu)
+    menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'l', bubbles: true }))
+    await settle()
+    expect(document.querySelectorAll('[role=menu]')).toHaveLength(1)
+    menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+    expect(document.activeElement!.getAttribute('role')).toBe('menuitemradio')
   })
   it('gives the focus a place when another one opens over its category menu', async () => {
     await start()
@@ -652,6 +794,18 @@ describe('a reply under its conversation', () => {
     expect(region('Reading pane').contains(reply())).toBe(false)
     expect(typed()).toBe('Half a sentence')
     expect(reply().contains(document.activeElement)).toBe(false)
+  })
+  it('takes a half-typed recipient along', async () => {
+    const { mail, open } = await answering()
+    await control('To', reply()).setValue('ann')
+    mail.toggle(open)
+    await press('e')
+    expect(region('Reading pane').contains(reply())).toBe(false)
+    expect((control('To', reply()).element as HTMLInputElement).value).toBe('ann')
+    await useCompose().close()
+    await useCompose().create()
+    await settle()
+    expect((control('To').element as HTMLInputElement).value).toBe('')
   })
   it('floats in one column until the selection ends', async () => {
     const { mail, others } = await answering()
