@@ -136,7 +136,8 @@ pub fn advice() -> &'static str {
     } else if cfg!(windows) {
         "Check that Windows Credential Manager works, then try again."
     } else {
-        "Install and unlock GNOME Keyring or KWallet, then try again."
+        // The library looks for a store once, the first time it is used.
+        "Unlock GNOME Keyring or KWallet, then try again. If none of them was running, start one, then quit Sortwren and open it again."
     }
 }
 

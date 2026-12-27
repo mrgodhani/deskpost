@@ -12,7 +12,7 @@ use sortwren_core::{DatabaseFile, Store};
 
 use crate::auth::AI_PROVIDERS;
 use crate::opening::{on_disk, with_new_key};
-use crate::state::{Core, lock};
+use crate::state::Core;
 use crate::sync;
 use crate::vault::{Vault, ai_key, database_key, mail_key};
 
@@ -48,9 +48,8 @@ impl Core {
             }
             return Err(error);
         }
-        lock(&self.states).clear();
-        lock(&self.previews).clear();
-        lock(&self.remote_allowed).clear();
+        self.count_erasure();
+        self.forget();
         finish(&self.store, &self.vault).await
     }
 }
@@ -61,6 +60,21 @@ pub async fn finish(store: &Store, vault: &Vault) -> Result<(), AppError> {
     if names.is_empty() {
         return Ok(());
     }
+    // The mail is gone by now, so no failure may sound as if it were not.
+    match follow_up(store, vault, names).await {
+        Ok(None) => Ok(()),
+        Ok(Some(left)) => Err(left.report()),
+        Err(error) => Err(Left::Secret(error).report()),
+    }
+}
+
+/// Goes on after a failure where it can, and returns the last one. An error
+/// means that the rest was not tried.
+async fn follow_up(
+    store: &Store,
+    vault: &Vault,
+    names: Vec<String>,
+) -> Result<Option<Left>, AppError> {
     let mut failed = None;
     let mut in_use = None;
     let mut files_gone = true;
@@ -92,7 +106,7 @@ pub async fn finish(store: &Store, vault: &Vault) -> Result<(), AppError> {
             Err(error) => failed = Some(Left::Secret(error)),
         }
     }
-    failed.map_or(Ok(()), |left| Err(left.report()))
+    Ok(failed)
 }
 
 /// The erased file stays in use, so what is left in its log has to go.

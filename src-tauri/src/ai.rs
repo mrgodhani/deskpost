@@ -71,18 +71,28 @@ impl Core {
         key: Secret,
     ) -> Result<CheckResult, AppError> {
         let key = Secret(key.0.trim().to_owned());
+        let asked = self.erasures();
         let checked = validate_key(provider, &key).await;
         if checked.ok {
-            self.keep_ai_key(provider, key).await?;
+            self.keep_ai_key(provider, key, asked).await?;
         }
         Ok(checked)
     }
 
+    /// `asked` is what `erasures` said when the user entered the key. The
+    /// provider's answer can take long enough to erase everything meanwhile.
     pub(crate) async fn keep_ai_key(
         &self,
         provider: AiProvider,
         key: Secret,
+        asked: u32,
     ) -> Result<(), AppError> {
+        if self.erasures() != asked {
+            return Err(AppError::new(
+                "erased_meanwhile",
+                "The key was not saved, because everything was erased while it was checked. Enter it again if you want to use it.",
+            ));
+        }
         // Also when no old key is found: it may have vanished from the
         // credential store, and nobody was asked about this one.
         let old = self.vault.get(ai_key(provider)).await?;

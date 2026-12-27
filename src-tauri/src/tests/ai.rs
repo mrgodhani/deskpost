@@ -372,7 +372,10 @@ async fn the_conditions_are_confirmed_for_one_key_only() {
         let ready = async || app.core.ai_state(provider).await.unwrap().ready;
         let keep = async |text: &str| {
             let key = Secret(text.into());
-            app.core.keep_ai_key(provider, key).await.unwrap();
+            app.core
+                .keep_ai_key(provider, key, app.core.erasures())
+                .await
+                .unwrap();
         };
         agree(&app, provider);
         keep("sk-0123456789abcdef").await;
