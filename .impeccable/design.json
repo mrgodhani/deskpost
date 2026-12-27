@@ -1333,7 +1333,7 @@
     "rules": [
       {
         "name": "The One Violet Rule",
-        "body": "Violet means selected, focused, or press this. If a new violet element is none of those, it is the wrong colour. Two things sit outside the rule: the brand mark, and the banner that marks the sample mailbox. The current sidebar item is neutral on purpose, so the New message button above it stays the loudest thing in the column.",
+        "body": "Violet means selected, focused, or press this. If a new violet element is none of those, it is the wrong colour. Two things sit outside the rule: the brand mark, and the banner that marks the sample mailbox on the dev server. The current sidebar item is neutral on purpose, so the New message button above it stays the loudest thing in the column.",
         "section": "colors"
       },
       {

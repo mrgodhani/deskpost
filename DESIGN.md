@@ -302,7 +302,7 @@ Eight colours a user can give a category: **violet**, **blue**, **teal**, **gree
 
 ### Named Rules
 
-**The One Violet Rule.** Violet means selected, focused, or press this. If a new violet element is none of those, it is the wrong colour. Two things sit outside the rule: the brand mark, and the banner that marks the sample mailbox. The current sidebar item is neutral on purpose, so the New message button above it stays the loudest thing in the column.
+**The One Violet Rule.** Violet means selected, focused, or press this. If a new violet element is none of those, it is the wrong colour. Two things sit outside the rule: the brand mark, and the banner that marks the sample mailbox on the dev server. The current sidebar item is neutral on purpose, so the New message button above it stays the loudest thing in the column.
 
 **The Named Dot Rule.** A category dot never appears without the category's name in the same row, menu item or accessible label. Test: read the screen in greyscale, and every category must still be clear. The colour picker in the category dialog is the exception: its dots are swatches, named by colour in their tooltip and label.
 

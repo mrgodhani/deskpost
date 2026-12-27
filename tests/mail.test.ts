@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Backend } from '@/lib/api'
 import { createSampleBackend } from '@/lib/sample/backend'
-import type { Draft, ThreadSummary } from '@/lib/types'
+import type { AccountInput, Draft, ThreadSummary } from '@/lib/types'
 import { useCompose } from '@/stores/compose'
 import { useMail } from '@/stores/mail'
 import { useSettings } from '@/stores/settings'
@@ -720,11 +720,26 @@ describe('writing', () => {
 })
 
 describe('starting', () => {
-  it('welcomes a new person and lets them look around first', async () => {
+  it('welcomes a new person, and offers them nothing but their own mail', async () => {
     await start({}, { empty: true })
     expect(text()).toContain('All your email, sorted on your own computer')
-    await click('Look around with sample mail')
-    await vi.waitFor(() => expect(text()).toContain('Sample mailbox.'))
+    expect(text()).not.toMatch(/sample|look around/i)
+    await click('Add your first account')
+    expect(text()).toContain('Who provides your email?')
+  })
+  it('labels invented mail, and sends nobody back to a mailbox of their own', async () => {
+    const { api } = await start()
+    expect(text()).toContain('Sample mailbox. The people and messages are invented')
+    expect(() => control('Leave')).toThrow('No control named Leave')
+    const answers = await Promise.all([
+      api.addAccount({} as AccountInput).catch((error) => error),
+      api.addOauthAccount('google', '', '').catch((error) => error),
+      api.setAiKey('openai', 'key'),
+    ])
+    for (const { message } of answers) {
+      expect(message).toContain('sample mailbox')
+      expect(message).not.toMatch(/leave/i)
+    }
   })
   it('explains a mailbox that will not open, then retries', async () => {
     const { api } = await start({ accounts: () => Promise.reject(offline) })
