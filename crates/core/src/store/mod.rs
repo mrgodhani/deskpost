@@ -4,6 +4,7 @@ mod accounts;
 mod actions;
 mod categories;
 mod content;
+mod encryption;
 mod ingest;
 mod placement;
 mod queue;
@@ -24,6 +25,7 @@ use crate::error::Result;
 use crate::model::{AppError, FolderRole, Millis};
 
 pub use content::UnsubscribeTarget;
+pub use encryption::{DatabaseFile, FileId, FileKey};
 pub use ingest::IngestReport;
 pub use reading::{Part, Reading};
 pub use writing::ReplyContext;
@@ -56,19 +58,20 @@ impl std::fmt::Debug for Store {
 }
 
 impl Store {
-    /// Opens the database, creating it and its folder when needed. On Unix the
-    /// file is readable by its owner only.
-    pub fn open(path: &Path) -> Result<Self> {
+    /// Opens the database without encryption, creating it and its folder when
+    /// needed. On Unix the file is readable by its owner only.
+    pub fn open_unencrypted(path: &Path) -> Result<Self> {
         if let Some(folder) = path.parent() {
             std::fs::create_dir_all(folder).map_err(|_| cannot_open())?;
         }
         let connection = Connection::open(path)?;
         restrict_access(path)?;
-        Self::prepare(connection)
+        Ok(Self::with(Self::prepare(connection)?))
     }
 
+    /// Never touches the disk, so it is not encrypted.
     pub fn open_in_memory() -> Result<Self> {
-        Self::prepare(Connection::open_in_memory()?)
+        Ok(Self::with(Self::prepare(Connection::open_in_memory()?)?))
     }
 
     /// Deletes all mail, accounts, settings and logs, and leaves the database
@@ -83,7 +86,13 @@ impl Store {
         Ok(())
     }
 
-    fn prepare(mut connection: Connection) -> Result<Self> {
+    fn with(connection: Connection) -> Self {
+        Self {
+            connection: Arc::new(Mutex::new(connection)),
+        }
+    }
+
+    fn prepare(mut connection: Connection) -> Result<Connection> {
         connection.busy_timeout(std::time::Duration::from_secs(5))?;
         connection.execute_batch(
             "PRAGMA journal_mode = WAL;
@@ -97,9 +106,7 @@ impl Store {
         let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
         migrate(&tx)?;
         tx.commit()?;
-        Ok(Self {
-            connection: Arc::new(Mutex::new(connection)),
-        })
+        Ok(connection)
     }
 
     /// A panic while the lock was held rolled its transaction back, so the
@@ -265,6 +272,10 @@ mod tests {
     use super::*;
     use crate::model::{AiProvider, MailProvider, Settings};
 
+    fn prepared(connection: Connection) -> Result<Store> {
+        Store::prepare(connection).map(Store::with)
+    }
+
     #[test]
     fn store_is_shareable() {
         fn shareable<T: Clone + Send + Sync + 'static>() {}
@@ -275,13 +286,13 @@ mod tests {
     fn a_newer_database_is_refused_and_left_alone() {
         let folder = tempfile::tempdir().expect("temp folder");
         let path = folder.path().join("nested/mail.db");
-        drop(Store::open(&path).expect("creates"));
+        drop(Store::open_unencrypted(&path).expect("creates"));
         let raw = Connection::open(&path).expect("opens");
         raw.execute_batch("PRAGMA user_version = 999")
             .expect("sets");
         drop(raw);
         assert_eq!(
-            Store::open(&path).expect_err("refuses").code,
+            Store::open_unencrypted(&path).expect_err("refuses").code,
             "database_newer"
         );
     }
@@ -292,7 +303,7 @@ mod tests {
         let path = folder.path().join("mail.db");
         std::fs::write(&path, "not a database ".repeat(500)).expect("writes");
         assert_eq!(
-            Store::open(&path).expect_err("refuses").code,
+            Store::open_unencrypted(&path).expect_err("refuses").code,
             "database_corrupt"
         );
     }
@@ -303,7 +314,7 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         let folder = tempfile::tempdir().expect("temp folder");
         let path = folder.path().join("mail.db");
-        let _store = Store::open(&path).expect("creates");
+        let _store = Store::open_unencrypted(&path).expect("creates");
         let mode = std::fs::metadata(&path)
             .expect("exists")
             .permissions()
@@ -352,7 +363,7 @@ mod tests {
                    ('oauth_client:google', 'id');",
             )
             .unwrap();
-        let store = Store::prepare(connection).unwrap();
+        let store = prepared(connection).unwrap();
         let open = |name, role| store.open_folder("a", name, role, 7, 90).unwrap();
         let inbox = open("INBOX", FolderRole::Inbox);
         assert_eq!((inbox.new_after, inbox.days_after), (Some(40), None));
@@ -371,7 +382,7 @@ mod tests {
 
     #[test]
     fn upgrades_a_database_from_the_first_version() {
-        let store = Store::prepare(first_version()).unwrap();
+        let store = prepared(first_version()).unwrap();
         let account = store.account("a").unwrap();
         assert!(!account.ai_auto_sort, "asked again, for one provider");
         assert_eq!(account.ai_auto_sort_provider, None);
@@ -449,7 +460,7 @@ mod tests {
         );
         assert_eq!(opt_in.unwrap(), (true, "openai".to_owned()));
 
-        let store = Store::prepare(connection).unwrap();
+        let store = prepared(connection).unwrap();
         let accounts = store.accounts().unwrap();
         let ids: Vec<_> = accounts.iter().map(|account| account.id.as_str()).collect();
         assert_eq!(ids, ["kept", "odd"]);
@@ -535,7 +546,7 @@ mod tests {
                 [serde_json::to_string(&old).unwrap()],
             )
             .unwrap();
-        let store = Store::prepare(connection).unwrap();
+        let store = prepared(connection).unwrap();
         for account in store.accounts().unwrap() {
             assert!(!account.ai_auto_sort, "{}", account.id);
             assert_eq!(account.ai_auto_sort_provider, None, "{}", account.id);

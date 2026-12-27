@@ -22,4 +22,5 @@ rusqlite = { version = "0.43.0", features = ["bundled-sqlcipher"] }
 rusqlite = { version = "0.43.0", features = ["bundled-sqlcipher-vendored-openssl"] }
 
 [dev-dependencies]
+rusqlite = { version = "0.43.0", features = ["serialize"] }
 tempfile = "3"

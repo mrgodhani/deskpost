@@ -83,7 +83,7 @@ fn slowest(mut work: impl FnMut()) -> Duration {
 #[test]
 fn twenty_thousand_messages_stay_fast() {
     let folder = tempfile::tempdir().expect("temp folder");
-    let store = Store::open(&folder.path().join("mail.db")).expect("opens");
+    let store = Store::create(&folder.path().join("mail.db"), &file_key(1)).expect("creates");
     add_account(&store, "a", ME, MailProvider::Custom);
 
     let started = Instant::now();
