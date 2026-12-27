@@ -1,7 +1,8 @@
-//! Replaces email addresses and phone numbers with placeholders before a
-//! request is built, and puts them back into the answer on this computer.
-//! Phone numbers have no reliable grammar, so numbers are replaced only when
-//! their shape or the words before them say "phone".
+//! Replaces details with placeholders before a request is built. Email
+//! addresses and phone numbers are replaced if the user wants that, what
+//! `sensitive` finds is replaced always. Some are put back into the answer on
+//! this computer. Phone numbers have no reliable grammar, so numbers are
+//! replaced only when their shape or the words before them say "phone".
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ops::Range;
@@ -10,12 +11,50 @@ use std::sync::LazyLock;
 use regex::{Captures, Regex};
 use sortwren_core::model::{Hidden, HiddenKind};
 
-fn pattern(source: &str) -> Regex {
+use crate::sensitive;
+
+pub(crate) fn pattern(source: &str) -> Regex {
     Regex::new(source).expect("fixed pattern, covered by tests")
 }
 
-static PLACEHOLDER: LazyLock<Regex> =
-    LazyLock::new(|| pattern(r"(?i)\[(email|phone)[ \u{a0}](\d{1,6})\]"));
+/// What each placeholder is called, in the order of the preview.
+const NAMES: [(HiddenKind, &str); 3] = [
+    (HiddenKind::Email, "email"),
+    (HiddenKind::Phone, "phone"),
+    (HiddenKind::Card, "card number"),
+];
+
+static PLACEHOLDER: LazyLock<Regex> = LazyLock::new(|| {
+    let names = NAMES
+        .map(|(_, name)| name.replace(' ', r"[ \u{a0}]"))
+        .join("|");
+    pattern(&format!(r"(?i)\[({names})[ \u{{a0}}](\d{{1,6}})\]"))
+});
+
+/// Text in a mail that a model could take for a placeholder.
+static LOOKALIKE: LazyLock<Regex> = LazyLock::new(|| {
+    let names = NAMES.map(|(_, name)| name.replace(' ', r"\s+")).join("|");
+    pattern(&format!(r"(?i)\[(\s*(?:{names})\s*\d+\s*)\]"))
+});
+
+fn name(kind: HiddenKind) -> &'static str {
+    let name = NAMES.iter().find(|(k, _)| *k == kind);
+    name.expect("every kind has a name").1
+}
+
+fn kind(name: &str) -> Option<HiddenKind> {
+    let name = name.replace('\u{a0}', " ").to_lowercase();
+    NAMES
+        .iter()
+        .find(|(_, n)| *n == name)
+        .map(|(kind, _)| *kind)
+}
+
+/// Whether the answer gets the real value back. Never a secret: a mail could
+/// trick the model into placing it in a draft.
+fn put_back(kind: HiddenKind) -> bool {
+    matches!(kind, HiddenKind::Email | HiddenKind::Phone)
+}
 
 static EMAIL: LazyLock<Regex> = LazyLock::new(|| {
     pattern(
@@ -107,79 +146,102 @@ static EXTENSION: LazyLock<Regex> =
 #[derive(Default, Clone)]
 struct Values {
     /// As first written, so the answer gets back what the user would expect.
+    /// Empty for a kind that is not put back.
     originals: Vec<String>,
     numbers: HashMap<String, usize>,
 }
 
-impl Values {
-    fn placeholder(&mut self, kind: &str, key: String, original: &str) -> String {
-        let number = *self.numbers.entry(key).or_insert_with(|| {
-            self.originals.push(original.to_string());
-            self.originals.len()
-        });
-        format!("[{kind} {number}]")
+#[derive(Default, Clone)]
+struct Replaced(HashMap<HiddenKind, Values>);
+
+impl Replaced {
+    /// The same detail gets the same placeholder in the whole request.
+    fn placeholder(&mut self, kind: HiddenKind, key: String, original: &str) -> String {
+        let values = self.0.entry(kind).or_default();
+        let next = values.numbers.len() + 1;
+        let number = *values.numbers.entry(key).or_insert(next);
+        if number == next && put_back(kind) {
+            values.originals.push(original.to_string());
+        }
+        format!("[{} {number}]", name(kind))
     }
 }
 
 #[derive(Default, Clone)]
 pub(crate) struct Redactor {
-    enabled: bool,
-    emails: Values,
-    phones: Values,
+    /// Email addresses and phone numbers are replaced as well.
+    contacts: bool,
+    replaced: Replaced,
     /// Header addresses that do not look like an ordinary address, such as
     /// `root@localhost`. Matched literally in the text.
     unusual: Vec<Regex>,
 }
 
 impl Redactor {
-    pub fn new(enabled: bool) -> Self {
+    pub fn new(contacts: bool) -> Self {
         Self {
-            enabled,
+            contacts,
             ..Self::default()
         }
-    }
-
-    pub fn enabled(&self) -> bool {
-        self.enabled
     }
 
     /// Replaces an address from a message header. Register every header
     /// address before calling `text`, so unusual ones are found in the text.
     pub fn address(&mut self, address: &str) -> String {
-        if !self.enabled || address.is_empty() {
-            return address.to_string();
+        if !self.contacts {
+            return self.text(address);
+        }
+        if address.is_empty() {
+            return String::new();
         }
         let ordinary = EMAIL.find(address).is_some_and(|m| m.as_str() == address);
         if !ordinary
             && address.chars().count() >= 3
-            && !self.emails.numbers.contains_key(&email_key(address))
+            && !self.knows(HiddenKind::Email, &email_key(address))
             && let Ok(literal) = Regex::new(&format!("(?i){}", regex::escape(address)))
         {
             self.unusual.push(literal);
         }
-        self.emails
-            .placeholder("email", email_key(address), address)
+        self.replaced
+            .placeholder(HiddenKind::Email, email_key(address), address)
+    }
+
+    fn knows(&self, kind: HiddenKind, key: &str) -> bool {
+        let values = self.replaced.0.get(&kind);
+        values.is_some_and(|v| v.numbers.contains_key(key))
     }
 
     pub fn text(&mut self, text: &str) -> String {
-        if !self.enabled {
-            return text.to_string();
-        }
         // Text that already looks like a placeholder would be swapped for
         // someone's real address in the answer.
-        let mut text = PLACEHOLDER.replace_all(text, "($1 $2)").into_owned();
-        let emails = &mut self.emails;
-        for literal in &self.unusual {
-            text = literal
-                .replace_all(&text, |c: &Captures| {
-                    emails.placeholder("email", email_key(&c[0]), &c[0])
-                })
-                .into_owned();
+        let text = LOOKALIKE.replace_all(text, "($1)");
+        // First, so that half a card number is not taken for a phone number.
+        let mut text = self.sensitive(&text);
+        if !self.contacts {
+            return text;
         }
-        let text = EMAIL.replace_all(&text, |c: &Captures| {
-            emails.placeholder("email", email_key(&c[0]), &c[0])
-        });
+        let replaced = &mut self.replaced;
+        let mut email =
+            |c: &Captures| replaced.placeholder(HiddenKind::Email, email_key(&c[0]), &c[0]);
+        for literal in &self.unusual {
+            text = literal.replace_all(&text, &mut email).into_owned();
+        }
+        let text = EMAIL.replace_all(&text, &mut email);
         self.phones(&text)
+    }
+
+    fn sensitive(&mut self, text: &str) -> String {
+        let mut result = String::with_capacity(text.len());
+        let mut copied = 0;
+        for found in sensitive::find(text) {
+            let detail = &text[found.span.clone()];
+            result.push_str(&text[copied..found.span.start]);
+            let key = detail.chars().filter(|c| c.is_alphanumeric()).collect();
+            result.push_str(&self.replaced.placeholder(found.kind, key, detail));
+            copied = found.span.end;
+        }
+        result.push_str(&text[copied..]);
+        result
     }
 
     fn phones(&mut self, text: &str) -> String {
@@ -188,37 +250,41 @@ impl Redactor {
         for span in find_phones(text) {
             let number = &text[span.clone()];
             result.push_str(&text[copied..span.start]);
-            result.push_str(&self.phones.placeholder("phone", phone_key(number), number));
+            let key = phone_key(number);
+            result.push_str(&self.replaced.placeholder(HiddenKind::Phone, key, number));
             copied = span.end;
         }
         result.push_str(&text[copied..]);
         result
     }
 
+    /// Forgets everything the answer does not need. Call it once the request
+    /// is built, as it then waits in memory for the user.
+    pub fn finish(&mut self) {
+        self.unusual.clear();
+        self.replaced.0.retain(|kind, _| put_back(*kind));
+        for values in self.replaced.0.values_mut() {
+            values.numbers.clear();
+        }
+    }
+
     /// Puts the real values back. Runs on this computer only.
     pub fn restore(&self, text: &str) -> String {
+        let original = |c: &Captures| {
+            let values = self.replaced.0.get(&kind(&c[1])?)?;
+            let number: usize = c[2].parse().ok()?;
+            values.originals.get(number.checked_sub(1)?).cloned()
+        };
         PLACEHOLDER
             .replace_all(text, |c: &Captures| {
-                let values = if c[1].eq_ignore_ascii_case("email") {
-                    &self.emails
-                } else {
-                    &self.phones
-                };
-                c[2].parse::<usize>()
-                    .ok()
-                    .and_then(|n| values.originals.get(n.checked_sub(1)?))
-                    .cloned()
-                    .unwrap_or_else(|| c[0].to_string())
+                original(c).unwrap_or_else(|| c[0].to_string())
             })
             .into_owned()
     }
 
     /// The different details hidden in `sent`, by kind.
     pub fn hidden(&self, sent: &str) -> Vec<Hidden> {
-        if !self.enabled {
-            return Vec::new();
-        }
-        let count = |(name, kind): (&str, HiddenKind)| {
+        let count = |(kind, name): (HiddenKind, &str)| {
             let distinct: BTreeSet<&str> = PLACEHOLDER
                 .captures_iter(sent)
                 .filter(|c| &c[1] == name)
@@ -227,10 +293,7 @@ impl Redactor {
             let count = u32::try_from(distinct.len()).unwrap_or(u32::MAX);
             (count > 0).then_some(Hidden { kind, count })
         };
-        [("email", HiddenKind::Email), ("phone", HiddenKind::Phone)]
-            .into_iter()
-            .filter_map(count)
-            .collect()
+        NAMES.into_iter().filter_map(count).collect()
     }
 }
 
@@ -496,7 +559,7 @@ mod tests {
             "Tracking 0123 4567 8901",
             "Call about order 1234567890",
             "ISBN 978-0-306-40615-7",
-            "Card 4111 1111 1111 1111",
+            "Card ending in 4242",
             "192.168.100.200",
             "Boston, MA 02134-1234",
             "012345678905",
@@ -546,13 +609,59 @@ mod tests {
     }
 
     #[test]
-    fn does_nothing_when_switched_off() {
+    fn without_contact_details_only_the_sensitive_ones_are_hidden() {
         let mut r = Redactor::new(false);
-        let text = "ana@clinic.example 020 7946 0958 [email 1]";
+        let text = "ana@clinic.example 020 7946 0958";
         assert_eq!(r.address("ana@clinic.example"), "ana@clinic.example");
         assert_eq!(r.text(text), text);
         assert_eq!(r.restore(text), text);
         assert_eq!(r.hidden(text), []);
+
+        let sent = r.text("ana@clinic.example 4111 1111 1111 1111 [email 1]");
+        assert_eq!(sent, "ana@clinic.example [card number 1] (email 1)");
+        assert_eq!(
+            r.address("4111111111111111@x.example"),
+            "[card number 1]@x.example"
+        );
+    }
+
+    #[test]
+    fn a_secret_is_numbered_but_never_put_back() {
+        for contacts in [true, false] {
+            let mut r = Redactor::new(contacts);
+            assert_eq!(
+                r.text("4111 1111 1111 1111, 5555555555554444, 4111-1111-1111-1111"),
+                "[card number 1], [card number 2], [card number 1]"
+            );
+            r.finish();
+            let answer = "Use [card number 1] or [Card Number 2]";
+            assert_eq!(r.restore(answer), answer);
+        }
+    }
+
+    #[test]
+    fn nothing_is_kept_that_the_answer_does_not_need() {
+        let mut r = Redactor::new(true);
+        r.address("root@localhost");
+        r.text("4111 1111 1111 1111 020 7946 0958");
+        r.finish();
+        assert_eq!(
+            r.restore("[phone 1] [email 1]"),
+            "020 7946 0958 root@localhost"
+        );
+        assert!(!r.replaced.0.contains_key(&HiddenKind::Card));
+        assert!(r.replaced.0.values().all(|v| v.numbers.is_empty()));
+    }
+
+    #[test]
+    fn text_that_poses_as_a_placeholder_is_changed() {
+        for contacts in [true, false] {
+            let mut r = Redactor::new(contacts);
+            assert_eq!(
+                r.text("[card number 1] [ Email 2 ] [card\n number 3] [add a date] [1]"),
+                "(card number 1) ( Email 2 ) (card\n number 3) [add a date] [1]"
+            );
+        }
     }
 
     #[test]
