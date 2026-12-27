@@ -24,6 +24,7 @@ export const COMMANDS = {
   next: { label: 'Next conversation', keys: 'J', group: 'Move around' },
   previous: { label: 'Previous conversation', keys: 'K', group: 'Move around' },
   select: { label: 'Select conversation', keys: 'X', group: 'Move around' },
+  selectAll: { label: 'Select all shown', keys: 'Mod+A', group: 'Move around' },
   search: { label: 'Search', keys: '/', group: 'Move around' },
   goInbox: { label: 'Go to Inbox', keys: 'G I', group: 'Move around' },
   goFavourites: { label: 'Go to Favourites', keys: 'G S', group: 'Move around' },
@@ -55,11 +56,15 @@ const SEQUENCE_MS = 1000
 /** Keys that act without Ctrl or ⌘. A person can turn these off. */
 export const isSingleKey = (keys: string) => !keys.startsWith('Mod+')
 
-/** Turns key presses into command ids. Single keys never fire while typing. */
+/**
+ * Turns key presses into command ids. Single keys never fire while typing. What
+ * is not `ours` just now is left to the system.
+ */
 export function createKeyReader(
   run: (id: CommandId) => void,
   blocked: () => boolean,
   singles: () => boolean = () => true,
+  ours: (id: CommandId) => boolean = () => true,
 ) {
   const entries = Object.entries(COMMANDS) as [CommandId, CommandInfo][]
   let pending: { key: string; at: number } | null = null
@@ -70,7 +75,7 @@ export function createKeyReader(
     const key = event.key.length === 1 ? event.key.toUpperCase() : event.key
     if (mod && !event.altKey) {
       const hit = entries.find(([, c]) => c.keys === `Mod+${key}`)
-      if (hit && (!blocked() || hit[0] === 'palette')) {
+      if (hit && (!blocked() || hit[0] === 'palette') && ours(hit[0])) {
         event.preventDefault()
         run(hit[0])
       }

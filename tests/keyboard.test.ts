@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useCompose } from '@/stores/compose'
 import { useMail } from '@/stores/mail'
 import { useSettings } from '@/stores/settings'
@@ -402,5 +402,195 @@ describe('the focus after a message at the bottom', () => {
     const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
     control(name).element.dispatchEvent(down)
     expect(down.defaultPrevented).toBe(true)
+  })
+})
+
+describe('moving through the list without opening', () => {
+  const row = (id: number) =>
+    document.querySelector<HTMLElement>(`[data-id="${id}"] [data-row] > button`)!
+  const box = (id: number) =>
+    document.querySelector<HTMLElement>(`[data-id="${id}"] [role=checkbox]`)!
+  /** A fresh inbox, with the focus on the row at this place. */
+  async function at(place: number) {
+    const { api } = await start()
+    const mail = useMail()
+    const ids = mail.threads.map((t) => t.id)
+    row(ids[place]!).focus()
+    await settle()
+    return { api, mail, ids }
+  }
+  const unread = () => useMail().threads.filter((t) => t.unread).length
+  const stops = () => rowButtons().filter((b) => b.tabIndex === 0)
+  afterEach(() => void vi.unstubAllGlobals())
+
+  it.each([
+    ['X and Down', async () => (await keyOn('x'), await keyOn('ArrowDown'))],
+    ['Space and Down', async () => (await keyOn(' '), await keyOn('ArrowDown'))],
+  ])('selects ten rows with %s, and reads none', async (_keys, one) => {
+    const { mail, ids } = await at(0)
+    const before = unread()
+    expect(before).toBeGreaterThan(0)
+    // Until something is selected, Space opens a row, as it presses any button.
+    await keyOn('x')
+    await keyOn('ArrowDown')
+    for (let i = 1; i < 10; i++) await one()
+    expect([...mail.checked]).toEqual(ids.slice(0, 10))
+    expect(active()).toBe(row(ids[10]!))
+    expect(mail.openId).toBeNull()
+    expect(unread()).toBe(before)
+  })
+  it('lets a row go with Space, once for a key that is held', async () => {
+    const { mail, ids } = await at(0)
+    await keyOn('x')
+    await keyOn(' ', { repeat: true })
+    expect([...mail.checked]).toEqual([ids[0]])
+    await keyOn(' ')
+    expect(mail.checked.size).toBe(0)
+    expect(active()).toBe(row(ids[0]!))
+  })
+  it('leaves Space to the row until something is selected', async () => {
+    const { mail } = await at(0)
+    const event = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true })
+    active().dispatchEvent(event)
+    expect(event.defaultPrevented).toBe(false)
+    expect(mail.checked.size).toBe(0)
+  })
+  it('leaves Space to the checkbox, which it presses anyway', async () => {
+    const { mail, ids } = await at(0)
+    await keyOn('x')
+    box(ids[1]!).focus()
+    const event = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true })
+    active().dispatchEvent(event)
+    expect(event.defaultPrevented).toBe(false)
+    expect([...mail.checked]).toEqual([ids[0]])
+  })
+  it('keeps the message open while selecting, and opens with a click or Enter', async () => {
+    const { mail, ids } = await at(0)
+    await keyOn('j')
+    expect(mail.openId).toBe(ids[0])
+    await keyOn('x')
+    await keyOn('ArrowDown')
+    await keyOn('ArrowDown')
+    expect(active()).toBe(row(ids[2]!))
+    await keyOn('ArrowUp')
+    expect(active()).toBe(row(ids[1]!))
+    expect(mail.openId).toBe(ids[0])
+    // What Enter does to a button.
+    active().click()
+    await settle()
+    expect(mail.openId).toBe(ids[1])
+    expect([...mail.checked]).toEqual([ids[0]])
+  })
+  it('opens with the arrows, J and K when nothing is selected', async () => {
+    const { mail, ids } = await at(0)
+    await keyOn('ArrowDown')
+    expect(mail.openId).toBe(ids[1])
+    await keyOn('j')
+    expect(mail.openId).toBe(ids[2])
+    await keyOn('k')
+    expect(mail.openId).toBe(ids[1])
+    await keyOn('ArrowUp')
+    expect(mail.openId).toBe(ids[0])
+  })
+  it('still opens the next one with J beside the list while selecting', async () => {
+    const { mail, ids } = await at(0)
+    await keyOn('j')
+    await keyOn('x')
+    await keyOn('j')
+    expect(mail.openId).toBe(ids[1])
+  })
+  it.each([{ ctrlKey: true }, { metaKey: true }])(
+    'moves the focus alone with %s, and acts on the open one',
+    async (held) => {
+      const { api, mail, ids } = await at(0)
+      await keyOn('ArrowDown', held)
+      await keyOn('ArrowDown', held)
+      await keyOn('ArrowUp', held)
+      expect(active()).toBe(row(ids[1]!))
+      expect(mail.openId).toBeNull()
+      const apply = vi.spyOn(api, 'apply')
+      await keyOn('e')
+      expect(apply).not.toHaveBeenCalled()
+
+      await keyOn('j')
+      const open = mail.openId!
+      await keyOn('ArrowDown', held)
+      await keyOn('ArrowDown', held)
+      apply.mockClear()
+      await keyOn('e')
+      expect(apply.mock.calls[0]).toEqual([[open], { type: 'archive' }])
+    },
+  )
+  it('selects the row with the focus, and the open one from elsewhere', async () => {
+    const { mail, ids } = await at(0)
+    await keyOn('j')
+    await keyOn('ArrowDown', { ctrlKey: true })
+    await keyOn('x')
+    expect([...mail.checked]).toEqual([ids[1]])
+    region('Reading pane').querySelector<HTMLElement>('button')!.focus()
+    await keyOn('x')
+    expect([...mail.checked]).toEqual([ids[1], ids[0]])
+  })
+  it('offers to select the row in the palette too, and only with one to select', async () => {
+    const { mail, ids } = await at(3)
+    const offered = () =>
+      [...document.querySelectorAll('[role=option]')].some((o) =>
+        o.textContent!.includes('Select conversation'),
+      )
+    await keyOn('k', { ctrlKey: true })
+    // A browser does this as the dialog opens.
+    document.querySelector<HTMLElement>('dialog input')!.focus()
+    await settle()
+    expect(offered()).toBe(true)
+    await click(/^Select conversation/)
+    expect([...mail.checked]).toEqual([ids[3]])
+    mail.checked = new Set()
+    await settle()
+    ;(control('Search mail').element as HTMLElement).focus()
+    await press('k', { ctrlKey: true })
+    expect(offered()).toBe(false)
+  })
+  it('stops Tab on the row that had the focus, or else on the open one', async () => {
+    const { mail, ids } = await at(0)
+    await keyOn('ArrowDown', { ctrlKey: true })
+    await keyOn('ArrowDown', { ctrlKey: true })
+    ;(control('Search mail').element as HTMLElement).focus()
+    await settle()
+    expect(stops()).toEqual([row(ids[2]!)])
+    await mail.open(ids[5]!)
+    await settle()
+    expect(stops()).toEqual([row(ids[5]!)])
+    await mail.apply({ type: 'archive' }, { ids: [ids[2]!] })
+    await settle()
+    expect(stops()).toHaveLength(1)
+  })
+  it('stays at the ends of the list', async () => {
+    const { mail, ids } = await at(0)
+    await keyOn('x')
+    await keyOn('ArrowUp')
+    expect(active()).toBe(row(ids[0]!))
+    expect([...mail.checked]).toEqual([ids[0]])
+  })
+  it('selects as well with the arrows while Shift is held', async () => {
+    const { mail, ids } = await at(2)
+    const before = unread()
+    await keyOn('ArrowDown', { shiftKey: true })
+    expect([...mail.checked]).toEqual([ids[2], ids[3]])
+    expect(active()).toBe(row(ids[3]!))
+    await keyOn('ArrowDown', { shiftKey: true })
+    expect([...mail.checked]).toEqual(ids.slice(2, 5))
+    // A way back only adds, and goes on past the start.
+    for (let i = 0; i < 6; i++) await keyOn('ArrowUp', { shiftKey: true })
+    expect(new Set(mail.checked)).toEqual(new Set(ids.slice(0, 5)))
+    expect(active()).toBe(row(ids[0]!))
+    expect(mail.openId).toBeNull()
+    expect(unread()).toBe(before)
+  })
+  it('selects with Shift and the arrows in one column too', async () => {
+    vi.stubGlobal('innerWidth', 640)
+    const { mail, ids } = await at(1)
+    await keyOn('ArrowDown', { shiftKey: true })
+    expect([...mail.checked]).toEqual([ids[1], ids[2]])
+    expect(mail.openId).toBeNull()
   })
 })
