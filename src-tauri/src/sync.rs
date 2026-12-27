@@ -27,6 +27,7 @@ const BUSY_FOR: Duration = Duration::from_secs(2 * 60);
 /// A change refused this many times is reported. It is still tried again.
 const TRIES_BEFORE_NOTICE: u32 = 3;
 const GAVE_UP: &str = "A change you made more than a week ago could not be carried out, because the message was not found at your provider. Check on your provider's website that your mail is where you expect it.";
+const PAUSED: &str = "New mail is not fetched while your mail file is damaged. Copy what you need, then restart Sortwren to start over.";
 const SLOW_RETRY: Duration = Duration::from_secs(30 * 60);
 /// Read in this order, so new mail arrives before old folders. Drafts are kept
 /// on this computer, and folders without a role have no place in the interface.
@@ -51,8 +52,14 @@ struct Signal {
     full: AtomicBool,
 }
 
-/// Starts, or restarts, syncing an account.
+/// Starts, or restarts, syncing an account. Not while the file is damaged:
+/// storing new mail could be what makes the rest of it unreadable.
 pub fn start(core: &Arc<Core>, account_id: &str) {
+    if core.store.damage_noted() {
+        stop(core, account_id);
+        core.set_state(account_id, SyncPhase::Error, Some(PAUSED.to_owned()));
+        return;
+    }
     let signal = Arc::new(Signal::default());
     let task =
         tauri::async_runtime::spawn(run(core.clone(), account_id.to_owned(), signal.clone()));

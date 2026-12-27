@@ -5,7 +5,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use sortwren_core::model::AppError;
+use sortwren_core::model::{AppError, SyncPhase};
 use sortwren_core::{DatabaseFile, FileKey, Store};
 
 use super::{Memory, account};
@@ -542,6 +542,71 @@ async fn damage_has_a_way_out_in_an_app_that_is_running() {
     core.start().unwrap();
     assert!(Arc::ptr_eq(&core, &mailbox.open(|_| {}).await.unwrap()));
     assert_eq!(core.store.accounts().unwrap()[0].id, "b");
+}
+
+/// The window was loaded again while the whole file was being read. The answer
+/// to the first question went to a page that is gone.
+#[tokio::test]
+async fn only_a_question_after_the_answer_counts_as_trying_again() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("mail.db");
+    let vault = Vault::new(Memory::default());
+    let page = with_a_long_message(&path, &vault).await;
+    damage(&path, &std::fs::read(&path).unwrap(), page);
+    std::fs::write(path.with_extension("db.damaged"), "").unwrap();
+    let mailbox = Mailbox::new(path, vault);
+    let (first, second) = tokio::join!(mailbox.open(|_| {}), mailbox.open(|_| {}));
+    for answer in [first, second] {
+        assert_eq!(answer.err().unwrap().code, "database_corrupt");
+    }
+    mailbox.open(|_| {}).await.unwrap();
+}
+
+/// Storing a new message could be what makes the rest unreadable.
+#[tokio::test]
+async fn nothing_is_fetched_into_a_damaged_file() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("mail.db");
+    let mailbox = Mailbox::new(path.clone(), Vault::new(Memory::default()));
+    let core = mailbox.open(|_| {}).await.unwrap();
+    core.store.insert_account(&account("a")).unwrap();
+    std::fs::write(path.with_extension("db.damaged"), "").unwrap();
+    core.start().unwrap();
+    assert!(lock(&core.workers).is_empty());
+    let state = &core.sync_states()[0];
+    assert_eq!(state.phase, SyncPhase::Error);
+    assert!(
+        state
+            .message
+            .as_ref()
+            .unwrap()
+            .contains("not fetched while")
+    );
+
+    // It was not damaged after all, and the window was loaded again.
+    let core = mailbox.open(|_| {}).await.unwrap();
+    core.start().unwrap();
+    assert_eq!(lock(&core.workers).len(), 1);
+    core.close().unwrap();
+}
+
+/// The disk does not even give back the first bytes. A folder in this place
+/// stands in for that: it is there, and cannot be read.
+#[tokio::test]
+async fn a_file_that_the_disk_cannot_read_has_a_way_out_too() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("mail.db");
+    std::fs::create_dir(&path).unwrap();
+    let mailbox = Mailbox::new(path, Vault::new(Memory::default()));
+    let error = mailbox.open(|_| {}).await.err().unwrap();
+    if cfg!(windows) {
+        // A folder cannot be opened there, which is not the same.
+        assert_eq!(error.code, "database_access");
+        return;
+    }
+    assert_eq!(error.code, "database_corrupt");
+    let core = mailbox.start_over(|_| {}).await.unwrap();
+    assert!(core.store.accounts().unwrap().is_empty());
 }
 
 #[tokio::test]

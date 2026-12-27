@@ -267,30 +267,34 @@ async fn the_key_in_use_stays_when_there_can_be_no_new_file() {
     assert_ne!(key_name(&path), old);
 }
 
+/// Something that cannot be deleted like a file, or opened like one, is at the
+/// place of the index of its log, which reading does without, or of the log.
 #[tokio::test]
 async fn an_older_file_that_stays_is_reported_and_tried_again() {
-    let here = on_disk().await;
-    set_aside(&here).await;
-    // A folder cannot be deleted like a file.
-    let log = here.folder.path().join("mail.db.2026-01-02-030405-wal");
-    std::fs::remove_file(&log).unwrap();
-    std::fs::create_dir(&log).unwrap();
-    let error = here.core.erase_all().await.unwrap_err();
-    assert!(error.message.contains("an older mail file"));
-    assert_eq!(here.secrets.names(), [key_name(&here.path)]);
-    std::fs::remove_dir(&log).unwrap();
-    std::fs::write(&log, "").unwrap();
-    let OnDisk {
-        folder,
-        path,
-        secrets,
-        core,
-    } = here;
-    drop(core);
-    let core = start(&path, &secrets).await;
-    assert!(core.store.secrets_to_delete().unwrap().is_empty());
-    drop(core);
-    assert_eq!(names(folder.path()), ["mail.db"]);
+    for (part, can_be_read) in [("shm", true), ("wal", false)] {
+        let here = on_disk().await;
+        let key = set_aside(&here).await;
+        let blocked = format!("mail.db.2026-01-02-030405-{part}");
+        let blocked = here.folder.path().join(blocked);
+        std::fs::remove_file(&blocked).ok();
+        std::fs::create_dir(&blocked).unwrap();
+        let error = here.core.erase_all().await.unwrap_err();
+        assert!(error.message.contains("an older mail file"));
+        // What is needed to find out which passwords were saved with it stays.
+        let mut expected = vec![key_name(&here.path)];
+        expected.extend((!can_be_read).then_some(key));
+        expected.sort();
+        assert_eq!(here.secrets.names(), expected, "{part}");
+        std::fs::remove_dir(&blocked).unwrap();
+        std::fs::write(&blocked, "").unwrap();
+        here.core.close().unwrap();
+
+        let core = start(&here.path, &here.secrets).await;
+        assert!(core.store.secrets_to_delete().unwrap().is_empty());
+        assert_eq!(here.secrets.names(), [key_name(&here.path)], "{part}");
+        core.close().unwrap();
+        assert_eq!(names(here.folder.path()), ["mail.db"], "{part}");
+    }
 }
 
 #[tokio::test]
@@ -305,6 +309,147 @@ async fn erasing_leaves_other_folders_alone() {
     here.core.erase_all().await.unwrap();
     let store = open(&real, &vault).await.unwrap();
     assert_eq!(store.accounts().unwrap()[0].id, "real");
+}
+
+/// A damaged mailbox with an account "a" and the note that an AI key has to
+/// go, which could not be removed yet, and the user started over in it.
+async fn started_over(damage: impl Fn(&mut Vec<u8>)) -> (OnDisk, String) {
+    let here = on_disk().await;
+    let old = key_name(&here.path);
+    let noted = [ai_key(AiProvider::Openai)];
+    here.core.store.note_secrets(&noted).unwrap();
+    *lock(&here.secrets.stuck) = noted.into_iter().next();
+    here.core.close().unwrap();
+    let mut bytes = std::fs::read(&here.path).unwrap();
+    damage(&mut bytes);
+    std::fs::write(&here.path, bytes).unwrap();
+    std::fs::write(here.path.with_extension("db.damaged"), "").unwrap();
+    let mailbox = Mailbox::new(here.path.clone(), here.core.vault.clone());
+    assert!(mailbox.open(|_| {}).await.is_err());
+    let core = mailbox.start_over(|_| {}).await.unwrap();
+    *lock(&here.secrets.stuck) = None;
+    assert!(core.store.accounts().unwrap().is_empty());
+    assert!(here.secrets.names().contains(&mail_key("a")));
+    (OnDisk { core, ..here }, old)
+}
+
+/// The page that holds the accounts, and not the first one.
+fn page_of_accounts(path: &Path, vault: &Vault) -> usize {
+    let sound = std::fs::read(path).unwrap();
+    let id = match DatabaseFile::at(path).unwrap() {
+        DatabaseFile::Encrypted(id) => id,
+        other => panic!("{other:?}"),
+    };
+    let digits = tauri::async_runtime::block_on(vault.get(database_key(id)));
+    let key = FileKey::saved(id, &digits.unwrap().unwrap()).unwrap();
+    let folder = tempfile::tempdir().unwrap();
+    let copy = folder.path().join("mail.db");
+    (1..sound.len() / 4096)
+        .find(|page| {
+            let mut broken = sound.clone();
+            broken[page * 4096 + 100] ^= 1;
+            std::fs::write(&copy, broken).unwrap();
+            let found = Store::remains(&copy, Some(&key)).unwrap();
+            found.damaged && found.accounts.is_empty()
+        })
+        .unwrap()
+}
+
+#[tokio::test]
+async fn passwords_of_a_mailbox_that_was_set_aside_are_erased_too() {
+    // Somewhere at the end, where the accounts are not.
+    let (here, old) = started_over(|bytes| {
+        let last = bytes.len() - 100;
+        bytes[last] ^= 1;
+    })
+    .await;
+    assert!(here.secrets.names().contains(&old));
+    here.core.store.insert_account(&account("b")).unwrap();
+    let password = Secret("s".into());
+    here.core.vault.set(mail_key("b"), password).await.unwrap();
+    here.core.erase_all().await.unwrap();
+    assert_eq!(here.secrets.names(), [key_name(&here.path)]);
+    here.core.close().unwrap();
+    assert_eq!(names(here.folder.path()), ["mail.db"]);
+}
+
+/// The names can only be read with the key, so the file waits for it.
+#[tokio::test]
+async fn a_mailbox_that_was_set_aside_is_kept_until_its_passwords_are_known() {
+    let (here, old) = started_over(|bytes| {
+        let last = bytes.len() - 100;
+        bytes[last] ^= 1;
+    })
+    .await;
+    here.secrets.locked.store(true, Ordering::SeqCst);
+    let error = here.core.erase_all().await.unwrap_err();
+    assert_eq!(error.code, "erase_incomplete");
+    here.secrets.locked.store(false, Ordering::SeqCst);
+    assert_eq!(
+        names(here.folder.path())
+            .iter()
+            .filter(|n| n.starts_with("mail.db.2"))
+            .count(),
+        1
+    );
+    assert!(here.secrets.names().contains(&old));
+    // Entered before the next start, under a name that the old file knows too.
+    let new = Secret("new".into());
+    let asked = here.core.erasures();
+    here.core
+        .keep_ai_key(AiProvider::Openai, new, asked)
+        .await
+        .unwrap();
+    here.core.close().unwrap();
+
+    let core = start(&here.path, &here.secrets).await;
+    let mut expected = [key_name(&here.path), ai_key(AiProvider::Openai)];
+    expected.sort();
+    assert_eq!(here.secrets.names(), expected);
+    core.close().unwrap();
+    assert_eq!(names(here.folder.path()), ["mail.db"]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn passwords_that_can_no_longer_be_found_are_said_to_be_left() {
+    let here = on_disk().await;
+    here.core.close().unwrap();
+    let (path, vault) = (here.path.clone(), here.core.vault.clone());
+    let page = tokio::task::spawn_blocking(move || page_of_accounts(&path, &vault));
+    let page = page.await.unwrap();
+    let (here, _) = started_over(|bytes| bytes[page * 4096 + 100] ^= 1).await;
+    let error = here.core.erase_all().await.unwrap_err();
+    assert_eq!(error.code, "erase_incomplete");
+    assert!(
+        error.message.contains("Some may be left"),
+        "{}",
+        error.message
+    );
+    // Everything else is gone, and it is not said again.
+    let mut expected = [key_name(&here.path), mail_key("a")];
+    expected.sort();
+    assert_eq!(here.secrets.names(), expected);
+    here.core.erase_all().await.unwrap();
+}
+
+#[tokio::test]
+async fn passwords_of_an_unencrypted_file_that_was_set_aside_are_erased_too() {
+    let here = on_disk().await;
+    let elsewhere = tempfile::tempdir().unwrap();
+    let old = elsewhere.path().join("mail.db");
+    let store = Store::open_unencrypted(&old).unwrap();
+    store.insert_account(&account("old")).unwrap();
+    drop(store);
+    let aside = here.folder.path().join("mail.db.2026-01-02-030405");
+    std::fs::copy(old, aside).unwrap();
+    let password = Secret("s".into());
+    here.core
+        .vault
+        .set(mail_key("old"), password)
+        .await
+        .unwrap();
+    here.core.erase_all().await.unwrap();
+    assert_eq!(here.secrets.names(), [key_name(&here.path)]);
 }
 
 /// The file can be lost to the app right after the mail was erased, for example

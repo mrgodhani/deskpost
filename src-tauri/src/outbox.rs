@@ -53,13 +53,14 @@ pub(crate) async fn turn(core: &Arc<Core>, time: Millis) -> Result<(), AppError>
         core.emit(Event::NewMail(woken));
     }
     let _sending = core.sending.lock().await;
+    let asked = core.erasures();
     let due = core.store.due_outbox(time)?;
     if due.is_empty() {
         return Ok(());
     }
     core.emit(Event::OutboxChanged);
     for item in due {
-        deliver(core, item).await?;
+        deliver(core, item, asked).await?;
         core.emit(Event::OutboxChanged);
         core.emit(Event::MailChanged);
     }
@@ -82,8 +83,14 @@ fn undo_ms(core: &Core) -> Result<Millis, AppError> {
     Ok(Millis::from(core.store.settings()?.undo_send_seconds) * 1000)
 }
 
-async fn deliver(core: &Arc<Core>, item: OutboxItem) -> Result<(), AppError> {
-    let error = match post(core, &item.draft).await {
+/// `asked` is what `erasures` said when the message was taken from the outbox.
+async fn deliver(core: &Arc<Core>, item: OutboxItem, asked: u32) -> Result<(), AppError> {
+    let posted = post(core, &item.draft).await;
+    if core.erasures() != asked {
+        // Numbers start again then, so this one may be another message by now.
+        return Ok(());
+    }
+    let error = match posted {
         Ok(copy) => {
             core.store.finish_send(item.id)?;
             core.told_waiting.store(false, Ordering::Relaxed);
