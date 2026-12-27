@@ -1,8 +1,9 @@
-//! Passwords and API keys, kept in the operating system's credential
+//! Passwords, API keys and the key to the mail database, kept in the operating system's credential
 //! store: Keychain, Credential Manager or the Secret Service.
 
 use std::sync::Arc;
 
+use sortwren_core::FileId;
 use sortwren_core::model::{AiProvider, AppError, Secret};
 
 const SERVICE: &str = "app.sortwren.desktop";
@@ -24,6 +25,12 @@ pub fn ai_key(provider: AiProvider) -> String {
         AiProvider::Openrouter => "openrouter",
     };
     format!("ai:{name}")
+}
+
+/// Every database file has a key of its own. So a throwaway folder cannot take
+/// the place of the key to real mail, although both are in the same store.
+pub fn database_key(id: FileId) -> String {
+    format!("database:{id}")
 }
 
 /// One small piece of storage per name.
@@ -122,18 +129,23 @@ fn delete_from(store: &dyn Backend, name: &str, first: usize) -> Result<(), AppE
         .try_for_each(|index| store.delete(&piece_name(name, index)))
 }
 
-fn unavailable() -> AppError {
-    let help = if cfg!(target_os = "macos") {
+/// What the user can do when the credential store does not answer.
+pub fn advice() -> &'static str {
+    if cfg!(target_os = "macos") {
         "Unlock your login keychain and allow Sortwren to use it, then try again."
     } else if cfg!(windows) {
         "Check that Windows Credential Manager works, then try again."
     } else {
         "Install and unlock GNOME Keyring or KWallet, then try again."
-    };
+    }
+}
+
+fn unavailable() -> AppError {
     AppError::retryable(
         "credential_store",
         format!(
-            "Sortwren could not reach your system's credential store, so nothing was saved. {help}"
+            "Sortwren could not reach your system's credential store, so nothing was saved. {}",
+            advice()
         ),
     )
 }

@@ -1,0 +1,146 @@
+//! Brings the mail database and its key together. The key is in the credential
+//! store, under a name that the file itself gives.
+//!
+//! A new key is saved, and read back, before anything is encrypted with it. So
+//! there is never a file whose key was not stored.
+
+use std::path::{Path, PathBuf};
+
+use sortwren_core::model::AppError;
+use sortwren_core::{DatabaseFile, FileKey, Store};
+
+use crate::state::no_randomness;
+use crate::vault::{Vault, advice, database_key};
+
+/// Opens the mail database. Makes it on the first start, and encrypts one from
+/// a version that did not.
+pub async fn open(path: &Path, vault: &Vault) -> Result<Store, AppError> {
+    let database = path.to_owned();
+    let found = on_disk(move || DatabaseFile::at(&database)).await?;
+    clear_leftovers(path, vault).await;
+    match found {
+        DatabaseFile::Encrypted(id) => {
+            let saved = vault.get(database_key(id)).await.map_err(without_store)?;
+            let key = saved
+                .and_then(|digits| FileKey::saved(id, &digits))
+                .ok_or_else(key_missing)?;
+            on_disk_with(path, key, Store::open)
+                .await
+                .map_err(|error| damaged(error, "Sortwren has the key but cannot read the file."))
+        }
+        DatabaseFile::Unencrypted => with_new_key(path, vault, Store::encrypt)
+            .await
+            .map_err(|error| damaged(error, "Sortwren cannot read the file.")),
+        DatabaseFile::Missing => with_new_key(path, vault, Store::create).await,
+    }
+}
+
+/// Makes a file with a new key. If that fails, the key goes again, unless the
+/// file at `path` already needs it.
+async fn with_new_key(path: &Path, vault: &Vault, make: MakeStore) -> Result<Store, AppError> {
+    let key = new_key(vault).await?;
+    let made = on_disk_with(path, key.clone(), make).await;
+    if made.is_err() {
+        let unused =
+            DatabaseFile::at(path).is_ok_and(|file| file != DatabaseFile::Encrypted(key.id()));
+        // A key without a file opens nothing, so the first error is what counts.
+        if unused && let Err(error) = vault.delete(database_key(key.id())).await {
+            eprintln!("An unused key could not be removed: {}", error.message);
+        }
+    }
+    made
+}
+
+async fn new_key(vault: &Vault) -> Result<FileKey, AppError> {
+    let (mut id, mut bytes) = ([0; 16], [0; 32]);
+    getrandom::fill(&mut id).map_err(no_randomness)?;
+    getrandom::fill(&mut bytes).map_err(no_randomness)?;
+    let key = FileKey::new(id, bytes);
+    let name = database_key(key.id());
+    vault
+        .set(name.clone(), key.secret())
+        .await
+        .map_err(without_store)?;
+    match vault.get(name).await.map_err(without_store)? {
+        Some(saved) if saved.0 == key.secret().0 => Ok(key),
+        _ => Err(locked()),
+    }
+}
+
+/// Removes what a cut-off left beside the database, with its key. The key goes
+/// first: without the file nothing would know its name. If the credential store
+/// does not answer, both stay for the next start.
+async fn clear_leftovers(path: &Path, vault: &Vault) {
+    let new = Store::unfinished(path);
+    let Ok(DatabaseFile::Encrypted(id)) = DatabaseFile::at(&new) else {
+        return;
+    };
+    let cleared = match vault.delete(database_key(id)).await {
+        Ok(()) => on_disk(move || Store::remove(&new)).await,
+        Err(error) => Err(error),
+    };
+    if let Err(error) = cleared {
+        eprintln!("An unfinished database is still there: {}", error.message);
+    }
+}
+
+type MakeStore = fn(&Path, &FileKey) -> Result<Store, AppError>;
+
+async fn on_disk_with(path: &Path, key: FileKey, work: MakeStore) -> Result<Store, AppError> {
+    let path: PathBuf = path.to_owned();
+    on_disk(move || work(&path, &key)).await
+}
+
+/// Encrypting can take a while, so it runs on a thread made for that.
+async fn on_disk<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, AppError> + Send + 'static,
+) -> Result<T, AppError> {
+    tauri::async_runtime::spawn_blocking(work)
+        .await
+        .unwrap_or_else(|_| {
+            Err(AppError::retryable(
+                "database",
+                "Something went wrong while opening the mail database. Try again.",
+            ))
+        })
+}
+
+/// What the credential store reports is about saving a password. Here nothing
+/// was saved, and the mail is what cannot be reached.
+fn without_store(error: AppError) -> AppError {
+    match error.code.as_str() {
+        "credential_store" => locked(),
+        "credential_damaged" => key_missing(),
+        _ => error,
+    }
+}
+
+fn locked() -> AppError {
+    AppError::retryable(
+        "database_locked",
+        format!(
+            "Your mail is encrypted, and its key is in your system's credential store, which could not be reached. Nothing was changed. {}",
+            advice()
+        ),
+    )
+}
+
+fn key_missing() -> AppError {
+    AppError::retryable(
+        "database_key_missing",
+        "Your mail is encrypted, and its key is no longer in your system's credential store. This can happen after a login password was reset, or when the file came from another computer. Without the key nobody can read the file, and we cannot restore it.",
+    )
+}
+
+/// Other errors have their own advice.
+fn damaged(error: AppError, what: &str) -> AppError {
+    if error.code != "database_corrupt" {
+        return error;
+    }
+    AppError::retryable(
+        "database_corrupt",
+        format!(
+            "{what} If you have a backup of it, quit Sortwren and put the backup in its place."
+        ),
+    )
+}

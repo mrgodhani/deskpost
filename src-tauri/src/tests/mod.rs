@@ -4,6 +4,7 @@
 mod ai;
 mod app;
 mod failures;
+mod opening;
 mod secrets;
 mod sync;
 
@@ -24,6 +25,8 @@ type Hook = Box<dyn FnOnce() + Send>;
 pub struct Memory {
     pub items: Arc<Mutex<HashMap<String, Vec<u8>>>>,
     pub locked: Arc<AtomicBool>,
+    /// Accepts what it is given, and does not keep it.
+    pub forgets: Arc<AtomicBool>,
     /// Runs during one of the next reads: how many come before it, and what.
     pub during_read: Arc<Mutex<Option<(usize, Hook)>>>,
 }
@@ -58,7 +61,9 @@ impl Backend for Memory {
 
     fn write(&self, name: &str, value: &[u8]) -> Result<(), AppError> {
         self.check()?;
-        lock(&self.items).insert(name.to_owned(), value.to_vec());
+        if !self.forgets.load(Ordering::SeqCst) {
+            lock(&self.items).insert(name.to_owned(), value.to_vec());
+        }
         Ok(())
     }
 

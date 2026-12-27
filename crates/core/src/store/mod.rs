@@ -14,7 +14,6 @@ mod threads;
 mod undo;
 mod writing;
 
-use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, Once, PoisonError};
 
 use rusqlite::{Connection, Params, Row, Transaction, TransactionBehavior};
@@ -58,16 +57,20 @@ impl std::fmt::Debug for Store {
 }
 
 impl Store {
-    /// Opens the database without encryption, creating it and its folder when
-    /// needed. On Unix the file is readable by its owner only.
-    pub fn open_unencrypted(path: &Path) -> Result<Self> {
-        if let Some(folder) = path.parent() {
-            std::fs::create_dir_all(folder).map_err(|_| cannot_open())?;
-        }
+    /// A database as versions before encryption made it, for tests.
+    #[cfg(any(test, feature = "testing"))]
+    pub fn open_unencrypted(path: &std::path::Path) -> Result<Self> {
         get_ready();
-        let connection = Connection::open(path)?;
-        restrict_access(path)?;
-        Ok(Self::with(Self::prepare(connection)?))
+        Ok(Self::with(Self::prepare(Connection::open(path)?)?))
+    }
+
+    /// Makes the next start repeat upgrades that were done already, which
+    /// fails, for tests.
+    #[cfg(any(test, feature = "testing"))]
+    pub fn pretend_version(&self, version: usize) -> Result<()> {
+        self.lock()
+            .execute_batch(&format!("PRAGMA user_version = {version}"))?;
+        Ok(())
     }
 
     /// Never touches the disk, so it is not encrypted.
@@ -195,19 +198,6 @@ fn cannot_open() -> AppError {
     )
 }
 
-#[cfg(unix)]
-fn restrict_access(path: &Path) -> Result<()> {
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
-        .map_err(|_| cannot_open())
-}
-
-/// Windows profile folders already limit access to the user.
-#[cfg(not(unix))]
-fn restrict_access(_: &Path) -> Result<()> {
-    Ok(())
-}
-
 fn collect<T>(
     connection: &Connection,
     sql: &str,
@@ -307,16 +297,17 @@ mod tests {
     #[test]
     fn a_newer_database_is_refused_and_left_alone() {
         let folder = tempfile::tempdir().expect("temp folder");
-        let path = folder.path().join("nested/mail.db");
-        drop(Store::open_unencrypted(&path).expect("creates"));
-        let raw = Connection::open(&path).expect("opens");
-        raw.execute_batch("PRAGMA user_version = 999")
-            .expect("sets");
-        drop(raw);
+        let path = folder.path().join("mail.db");
+        let key = FileKey::new([1; 16], [2; 32]);
+        let store = Store::create(&path, &key).expect("creates");
+        store.pretend_version(999).expect("sets");
+        drop(store);
+        let before = std::fs::read(&path).expect("reads");
         assert_eq!(
-            Store::open_unencrypted(&path).expect_err("refuses").code,
+            Store::open(&path, &key).expect_err("refuses").code,
             "database_newer"
         );
+        assert!(before == std::fs::read(&path).expect("reads"));
     }
 
     #[test]
@@ -324,24 +315,11 @@ mod tests {
         let folder = tempfile::tempdir().expect("temp folder");
         let path = folder.path().join("mail.db");
         std::fs::write(&path, "not a database ".repeat(500)).expect("writes");
+        let key = FileKey::new([1; 16], [2; 32]);
         assert_eq!(
-            Store::open_unencrypted(&path).expect_err("refuses").code,
+            Store::open(&path, &key).expect_err("refuses").code,
             "database_corrupt"
         );
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn the_file_is_private_to_its_owner() {
-        use std::os::unix::fs::PermissionsExt;
-        let folder = tempfile::tempdir().expect("temp folder");
-        let path = folder.path().join("mail.db");
-        let _store = Store::open_unencrypted(&path).expect("creates");
-        let mode = std::fs::metadata(&path)
-            .expect("exists")
-            .permissions()
-            .mode();
-        assert_eq!(mode & 0o777, 0o600);
     }
 
     #[test]

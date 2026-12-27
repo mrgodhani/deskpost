@@ -122,8 +122,8 @@ impl Store {
                 "There is already a mail database, so no new one was made. Restart Sortwren to open it.",
             ));
         }
-        let new = beside(path);
-        remove(&new)?;
+        let new = Store::unfinished(path);
+        Store::remove(&new)?;
         make_private(&new)?;
         let connection = Self::prepare(unlock(&new, key)?)?;
         close(connection)?;
@@ -147,6 +147,19 @@ impl Store {
     }
 }
 
+impl Store {
+    /// Where a new file is built, before it takes the place of `path`.
+    pub fn unfinished(path: &Path) -> PathBuf {
+        with_suffix(path, ".new")
+    }
+
+    /// Removes a database that is not open, and what SQLite kept beside it.
+    pub fn remove(path: &Path) -> Result<()> {
+        remove_file(path)?;
+        remove_companions(path)
+    }
+}
+
 /// How far a conversion is, for the tests that cut it off.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Step {
@@ -159,8 +172,8 @@ enum Step {
 }
 
 fn convert(path: &Path, key: &FileKey, reached: &dyn Fn(Step)) -> Result<()> {
-    let new = beside(path);
-    remove(&new)?;
+    let new = Store::unfinished(path);
+    Store::remove(&new)?;
     let done = encrypted_copy(path, &new, key, reached).and_then(|()| {
         // Replaces the unencrypted file, which is deleted by that.
         put_in_place(&new, path)?;
@@ -169,7 +182,7 @@ fn convert(path: &Path, key: &FileKey, reached: &dyn Fn(Step)) -> Result<()> {
     });
     if done.is_err() {
         // The next attempt removes it too, so the first error is the one to report.
-        let _ = remove(&new);
+        let _ = Store::remove(&new);
     }
     done
 }
@@ -285,11 +298,6 @@ fn no_room(path: &Path) -> AppError {
     )
 }
 
-/// Where a new file is built.
-fn beside(path: &Path) -> PathBuf {
-    with_suffix(path, ".new")
-}
-
 fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
     let mut name = path.as_os_str().to_owned();
     name.push(suffix);
@@ -350,12 +358,6 @@ fn make_private(path: &Path) -> Result<()> {
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
     options.open(path).map(drop).map_err(file_error)
-}
-
-/// Removes a database and what SQLite kept beside it.
-fn remove(path: &Path) -> Result<()> {
-    remove_file(path)?;
-    remove_companions(path)
 }
 
 fn remove_companions(path: &Path) -> Result<()> {
