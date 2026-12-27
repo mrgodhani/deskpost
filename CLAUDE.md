@@ -16,7 +16,7 @@ Desktop mail app: Tauri 2 (Rust), SQLite, Vue 3 with Pinia, Tailwind CSS 4, Type
 Node 26 (`.nvmrc`), pnpm 12, Rust 1.98 or later.
 
 ```sh
-pnpm dev                # interface in a browser, on sample mail (no Rust); /#welcome shows first run
+pnpm dev                # interface in a browser, on sample mail (no Rust); /#welcome plays first run
 pnpm app                # the desktop app
 pnpm lint && pnpm typecheck && pnpm test
 pnpm test:coverage      # what CI runs; line coverage must stay at 80% or more
