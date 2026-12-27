@@ -5,12 +5,47 @@
 //! there is never a file whose key was not stored.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use sortwren_core::model::AppError;
 use sortwren_core::{DatabaseFile, FileKey, Store};
+use tokio::sync::OnceCell;
 
-use crate::state::no_randomness;
+use crate::state::{Core, Event, no_randomness};
 use crate::vault::{Vault, advice, database_key};
+
+/// The mail on this computer, which is opened when the window asks for it. The
+/// system may want a password first, and the user has to see who is asking.
+pub struct Mailbox {
+    pub path: PathBuf,
+    vault: Vault,
+    core: OnceCell<Arc<Core>>,
+}
+
+impl Mailbox {
+    pub fn new(path: PathBuf, vault: Vault) -> Self {
+        Self {
+            path,
+            vault,
+            core: OnceCell::new(),
+        }
+    }
+
+    /// Opens the mail once, however often and from wherever it is asked for.
+    /// After a failure it can be asked for again.
+    pub async fn open(
+        &self,
+        emit: impl Fn(Event) + Send + Sync + 'static,
+    ) -> Result<Arc<Core>, AppError> {
+        let core = self.core.get_or_try_init(|| async {
+            let store = open(&self.path, &self.vault).await?;
+            // A message cut off by the last exit is shown as failed, never sent twice.
+            store.recover_outbox()?;
+            Ok(Core::new(store, self.vault.clone(), emit))
+        });
+        core.await.cloned()
+    }
+}
 
 /// Opens the mail database. Makes it on the first start, and encrypts one from
 /// a version that did not.

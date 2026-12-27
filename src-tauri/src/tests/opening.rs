@@ -2,12 +2,13 @@
 //! found again.
 
 use std::path::Path;
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use sortwren_core::{DatabaseFile, FileKey, Store};
 
 use super::{Memory, account};
-use crate::opening::open;
+use crate::opening::{Mailbox, open};
 use crate::state::lock;
 use crate::vault::{Vault, database_key};
 
@@ -235,4 +236,21 @@ async fn the_key_is_in_no_file_and_no_error() {
     .unwrap();
     let error = open(&path, &vault).await.unwrap_err();
     assert!(!format!("{error:?}").contains(&digits));
+}
+
+#[tokio::test]
+async fn asking_twice_opens_once_and_a_failure_can_be_repeated() {
+    let folder = tempfile::tempdir().unwrap();
+    let memory = Memory::default();
+    let path = folder.path().join("mail.db");
+    let mailbox = Mailbox::new(path.clone(), Vault::new(memory.clone()));
+    memory.locked.store(true, Ordering::SeqCst);
+    let (a, b) = tokio::join!(mailbox.open(|_| {}), mailbox.open(|_| {}));
+    assert!(a.is_err() && b.is_err());
+    memory.locked.store(false, Ordering::SeqCst);
+
+    let (a, b) = tokio::join!(mailbox.open(|_| {}), mailbox.open(|_| {}));
+    let (a, b) = (a.unwrap(), b.unwrap());
+    assert!(Arc::ptr_eq(&a, &b));
+    assert_eq!(memory.names(), [key_name(&path)]);
 }

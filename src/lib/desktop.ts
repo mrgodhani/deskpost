@@ -5,6 +5,7 @@ import type { Backend } from './api'
 /** Calls the Rust commands in src-tauri/src/commands.rs. */
 export const desktopBackend: Backend = {
   sample: false,
+  openMail: () => invoke('mail_open'),
   accounts: () => invoke('accounts_list'),
   presets: () => invoke('account_presets'),
   accountPresetFor: (email, provider) => invoke('account_preset_for', { email, provider }),

@@ -47,6 +47,8 @@ const ui = useUi()
 const panes = usePanes()
 const phase = ref<'starting' | 'welcome' | 'ready' | 'failed'>('starting')
 const failure = ref('')
+/** Opening takes a moment only when the database is converted, or the system asks for a password. */
+const slow = ref(false)
 const sample = ref(false)
 const list = ref<InstanceType<typeof ThreadList>>()
 const reader = ref<InstanceType<typeof Reader>>()
@@ -74,7 +76,11 @@ async function boot() {
   stops = []
   const api = useBackend()
   sample.value = api.sample
+  slow.value = false
+  const timer = setTimeout(() => (slow.value = true), 1000)
   try {
+    // Nothing else has an answer before this has.
+    await api.openMail()
     await settings.load()
     stops = await Promise.all([
       api.on('mail-changed', () => void mail.changed()),
@@ -92,6 +98,8 @@ async function boot() {
   } catch (error) {
     failure.value = toAppError(error).message
     phase.value = 'failed'
+  } finally {
+    clearTimeout(timer)
   }
 }
 
@@ -231,7 +239,16 @@ onBeforeUnmount(() => {
       '--list-width': `${panes.widths.list}px`,
     }"
   >
-    <div v-if="phase === 'failed'" class="grid h-full place-items-center p-10 text-center">
+    <!-- Here from the start, as a screen reader announces only what changes in it. -->
+    <div
+      v-if="phase === 'starting'"
+      role="status"
+      class="grid h-full place-items-center text-ink-2"
+      data-tauri-drag-region
+    >
+      {{ slow ? 'Opening your mail' : '' }}
+    </div>
+    <div v-else-if="phase === 'failed'" class="grid h-full place-items-center p-10 text-center">
       <div>
         <h1 class="text-lg font-semibold">Sortwren could not open your mail</h1>
         <p class="selectable mt-1 max-w-md text-ink-2">{{ failure }}</p>

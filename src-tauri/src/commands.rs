@@ -11,11 +11,20 @@ use tauri_plugin_opener::OpenerExt;
 
 use crate::auth::preset_for_address;
 use crate::mailview::check_external;
+use crate::opening::Mailbox;
 use crate::state::{Core, Event, lock, now};
 use crate::{downloads, sync};
 
 type Shared<'a> = State<'a, Arc<Core>>;
 type Answer<T> = Result<T, AppError>;
+
+// ---------- Starting ----------
+
+/// Comes before every other command. They fail until this has succeeded.
+#[tauri::command]
+pub async fn mail_open(app: AppHandle) -> Answer<()> {
+    crate::open_mail(&app).await
+}
 
 // ---------- Accounts ----------
 
@@ -343,14 +352,14 @@ pub fn settings_save(core: Shared<'_>, settings: Settings) -> Answer<()> {
 }
 
 #[tauri::command(async)]
-pub fn data_info(app: AppHandle, path: State<'_, crate::Database>) -> DataInfo {
+pub fn data_info(app: AppHandle, mailbox: State<'_, Mailbox>) -> DataInfo {
     let size = |suffix: &str| {
-        let mut file = path.0.clone().into_os_string();
+        let mut file = mailbox.path.clone().into_os_string();
         file.push(suffix);
         std::fs::metadata(file).map_or(0, |meta| meta.len())
     };
     DataInfo {
-        path: path.0.display().to_string(),
+        path: mailbox.path.display().to_string(),
         bytes: size("") + size("-wal"),
         version: app.package_info().version.to_string(),
     }
