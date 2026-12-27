@@ -121,7 +121,7 @@ defineExpose({
       <Btn variant="ghost" @click="mail.close()"><ArrowLeft aria-hidden="true" />Back to list</Btn>
     </div>
     <Toolbar
-      v-if="mail.checked.size || mail.openId !== null"
+      v-if="mail.openId !== null"
       ref="toolbar"
       :class="compose.docked && 'short:hidden'"
       @unsubscribe="confirming = true"

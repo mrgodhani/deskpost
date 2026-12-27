@@ -136,6 +136,129 @@ describe('the header of the list', () => {
   })
 })
 
+describe('the actions for a selection', () => {
+  const names = (scope: Element) =>
+    [...scope.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))
+  const focus = () => document.activeElement!.getAttribute('aria-label')
+  const key = async (name: string) => {
+    document.activeElement!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }),
+    )
+    await settle()
+  }
+  const refused = { code: 'internal', message: 'The list is out of reach.', retryable: true }
+
+  it.each([
+    ['inbox', ['Archive', 'Delete', 'Mark as junk', 'Snooze']],
+    ['archive', ['Move to Inbox', 'Delete', 'Mark as junk', 'Snooze']],
+    ['trash', ['Move to Inbox', 'Delete for good']],
+    ['junk', ['Move to Inbox', 'Delete for good']],
+  ] as const)('are in the list and nowhere else (%s)', async (place, first) => {
+    const { mail } = await select(0)
+    const some = mail.threads.slice(0, 3).map((t) => t.id)
+    const [archive, trash, junk] = [
+      { type: 'archive' },
+      { type: 'delete' },
+      { type: 'junk' },
+    ] as const
+    if (place !== 'inbox') await mail.apply({ archive, trash, junk }[place], { ids: some })
+    mail.go(place)
+    await settle()
+    const [a, b] = mail.threads.map((t) => t.id)
+    await mail.open(a!)
+    mail.toggle(b!)
+    await settle()
+    expect(region('Conversations').contains(bar())).toBe(true)
+    const here = names(bar())
+    expect(here).toEqual([
+      ...first,
+      expect.stringMatching(/Favourite/),
+      expect.stringMatching(/^Mark as (un)?read$/),
+      'Change category',
+    ])
+    for (const name of here) expect(names(region('Reading pane'))).not.toContain(name)
+  })
+  it('are one Tab stop, with arrows inside it', async () => {
+    const { mail } = await select(2)
+    const stops = () => [...bar().querySelectorAll('button')].filter((b) => b.tabIndex === 0)
+    expect(stops()).toHaveLength(1)
+    stops()[0]!.focus()
+    expect(focus()).toBe('Archive')
+    await key('ArrowLeft')
+    expect(focus()).toBe('Change category')
+    await key('ArrowRight')
+    await key('ArrowRight')
+    expect(focus()).toBe('Delete')
+    await key('End')
+    expect(focus()).toBe('Change category')
+    await key('Home')
+    expect(focus()).toBe('Archive')
+    await key('ArrowRight')
+    await key('ArrowRight')
+    expect(stops()).toEqual([document.activeElement])
+    // Trash has no such button, so the stop falls back to one that is there.
+    await mail.apply({ type: 'delete' })
+    mail.go('trash')
+    await settle()
+    mail.toggle(mail.threads[0]!.id)
+    await settle()
+    expect(stops()).toHaveLength(1)
+  })
+  it.each([
+    ['h', 'Snooze until'],
+    ['l', 'Category'],
+  ])('open one menu with %s, though a message is open', async (name, label) => {
+    const { mail } = await select(2, 1)
+    await mail.open(mail.threads[0]!.id)
+    await settle()
+    await press(name)
+    expect(document.querySelectorAll('[role=menu]')).toHaveLength(1)
+    expect(region(label).contains(document.activeElement)).toBe(true)
+    const button = control(name === 'h' ? 'Snooze' : 'Change category', bar())
+    expect(button.attributes('aria-expanded')).toBe('true')
+  })
+  it('wait while the list cannot be shown', async () => {
+    const { api, mail, ids } = await select(2)
+    const threads = api.threads
+    api.threads = () => Promise.reject(refused)
+    ;(control('Archive', bar()).element as HTMLElement).focus()
+    await mail.refresh()
+    await settle()
+    expect(region('Conversations').textContent).toContain('2 selected')
+    expect(names(bar()).length).toBeGreaterThan(0)
+    expect([...bar().querySelectorAll('button')].every((b) => b.disabled)).toBe(true)
+    expect(control('Select all shown').attributes('disabled')).toBeDefined()
+    expect(document.activeElement!.textContent!.trim()).toBe('Clear')
+    const apply = vi.spyOn(api, 'apply')
+    for (const name of ['e', 's', 'u', 'h', 'l']) await press(name)
+    expect(apply).not.toHaveBeenCalled()
+    expect(document.querySelector('[role=menu]')).toBeNull()
+
+    // Still so while it loads again. Then what has left the list is let go.
+    let load = () => {}
+    api.threads = async (q) => {
+      await new Promise<void>((done) => (load = done))
+      const page = await threads(q)
+      return { ...page, items: page.items.filter((t) => t.id !== ids[0]) }
+    }
+    await click('Try again', region('Conversations'))
+    expect(region('Conversations').textContent).toContain('2 selected')
+    expect([...bar().querySelectorAll('button')].every((b) => b.disabled)).toBe(true)
+    load()
+    await settle()
+    expect([...mail.checked]).toEqual([ids[1]])
+    expect([...bar().querySelectorAll('button')].some((b) => b.disabled)).toBe(false)
+  })
+  it('can still be let go when the list cannot be shown', async () => {
+    const { api, mail } = await select(2)
+    api.threads = () => Promise.reject(refused)
+    await mail.refresh()
+    await settle()
+    await click('Clear')
+    expect(mail.checked.size).toBe(0)
+  })
+})
+
 describe('undo of an action on a selection', () => {
   it('selects the mail again that comes back', async () => {
     const { mail, ids } = await select(3)

@@ -18,6 +18,7 @@ const panes = usePanes()
 const ui = useUi()
 const scroller = ref<HTMLElement>()
 const searchBox = ref<HTMLInputElement>()
+const bar = ref<InstanceType<typeof SelectionBar>>()
 const text = ref(mail.search)
 let timer: ReturnType<typeof setTimeout> | undefined
 
@@ -162,7 +163,11 @@ function focusSearch() {
   searchBox.value?.focus()
   searchBox.value?.select()
 }
-defineExpose({ focusSearch })
+defineExpose({
+  focusSearch,
+  snooze: () => bar.value?.snooze(),
+  categorize: () => bar.value?.categorize(),
+})
 </script>
 
 <template>
@@ -172,7 +177,7 @@ defineExpose({ focusSearch })
     :class="panes.layout === 'one' ? 'min-h-0 flex-1' : 'shrink-0'"
     aria-label="Conversations"
   >
-    <SelectionBar v-if="mail.checked.size" />
+    <SelectionBar v-if="mail.checked.size" ref="bar" />
     <header v-else class="border-b border-line px-3 pt-3 pb-2.5">
       <div class="flex h-9 items-center gap-2 pl-1" data-tauri-drag-region>
         <MailboxesButton />

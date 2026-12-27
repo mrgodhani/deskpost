@@ -106,6 +106,9 @@ function openLink() {
   if (url) useBackend().openExternal(url).catch(ui.reportError)
 }
 
+/** Where the buttons are for what an action is for. */
+const shown = () => (actions.bulk ? list.value : reader.value)
+
 const run: Record<CommandId, () => unknown> = {
   reply: () => compose.respond('reply'),
   replyAll: () => compose.respond('replyAll'),
@@ -113,10 +116,10 @@ const run: Record<CommandId, () => unknown> = {
   archive: () => mail.apply({ type: 'archive' }),
   delete: () => mail.apply({ type: 'delete' }),
   junk: () => mail.apply({ type: 'junk' }),
-  snooze: () => reader.value?.snooze(),
+  snooze: () => shown()?.snooze(),
   favourite: () => actions.flipFavourite(),
   unread: () => actions.flipUnread(),
-  categorize: () => reader.value?.categorize(),
+  categorize: () => shown()?.categorize(),
   askAi: () => mail.openId !== null && ai.open(mail.openId),
   undo: () => ui.undo(),
   next: () => mail.step(1),
