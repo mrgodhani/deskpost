@@ -1,4 +1,4 @@
-import type { Address, AiProvider, AiTask, Category, Rule, SortReason } from '../types'
+import type { Address, AiPreview, AiProvider, AiTask, Category, Rule, SortReason } from '../types'
 import facts from './facts.json'
 import mail from './mail.json'
 
@@ -59,8 +59,7 @@ export interface SampleRequest {
   payload: string
   messageCount: number
   wordCount: number
-  redactedEmails: number
-  redactedPhones: number
+  hidden: AiPreview['hidden']
   estimatedInputTokens: number
   estimatedCostUsd: number | null
 }
@@ -69,8 +68,8 @@ export interface SampleFacts {
   /** One for each thread, in the same order. */
   sorted: ({ categoryId: string; reason: SortReason } | null)[]
   providers: ProviderFacts[]
-  /** The fixed instructions, with and without the note about hidden details. */
-  instructions: Record<AiTask, { redacted: string; plain: string }>
+  /** The fixed instructions. */
+  instructions: Record<AiTask, string>
   /** Complete requests, which the tests compare with what the sample mailbox shows. */
   requests: SampleRequest[]
 }

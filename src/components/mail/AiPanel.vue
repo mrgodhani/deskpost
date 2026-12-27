@@ -4,7 +4,7 @@ import { computed, nextTick, onBeforeUnmount, ref, useId } from 'vue'
 import { restoreFocus } from '@/lib/focus'
 import { cost, plural } from '@/lib/format'
 import { SUPPORT_EMAIL, reportBody } from '@/lib/support'
-import type { AiPreview } from '@/lib/types'
+import type { AiPreview, HiddenKind } from '@/lib/types'
 import { useAi } from '@/stores/ai'
 import { useCompose } from '@/stores/compose'
 import { useMail } from '@/stores/mail'
@@ -29,14 +29,22 @@ const suggested = computed(() => {
   const { categoryId, reason } = ai.stage.result
   return { category: categoryId ? mail.categoryById.get(categoryId) : undefined, reason }
 })
+const hidden: Record<HiddenKind, (n: number) => string> = {
+  email: (n) => plural(n, 'email address', 'email addresses'),
+  phone: (n) => plural(n, 'phone number'),
+  card: (n) => plural(n, 'card number'),
+  bankAccount: (n) => plural(n, 'bank account'),
+  identityNumber: (n) => plural(n, 'identity number'),
+  birthDate: (n) => plural(n, 'date of birth', 'dates of birth'),
+  password: (n) => plural(n, 'password'),
+  key: (n) => plural(n, 'key'),
+  signInCode: (n) => plural(n, 'sign-in code'),
+  link: (n) => `details in ${plural(n, 'link')}`,
+}
+/** Never sounds complete, because names and much else cannot be recognised. */
 const removed = computed(() => {
-  const p = preview.value
-  if (!p) return ''
-  const parts = [
-    p.redactedEmails && plural(p.redactedEmails, 'email address', 'email addresses'),
-    p.redactedPhones && plural(p.redactedPhones, 'phone number'),
-  ].filter(Boolean)
-  return parts.length ? parts.join(', ') : 'Nothing'
+  const parts = preview.value?.hidden.map((h) => hidden[h.kind](h.count)) ?? []
+  return `${parts.join(', ') || 'Nothing recognised'}. Sortwren can miss some.`
 })
 const verb = {
   summarize: 'Send and summarise',

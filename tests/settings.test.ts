@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Backend } from '@/lib/api'
 import { FACTS } from '@/lib/sample/mail'
-import type { Account, AiLogEntry } from '@/lib/types'
+import type { Account, AiLogEntry, AiPreview } from '@/lib/types'
 import { useAi } from '@/stores/ai'
 import { useCompose } from '@/stores/compose'
 import { useMail } from '@/stores/mail'
@@ -64,7 +64,7 @@ describe('AI consent', () => {
     await press('i')
     await click('Summarise')
     expect(text()).toContain('What goes to OpenAI')
-    expect(text()).toContain('2 email addresses, 1 phone number')
+    expect(text()).toContain('2 email addresses, 1 phone number. Sortwren can miss some.')
     await click('Read the full text')
     expect(document.querySelector('pre')!.textContent).not.toContain('priya@nairlegal.example')
     expect(run).not.toHaveBeenCalled()
@@ -135,6 +135,34 @@ describe('AI consent', () => {
     )
     // In the bar that stays in view while the text above it scrolls.
     expect(reminder.parentElement!.contains(control(send).element)).toBe(true)
+  })
+  it.each<[AiPreview['hidden'], string]>([
+    [[], 'Nothing recognised. Sortwren can miss some.'],
+    [
+      [
+        { kind: 'email', count: 2 },
+        { kind: 'card', count: 1 },
+        { kind: 'link', count: 3 },
+      ],
+      '2 email addresses, 1 card number, details in 3 links. Sortwren can miss some.',
+    ],
+    [
+      (
+        ['bankAccount', 'identityNumber', 'birthDate', 'password', 'key', 'signInCode'] as const
+      ).map((kind) => ({ kind, count: 2 })),
+      '2 bank accounts, 2 identity numbers, 2 dates of birth, 2 passwords, 2 keys, 2 sign-in codes. Sortwren can miss some.',
+    ],
+  ])('names what was hidden: %j', async (hidden, expected) => {
+    const { api } = await start()
+    const prepare = api.prepareAi
+    api.prepareAi = async (ask) => ({ ...(await prepare(ask)), hidden })
+    await addKey('Anthropic')
+    await askAi()
+    await click('Summarise')
+    const label = [...panel().querySelectorAll('dt')].find(
+      (d) => d.textContent === 'Removed first',
+    )!
+    expect(label.nextElementSibling!.textContent).toBe(expected)
   })
   it('turns a draft into an editable reply and never sends it', async () => {
     const { api } = await start()
@@ -248,6 +276,16 @@ describe('AI consent', () => {
     await addKey('OpenAI')
     await click('Remove')
     expect((await api.aiProviders()).every((p) => !p.hasKey)).toBe(true)
+  })
+  it('says what is replaced before a request, and what stays', async () => {
+    await start()
+    await show('ai')
+    expect(text()).toContain(
+      'Email addresses and phone numbers are replaced on this computer before a request is sent. Card numbers, bank accounts, identity numbers, dates of birth, passwords, keys and sign-in codes are always replaced when Sortwren recognises them. Names and everything else in the message stay.',
+    )
+    expect(text()).toContain(
+      'Mail that Sortwren recognises as being about sign-in codes or passwords is left out.',
+    )
   })
   it('sorts automatically only with the provider that was agreed to', async () => {
     const { api } = await start()

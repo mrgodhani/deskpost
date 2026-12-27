@@ -1,9 +1,35 @@
 use serde_json::Value;
-use sortwren_core::model::{AiProvider, AiTask};
+use sortwren_core::model::{AiPreview, AiProvider, AiTask, HiddenKind};
 
 use super::*;
 use crate::prompt::budget;
 use crate::{Prepared, describe, prepare};
+
+/// A detail as it stands in a mail, and the parts that must not be sent.
+const SENSITIVE: [(&str, &[&str]); 10] = [
+    ("Card 4111 1111 1111 1111", &["4111", "1111"]),
+    (
+        "IBAN DE89 3704 0044 0532 0130 00",
+        &["DE89", "3704", "0130"],
+    ),
+    (
+        "Transit 00012, institution 003, account 7654321",
+        &["00012", "003", "7654321"],
+    ),
+    (
+        "SIN 046 454 286 or SSN 078-05-1120",
+        &["454", "078", "1120"],
+    ),
+    ("Date of birth: 12 March 1980", &["March", "1980"]),
+    ("Your verification code is 481920", &["481920"]),
+    ("Password: Winter-2026!", &["Winter-2026"]),
+    ("PIN: 7391", &["7391"]),
+    ("API key: 12ab34cd56", &["12ab34cd56"]),
+    (
+        "https://bank.example/reset?token=9f8a77c2",
+        &["?token", "9f8a77c2"],
+    ),
+];
 
 fn prepared(provider: AiProvider, task: AiTask, redact: bool) -> Prepared {
     prepare(&sample(task), &settings(provider), redact, NOW).unwrap()
@@ -135,14 +161,19 @@ fn redaction_reaches_every_part_of_the_body() {
     }
 }
 
+fn counts(preview: &AiPreview) -> Vec<(HiddenKind, u32)> {
+    preview.hidden.iter().map(|h| (h.kind, h.count)).collect()
+}
+
 #[test]
 fn counts_distinct_redactions() {
+    use HiddenKind::{Email, Phone};
     let preview = prepared(AiProvider::Openai, AiTask::Summarize, true).preview;
     // Ana, Sam and accounts; the landline and the mobile.
-    assert_eq!((preview.redacted_emails, preview.redacted_phones), (3, 2));
+    assert_eq!(counts(&preview), [(Email, 3), (Phone, 2)]);
     let preview = prepared(AiProvider::Openai, AiTask::DraftReply, true).preview;
     // The instruction adds one of each.
-    assert_eq!((preview.redacted_emails, preview.redacted_phones), (4, 3));
+    assert_eq!(counts(&preview), [(Email, 4), (Phone, 3)]);
 }
 
 #[test]
@@ -150,8 +181,71 @@ fn without_redaction_the_details_are_sent_and_shown() {
     let prepared = prepared(AiProvider::Openai, AiTask::Summarize, false);
     assert!(input(&prepared).contains("Ana Reyes <ana@reyes.example>"));
     assert!(prepared.preview.payload.contains("020 7946 0958"));
-    assert_eq!(prepared.preview.redacted_emails, 0);
-    assert!(!prepared.preview.payload.contains("placeholders"));
+    assert_eq!(prepared.preview.hidden, []);
+}
+
+/// The sample with `detail` in every place that mail or the user can fill.
+fn with_detail(task: AiTask, detail: &str) -> AskContext {
+    let mut context = sample(task);
+    for message in &mut context.thread.messages {
+        message.text = format!("Hello,\n{detail}\nBye");
+        message.subject = format!("About {detail} again");
+        message.from = address(detail, "ana@reyes.example");
+        message.to = vec![address(detail, "sam@okafor.example")];
+        message.cc = message.to.clone();
+        message.attachments = vec![Attachment {
+            id: 3,
+            filename: format!("{detail} scan.pdf"),
+            mime_type: "application/pdf".into(),
+            size: 1,
+            inline: false,
+        }];
+    }
+    context.categories[0].name = detail.into();
+    context.categories[1].description = detail.into();
+    context.instruction = Some(format!("Send them {detail} please"));
+    context.user_name = detail.into();
+    context
+}
+
+#[test]
+fn sensitive_details_never_leave_whatever_the_setting() {
+    for (detail, secrets) in SENSITIVE {
+        for task in TASKS {
+            for contacts in [true, false] {
+                let context = with_detail(task, detail);
+                let settings = settings(AiProvider::Openai);
+                let prepared = prepare(&context, &settings, contacts, NOW).unwrap();
+                let sent = String::from_utf8(prepared.body.clone()).unwrap();
+                for secret in secrets {
+                    assert!(!sent.contains(secret), "{task:?} sends {secret}: {sent}");
+                    assert!(!prepared.preview.payload.contains(secret), "{secret}");
+                }
+            }
+        }
+    }
+}
+
+/// A huge text is cut before details are hidden. Links that get shorter bring
+/// the place of that cut into the request.
+#[test]
+fn a_cut_through_a_detail_does_not_send_it() {
+    let link = |length: usize| format!("https://x.example/?{}\n", "k".repeat(length - 20));
+    for back in 0..40 {
+        let mut context = sample(AiTask::Categorize);
+        context.thread.messages.truncate(1);
+        context.thread.messages[0].text = format!(
+            "{}{}481920 is your verification code\n{}",
+            link(500).repeat(budget(AiTask::Categorize) * 8 / 500 - 1),
+            link(500 - back),
+            "word ".repeat(1_000)
+        );
+        let settings = settings(AiProvider::Openai);
+        let input = input(&prepare(&context, &settings, true, NOW).unwrap());
+        assert!(!input.contains("481920"), "{back}");
+        assert!(input.matches("[link details hidden]").count() > 80);
+        assert!(input.contains("Note: message 1 is long, so the end of it was left out."));
+    }
 }
 
 #[test]

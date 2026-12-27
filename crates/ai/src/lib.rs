@@ -8,6 +8,7 @@ mod http;
 mod price;
 mod prompt;
 mod redact;
+mod sensitive;
 mod wire;
 
 #[cfg(test)]
@@ -42,6 +43,17 @@ pub struct AskContext {
     pub categories: Vec<Category>,
     /// May be empty. Left out when sorting, which does not need it.
     pub user_name: String,
+}
+
+/// Whether any message lets someone in: with a sign-in code or link, a
+/// password reset, a password or a key. Such mail is never sorted
+/// automatically, as nobody would see the request first.
+pub fn lets_someone_in(thread: &ThreadDetail) -> bool {
+    thread.messages.iter().any(|message| {
+        [&message.subject, &message.text]
+            .into_iter()
+            .any(|text| sensitive::lets_someone_in(&prompt::visible(text)))
+    })
 }
 
 /// A request that is ready to send. The bytes cannot be changed after the
@@ -143,7 +155,8 @@ pub fn prepare(
     let mut redactor = Redactor::new(redact);
     let prompt = prompt::build(context, &mut redactor, now);
     let body = wire::body(provider, model, context.task, &prompt.system, &prompt.input)?;
-    let (redacted_emails, redacted_phones) = redactor.counts(&prompt.input);
+    let hidden = redactor.hidden(&prompt.input);
+    redactor.finish();
     let payload = format!(
         "INSTRUCTIONS TO THE MODEL\n\n{}\n\nREQUEST AND EMAIL\n\n{}\n\nSETTINGS SENT WITH THE REQUEST\n\n{}\n\nYour {} key is sent too, in a request header.\n",
         prompt.system, prompt.input, body.settings, info.name
@@ -161,8 +174,7 @@ pub fn prepare(
             model: model.to_string(),
             message_count: prompt.message_count,
             word_count: prompt.word_count,
-            redacted_emails,
-            redacted_phones,
+            hidden,
             payload,
             estimated_input_tokens,
             estimated_cost_usd: price::estimate_cost(

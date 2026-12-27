@@ -32,8 +32,7 @@ describe('the sample mailbox says what the app says', () => {
       expect(preview).toMatchObject({
         messageCount: expected.messageCount,
         wordCount: expected.wordCount,
-        redactedEmails: expected.redactedEmails,
-        redactedPhones: expected.redactedPhones,
+        hidden: expected.hidden,
         estimatedInputTokens: expected.estimatedInputTokens,
       })
     },
