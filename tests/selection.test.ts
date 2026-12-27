@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { useActions } from '@/stores/actions'
 import { useAi } from '@/stores/ai'
+import { useCompose } from '@/stores/compose'
 import { useMail } from '@/stores/mail'
 import { click, control, press, region, settle, start, text } from './helpers'
 
@@ -364,6 +365,83 @@ describe('the message, while others are selected', () => {
     await settle()
     expect(document.querySelector('[role=menu]')).toBeNull()
     expect(document.activeElement).not.toBe(document.body)
+  })
+})
+
+describe('a reply under its conversation', () => {
+  const reply = () => document.querySelector<HTMLElement>('section[aria-label=Reply]')!
+  const typed = () => (control('Message', reply()).element as HTMLTextAreaElement).value
+  const width = async (to: number) => {
+    vi.stubGlobal('innerWidth', to)
+    dispatchEvent(new Event('resize'))
+    await settle()
+  }
+  /** Answers the first conversation, then leaves the reply for the list. */
+  async function answering() {
+    const { api } = await start()
+    const mail = useMail()
+    const open = mail.threads[0]!.id
+    await mail.open(open)
+    await press('r')
+    await control('Message').setValue('Half a sentence')
+    const row = document.querySelector<HTMLElement>('[data-row] > button')!
+    row.focus()
+    return { api, mail, open, row, others: mail.threads.slice(1, 3).map((t) => t.id) }
+  }
+
+  it('stays there when others are selected', async () => {
+    const { mail, row, others } = await answering()
+    others.forEach(mail.toggle)
+    await settle()
+    expect(useCompose().docked).toBe(true)
+    expect(document.activeElement).toBe(row)
+    mail.checked = new Set()
+    await settle()
+    expect(region('Reading pane').contains(reply())).toBe(true)
+    expect(typed()).toBe('Half a sentence')
+    expect(document.activeElement).toBe(row)
+  })
+  it('floats when an action takes its conversation away', async () => {
+    const { mail, open, others } = await answering()
+    ;[open, ...others].forEach(mail.toggle)
+    await press('e')
+    expect(mail.openId).toBeNull()
+    expect(region('Reading pane').contains(reply())).toBe(false)
+    expect(typed()).toBe('Half a sentence')
+    expect(reply().contains(document.activeElement)).toBe(false)
+  })
+  it('floats in one column until the selection ends', async () => {
+    const { mail, row, others } = await answering()
+    await width(640)
+    others.forEach(mail.toggle)
+    await settle()
+    expect(region('Reading pane').contains(reply())).toBe(false)
+    expect(typed()).toBe('Half a sentence')
+    expect(document.activeElement).toBe(row)
+    mail.checked = new Set()
+    await settle()
+    expect(region('Reading pane').contains(reply())).toBe(true)
+    expect(typed()).toBe('Half a sentence')
+    expect(reply().contains(document.activeElement)).toBe(false)
+    vi.unstubAllGlobals()
+  })
+  it('keeps the focus when it moves while being written', async () => {
+    const { mail, others } = await answering()
+    others.forEach(mail.toggle)
+    await width(640)
+    ;(control('Message', reply()).element as HTMLElement).focus()
+    mail.checked = new Set()
+    await settle()
+    expect(region('Reading pane').contains(reply())).toBe(true)
+    expect(document.activeElement).toBe(control('Message', reply()).element)
+    vi.unstubAllGlobals()
+  })
+  it('takes the focus when it is opened, as before', async () => {
+    const { mail, others } = await answering()
+    await useCompose().close()
+    await mail.open(others[0]!)
+    await press('r')
+    expect(document.activeElement).toBe(control('Message', reply()).element)
   })
 })
 
