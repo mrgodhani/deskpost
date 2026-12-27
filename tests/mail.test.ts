@@ -720,11 +720,12 @@ describe('writing', () => {
 })
 
 describe('starting', () => {
-  it('welcomes a new person and lets them look around first', async () => {
+  it('welcomes a new person, and offers them nothing but their own mail', async () => {
     await start({}, { empty: true })
     expect(text()).toContain('All your email, sorted on your own computer')
-    await click('Look around with sample mail')
-    await vi.waitFor(() => expect(text()).toContain('Sample mailbox.'))
+    expect(text()).not.toMatch(/sample|look around/i)
+    await click('Add your first account')
+    expect(text()).toContain('Who provides your email?')
   })
   it('explains a mailbox that will not open, then retries', async () => {
     const { api } = await start({ accounts: () => Promise.reject(offline) })

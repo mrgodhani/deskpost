@@ -4,7 +4,7 @@ import AddAccount from './settings/AddAccount.vue'
 import Btn from './ui/Btn.vue'
 import Logo from './ui/Logo.vue'
 
-const emit = defineEmits<{ sample: []; done: [] }>()
+const emit = defineEmits<{ done: [] }>()
 const adding = ref(false)
 const facts = [
   [
@@ -42,14 +42,9 @@ const facts = [
             <dd class="text-ink-2">{{ text }}</dd>
           </div>
         </dl>
-        <div class="mt-7 flex flex-wrap gap-2">
-          <Btn variant="primary" class="h-9! px-4!" @click="adding = true"
-            >Add your first account</Btn
-          >
-          <Btn variant="ghost" class="h-9!" @click="emit('sample')"
-            >Look around with sample mail</Btn
-          >
-        </div>
+        <Btn variant="primary" class="mt-7 h-9! px-4!" @click="adding = true"
+          >Add your first account</Btn
+        >
       </template>
     </div>
   </main>
