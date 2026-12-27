@@ -156,6 +156,184 @@ describe('acting on mail', () => {
   })
 })
 
+describe('deleting for good', () => {
+  const dialog = () => document.querySelector('dialog')
+
+  /** Starts in Trash with that many conversations in it, newest first. */
+  async function trash(count: number) {
+    const { api } = await start()
+    const mail = useMail()
+    const ids = mail.threads.slice(0, count).map((t) => t.id)
+    await api.apply(ids, { type: 'delete' })
+    mail.go('trash')
+    await settle()
+    const remains = async (id: number) =>
+      api.thread(id).then(
+        () => true,
+        () => false,
+      )
+    return { api, mail, ids, remains }
+  }
+  const ask = () => click('Delete for good', document.querySelector('[role=toolbar]')!)
+
+  it('never turns to the open conversation when the selected one has left Trash', async () => {
+    const { api, mail, ids, remains } = await trash(2)
+    await mail.open(ids[0]!)
+    mail.toggle(ids[1]!)
+    await settle()
+    await ask()
+    expect(dialog()!.textContent).toContain('1 conversation will be removed')
+    // Moved on another device.
+    await api.apply([ids[1]!], { type: 'moveToInbox' })
+    await vi.waitFor(() => expect(mail.threads.some((t) => t.id === ids[1])).toBe(false))
+    await settle()
+    if (dialog()) await click('Delete for good', dialog()!)
+    expect(await remains(ids[0]!)).toBe(true)
+    expect(await remains(ids[1]!)).toBe(true)
+    expect(dialog()).toBeNull()
+    expect(text()).toContain('That mail is no longer in Trash')
+  })
+  it('leaves out a selected conversation that has left Trash, and counts again', async () => {
+    const { api, mail, ids, remains } = await trash(3)
+    mail.toggle(ids[1]!)
+    mail.toggle(ids[2]!)
+    await settle()
+    await ask()
+    expect(dialog()!.textContent).toContain('2 conversations will be removed')
+    await api.apply([ids[1]!], { type: 'moveToInbox' })
+    await vi.waitFor(() => expect(dialog()!.textContent).toContain('1 conversation will be'))
+    await click('Delete for good', dialog()!)
+    expect(await Promise.all(ids.map(remains))).toEqual([true, true, false])
+  })
+  it('deletes what it asked about, whatever is selected by then', async () => {
+    const { mail, ids, remains } = await trash(3)
+    mail.toggle(ids[1]!)
+    await settle()
+    await ask()
+    mail.toggle(ids[1]!)
+    mail.toggle(ids[2]!)
+    await settle()
+    await click('Delete for good', dialog()!)
+    expect(await Promise.all(ids.map(remains))).toEqual([true, false, true])
+  })
+  it('still deletes an open conversation that a search does not list', async () => {
+    const { mail, ids, remains } = await trash(1)
+    await mail.open(ids[0]!)
+    mail.filter({ search: 'zzzz' })
+    await settle()
+    expect(mail.threads).toHaveLength(0)
+    await ask()
+    await mail.refresh()
+    await settle()
+    await click('Delete for good', dialog()!)
+    expect(await remains(ids[0]!)).toBe(false)
+  })
+  it('closes when an action of your own took the mail out of Trash', async () => {
+    const { api, mail, ids, remains } = await trash(1)
+    let finish = () => {}
+    const waiting = new Promise<void>((done) => (finish = done))
+    const apply = api.apply
+    api.apply = async (...args) => {
+      await waiting
+      return apply(...args)
+    }
+    mail.toggle(ids[0]!)
+    await settle()
+    await click('Move to Inbox')
+    await ask()
+    expect(dialog()).not.toBeNull()
+    finish()
+    await vi.waitFor(() => expect(dialog()).toBeNull())
+    expect(await remains(ids[0]!)).toBe(true)
+  })
+  it('keeps the mail when the answer is no', async () => {
+    const { mail, ids, remains } = await trash(1)
+    await mail.open(ids[0]!)
+    await settle()
+    await ask()
+    await click('Keep')
+    expect(dialog()).toBeNull()
+    expect(await remains(ids[0]!)).toBe(true)
+  })
+  it('deletes nothing and says why when one has moved without the list knowing', async () => {
+    const { api, mail, ids, remains } = await trash(2)
+    ids.forEach(mail.toggle)
+    await settle()
+    await ask()
+    const threads = api.threads
+    api.threads = () => Promise.reject(offline)
+    await api.apply([ids[0]!], { type: 'moveToInbox' })
+    await settle()
+    expect(dialog()!.textContent).toContain('2 conversations will be removed')
+    api.threads = threads
+    await click('Delete for good', dialog()!)
+    expect(dialog()).toBeNull()
+    expect(text()).toContain('Nothing was deleted.')
+    expect(await Promise.all(ids.map(remains))).toEqual([true, true])
+  })
+  it('keeps asking about mail that only a filter hides', async () => {
+    const { api, mail, ids } = await trash(1)
+    await api.apply(ids, { type: 'markUnread' })
+    mail.filter({ unread: true })
+    await settle()
+    mail.toggle(ids[0]!)
+    await settle()
+    await ask()
+    // Read on another device.
+    await api.apply(ids, { type: 'markRead' })
+    await vi.waitFor(() => expect(mail.threads).toHaveLength(0))
+    await settle()
+    expect(dialog()!.textContent).toContain('1 conversation will be removed')
+    expect(text()).not.toContain('no longer in Trash')
+  })
+  it('notices that the open conversation has left Trash in the unread list', async () => {
+    const { api, mail, ids } = await trash(1)
+    await api.apply(ids, { type: 'markUnread' })
+    mail.filter({ unread: true })
+    await settle()
+    await mail.open(ids[0]!)
+    await settle()
+    await ask()
+    await api.apply(ids, { type: 'moveToInbox' })
+    await vi.waitFor(() => expect(dialog()).toBeNull())
+    expect(text()).toContain('That mail is no longer in Trash')
+  })
+  it('looks through all of Trash, not only its first page', async () => {
+    const { api, mail, ids } = await trash(3)
+    mail.toggle(ids[2]!)
+    await settle()
+    await ask()
+    const threads = api.threads
+    api.threads = (query) => threads({ ...query, limit: 1 })
+    await mail.refresh()
+    await settle()
+    expect(dialog()!.textContent).toContain('1 conversation will be removed')
+  })
+  it.each([
+    ['the mail is deleted', () => click('Delete for good', dialog()!)],
+    [
+      'the mail has left Trash',
+      (api: Backend, ids: number[]) => api.apply(ids, { type: 'moveToInbox' }),
+    ],
+  ])('gives the focus a place once %s', async (_when, end) => {
+    const { api, mail, ids } = await trash(1)
+    mail.toggle(ids[0]!)
+    await settle()
+    // A click in a browser moves the focus; here it has to be said.
+    const button = [...document.querySelectorAll<HTMLElement>('[role=toolbar] button')].find(
+      (b) => b.getAttribute('aria-label') === 'Delete for good',
+    )!
+    button.focus()
+    await ask()
+    dialog()!.querySelector('button')!.focus()
+    await end(api, ids)
+    await vi.waitFor(() => expect(mail.threads).toHaveLength(0))
+    await settle()
+    expect(dialog()).toBeNull()
+    expect(document.activeElement).toBe(region('Reading pane'))
+  })
+})
+
 describe('finding mail', () => {
   it('searches, filters unread and says when nothing matches', async () => {
     await start()
