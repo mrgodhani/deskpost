@@ -208,7 +208,7 @@ pub struct Attachment {
 pub struct SortReason {
     pub source: SortSource,
     /// Reads after "In Clients because ...", for example
-    /// "you have replied to this sender 14 times".
+    /// "you have written to this sender 14 times".
     pub text: String,
     pub rule_id: Option<i64>,
 }

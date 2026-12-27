@@ -1,5 +1,6 @@
 mod requests;
 mod responses;
+mod sample;
 mod server;
 
 use sortwren_core::model::{

@@ -4,7 +4,7 @@
 
 Effective date: [date]
 
-Sortwren is a desktop mail app published by [legal publisher name], [address] ("we"). Contact: [privacy contact email].
+Sortwren is a desktop mail app published by Meet Godhani ("we"). Contact: the project's [GitHub issues](https://github.com/mrgodhani/sortwren/issues), which are public.
 
 ## In short
 

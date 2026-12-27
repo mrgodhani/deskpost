@@ -22,7 +22,7 @@ macOS 13.3 is the minimum because it is the first version whose built-in WebKit 
 - [ ] **Google sign-in.** See below.
 - [ ] **Microsoft sign-in.** See below.
 - [ ] **Legal reading of the Gemini terms.** They allow only paid services for users in the EEA, Switzerland and the UK, describe the API as "not for consumer use", and bar apps likely to be used by under-18s. Whether that covers an app where each user brings a key is not stated.
-- [ ] **Licence, pricing and download site.** Still undecided in `PRODUCT.md`.
+- [ ] **Download site.** Still undecided in `PRODUCT.md`. The app is free and under the MIT licence (`LICENSE`).
 
 ### Google OAuth
 
