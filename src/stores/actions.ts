@@ -15,15 +15,25 @@ export const useActions = defineStore('actions', () => {
   const ui = useUi()
 
   const bulk = computed(() => mail.checked.size > 0)
-  /** The open conversation can be missing from the list, such as after a search. */
-  const rows = computed(() => {
-    const ids = new Set(mail.targets)
-    const listed = mail.threads.filter((t) => ids.has(t.id))
-    return listed.length ? listed : mail.detail ? [mail.detail.summary] : []
-  })
-  const favourite = computed(() => rows.value.length > 0 && rows.value.every((t) => t.favourite))
-  const unread = computed(() => rows.value.some((t) => t.unread))
-  const snoozed = computed(() => rows.value.some((t) => t.snoozedUntil !== null))
+
+  /** What these conversations are, taken together, and so what to offer for them. */
+  function offer(ids: number[]) {
+    const wanted = new Set(ids)
+    let rows = mail.threads.filter((t) => wanted.has(t.id))
+    // The open conversation can be missing from the list, such as after a search.
+    const open = mail.detail?.summary
+    if (!rows.length && open && wanted.has(open.id)) rows = [open]
+    return {
+      favourite: rows.length > 0 && rows.every((t) => t.favourite),
+      unread: rows.some((t) => t.unread),
+      /** With only some of them snoozed, one new time for all makes sense. */
+      snoozed: rows.length > 0 && rows.every((t) => t.snoozedUntil !== null),
+    }
+  }
+  const offered = computed(() => offer(mail.targets))
+  const favourite = computed(() => offered.value.favourite)
+  const unread = computed(() => offered.value.unread)
+  const snoozed = computed(() => offered.value.snoozed)
   const binned = computed(() => mail.place === 'trash' || mail.place === 'junk')
 
   const flipFavourite = () => mail.apply({ type: favourite.value ? 'unfavourite' : 'favourite' })
@@ -60,5 +70,5 @@ export const useActions = defineStore('actions', () => {
     }
   }
 
-  return { bulk, rows, favourite, unread, snoozed, binned, flipFavourite, flipUnread, can }
+  return { bulk, offer, favourite, unread, snoozed, binned, flipFavourite, flipUnread, can }
 })

@@ -103,6 +103,20 @@ describe('toolbar in a narrow window', () => {
     resize(400)
     await settle()
     expect(bar.querySelector('[aria-label="Forward"]')).toBeNull()
+    const menu = () => document.querySelector('[role=menu]')
+    await click('More actions')
+    expect(menu()).not.toBeNull()
+    // It goes with its button, and does not come back with it.
+    for (const width of [900, 400]) {
+      resize(width)
+      await settle()
+      expect(menu()).toBeNull()
+    }
+    // Nor does it stay for another conversation.
+    await click('More actions')
+    useMail().step(1)
+    await settle()
+    expect(menu()).toBeNull()
     await click('More actions')
     await click(/^Forward/, region('More actions').ownerDocument.querySelector('[role=menu]')!)
     expect(useCompose().draft!.kind).toBe('forward')
@@ -133,6 +147,37 @@ describe('menus and hints', () => {
     await key('Escape')
     expect(document.querySelector('[role=menu]')).toBeNull()
     expect(document.activeElement!.getAttribute('aria-label')).toBe('Change category')
+  })
+  it('says which items are choices and which buttons are switches', async () => {
+    await start()
+    await press('j')
+    const roles = (menu: string) =>
+      new Set([...region(menu).querySelectorAll('button[role]')].map((b) => b.getAttribute('role')))
+    await press('h')
+    expect(roles('Snooze until')).toEqual(new Set(['menuitem']))
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    await settle()
+    await press('l')
+    const chosen = region('Category').querySelectorAll('[role=menuitemradio]')
+    expect(chosen).toHaveLength(useMail().categories.length)
+    expect([...chosen].filter((c) => c.getAttribute('aria-checked') === 'true')).toHaveLength(1)
+    const toolbar = region('Conversation actions')
+    expect(control('Reply', toolbar).attributes('aria-pressed')).toBeUndefined()
+    expect(control('Settings').attributes('aria-pressed')).toBeUndefined()
+    const favourite = () => control(/^(Remove from )?Favourites?$/, toolbar)
+    expect(favourite().attributes('aria-pressed')).toBe('true')
+    await press('s')
+    expect(favourite().attributes('aria-pressed')).toBe('false')
+  })
+  it('sorts future mail only when asked again', async () => {
+    await start()
+    const learn = 'Sort future mail from this sender the same way'
+    await press('j')
+    await press('l')
+    await control(learn).setValue(true)
+    await click('Travel', region('Category'))
+    await press('l')
+    expect((control(learn).element as HTMLInputElement).checked).toBe(false)
   })
   it('closes when the person clicks elsewhere', async () => {
     await start()
