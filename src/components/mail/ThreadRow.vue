@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { Check, Paperclip, Star } from '@lucide/vue'
+import { Paperclip, Star } from '@lucide/vue'
 import { computed } from 'vue'
 import { listDate, participants } from '@/lib/format'
 import type { Category, ThreadSummary } from '@/lib/types'
 import Dot from '../ui/Dot.vue'
+import Tick from '../ui/Tick.vue'
 
 const props = defineProps<{
   thread: ThreadSummary
@@ -67,12 +68,7 @@ const spoken = computed(() =>
       :class="[compact ? 'top-1.25' : 'top-2.25', selecting && 'opacity-100']"
       @click="emit('toggle')"
     >
-      <span
-        class="grid size-4.5 place-items-center rounded border"
-        :class="checked ? 'border-accent bg-accent text-on-accent' : 'border-field-line bg-surface'"
-      >
-        <Check v-if="checked" class="size-3" :stroke-width="3" aria-hidden="true" />
-      </span>
+      <Tick :state="checked" />
     </button>
 
     <div class="pointer-events-none relative flex items-baseline gap-2" aria-hidden="true">

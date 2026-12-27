@@ -124,6 +124,10 @@ const run: Record<CommandId, () => unknown> = {
   select: () => mail.openId !== null && mail.toggle(mail.openId),
   search: () => {
     if (!mail.listPlace) mail.go('inbox')
+    // The field is in the header, which gives way to the selection and, in one
+    // column, to the open conversation.
+    mail.checked = new Set()
+    if (single.value) mail.close()
     void nextTick(() => list.value?.focusSearch())
   },
   goInbox: () => mail.go('inbox'),

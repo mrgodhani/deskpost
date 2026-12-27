@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useVirtualizer } from '@tanstack/vue-virtual'
 import { Search, X } from '@lucide/vue'
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { restoreFocus } from '@/lib/focus'
 import { useMail, type Place } from '@/stores/mail'
 import { usePanes } from '@/stores/panes'
@@ -9,6 +9,7 @@ import { useSettings } from '@/stores/settings'
 import { useUi } from '@/stores/ui'
 import Btn from '../ui/Btn.vue'
 import MailboxesButton from './MailboxesButton.vue'
+import SelectionBar from './SelectionBar.vue'
 import ThreadRow from './ThreadRow.vue'
 
 const mail = useMail()
@@ -76,6 +77,20 @@ function clear() {
   text.value = ''
   mail.filter({ search: '' })
 }
+
+/** What a screen reader hears about the selection. */
+const said = ref('')
+let quiet: ReturnType<typeof setTimeout> | undefined
+watch(
+  () => mail.checked.size,
+  (n) => {
+    clearTimeout(quiet)
+    said.value = n ? `${n.toLocaleString()} selected` : 'Selection cleared'
+    // Long enough to be read out, and gone before anyone comes across it.
+    if (!n) quiet = setTimeout(() => (said.value = ''), 2000)
+  },
+)
+onBeforeUnmount(() => clearTimeout(quiet))
 
 /** The row that Tab stops on: the open one, or the first one in view. */
 const tabStop = computed(() => {
@@ -157,7 +172,8 @@ defineExpose({ focusSearch })
     :class="panes.layout === 'one' ? 'min-h-0 flex-1' : 'shrink-0'"
     aria-label="Conversations"
   >
-    <header class="border-b border-line px-3 pt-3 pb-2.5">
+    <SelectionBar v-if="mail.checked.size" />
+    <header v-else class="border-b border-line px-3 pt-3 pb-2.5">
       <div class="flex h-9 items-center gap-2 pl-1" data-tauri-drag-region>
         <MailboxesButton />
         <h1 class="truncate text-lg font-semibold tracking-tight">{{ title }}</h1>
@@ -204,32 +220,8 @@ defineExpose({ focusSearch })
       </div>
     </header>
 
-    <div
-      v-if="mail.checked.size"
-      class="@container flex items-center gap-1 border-b border-line bg-accent-soft py-1 pr-2 pl-4 text-sm whitespace-nowrap"
-    >
-      <span class="font-medium text-accent-ink"
-        >{{ mail.checked.size.toLocaleString() }}
-        <span class="@max-[21rem]:hidden">{{
-          mail.checked.size === 1 ? 'conversation' : 'conversations'
-        }}</span>
-        selected</span
-      >
-      <button
-        type="button"
-        class="ml-auto h-7 rounded-md px-2 font-medium text-accent-ink hover:bg-hover"
-        @click="mail.toggleAll()"
-      >
-        {{ mail.checked.size === mail.threads.length ? 'Select none' : 'Select all shown' }}
-      </button>
-      <button
-        type="button"
-        class="h-7 rounded-md px-2 font-medium text-accent-ink hover:bg-hover"
-        @click="mail.checked = new Set()"
-      >
-        Clear
-      </button>
-    </div>
+    <!-- Outside the bar, because a region that arrives already filled is often not read out. -->
+    <p class="sr-only" role="status">{{ said }}</p>
 
     <div ref="scroller" class="min-h-0 flex-1 overflow-y-auto" :aria-busy="mail.loading">
       <div v-if="mail.listError" class="px-6 py-14 text-center">
