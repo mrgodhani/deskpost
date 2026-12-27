@@ -1,6 +1,8 @@
 /// The interface may call these and nothing else. Each one also needs an
 /// `allow-<name>` line in capabilities/main.json.
 const COMMANDS: &[&str] = &[
+    "mail_open",
+    "mail_start_over",
     "accounts_list",
     "account_presets",
     "account_preset_for",

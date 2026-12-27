@@ -1,0 +1,320 @@
+//! Erasing everything, the keys to older copies included.
+
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex};
+
+use sortwren_core::model::*;
+use sortwren_core::{DatabaseFile, FileKey, Store};
+
+use super::{Memory, account, app};
+use crate::opening::{Mailbox, open};
+use crate::state::{Core, lock};
+use crate::vault::{Vault, ai_key, database_key, mail_key};
+
+/// A mailbox on disk with an account, its password and an AI key.
+struct OnDisk {
+    folder: tempfile::TempDir,
+    path: PathBuf,
+    secrets: Memory,
+    core: Arc<Core>,
+}
+
+async fn on_disk() -> OnDisk {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("mail.db");
+    let secrets = Memory::default();
+    let core = start(&path, &secrets).await;
+    core.store.insert_account(&account("a")).unwrap();
+    for name in [mail_key("a"), ai_key(AiProvider::Openai)] {
+        core.vault.set(name, Secret("s".into())).await.unwrap();
+    }
+    OnDisk {
+        folder,
+        path,
+        secrets,
+        core,
+    }
+}
+
+async fn start(path: &Path, secrets: &Memory) -> Arc<Core> {
+    let mailbox = Mailbox::new(path.to_owned(), Vault::new(secrets.clone()));
+    mailbox.open(|_| {}).await.unwrap()
+}
+
+fn key_name(path: &Path) -> String {
+    match DatabaseFile::at(path).unwrap() {
+        DatabaseFile::Encrypted(id) => database_key(id),
+        other => panic!("{other:?}"),
+    }
+}
+
+fn names(folder: &Path) -> Vec<String> {
+    let files = std::fs::read_dir(folder).unwrap();
+    let mut names: Vec<_> = files
+        .map(|file| file.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    names
+}
+
+/// A file that was set aside earlier, and its key.
+async fn set_aside(here: &OnDisk) -> String {
+    let key = FileKey::new([5; 16], [6; 32]);
+    let elsewhere = tempfile::tempdir().unwrap();
+    let old = elsewhere.path().join("mail.db");
+    drop(Store::create(&old, &key).unwrap());
+    let aside = here.folder.path().join("mail.db.2026-01-02-030405");
+    std::fs::copy(old, &aside).unwrap();
+    std::fs::write(here.folder.path().join("mail.db.2026-01-02-030405-wal"), "").unwrap();
+    let name = database_key(key.id());
+    here.core
+        .vault
+        .set(name.clone(), key.secret())
+        .await
+        .unwrap();
+    name
+}
+
+#[tokio::test]
+async fn erasing_leaves_a_new_file_with_a_new_key_and_nothing_else() {
+    let here = on_disk().await;
+    let old = key_name(&here.path);
+    let old_secret = lock(&here.secrets.items)[&old].clone();
+    set_aside(&here).await;
+    assert_eq!(here.secrets.names().len(), 4);
+
+    here.core.erase_all().await.unwrap();
+    assert!(here.core.store.accounts().unwrap().is_empty());
+    let new = key_name(&here.path);
+    assert_ne!(new, old);
+    assert_eq!(here.secrets.names(), [new.as_str()]);
+    assert_ne!(lock(&here.secrets.items)[&new], old_secret);
+    assert!(here.core.store.secrets_to_delete().unwrap().is_empty());
+
+    // The app goes on without a restart, and finds its mail after one.
+    here.core.store.insert_account(&account("b")).unwrap();
+    let OnDisk {
+        folder,
+        path,
+        secrets,
+        core,
+    } = here;
+    drop(core);
+    assert_eq!(names(folder.path()), ["mail.db"]);
+    let core = start(&path, &secrets).await;
+    assert_eq!(core.store.accounts().unwrap()[0].id, "b");
+    assert_eq!(key_name(&path), new);
+}
+
+/// Copies the folder and the credential store before everything that is asked
+/// of the store, and starts the app from each copy.
+#[tokio::test]
+async fn a_cut_off_shows_the_old_mail_or_an_empty_mailbox() {
+    let here = on_disk().await;
+    let old = key_name(&here.path);
+    let aside = set_aside(&here).await;
+    let copies: Arc<Mutex<Vec<(tempfile::TempDir, Memory)>>> = Arc::default();
+    let copy = {
+        let (copies, folder) = (copies.clone(), here.folder.path().to_owned());
+        let items = here.secrets.items.clone();
+        move || {
+            let copy = tempfile::tempdir().unwrap();
+            for name in names(&folder) {
+                // Made again from the log. Windows does not let others read it.
+                if !name.ends_with("-shm") {
+                    std::fs::copy(folder.join(&name), copy.path().join(&name)).unwrap();
+                }
+            }
+            let secrets = Memory::default();
+            *lock(&secrets.items) = lock(&items).clone();
+            lock(&copies).push((copy, secrets));
+        }
+    };
+    copy();
+    *lock(&here.secrets.before_each) = Some(Box::new(copy));
+    here.core.erase_all().await.unwrap();
+
+    let copies = std::mem::take(&mut *lock(&copies));
+    // The new key is written and read, and seven secrets are deleted.
+    assert!(copies.len() > 9, "{}", copies.len());
+    let (mut kept, mut spare) = (0, BTreeSet::new());
+    for (at, (folder, secrets)) in copies.into_iter().enumerate() {
+        let path = folder.path().join("mail.db");
+        let core = start(&path, &secrets).await;
+        if core.store.accounts().unwrap().len() == 1 {
+            kept += 1;
+            assert_eq!(key_name(&path), old, "{at}");
+            assert_eq!(secrets.names().len(), 4, "{at}");
+            continue;
+        }
+        let mut left = secrets.names();
+        left.retain(|name| *name != key_name(&path));
+        // Saved, but cut off before there was a file for it. It opens nothing.
+        for name in [&old, &aside, &mail_key("a"), &ai_key(AiProvider::Openai)] {
+            assert!(!left.contains(name) && *name != key_name(&path), "{at}");
+        }
+        spare.extend(left);
+        drop(core);
+        assert_eq!(names(folder.path()), ["mail.db"], "{at}");
+    }
+    assert_eq!(kept, 1, "the mail goes before the first secret does");
+    assert_eq!(spare.len(), 1, "one key at most");
+}
+
+#[tokio::test]
+async fn a_secret_that_stays_is_reported_and_tried_again() {
+    let here = on_disk().await;
+    let stuck = mail_key("a");
+    *lock(&here.secrets.stuck) = Some(stuck.clone());
+    let error = here.core.erase_all().await.unwrap_err();
+    assert_eq!(error.code, "erase_incomplete");
+    assert!(error.message.contains("a saved password or key"));
+    assert!(here.core.store.accounts().unwrap().is_empty());
+    assert_eq!(here.secrets.names(), [key_name(&here.path), stuck.clone()]);
+    let OnDisk {
+        folder: _folder,
+        path,
+        secrets,
+        core,
+    } = here;
+    drop(core);
+
+    // It is still stuck, and the mailbox opens all the same.
+    drop(start(&path, &secrets).await);
+    assert_eq!(secrets.names().len(), 2);
+    *lock(&secrets.stuck) = None;
+    let key = key_name(&path);
+    let core = start(&path, &secrets).await;
+    assert_eq!(secrets.names(), [key]);
+    assert!(core.store.secrets_to_delete().unwrap().is_empty());
+}
+
+/// By then the account is gone, so only the note knows that it had a password.
+#[tokio::test]
+async fn erasing_again_finishes_what_the_first_time_could_not() {
+    let here = on_disk().await;
+    *lock(&here.secrets.stuck) = Some(mail_key("a"));
+    here.core.erase_all().await.unwrap_err();
+    *lock(&here.secrets.stuck) = None;
+    here.core.erase_all().await.unwrap();
+    assert_eq!(here.secrets.names(), [key_name(&here.path)]);
+}
+
+/// The credential store does not answer, so there can be no new key yet.
+#[tokio::test]
+async fn mail_is_erased_without_the_credential_store_and_the_rest_follows() {
+    let here = on_disk().await;
+    super::receive(&here.core, 1, "Zanzibar", None);
+    let old = key_name(&here.path);
+    here.secrets.locked.store(true, Ordering::SeqCst);
+    let error = here.core.erase_all().await.unwrap_err();
+    assert_eq!(error.code, "erase_incomplete");
+    assert!(here.core.store.accounts().unwrap().is_empty());
+    assert_eq!(key_name(&here.path), old);
+    here.secrets.locked.store(false, Ordering::SeqCst);
+    // What is added before the next start stays.
+    here.core.store.insert_account(&account("b")).unwrap();
+    let kept = ai_key(AiProvider::Openai);
+    let new = Secret("new".into());
+    here.core
+        .keep_ai_key(AiProvider::Openai, new)
+        .await
+        .unwrap();
+    let OnDisk {
+        folder,
+        path,
+        secrets,
+        core,
+    } = here;
+    drop(core);
+
+    let core = start(&path, &secrets).await;
+    assert_eq!(core.store.accounts().unwrap()[0].id, "b");
+    assert_ne!(key_name(&path), old);
+    let mut expected = [key_name(&path), kept];
+    expected.sort();
+    assert_eq!(secrets.names(), expected);
+    drop(core);
+    assert_eq!(names(folder.path()), ["mail.db"]);
+}
+
+/// As on a full disk. Without its key, the file that stays would be lost.
+#[tokio::test]
+async fn the_key_in_use_stays_when_there_can_be_no_new_file() {
+    let here = on_disk().await;
+    let old = key_name(&here.path);
+    let in_the_way = here.folder.path().join("mail.db.new");
+    std::fs::create_dir_all(in_the_way.join("full")).unwrap();
+    let error = here.core.erase_all().await.unwrap_err();
+    assert_eq!(error.code, "erase_incomplete");
+    assert_eq!(here.secrets.names(), [old.as_str()]);
+    assert_eq!(here.core.store.secrets_to_delete().unwrap(), [old.as_str()]);
+    here.core.store.insert_account(&account("b")).unwrap();
+    std::fs::remove_dir_all(in_the_way).unwrap();
+    let OnDisk {
+        folder: _folder,
+        path,
+        secrets,
+        core,
+    } = here;
+    drop(core);
+
+    let core = start(&path, &secrets).await;
+    assert_eq!(core.store.accounts().unwrap()[0].id, "b");
+    assert_eq!(secrets.names(), [key_name(&path)]);
+    assert_ne!(key_name(&path), old);
+}
+
+#[tokio::test]
+async fn an_older_file_that_stays_is_reported_and_tried_again() {
+    let here = on_disk().await;
+    set_aside(&here).await;
+    // A folder cannot be deleted like a file.
+    let log = here.folder.path().join("mail.db.2026-01-02-030405-wal");
+    std::fs::remove_file(&log).unwrap();
+    std::fs::create_dir(&log).unwrap();
+    let error = here.core.erase_all().await.unwrap_err();
+    assert!(error.message.contains("an older mail file"));
+    assert_eq!(here.secrets.names(), [key_name(&here.path)]);
+    std::fs::remove_dir(&log).unwrap();
+    std::fs::write(&log, "").unwrap();
+    let OnDisk {
+        folder,
+        path,
+        secrets,
+        core,
+    } = here;
+    drop(core);
+    let core = start(&path, &secrets).await;
+    assert!(core.store.secrets_to_delete().unwrap().is_empty());
+    drop(core);
+    assert_eq!(names(folder.path()), ["mail.db"]);
+}
+
+#[tokio::test]
+async fn erasing_leaves_other_folders_alone() {
+    let here = on_disk().await;
+    let other = tempfile::tempdir().unwrap();
+    let real = other.path().join("mail.db");
+    let vault = Vault::new(here.secrets.clone());
+    let store = open(&real, &vault).await.unwrap();
+    store.insert_account(&account("real")).unwrap();
+    drop(store);
+    here.core.erase_all().await.unwrap();
+    let store = open(&real, &vault).await.unwrap();
+    assert_eq!(store.accounts().unwrap()[0].id, "real");
+}
+
+#[tokio::test]
+async fn erasing_works_without_a_file_too() {
+    let app = app();
+    for name in [mail_key("a"), ai_key(AiProvider::Openai)] {
+        app.core.vault.set(name, Secret("s".into())).await.unwrap();
+    }
+    super::receive(&app.core, 1, "Hello", None);
+    app.core.erase_all().await.unwrap();
+    assert!(app.secrets.names().is_empty());
+    assert!(app.core.store.accounts().unwrap().is_empty());
+}

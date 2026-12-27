@@ -1,6 +1,6 @@
 # Sortwren
 
-A desktop mail app for macOS, Windows and Linux that sorts, reads and answers mail. It works with Gmail, iCloud, Yahoo, AOL, Fastmail, Proton, Zoho, GMX and other providers that let mail apps sign in with a password over IMAP and SMTP. Outlook.com and Microsoft 365 mailboxes cannot be connected. Mail is kept in a SQLite database on your computer. AI is optional, uses your own provider key, and sends requests straight from your computer to that provider. There is no Sortwren server.
+A desktop mail app for macOS, Windows and Linux that sorts, reads and answers mail. It works with Gmail, iCloud, Yahoo, AOL, Fastmail, Proton, Zoho, GMX and other providers that let mail apps sign in with a password over IMAP and SMTP. Outlook.com and Microsoft 365 mailboxes cannot be connected. Mail is kept in an encrypted SQLite database on your computer. AI is optional, uses your own provider key, and sends requests straight from your computer to that provider. There is no Sortwren server.
 
 It is in early development and has not been released.
 
@@ -10,7 +10,7 @@ It is in early development and has not been released.
 - pnpm 12
 - Rust 1.98 or later
 - The [Tauri 2 system packages](https://v2.tauri.app/start/prerequisites/) for your platform
-- On Windows x64, [NASM](https://www.nasm.us/) on your `PATH`, or `AWS_LC_SYS_PREBUILT_NASM=1` in your environment
+- On Windows, [Strawberry Perl](https://strawberryperl.com/) on your `PATH`, which includes the assembler NASM. On Linux, Perl with its core modules, and `make`. They are needed to build OpenSSL
 
 The app needs macOS 13.3 or later, Windows with the WebView2 runtime, or Linux with WebKitGTK 4.1 and a Secret Service such as GNOME Keyring or KWallet.
 

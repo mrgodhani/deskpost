@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-mail-start-over"
+description = "Enables the mail_start_over command without any pre-configured scope."
+commands.allow = ["mail_start_over"]
+
+[[permission]]
+identifier = "deny-mail-start-over"
+description = "Denies the mail_start_over command without any pre-configured scope."
+commands.deny = ["mail_start_over"]

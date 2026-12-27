@@ -16,8 +16,6 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   RUST_VERSION: 1.100.1
-  # aws-lc-sys needs NASM on Windows x64, which the runner does not have.
-  AWS_LC_SYS_PREBUILT_NASM: 1
   # Built into the app, so it is not secret from its users. See docs/release.md.
   VITE_SUPPORT_EMAIL: ${{ vars.SUPPORT_EMAIL }}
 
@@ -128,6 +126,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
           toolchain: ${{ env.RUST_VERSION }}
+      - name: Pick the Perl that OpenSSL's build needs
+        # Git Bash has its own, which lacks modules. This one also brings NASM.
+        run: echo 'OPENSSL_SRC_PERL=C:\Strawberry\perl\bin\perl.exe' >> "$GITHUB_ENV"
       - name: Look for signing secrets
         id: signing
         env:

@@ -5,7 +5,9 @@ mod ai;
 mod auth;
 mod commands;
 mod downloads;
+mod erasing;
 mod mailview;
+mod opening;
 mod outbox;
 mod state;
 mod sync;
@@ -17,21 +19,19 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use sortwren_core::Store;
+use sortwren_core::model::AppError;
 use tauri::webview::NewWindowResponse;
 use tauri::{App, AppHandle, Manager, RunEvent, Url, WebviewWindowBuilder};
 use tauri_plugin_notification::NotificationExt;
 
 use crate::commands::{open, tell};
 use crate::mailview::{Destination, destination};
+use crate::opening::Mailbox;
 use crate::state::{Core, Event};
 use crate::vault::{Keychain, Vault};
 
 /// How long closing waits for a message that is still going out.
 const LAST_SEND: Duration = Duration::from_secs(45);
-
-/// Where the mail database is.
-pub(crate) struct Database(pub PathBuf);
 
 pub fn run() {
     let app = tauri::Builder::default()
@@ -42,13 +42,18 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
         .register_asynchronous_uri_scheme_protocol(mailview::SCHEME, |context, request, answer| {
-            let core = context.app_handle().state::<Arc<Core>>().inner().clone();
+            let core = core(context.app_handle());
             tauri::async_runtime::spawn(async move {
-                answer.respond(mailview::serve(core, request).await);
+                answer.respond(match core {
+                    Some(core) => mailview::serve(core, request).await,
+                    None => mailview::nothing(),
+                });
             });
         })
         .setup(setup)
         .invoke_handler(tauri::generate_handler![
+            commands::mail_open,
+            commands::mail_start_over,
             commands::accounts_list,
             commands::account_presets,
             commands::account_preset_for,
@@ -102,7 +107,7 @@ pub fn run() {
             if let RunEvent::ExitRequested {
                 api, code: None, ..
             } = event
-                && outbox::has_unsent(&app.state::<Arc<Core>>())
+                && core(app).is_some_and(|core| outbox::has_unsent(&core))
             {
                 api.prevent_exit();
                 quit(app);
@@ -118,25 +123,43 @@ pub fn run() {
 
 fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     let path = data_folder(app)?.join("mail.db");
-    let store = Store::open(&path)?;
-    // A message cut off by the last exit is shown as failed, never sent twice.
-    store.recover_outbox()?;
-    let handle = app.handle().clone();
-    let core = Core::new(store, Vault::new(Keychain), move |event| {
-        on_event(&handle, event);
-    });
-    app.manage(core.clone());
-    app.manage(Database(path));
-
+    app.manage(Mailbox::new(path, Vault::new(Keychain)));
     #[cfg(target_os = "macos")]
     menu(app)?;
-    window(app, &core)?;
+    window(app)
+}
 
-    for account in core.store.accounts()? {
-        sync::start(&core, &account.id);
+/// The window comes first and asks for the mail. Until this is done, and after
+/// it failed, there is no `Core`.
+pub(crate) async fn open_mail(app: &AppHandle) -> Result<(), AppError> {
+    let handle = app.clone();
+    let emit = move |event| on_event(&handle, event);
+    begin(app, app.state::<Mailbox>().open(emit).await?)
+}
+
+/// For mail that is lost to this computer. The user has agreed to it.
+pub(crate) async fn start_over(app: &AppHandle) -> Result<(), AppError> {
+    let handle = app.clone();
+    let emit = move |event| on_event(&handle, event);
+    begin(app, app.state::<Mailbox>().start_over(emit).await?)
+}
+
+fn begin(app: &AppHandle, core: Arc<Core>) -> Result<(), AppError> {
+    let accounts = core.store.accounts()?;
+    // A window that was loaded again asks a second time.
+    if app.manage(core.clone()) {
+        for account in accounts {
+            sync::start(&core, &account.id);
+        }
+        tauri::async_runtime::spawn(outbox::run(core));
     }
-    tauri::async_runtime::spawn(outbox::run(core));
     Ok(())
+}
+
+/// The mailbox, once it is open.
+fn core(app: &AppHandle) -> Option<Arc<Core>> {
+    app.try_state::<Arc<Core>>()
+        .map(|core| core.inner().clone())
 }
 
 fn data_folder(app: &App) -> Result<PathBuf, tauri::Error> {
@@ -149,18 +172,18 @@ fn data_folder(app: &App) -> Result<PathBuf, tauri::Error> {
 }
 
 /// Built here, not from the configuration, because only code can catch links.
-fn window(app: &App, core: &Arc<Core>) -> Result<(), Box<dyn std::error::Error>> {
+fn window(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     let config = app
         .config()
         .app
         .windows
         .first()
         .ok_or("the window is missing from tauri.conf.json")?;
-    let (handle, shared) = (app.handle().clone(), core.clone());
+    let handle = app.handle().clone();
     let follow = move |url: &Url| match destination(url) {
         Destination::Inside => true,
         Destination::Outside => {
-            follow_link(&handle, &shared, url);
+            follow_link(&handle, url);
             false
         }
         Destination::Refuse => false,
@@ -176,7 +199,9 @@ fn window(app: &App, core: &Arc<Core>) -> Result<(), Box<dyn std::error::Error>>
     Ok(())
 }
 
-fn follow_link(app: &AppHandle, core: &Core, url: &Url) {
+fn follow_link(app: &AppHandle, url: &Url) {
+    // Links are in mail, so there is none before it is open.
+    let Some(core) = core(app) else { return };
     if core.asks_before_links(url) {
         tell(app, "link-clicked", url.as_str());
     } else if let Err(error) = open(app, url.as_str()) {
@@ -191,7 +216,7 @@ fn on_event(app: &AppHandle, event: Event) {
         Event::Sync(state) => tell(app, "sync-state", state),
         Event::Notice(message) => tell(app, "notice", message),
         Event::NewMail(threads) => {
-            let core = app.state::<Arc<Core>>();
+            let Some(core) = core(app) else { return };
             match core.notification(&threads) {
                 Ok(Some((title, body))) => {
                     let shown = app.notification().builder().title(title).body(body).show();
@@ -219,15 +244,16 @@ fn focus(app: &AppHandle) {
 fn quit(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        let core = app.state::<Arc<Core>>().inner().clone();
-        core.forget_previews();
-        if outbox::has_unsent(&core)
-            && !matches!(
-                tokio::time::timeout(LAST_SEND, outbox::flush(&core)).await,
-                Ok(Ok(()))
-            )
-        {
-            eprintln!("A message could not be sent before closing. It is in the outbox.");
+        if let Some(core) = core(&app) {
+            core.forget_previews();
+            if outbox::has_unsent(&core)
+                && !matches!(
+                    tokio::time::timeout(LAST_SEND, outbox::flush(&core)).await,
+                    Ok(Ok(()))
+                )
+            {
+                eprintln!("A message could not be sent before closing. It is in the outbox.");
+            }
         }
         app.exit(0);
     });

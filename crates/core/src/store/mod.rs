@@ -4,6 +4,7 @@ mod accounts;
 mod actions;
 mod categories;
 mod content;
+mod encryption;
 mod ingest;
 mod placement;
 mod queue;
@@ -13,8 +14,7 @@ mod threads;
 mod undo;
 mod writing;
 
-use std::path::Path;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, Once, PoisonError};
 
 use rusqlite::{Connection, Params, Row, Transaction, TransactionBehavior};
 use serde::Serialize;
@@ -24,6 +24,7 @@ use crate::error::Result;
 use crate::model::{AppError, FolderRole, Millis};
 
 pub use content::UnsubscribeTarget;
+pub use encryption::{DatabaseFile, FileId, FileKey};
 pub use ingest::IngestReport;
 pub use reading::{Part, Reading};
 pub use writing::ReplyContext;
@@ -56,34 +57,52 @@ impl std::fmt::Debug for Store {
 }
 
 impl Store {
-    /// Opens the database, creating it and its folder when needed. On Unix the
-    /// file is readable by its owner only.
-    pub fn open(path: &Path) -> Result<Self> {
-        if let Some(folder) = path.parent() {
-            std::fs::create_dir_all(folder).map_err(|_| cannot_open())?;
-        }
-        let connection = Connection::open(path)?;
-        restrict_access(path)?;
-        Self::prepare(connection)
+    /// A database as versions before encryption made it, for tests.
+    #[cfg(any(test, feature = "testing"))]
+    pub fn open_unencrypted(path: &std::path::Path) -> Result<Self> {
+        get_ready();
+        Ok(Self::with(Self::prepare(Connection::open(path)?)?))
     }
 
-    pub fn open_in_memory() -> Result<Self> {
-        Self::prepare(Connection::open_in_memory()?)
-    }
-
-    /// Deletes all mail, accounts, settings and logs, and leaves the database
-    /// as it was on first open.
-    pub fn erase_all(&self) -> Result<()> {
-        let mut connection = self.lock();
-        connection.execute_batch("PRAGMA foreign_keys = OFF")?;
-        let erased = erase(&mut connection);
-        connection.execute_batch("PRAGMA foreign_keys = ON")?;
-        erased?;
-        connection.execute_batch("VACUUM; PRAGMA wal_checkpoint(TRUNCATE);")?;
+    /// Makes the next start repeat upgrades that were done already, which
+    /// fails, for tests.
+    #[cfg(any(test, feature = "testing"))]
+    pub fn pretend_version(&self, version: usize) -> Result<()> {
+        self.lock()
+            .execute_batch(&format!("PRAGMA user_version = {version}"))?;
         Ok(())
     }
 
-    fn prepare(mut connection: Connection) -> Result<Self> {
+    /// Never touches the disk, so it is not encrypted.
+    pub fn open_in_memory() -> Result<Self> {
+        Ok(Self::with(Self::prepare(in_memory()?)?))
+    }
+
+    /// Deletes all mail, accounts, settings and logs, and leaves the database
+    /// as it was on first open. Notes the names of the secrets that have to go
+    /// too, in the same step: afterwards nothing else here knows them.
+    pub fn erase_all(&self, secrets: &[String]) -> Result<()> {
+        let mut connection = self.lock();
+        connection.execute_batch("PRAGMA foreign_keys = OFF")?;
+        let erased = erase(&mut connection, secrets);
+        connection.execute_batch("PRAGMA foreign_keys = ON")?;
+        erased
+    }
+
+    /// Makes the file as small as its content, and empties the log.
+    pub fn compact(&self) -> Result<()> {
+        self.lock()
+            .execute_batch("VACUUM; PRAGMA wal_checkpoint(TRUNCATE);")?;
+        Ok(())
+    }
+
+    fn with(connection: Connection) -> Self {
+        Self {
+            connection: Arc::new(Mutex::new(connection)),
+        }
+    }
+
+    fn prepare(mut connection: Connection) -> Result<Connection> {
         connection.busy_timeout(std::time::Duration::from_secs(5))?;
         connection.execute_batch(
             "PRAGMA journal_mode = WAL;
@@ -97,9 +116,7 @@ impl Store {
         let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
         migrate(&tx)?;
         tx.commit()?;
-        Ok(Self {
-            connection: Arc::new(Mutex::new(connection)),
-        })
+        Ok(connection)
     }
 
     /// A panic while the lock was held rolled its transaction back, so the
@@ -124,8 +141,24 @@ impl Store {
     }
 }
 
-fn migrate(tx: &Transaction<'_>) -> Result<()> {
-    let version: i64 = tx.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+/// To be called before a connection is opened. SQLite lets other threads in
+/// while the first one is still setting up the encryption, and their keys are
+/// then refused.
+fn get_ready() {
+    static FIRST: Once = Once::new();
+    // If this fails, the caller's own connection fails too, and says why.
+    FIRST.call_once(|| drop(Connection::open_in_memory()));
+}
+
+fn in_memory() -> Result<Connection> {
+    get_ready();
+    Ok(Connection::open_in_memory()?)
+}
+
+/// How many migrations a database has had. One from a newer version of the app
+/// is refused.
+fn known_version(connection: &Connection) -> Result<usize> {
+    let version: i64 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
     let done = usize::try_from(version).unwrap_or(usize::MAX);
     if done > MIGRATIONS.len() {
         return Err(AppError::new(
@@ -133,6 +166,11 @@ fn migrate(tx: &Transaction<'_>) -> Result<()> {
             "This mail database was made by a newer version of Sortwren. Update Sortwren to open it. Nothing has been changed.",
         ));
     }
+    Ok(done)
+}
+
+fn migrate(tx: &Transaction<'_>) -> Result<()> {
+    let done = known_version(tx)?;
     for (index, migration) in MIGRATIONS.iter().enumerate().skip(done) {
         tx.execute_batch(migration)?;
         tx.execute_batch(&format!("PRAGMA user_version = {}", index + 1))?;
@@ -140,7 +178,7 @@ fn migrate(tx: &Transaction<'_>) -> Result<()> {
     Ok(())
 }
 
-fn erase(connection: &mut Connection) -> Result<()> {
+fn erase(connection: &mut Connection, secrets: &[String]) -> Result<()> {
     let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
     // The search table owns hidden tables, which go with it.
     tx.execute_batch("DROP TRIGGER IF EXISTS messages_unindex; DROP TABLE IF EXISTS message_fts;")?;
@@ -155,6 +193,9 @@ fn erase(connection: &mut Connection) -> Result<()> {
     }
     tx.execute_batch("PRAGMA user_version = 0")?;
     migrate(&tx)?;
+    for name in secrets {
+        settings::note_secret(&tx, name)?;
+    }
     tx.commit()?;
     Ok(())
 }
@@ -164,19 +205,6 @@ fn cannot_open() -> AppError {
         "database_access",
         "Sortwren cannot create its mail database. Check that you have permission to use its folder, then restart Sortwren.",
     )
-}
-
-#[cfg(unix)]
-fn restrict_access(path: &Path) -> Result<()> {
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
-        .map_err(|_| cannot_open())
-}
-
-/// Windows profile folders already limit access to the user.
-#[cfg(not(unix))]
-fn restrict_access(_: &Path) -> Result<()> {
-    Ok(())
 }
 
 fn collect<T>(
@@ -265,6 +293,10 @@ mod tests {
     use super::*;
     use crate::model::{AiProvider, MailProvider, Settings};
 
+    fn prepared(connection: Connection) -> Result<Store> {
+        Store::prepare(connection).map(Store::with)
+    }
+
     #[test]
     fn store_is_shareable() {
         fn shareable<T: Clone + Send + Sync + 'static>() {}
@@ -274,16 +306,17 @@ mod tests {
     #[test]
     fn a_newer_database_is_refused_and_left_alone() {
         let folder = tempfile::tempdir().expect("temp folder");
-        let path = folder.path().join("nested/mail.db");
-        drop(Store::open(&path).expect("creates"));
-        let raw = Connection::open(&path).expect("opens");
-        raw.execute_batch("PRAGMA user_version = 999")
-            .expect("sets");
-        drop(raw);
+        let path = folder.path().join("mail.db");
+        let key = FileKey::new([1; 16], [2; 32]);
+        let store = Store::create(&path, &key).expect("creates");
+        store.pretend_version(999).expect("sets");
+        drop(store);
+        let before = std::fs::read(&path).expect("reads");
         assert_eq!(
-            Store::open(&path).expect_err("refuses").code,
+            Store::open(&path, &key).expect_err("refuses").code,
             "database_newer"
         );
+        assert!(before == std::fs::read(&path).expect("reads"));
     }
 
     #[test]
@@ -291,24 +324,11 @@ mod tests {
         let folder = tempfile::tempdir().expect("temp folder");
         let path = folder.path().join("mail.db");
         std::fs::write(&path, "not a database ".repeat(500)).expect("writes");
-        assert_eq!(
-            Store::open(&path).expect_err("refuses").code,
-            "database_corrupt"
-        );
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn the_file_is_private_to_its_owner() {
-        use std::os::unix::fs::PermissionsExt;
-        let folder = tempfile::tempdir().expect("temp folder");
-        let path = folder.path().join("mail.db");
-        let _store = Store::open(&path).expect("creates");
-        let mode = std::fs::metadata(&path)
-            .expect("exists")
-            .permissions()
-            .mode();
-        assert_eq!(mode & 0o777, 0o600);
+        let key = FileKey::new([1; 16], [2; 32]);
+        let error = Store::open(&path, &key).expect_err("refuses");
+        assert_eq!(error.code, "database_corrupt");
+        // Nobody has to look for the file. The next start says what can be done.
+        assert!(error.message.contains("Restart Sortwren"));
     }
 
     #[test]
@@ -323,8 +343,8 @@ mod tests {
     }
 
     /// A database from the first version, with an account and what it stored.
-    fn first_version() -> Connection {
-        let connection = Connection::open_in_memory().unwrap();
+    pub(super) fn first_version() -> Connection {
+        let connection = in_memory().unwrap();
         connection.execute_batch(MIGRATIONS[0]).unwrap();
         connection
             .execute_batch(
@@ -352,7 +372,7 @@ mod tests {
                    ('oauth_client:google', 'id');",
             )
             .unwrap();
-        let store = Store::prepare(connection).unwrap();
+        let store = prepared(connection).unwrap();
         let open = |name, role| store.open_folder("a", name, role, 7, 90).unwrap();
         let inbox = open("INBOX", FolderRole::Inbox);
         assert_eq!((inbox.new_after, inbox.days_after), (Some(40), None));
@@ -371,7 +391,7 @@ mod tests {
 
     #[test]
     fn upgrades_a_database_from_the_first_version() {
-        let store = Store::prepare(first_version()).unwrap();
+        let store = prepared(first_version()).unwrap();
         let account = store.account("a").unwrap();
         assert!(!account.ai_auto_sort, "asked again, for one provider");
         assert_eq!(account.ai_auto_sort_provider, None);
@@ -396,7 +416,7 @@ mod tests {
     /// A database from version 5, with one account for each way to sign in that
     /// there was, and a message in both.
     fn fifth_version() -> Connection {
-        let connection = Connection::open_in_memory().unwrap();
+        let connection = in_memory().unwrap();
         for migration in &MIGRATIONS[..5] {
             connection.execute_batch(migration).unwrap();
         }
@@ -449,7 +469,7 @@ mod tests {
         );
         assert_eq!(opt_in.unwrap(), (true, "openai".to_owned()));
 
-        let store = Store::prepare(connection).unwrap();
+        let store = prepared(connection).unwrap();
         let accounts = store.accounts().unwrap();
         let ids: Vec<_> = accounts.iter().map(|account| account.id.as_str()).collect();
         assert_eq!(ids, ["kept", "odd"]);
@@ -492,7 +512,7 @@ mod tests {
     /// Two accounts that sort automatically, a Gemini key confirmed for billing
     /// alone, and a conversation AI has sorted.
     fn sixth_version() -> Connection {
-        let connection = Connection::open_in_memory().unwrap();
+        let connection = in_memory().unwrap();
         for migration in &MIGRATIONS[..6] {
             connection.execute_batch(migration).unwrap();
         }
@@ -535,7 +555,7 @@ mod tests {
                 [serde_json::to_string(&old).unwrap()],
             )
             .unwrap();
-        let store = Store::prepare(connection).unwrap();
+        let store = prepared(connection).unwrap();
         for account in store.accounts().unwrap() {
             assert!(!account.ai_auto_sort, "{}", account.id);
             assert_eq!(account.ai_auto_sort_provider, None, "{}", account.id);

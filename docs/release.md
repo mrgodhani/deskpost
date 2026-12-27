@@ -76,15 +76,16 @@ codesign --verify --deep --strict "$app" && xcrun stapler validate "$app" && spc
 
 Tauri signs with the hardened runtime, sends the app to Apple and staples the result. The first notarisation can take hours. No entitlements are needed: the app is not sandboxed and is not built for the Mac App Store.
 
-**Windows** (PowerShell, Visual Studio C++ build tools):
+**Windows** (PowerShell, Visual Studio C++ build tools, and Strawberry Perl, which includes NASM, on the `PATH`):
 
 ```powershell
-$env:AWS_LC_SYS_PREBUILT_NASM = 1   # unless NASM is installed
 pnpm tauri build --no-bundle
 pnpm tauri bundle --bundles nsis
 pnpm tauri bundle --bundles nsis --config src-tauri/tauri.microsoftstore.conf.json
 ./packaging/windows/pack-msix.ps1   # reads the MSIX_ variables
 ```
+
+Without NASM the build stops, because OpenSSL would otherwise encrypt slowly. Git Bash has a Perl of its own that lacks modules, so set `OPENSSL_SRC_PERL` to the path of Strawberry Perl when you build there.
 
 The two installers have the same file name, so move the first before building the second. To sign, add `--config` with a file that sets `bundle.windows.signCommand`, as `release.yml` does.
 
@@ -113,7 +114,7 @@ The AppImage and deb are not signed. `SHA256SUMS` covers download errors, not a 
 What packaging changes:
 
 - **Credentials.** The app runs with full trust, outside an app container, so it uses the ordinary Windows Credential Manager. Microsoft documents that uninstalling removes redirected files and registry entries. It does not say that credentials are removed, so assume they stay. Users should remove their accounts in Sortwren before uninstalling.
-- **Mail database.** Windows redirects new files under `AppData` to a private folder for the package and **deletes it on uninstall**. That includes drafts and mail that has not been sent.
+- **Mail database.** Windows redirects new files under `AppData` to a private folder for the package and **deletes it on uninstall**. That includes drafts and mail that has not been sent. The key to the database may stay in Credential Manager, where it opens nothing any more.
 - **Notifications.** The notification plugin identifies the app by `app.sortwren.desktop`, while a packaged app has its own identity. Notifications may not appear.
 - **`runFullTrust`** is a restricted capability. Partner Center asks why it is needed: Sortwren is a Win32 desktop app that opens mail server connections and uses Credential Manager.
 
@@ -123,7 +124,7 @@ To test without a certificate, turn on Developer Mode, run the script, then:
 Add-AppxPackage -Register target/release/bundle/msix/layout/AppxManifest.xml
 ```
 
-Check that a password survives a restart, notifications appear, attachments open and save, a second launch focuses the first window, and upgrading keeps the database. Then run the Windows App Certification Kit.
+Check that a password and the key to the mail survive a restart, notifications appear, attachments open and save, a second launch focuses the first window, and upgrading keeps the database. Then run the Windows App Certification Kit.
 
 ### Submission checklist
 
@@ -132,7 +133,7 @@ Policy numbers refer to [Microsoft Store Policies](https://learn.microsoft.com/e
 - [ ] **10.5.1** Privacy policy address entered. Win32 products "must always have privacy policies". Answer Yes to accessing personal information.
 - [ ] **10.5.2** Consent is opt-in before personal information goes to a third party, and can be withdrawn. Check the AI preview, that no provider gets mail before its conditions are confirmed, and that automatic sorting is off by default and can be turned off.
 - [ ] **10.5.3** Mail contains other people's personal information. The app reminds the user of it above every Send button for AI and in the dialog for automatic sorting. Ask the lawyer how the consent rule applies when a user sends a message to an AI provider.
-- [ ] **10.5.4** Personal information is sent using modern cryptography. TLS is always verified. The database is not encrypted by Sortwren.
+- [ ] **10.5.4** Personal information is sent using modern cryptography. TLS is always verified. The database on the computer is encrypted with SQLCipher (AES-256).
 - [ ] **11.16** Live generative AI is disclosed in the listing, and "This product incorporates generative AI features" is ticked.
 - [ ] **11.16** The app gives users "a means ... to report inappropriate content to the developer". **Do not submit until the app has this.**
 - [ ] **10.2.4** The description begins by saying that an email account is required and that AI features need a key from a third-party provider.
@@ -158,13 +159,17 @@ Use the downloaded release file on a clean machine, with a test account that hol
 9. Receive mail in the background. A notification appears.
 10. Install over the previous version. Accounts, mail and settings are kept.
 11. Remove the account. Its password is gone from the system's credential store.
+12. Quit, and open `mail.db` in a text editor or an SQLite viewer. No word of the test mail is in it, and the viewer cannot open it.
+13. Copy `mail.db` into the data folder of another computer and open the app there. It says that the key is missing. Start over. The mailbox is empty, and the copy is still in the folder with the date in its name.
+14. Erase everything. The credential store has one entry left for Sortwren. It begins with `database:`, and it is not the one from before.
 
 ## Rollback
 
 Installed copies cannot be recalled, so the fix is always a newer version.
 
 1. **Stop new installs.** On GitHub, mark the release as a pre-release or return it to draft. In Partner Center, submit the previous package again, or make the product unavailable. This does not change what people already have.
-2. **Do not tell people to reinstall an older version** if the bad release changed the database. An older app may not open a newer one. Check `PRAGMA user_version` in both versions first.
+2. **Do not tell people to reinstall an older version** if the bad release changed the database. An older app may not open a newer one. Check the number of `MIGRATIONS` in both versions first. A build from before the database was encrypted cannot open it at all.
 3. **Release a fix.** Revert the change on `main`, raise the version and tag it. The Store only updates to a higher version. Never move a tag or replace a published file.
-4. **If a credential leaked**, revoke it first: the Apple certificate or API key, or the Azure client secret. Revoking a Developer ID certificate can stop people installing or opening apps already signed with it, so check with Apple first.
-5. Say what failed, what is safe and what to do next in the release notes.
+4. **Do not tell people to delete Sortwren's entries** from their credential store. One of them is the key to their mail, and nobody can restore it.
+5. **If a credential leaked**, revoke it first: the Apple certificate or API key, or the Azure client secret. Revoking a Developer ID certificate can stop people installing or opening apps already signed with it, so check with Apple first.
+6. Say what failed, what is safe and what to do next in the release notes.

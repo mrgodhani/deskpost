@@ -713,6 +713,13 @@ describe('general and privacy', () => {
     expect(document.documentElement.dataset).toMatchObject({ theme: 'dark', density: 'compact' })
     expect(await api.settings()).toMatchObject({ theme: 'dark', density: 'compact' })
   })
+  it('says that mail is encrypted, and what that does not cover', async () => {
+    await start()
+    await show('privacy')
+    expect(text()).toContain('Mail is stored in one encrypted file.')
+    expect(text()).toContain('Anyone who can use this computer as you can still open Sortwren.')
+    expect(text()).toContain('Attachments you save are ordinary files.')
+  })
   it('erases only after the word is typed', async () => {
     const eraseAll = vi.fn(() => Promise.reject(refused))
     await start({ eraseAll })
@@ -724,6 +731,24 @@ describe('general and privacy', () => {
     await settle()
     expect(eraseAll).toHaveBeenCalledOnce()
     expect(text()).toContain(refused.message)
+  })
+  it('says what could not be erased, and stops showing the mail that was', async () => {
+    const reload = vi.fn()
+    vi.stubGlobal('location', { ...location, reload })
+    const message = 'Your mail and settings were erased, but a saved password or key was not.'
+    const incomplete = { code: 'erase_incomplete', message, retryable: false }
+    await start({ eraseAll: () => Promise.reject(incomplete) })
+    await show('privacy')
+    await click('Erase everything on this computer')
+    await fill('Type ERASE to confirm', 'ERASE')
+    await control('Type ERASE to confirm').element.closest('form')!.requestSubmit()
+    await settle()
+    const dialog = document.querySelector('dialog')!
+    expect(dialog.textContent).toContain(message)
+    expect(reload).not.toHaveBeenCalled()
+    await click('Continue', dialog)
+    expect(reload).toHaveBeenCalledOnce()
+    vi.unstubAllGlobals()
   })
   it('lists shortcuts and the version', async () => {
     await start()

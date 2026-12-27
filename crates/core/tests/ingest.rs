@@ -341,23 +341,29 @@ fn accounts_are_saved_patched_and_unique() {
 fn everything_survives_reopening_and_erasing_starts_over() {
     let folder = tempfile::tempdir().expect("temp folder");
     let path = folder.path().join("mail.db");
-    let store = Store::open(&path).expect("opens");
+    let store = Store::create(&path, &file_key(1)).expect("creates");
     add_account(&store, "a", ME, MailProvider::Custom);
     let id = ingest_one(&store, mail(1, "anna@client.example", "Zanzibar"));
     store.delete_category("travel").expect("deletes");
     drop(store);
 
-    let store = Store::open(&path).expect("opens again");
+    let store = Store::open(&path, &file_key(1)).expect("opens again");
     assert_eq!(search(&store, "zanzibar"), [id]);
     assert_eq!(
         store.categories().expect("lists").len(),
         5,
         "categories are seeded once"
     );
-    store.erase_all().expect("erases");
+    let secrets = ["mail:a", "ai:openai", "mail:a"].map(String::from);
+    store.erase_all(&secrets).expect("erases");
+    store.compact().expect("compacts");
     assert!(store.accounts().expect("lists").is_empty() && search(&store, "zanzibar").is_empty());
     assert_eq!(store.categories().expect("lists").len(), 6);
-    assert!(!on_disk(folder.path(), b"zanzibar"));
+    assert!(!contains(&decrypted(&path, 1), b"zanzibar"));
+    let noted = || store.secrets_to_delete().expect("lists");
+    assert_eq!(noted(), ["ai:openai", "mail:a"]);
+    store.secret_done("mail:a").expect("saves");
+    assert_eq!(noted(), ["ai:openai"]);
     add_account(&store, "a", ME, MailProvider::Custom);
     ingest_one(&store, mail(1, "anna@client.example", "Hello again"));
 }
@@ -366,7 +372,7 @@ fn everything_survives_reopening_and_erasing_starts_over() {
 fn deleted_words_do_not_stay_in_the_file() {
     let folder = tempfile::tempdir().expect("temp folder");
     let path = folder.path().join("mail.db");
-    let store = Store::open(&path).expect("opens");
+    let store = Store::create(&path, &file_key(1)).expect("creates");
     add_account(&store, "a", ME, MailProvider::Custom);
     let mut secret = mail(1, "anna@client.example", "Hello");
     secret.text = "The word is xylophonist.".into();
@@ -377,16 +383,9 @@ fn deleted_words_do_not_stay_in_the_file() {
         .apply(&[id], &ThreadAction::DeleteForever, NOW)
         .expect("deletes");
     drop(store);
-    assert!(!on_disk(folder.path(), b"xylophonist"));
-}
-
-fn on_disk(folder: &std::path::Path, word: &[u8]) -> bool {
-    std::fs::read_dir(folder).expect("lists").any(|file| {
-        let bytes = std::fs::read(file.expect("file").path()).expect("reads");
-        bytes
-            .windows(word.len())
-            .any(|w| w.eq_ignore_ascii_case(word))
-    })
+    let pages = decrypted(&path, 1);
+    assert!(contains(&pages, b"bo@client.example"), "the rest is there");
+    assert!(!contains(&pages, b"xylophonist"));
 }
 
 fn auto_sort(on: bool, provider: Option<AiProvider>) -> AccountPatch {

@@ -18,8 +18,6 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   RUST_VERSION: 1.100.1
-  # aws-lc-sys needs NASM on Windows x64, which the runner does not have.
-  AWS_LC_SYS_PREBUILT_NASM: 1
 
 jobs:
   frontend:
@@ -61,6 +59,10 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-15, windows-2025, ubuntu-24.04]
+    defaults:
+      run:
+        # Git Bash on Windows, as in the release workflow.
+        shell: bash
     steps:
       - name: Keep line endings as committed
         if: runner.os == 'Windows'
@@ -78,9 +80,12 @@ jobs:
           toolchain: ${{ env.RUST_VERSION }}
           components: clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Pick the Perl that OpenSSL's build needs
+        # Git Bash has its own, which lacks modules. This one also brings NASM.
+        if: runner.os == 'Windows'
+        run: echo 'OPENSSL_SRC_PERL=C:\Strawberry\perl\bin\perl.exe' >> "$GITHUB_ENV"
       - name: Provide a placeholder interface
         # Tauri embeds dist at compile time. The frontend job builds the real one.
-        shell: bash
         run: mkdir -p dist && echo '<!doctype html>' > dist/index.html
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked

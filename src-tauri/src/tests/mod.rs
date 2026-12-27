@@ -3,7 +3,9 @@
 
 mod ai;
 mod app;
+mod erasing;
 mod failures;
+mod opening;
 mod secrets;
 mod sync;
 
@@ -18,18 +20,28 @@ use crate::state::{Core, Event, lock, now};
 use crate::vault::{Backend, Vault};
 
 type Hook = Box<dyn FnOnce() + Send>;
+type Watch = Box<dyn Fn() + Send>;
 
 /// A credential store in memory that can be told to fail.
 #[derive(Clone, Default)]
 pub struct Memory {
     pub items: Arc<Mutex<HashMap<String, Vec<u8>>>>,
     pub locked: Arc<AtomicBool>,
+    /// Accepts what it is given, and does not keep it.
+    pub forgets: Arc<AtomicBool>,
     /// Runs during one of the next reads: how many come before it, and what.
     pub during_read: Arc<Mutex<Option<(usize, Hook)>>>,
+    /// Runs before everything that is asked of the store.
+    pub before_each: Arc<Mutex<Option<Watch>>>,
+    /// The one name that cannot be deleted.
+    pub stuck: Arc<Mutex<Option<String>>>,
 }
 
 impl Memory {
     fn check(&self) -> Result<(), AppError> {
+        if let Some(watch) = &*lock(&self.before_each) {
+            watch();
+        }
         if self.locked.load(Ordering::SeqCst) {
             return Err(AppError::retryable("credential_store", "Locked."));
         }
@@ -58,12 +70,17 @@ impl Backend for Memory {
 
     fn write(&self, name: &str, value: &[u8]) -> Result<(), AppError> {
         self.check()?;
-        lock(&self.items).insert(name.to_owned(), value.to_vec());
+        if !self.forgets.load(Ordering::SeqCst) {
+            lock(&self.items).insert(name.to_owned(), value.to_vec());
+        }
         Ok(())
     }
 
     fn delete(&self, name: &str) -> Result<(), AppError> {
         self.check()?;
+        if lock(&self.stuck).as_deref() == Some(name) {
+            return Err(AppError::retryable("credential_store", "Refused."));
+        }
         lock(&self.items).remove(name);
         Ok(())
     }

@@ -1,0 +1,4 @@
+[env]
+# OpenSSL's build on Windows goes on without NASM, and then without the
+# processor's instructions for AES. This makes it stop instead.
+OPENSSL_RUST_USE_NASM = "1"

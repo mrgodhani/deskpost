@@ -3,6 +3,10 @@ import type * as T from './types'
 /** Every call the interface can make. Implemented by Rust and by the sample mailbox. */
 export interface Backend {
   readonly sample: boolean
+  /** Comes first. Every other call fails until this has succeeded, and it can be repeated. */
+  openMail(): Promise<void>
+  /** Sets aside a mail file that is lost, and makes an empty one. */
+  startOver(): Promise<void>
   accounts(): Promise<T.Account[]>
   presets(): Promise<T.ProviderPreset[]>
   /**

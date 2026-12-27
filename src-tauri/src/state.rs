@@ -118,11 +118,14 @@ pub fn now() -> Millis {
 
 pub(crate) fn random_id() -> Result<String, AppError> {
     let mut bytes = [0u8; 16];
-    getrandom::fill(&mut bytes).map_err(|_| {
-        AppError::retryable(
-            "no_randomness",
-            "Your system could not provide random numbers. Try again.",
-        )
-    })?;
+    getrandom::fill(&mut bytes).map_err(no_randomness)?;
     Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
+/// Taken by value to fit `map_err`.
+pub(crate) fn no_randomness(_: getrandom::Error) -> AppError {
+    AppError::retryable(
+        "no_randomness",
+        "Your system could not provide random numbers. Try again.",
+    )
 }

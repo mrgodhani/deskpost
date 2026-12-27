@@ -6,13 +6,25 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+# Databases as versions before encryption made them, for the app's own tests.
+testing = []
+
 [dependencies]
 ammonia = "4.2.7"
 percent-encoding = "2.3.2"
-rusqlite = { version = "0.43.0", features = ["bundled"] }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 
+# SQLite with encryption (SQLCipher). macOS brings the cryptography. Elsewhere
+# OpenSSL is built from source and becomes part of the app.
+[target.'cfg(target_vendor = "apple")'.dependencies]
+rusqlite = { version = "0.43.0", features = ["bundled-sqlcipher"] }
+
+[target.'cfg(not(target_vendor = "apple"))'.dependencies]
+rusqlite = { version = "0.43.0", features = ["bundled-sqlcipher-vendored-openssl"] }
+
 [dev-dependencies]
+rusqlite = { version = "0.43.0", features = ["serialize"] }
 tempfile = "3"

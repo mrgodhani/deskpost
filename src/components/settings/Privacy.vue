@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { AI_LOG_PAGE, useBackend } from '@/lib/api'
+import { AI_LOG_PAGE, toAppError, useBackend } from '@/lib/api'
 import { fileSize, fullDate } from '@/lib/format'
 import type { AiLogEntry, DataInfo } from '@/lib/types'
 import { useSettings } from '@/stores/settings'
@@ -21,6 +21,8 @@ const open = ref<number | null>(null)
 const erasing = ref(false)
 const typed = ref('')
 const busy = ref(false)
+/** What an erasure could not delete, in words. */
+const left = ref('')
 const TASK = { summarize: 'Summary', draftReply: 'Reply draft', categorize: 'Category' }
 
 onMounted(async () => {
@@ -60,10 +62,14 @@ async function erase() {
     await useBackend().eraseAll()
     location.reload()
   } catch (error) {
-    ui.reportError(error)
+    // The mail is gone all the same, and only the window still shows it.
+    const { code, message } = toAppError(error)
+    if (code === 'erase_incomplete') left.value = message
+    else ui.reportError(error)
     busy.value = false
   }
 }
+const reload = () => location.reload()
 </script>
 
 <template>
@@ -127,7 +133,7 @@ async function erase() {
 
   <Section
     title="Your data"
-    note="Mail is stored in one database file. Sortwren does not encrypt that file, so turn on disk encryption in your system settings if others can use this computer."
+    note="Mail is stored in one encrypted file. Its key is in your system's credential store, so a copy of the file alone cannot be read. Anyone who can use this computer as you can still open Sortwren. Attachments you save are ordinary files."
   >
     <Row label="Location"
       ><span class="selectable max-w-96 text-right text-ink-2 [overflow-wrap:anywhere]">{{
@@ -143,11 +149,15 @@ async function erase() {
     >
   </Section>
 
-  <Modal v-if="erasing" title="Erase everything on this computer?" @close="erasing = false">
+  <Modal v-if="left" title="Not everything could be erased" @close="reload">
+    <p class="px-5 pt-2 text-ink-2">{{ left }}</p>
+    <div class="flex justify-end p-5"><Btn variant="primary" @click="reload">Continue</Btn></div>
+  </Modal>
+  <Modal v-else-if="erasing" title="Erase everything on this computer?" @close="erasing = false">
     <form class="p-5 pt-2" @submit.prevent="erase">
       <p class="text-ink-2">
-        This removes all accounts, saved sign-ins, AI keys, stored mail, drafts, rules and settings.
-        Mail at your providers is not touched.
+        This removes all accounts, saved sign-ins, AI keys, stored mail, drafts, rules and settings,
+        and any older mail file that was set aside. Mail at your providers is not touched.
       </p>
       <label for="erase" class="mt-4 mb-1 block font-medium">Type ERASE to confirm</label>
       <input id="erase" v-model="typed" class="field" autocomplete="off" spellcheck="false" />

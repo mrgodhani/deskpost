@@ -20,20 +20,14 @@ impl From<rusqlite::Error> for AppError {
                 "database_busy",
                 "The mail database is in use by another process. Close other copies of Sortwren and try again.",
             ),
-            ErrorCode::DiskFull => AppError::retryable(
-                "disk_full",
-                "There is no disk space left, so the change was not saved. Free some space and try again.",
-            ),
+            ErrorCode::DiskFull => disk_full(),
             ErrorCode::ReadOnly | ErrorCode::PermissionDenied | ErrorCode::CannotOpen => {
                 AppError::new(
                     "database_access",
                     "Sortwren cannot open or write to its mail database. Check that you have permission to use its folder, then restart Sortwren.",
                 )
             }
-            ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase => AppError::new(
-                "database_corrupt",
-                "The mail database is damaged. Your mail on the server is safe. Move the database file away and restart Sortwren to download your mail again.",
-            ),
+            ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase => damaged(),
             _ => AppError::new(
                 "database",
                 format!(
@@ -52,6 +46,20 @@ impl From<serde_json::Error> for AppError {
             "A saved record could not be read. It may come from a newer version of Sortwren. Update Sortwren and try again.",
         )
     }
+}
+
+pub(crate) fn disk_full() -> AppError {
+    AppError::retryable(
+        "disk_full",
+        "There is no disk space left, so the change was not saved. Free some space and try again.",
+    )
+}
+
+pub(crate) fn damaged() -> AppError {
+    AppError::new(
+        "database_corrupt",
+        "The mail database is damaged. Your mail on the server is safe. Restart Sortwren to see what you can do.",
+    )
 }
 
 pub(crate) fn not_found(what: &str) -> AppError {

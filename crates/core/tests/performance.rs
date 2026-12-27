@@ -55,7 +55,7 @@ fn synthetic(uid: u32) -> IncomingMessage {
         .join(" ");
     message.html = Some(format!("<p>{}</p>", message.text));
     message.seen = !uid.is_multiple_of(5);
-    message.date = NOW - Millis::from(MESSAGES - uid) * MINUTE;
+    message.date = NOW - (Millis::from(MESSAGES) - Millis::from(uid)) * MINUTE;
     if uid.is_multiple_of(4) {
         message.references = vec![format!("<m{}@mail.example>", uid - 1)];
     }
@@ -83,7 +83,8 @@ fn slowest(mut work: impl FnMut()) -> Duration {
 #[test]
 fn twenty_thousand_messages_stay_fast() {
     let folder = tempfile::tempdir().expect("temp folder");
-    let store = Store::open(&folder.path().join("mail.db")).expect("opens");
+    let path = folder.path().join("mail.db");
+    let store = Store::create(&path, &file_key(1)).expect("creates");
     add_account(&store, "a", ME, MailProvider::Custom);
 
     let started = Instant::now();
@@ -142,4 +143,19 @@ fn twenty_thousand_messages_stay_fast() {
     let started = Instant::now();
     store.resort_inbox(NOW).expect("sorts");
     println!("sort the whole inbox again: {:?}", started.elapsed());
+
+    // Sync stores 50 at a time, and the window waits while it does.
+    let mut next = MESSAGES;
+    let time = slowest(|| {
+        let batch = (next + 1..=next + 50).map(synthetic).collect();
+        store.ingest(batch, NOW).expect("ingests");
+        next += 50;
+    });
+    println!("store 50 more: {time:?}");
+    let limit = Duration::from_millis(if cfg!(debug_assertions) { 1_000 } else { 100 });
+    assert!(time < limit, "storing 50 took {time:?}");
+
+    drop(store);
+    let time = slowest(|| drop(Store::open(&path, &file_key(1)).expect("opens")));
+    println!("open: {time:?}");
 }

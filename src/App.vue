@@ -27,6 +27,7 @@ import { isDesktop, toAppError, useBackend } from './lib/api'
 import { createKeyReader, isMac, type CommandId } from './lib/commands'
 import { restoreFocus } from './lib/focus'
 import { readMailto } from './lib/format'
+import type { AppError } from './lib/types'
 import { useActions } from './stores/actions'
 import { useAi } from './stores/ai'
 import { useCompose } from './stores/compose'
@@ -35,8 +36,9 @@ import { usePanes } from './stores/panes'
 import { useSettings } from './stores/settings'
 import { useUi } from './stores/ui'
 
-/** Loaded on first run only, so that every other start has less to read. */
+/** Loaded only when they are needed, so that every other start has less to read. */
 const Welcome = defineAsyncComponent(() => import('./components/Welcome.vue'))
+const CannotOpen = defineAsyncComponent(() => import('./components/CannotOpen.vue'))
 
 const mail = useMail()
 const compose = useCompose()
@@ -46,7 +48,9 @@ const settings = useSettings()
 const ui = useUi()
 const panes = usePanes()
 const phase = ref<'starting' | 'welcome' | 'ready' | 'failed'>('starting')
-const failure = ref('')
+const failure = ref<AppError>()
+/** Opening takes a moment only when the database is converted, or the system asks for a password. */
+const slow = ref(false)
 const sample = ref(false)
 const list = ref<InstanceType<typeof ThreadList>>()
 const reader = ref<InstanceType<typeof Reader>>()
@@ -68,13 +72,17 @@ const linkHost = computed(() => {
   }
 })
 
-async function boot() {
+async function boot(fresh = false) {
   phase.value = 'starting'
   stops.forEach((stop) => stop())
   stops = []
   const api = useBackend()
   sample.value = api.sample
+  slow.value = false
+  const timer = setTimeout(() => (slow.value = true), 1000)
   try {
+    // Nothing else has an answer before this has.
+    await (fresh ? api.startOver() : api.openMail())
     await settings.load()
     stops = await Promise.all([
       api.on('mail-changed', () => void mail.changed()),
@@ -90,8 +98,10 @@ async function boot() {
     ai.load().catch(ui.reportError)
     await compose.load()
   } catch (error) {
-    failure.value = toAppError(error).message
+    failure.value = toAppError(error)
     phase.value = 'failed'
+  } finally {
+    clearTimeout(timer)
   }
 }
 
@@ -100,7 +110,7 @@ async function enter() {
   try {
     await mail.loadBasics()
   } catch (error) {
-    failure.value = toAppError(error).message
+    failure.value = toAppError(error)
     phase.value = 'failed'
     return
   }
@@ -231,14 +241,21 @@ onBeforeUnmount(() => {
       '--list-width': `${panes.widths.list}px`,
     }"
   >
-    <div v-if="phase === 'failed'" class="grid h-full place-items-center p-10 text-center">
-      <div>
-        <h1 class="text-lg font-semibold">Sortwren could not open your mail</h1>
-        <p class="selectable mt-1 max-w-md text-ink-2">{{ failure }}</p>
-        <p class="mt-1 text-ink-3">Mail at your provider is not affected.</p>
-        <Btn variant="primary" class="mt-4" @click="boot">Try again</Btn>
-      </div>
+    <!-- Here from the start, as a screen reader announces only what changes in it. -->
+    <div
+      v-if="phase === 'starting'"
+      role="status"
+      class="grid h-full place-items-center text-ink-2"
+      data-tauri-drag-region
+    >
+      {{ slow ? 'Opening your mail' : '' }}
     </div>
+    <CannotOpen
+      v-else-if="phase === 'failed' && failure"
+      :error="failure"
+      @retry="boot()"
+      @start-over="boot(true)"
+    />
     <Welcome v-else-if="phase === 'welcome'" @done="enter" />
     <template v-else-if="phase === 'ready'">
       <div

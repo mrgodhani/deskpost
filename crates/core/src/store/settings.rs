@@ -34,7 +34,45 @@ fn load_ai(connection: &Connection, provider: AiProvider) -> Result<Option<AiPro
     )
 }
 
+/// How the names of secrets begin that still have to be deleted.
+const TO_DELETE: &str = "delete:";
+
+pub(super) fn note_secret(connection: &Connection, name: &str) -> Result<()> {
+    run(
+        connection,
+        "INSERT OR IGNORE INTO kv (key, value) VALUES (?1, '')",
+        [format!("{TO_DELETE}{name}")],
+    )
+    .map(drop)
+}
+
 impl Store {
+    /// The names of secrets that an erased mailbox had, and that are not known
+    /// to be deleted yet.
+    pub fn secrets_to_delete(&self) -> Result<Vec<String>> {
+        self.read(|c| {
+            collect(
+                c,
+                "SELECT substr(key, length(?1) + 1) FROM kv
+                 WHERE substr(key, 1, length(?1)) = ?1 ORDER BY key",
+                [TO_DELETE],
+                |row| Ok(row.get(0)?),
+            )
+        })
+    }
+
+    /// This secret is deleted, or its name is in use again.
+    pub fn secret_done(&self, name: &str) -> Result<()> {
+        self.write(|tx| {
+            run(
+                tx,
+                "DELETE FROM kv WHERE key = ?1",
+                [format!("{TO_DELETE}{name}")],
+            )
+            .map(drop)
+        })
+    }
+
     pub fn settings(&self) -> Result<Settings> {
         self.read(load)
     }

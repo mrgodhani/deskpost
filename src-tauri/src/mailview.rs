@@ -59,13 +59,18 @@ pub async fn serve(core: Arc<Core>, request: Request<Vec<u8>>) -> Response<Vec<u
     };
     match answer {
         Ok(Some((mime_type, body))) => respond(StatusCode::OK, &mime_type, body),
-        Ok(None) => respond(StatusCode::NOT_FOUND, "text/plain", Vec::new()),
+        Ok(None) => nothing(),
         Err(error) => respond(
             StatusCode::BAD_GATEWAY,
             "text/plain; charset=utf-8",
             error.message.into_bytes(),
         ),
     }
+}
+
+/// The answer to a request for something that is not there.
+pub fn nothing() -> Response<Vec<u8>> {
+    respond(StatusCode::NOT_FOUND, "text/plain", Vec::new())
 }
 
 type Found = Result<Option<(String, Vec<u8>)>, AppError>;
