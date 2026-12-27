@@ -7,6 +7,7 @@ mod content;
 mod ingest;
 mod placement;
 mod queue;
+mod reading;
 mod settings;
 mod threads;
 mod undo;
@@ -24,6 +25,7 @@ use crate::model::{AppError, FolderRole, Millis};
 
 pub use content::UnsubscribeTarget;
 pub use ingest::IngestReport;
+pub use reading::{Part, Reading};
 pub use writing::ReplyContext;
 
 /// Each entry moves the database one version forward. Released entries are
@@ -32,6 +34,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("schema.sql"),
     include_str!("002.sql"),
     include_str!("003.sql"),
+    include_str!("004.sql"),
 ];
 
 /// How long something that cannot be found on the server is kept.
@@ -331,6 +334,35 @@ mod tests {
             )
             .unwrap();
         connection
+    }
+
+    #[test]
+    fn an_upgrade_keeps_how_far_folders_were_read() {
+        let connection = first_version();
+        connection
+            .execute_batch(
+                "INSERT INTO folders (account_id, name, role, uid_validity, last_uid)
+                   VALUES ('a', 'Sent', 4, 7, 0);
+                 INSERT INTO kv VALUES ('first_uid:a:INBOX', '12'), ('days:a:INBOX', '90'),
+                   ('progress:a:INBOX', ''), ('days:a:Sent', '90'), ('days:gone:INBOX', '90'),
+                   ('oauth_client:google', 'id');",
+            )
+            .unwrap();
+        let store = Store::prepare(connection).unwrap();
+        let open = |name, role| store.open_folder("a", name, role, 7, 90).unwrap();
+        let inbox = open("INBOX", FolderRole::Inbox);
+        assert_eq!((inbox.new_after, inbox.days_after), (Some(40), None));
+        assert_eq!(store.followed_from(&inbox).unwrap(), Some(12));
+        let sent = open("Sent", FolderRole::Sent);
+        assert_eq!((sent.new_after, sent.days_after), (None, Some(0)));
+        let left = store
+            .read(|c| {
+                collect(c, "SELECT key FROM kv", [], |row| {
+                    Ok(row.get::<_, String>(0)?)
+                })
+            })
+            .unwrap();
+        assert_eq!(left, ["oauth_client:google"]);
     }
 
     #[test]

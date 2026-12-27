@@ -17,6 +17,48 @@ pub(crate) enum SignIn {
     Oauth,
 }
 
+/// What a failure means for what was asked of the server.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Consequence {
+    /// The network did not lead to a server, so nothing was carried out.
+    NotReached,
+    /// No mail bridge is running on this computer. Nothing was carried out.
+    NoBridge,
+    /// The server was reached and then went silent. What was asked of it may
+    /// have been carried out.
+    NoAnswer,
+    /// The server takes nothing at the moment.
+    Busy,
+    /// The password or token is no good.
+    SignInRefused,
+    /// Anything else. Trying the same again leads to the same.
+    Refused,
+}
+
+impl Consequence {
+    /// The one place that reads the codes of this crate for their meaning.
+    pub fn of(error: &AppError) -> Self {
+        match error.code.as_str() {
+            "cannot_connect" | "unknown_host" | "sign_in_unreachable" => Self::NotReached,
+            "bridge_not_running" => Self::NoBridge,
+            "timeout" | "connection_lost" | "delivery_uncertain" => Self::NoAnswer,
+            "server_busy" => Self::Busy,
+            "sign_in_failed" | "sign_in_expired" => Self::SignInRefused,
+            _ => Self::Refused,
+        }
+    }
+
+    /// The network is the problem, not the account.
+    pub fn is_offline(self) -> bool {
+        matches!(self, Self::NotReached | Self::NoAnswer)
+    }
+
+    /// Surely not carried out, so that asking again cannot do it twice.
+    pub fn never_left(self) -> bool {
+        matches!(self, Self::NotReached | Self::NoBridge)
+    }
+}
+
 pub(crate) fn cannot_reach(host: &str, port: u16) -> AppError {
     AppError::retryable(
         "cannot_connect",

@@ -58,13 +58,6 @@ async fn a_message_that_never_left_is_tried_again() {
     assert_eq!(app.notices().len(), 1);
 }
 
-#[test]
-fn only_a_message_that_surely_never_left_is_sent_again() {
-    let retried = |code: &str| outbox::never_left(&AppError::retryable(code, ""));
-    assert!(retried("cannot_connect") && retried("sign_in_unreachable"));
-    assert!(!retried("timeout") && !retried("connection_lost") && !retried("sign_in_failed"));
-}
-
 #[tokio::test]
 async fn a_message_that_cannot_be_sent_is_kept_and_reported() {
     let app = app();

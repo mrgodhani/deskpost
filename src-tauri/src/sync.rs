@@ -5,10 +5,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use sortwren_core::model::{
-    Account, AppError, FolderRole, FolderState, MailProvider, RemoteChange, RemoteOp, SyncPhase,
-    ThreadId,
+    Account, AppError, FolderRole, MailProvider, RemoteChange, RemoteOp, SyncPhase, ThreadId,
 };
-use sortwren_mail::{Endpoint, ImapSession, RENUMBERED, RemoteFolder, vanished_uid_means_deleted};
+use sortwren_core::{Part, Reading};
+use sortwren_mail::{
+    Consequence, ImapSession, RENUMBERED, RemoteFolder, vanished_uid_means_deleted,
+};
 use tauri::async_runtime::JoinHandle;
 use tokio::sync::Notify;
 use tokio::time::Instant;
@@ -78,14 +80,6 @@ pub fn nudge(core: &Core, account_id: Option<&str>, full: bool) {
     }
 }
 
-/// True when the network is the problem, not the account.
-pub(crate) fn is_offline(error: &AppError) -> bool {
-    matches!(
-        error.code.as_str(),
-        "cannot_connect" | "unknown_host" | "timeout" | "connection_lost"
-    )
-}
-
 async fn run(core: Arc<Core>, account_id: String, signal: Arc<Signal>) {
     let mut failures = 0u32;
     loop {
@@ -95,11 +89,8 @@ async fn run(core: Arc<Core>, account_id: String, signal: Arc<Signal>) {
         if error.code == "not_found" && core.store.account(&account_id).is_err() {
             return;
         }
-        if error.code == "sign_in_failed" {
-            core.forget_token(&account_id).await;
-        }
         failures += 1;
-        let (phase, wait) = if is_offline(&error) {
+        let (phase, wait) = if Consequence::of(&error).is_offline() {
             (SyncPhase::Offline, backoff(failures))
         } else if error.retryable {
             (SyncPhase::Error, backoff(failures))
@@ -129,8 +120,7 @@ async fn connect_and_watch(
 ) -> Result<(), AppError> {
     let account = core.store.account(account_id)?;
     core.set_state(account_id, SyncPhase::Syncing, None);
-    let credential = core.credential(&account).await?;
-    let mut session = ImapSession::connect(&Endpoint::from(&account), &credential).await?;
+    let mut session = core.open_mailbox(&account).await?;
     let mut folders = session.folders().await?;
     let inbox = folders
         .iter()
@@ -242,11 +232,11 @@ pub(crate) async fn send_changes(
                     forget_numbers(core, account, session, &change.folder).await?;
                 }
                 Err(error) => {
-                    // No answer means that it may have worked.
-                    let may_have_run = matches!(error.code.as_str(), "timeout" | "connection_lost");
+                    let consequence = Consequence::of(&error);
+                    let may_have_run = consequence == Consequence::NoAnswer;
                     // Tried again later, so one stubborn message holds up no other.
                     core.store.retry_op(change.id, now(), may_have_run)?;
-                    if is_offline(&error) || error.code == "server_busy" {
+                    if consequence.is_offline() || consequence == Consequence::Busy {
                         return Err(error);
                     }
                     if change.attempts + 1 == TRIES_BEFORE_NOTICE {
@@ -269,19 +259,7 @@ async fn forget_numbers(
     name: &str,
 ) -> Result<(), AppError> {
     let uid_validity = session.select(name).await?.uid_validity;
-    let known = core.store.folder_states(&account.id)?;
-    let Some(state) = known.into_iter().find(|state| state.name == name) else {
-        return Ok(());
-    };
-    core.store.kv_set(&first_key(account, name), "0")?;
-    core.store.save_folder_state(
-        &account.id,
-        &FolderState {
-            uid_validity,
-            last_uid: 0,
-            ..state
-        },
-    )
+    core.store.renumber_folder(&account.id, name, uid_validity)
 }
 
 /// Follows the list of folders that the server has just given.
@@ -299,30 +277,6 @@ fn follow_folders(core: &Core, account_id: &str, folders: &[RemoteFolder]) -> Re
     Ok(())
 }
 
-/// Where to go on with reading the days the user asked for, or `None` when that
-/// is done and only new mail is left. `progress` is what an unfinished reading
-/// left behind, and `target` identifies the one wanted now.
-fn window_start(
-    last_uid: Option<u32>,
-    more_days: bool,
-    progress: Option<&str>,
-    target: &str,
-) -> Option<u32> {
-    let progress = progress.filter(|text| !text.is_empty());
-    if last_uid.is_some_and(|uid| uid > 0) && !more_days && progress.is_none() {
-        return None;
-    }
-    // Progress made with other days or other numbers is of no use.
-    let reached = last_uid
-        .and(progress)
-        .and_then(|text| text.strip_prefix(target)?.strip_prefix(':')?.parse().ok());
-    Some(reached.unwrap_or(0))
-}
-
-fn first_key(account: &Account, folder: &str) -> String {
-    format!("first_uid:{}:{folder}", account.id)
-}
-
 struct Read {
     last_uid: u32,
     new_threads: Vec<ThreadId>,
@@ -334,26 +288,26 @@ async fn read_batch(
     account: &Account,
     session: &mut ImapSession,
     folder: &str,
+    reading: &Reading,
+    part: Part,
     after_uid: u32,
-    since_days: u32,
 ) -> Result<Option<Read>, AppError> {
+    let since_days = match part {
+        Part::New => 0,
+        Part::Days => reading.days(),
+    };
     let batch = session
         .new_messages(&account.id, folder, after_uid, since_days, BATCH)
         .await?;
-    let uids = batch.iter().map(|message| message.uid);
-    let (Some(lowest), Some(last_uid)) = (uids.clone().min(), uids.max()) else {
+    let Some(last_uid) = batch.iter().map(|message| message.uid).max() else {
         return Ok(None);
     };
-    // Only ever lowered: what is stored below it has to be followed as well.
-    let first_key = first_key(account, folder);
-    let first_uid = number(core, &first_key)?;
-    if first_uid == 0 || lowest < first_uid {
-        core.store.kv_set(&first_key, &lowest.to_string())?;
-    }
-    let store = core.store.clone();
-    let report = tauri::async_runtime::spawn_blocking(move || store.ingest(batch, now()))
-        .await
-        .map_err(|_| AppError::retryable("interrupted", "Saving new mail was interrupted."))??;
+    let (store, reading) = (core.store.clone(), reading.clone());
+    let report = tauri::async_runtime::spawn_blocking(move || {
+        store.store_read(&reading, part, batch, now())
+    })
+    .await
+    .map_err(|_| AppError::retryable("interrupted", "Saving new mail was interrupted."))??;
     if report.inserted > 0 {
         core.emit(Event::MailChanged);
     }
@@ -363,21 +317,30 @@ async fn read_batch(
     }))
 }
 
-/// Reads what arrived after `state.last_uid`, whatever its age: mail that was
-/// moved here keeps its old date.
+/// Reads what arrived after `after_uid`, whatever its age: mail that was moved
+/// here keeps its old date.
 async fn read_new(
     core: &Core,
     account: &Account,
     session: &mut ImapSession,
+    folder: &str,
     folders: &mut Vec<RemoteFolder>,
-    state: &mut FolderState,
+    reading: &Reading,
+    after_uid: &mut u32,
 ) -> Result<Vec<ThreadId>, AppError> {
     let mut found = Vec::new();
-    while let Some(read) =
-        read_batch(core, account, session, &state.name, state.last_uid, 0).await?
+    while let Some(read) = read_batch(
+        core,
+        account,
+        session,
+        folder,
+        reading,
+        Part::New,
+        *after_uid,
+    )
+    .await?
     {
-        state.last_uid = read.last_uid;
-        core.store.save_folder_state(&account.id, state)?;
+        *after_uid = read.last_uid;
         found.extend(read.new_threads);
         send_changes(core, account, session, folders).await?;
     }
@@ -391,77 +354,39 @@ pub(crate) async fn sync_folder(
     folder: &RemoteFolder,
     folders: &mut Vec<RemoteFolder>,
 ) -> Result<(), AppError> {
-    let settings = core.store.settings()?;
-    let status = session.select(&folder.name).await?;
-    let known = core
-        .store
-        .folder_states(&account.id)?
-        .into_iter()
-        .find(|state| state.name == folder.name && state.uid_validity == status.uid_validity)
-        .map(|state| state.last_uid);
-    let days_key = format!("days:{}:{}", account.id, folder.name);
-    let progress_key = format!("progress:{}:{}", account.id, folder.name);
-    let target = format!("{}:{}", settings.sync_days, status.uid_validity);
-    let window = window_start(
-        known,
-        settings.sync_days > number(core, &days_key)?,
-        core.store.kv_get(&progress_key)?.as_deref(),
-        &target,
-    );
-    let mut state = FolderState {
-        name: folder.name.clone(),
-        role: folder.role,
-        uid_validity: status.uid_validity,
-        last_uid: known.unwrap_or(0),
-    };
-    if known.is_none() {
-        core.store.kv_set(&first_key(account, &folder.name), "0")?;
-        core.store.save_folder_state(&account.id, &state)?;
-    }
+    let days = core.store.settings()?.sync_days;
+    let name = &folder.name;
+    let status = session.select(name).await?;
+    let reading =
+        core.store
+            .open_folder(&account.id, name, folder.role, status.uid_validity, days)?;
 
-    // Until a folder has been read once, nothing in it is news.
-    let read_before = state.last_uid > 0;
     let mut found = Vec::new();
-    if read_before {
-        found = read_new(core, account, session, folders, &mut state).await?;
+    let mut new_after = reading.new_after;
+    if let Some(after) = &mut new_after {
+        found = read_new(core, account, session, name, folders, &reading, after).await?;
     }
-    if let Some(mut reached) = window {
+    if let Some(mut reached) = reading.days_after {
         announce(core, account, std::mem::take(&mut found)).await;
-        while let Some(read) = read_batch(
-            core,
-            account,
-            session,
-            &folder.name,
-            reached,
-            settings.sync_days,
-        )
-        .await?
+        while let Some(read) =
+            read_batch(core, account, session, name, &reading, Part::Days, reached).await?
         {
             reached = read.last_uid;
-            core.store
-                .kv_set(&progress_key, &format!("{target}:{reached}"))?;
             // This can take long. What the user does meanwhile goes out, and
             // new mail does not wait for the end.
             send_changes(core, account, session, folders).await?;
-            if read_before {
-                let new = read_new(core, account, session, folders, &mut state).await?;
+            if let Some(after) = &mut new_after {
+                let new = read_new(core, account, session, name, folders, &reading, after).await?;
                 announce(core, account, new).await;
             }
         }
-        // Older mail that was passed over is not new the next time.
-        state.last_uid = state
-            .last_uid
-            .max(reached)
-            .max(status.uid_next.saturating_sub(1));
-        core.store.save_folder_state(&account.id, &state)?;
-        core.store
-            .kv_set(&days_key, &settings.sync_days.to_string())?;
-        core.store.kv_set(&progress_key, "")?;
+        core.store.finish_days(&reading, status.uid_next)?;
     }
-    find_waiting(core, account, session, &folder.name).await?;
+    find_waiting(core, account, session, name).await?;
 
-    let first_uid = number(core, &first_key(account, &folder.name))?;
-    follow_changes(core, account, session, folder, first_uid).await?;
+    if let Some(first_uid) = core.store.followed_from(&reading)? {
+        follow_changes(core, account, session, folder, first_uid).await?;
+    }
     announce(core, account, found).await;
     Ok(())
 }
@@ -515,9 +440,6 @@ async fn follow_changes(
     folder: &RemoteFolder,
     first_uid: u32,
 ) -> Result<(), AppError> {
-    if first_uid == 0 {
-        return Ok(());
-    }
     let flags = session.flags(&folder.name, first_uid).await?;
     let before = core.store.counts(Some(&account.id), now())?;
     core.store.apply_flags(&account.id, &folder.name, &flags)?;
@@ -536,14 +458,6 @@ async fn follow_changes(
     Ok(())
 }
 
-fn number(core: &Core, key: &str) -> Result<u32, AppError> {
-    Ok(core
-        .store
-        .kv_get(key)?
-        .and_then(|text| text.parse().ok())
-        .unwrap_or(0))
-}
-
 /// Gmail files sent mail by itself. A second copy would show up twice.
 pub(crate) fn needs_sent_copy(provider: MailProvider) -> bool {
     !sortwren_mail::server_saves_sent_copy(provider)
@@ -558,27 +472,5 @@ mod tests {
         let waits: Vec<u64> = (1..=9).map(|n| backoff(n).as_secs()).collect();
         assert_eq!(waits, [15, 30, 60, 120, 240, 480, 960, 960, 960]);
         assert!(backoff(u32::MAX) <= SLOW_RETRY);
-    }
-
-    #[test]
-    fn a_folder_is_read_once_and_an_interrupted_reading_goes_on() {
-        let start = |last_uid, more_days, progress, target| {
-            window_start(last_uid, more_days, progress, target)
-        };
-        assert_eq!(start(None, true, None, "90:7"), Some(0), "first time");
-        assert_eq!(start(Some(40), false, None, "90:7"), None);
-        assert_eq!(start(Some(40), false, Some(""), "90:7"), None);
-        assert_eq!(start(Some(40), true, None, "365:7"), Some(0), "more days");
-        assert_eq!(start(Some(0), true, Some("90:7:25"), "90:7"), Some(25));
-        // Other days, other numbers, or a folder that was forgotten since.
-        assert_eq!(start(Some(0), true, Some("90:7:25"), "365:7"), Some(0));
-        assert_eq!(start(Some(0), true, Some("90:7:25"), "90:8"), Some(0));
-        assert_eq!(start(None, true, Some("90:7:25"), "90:7"), Some(0));
-    }
-
-    #[test]
-    fn only_network_trouble_counts_as_offline() {
-        assert!(is_offline(&AppError::retryable("unknown_host", "")));
-        assert!(!is_offline(&AppError::new("sign_in_failed", "")));
     }
 }

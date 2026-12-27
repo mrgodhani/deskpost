@@ -260,6 +260,7 @@ pub(crate) async fn read_line<S: AsyncRead + Unpin>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Consequence;
     use crate::testing::{TestCert, tls_accept};
     use tokio::net::TcpListener;
 
@@ -372,9 +373,13 @@ mod tests {
         let closed = connect_tcp(&server("127.0.0.1", port, TlsMode::Implicit)).await;
         let closed = closed.unwrap_err();
         assert_eq!(closed.code, "cannot_connect");
+        assert_eq!(Consequence::of(&closed), Consequence::NotReached);
         assert!(closed.retryable);
         let bridge = connect_tcp(&server("127.0.0.1", port, TlsMode::Loopback)).await;
-        assert_eq!(bridge.unwrap_err().code, "bridge_not_running");
+        let bridge = Consequence::of(&bridge.unwrap_err());
+        assert_eq!(bridge, Consequence::NoBridge);
+        assert!(bridge.never_left());
+        assert!(!bridge.is_offline(), "the user has to start it");
     }
 
     #[tokio::test]

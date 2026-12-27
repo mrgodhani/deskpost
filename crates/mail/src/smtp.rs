@@ -417,6 +417,7 @@ impl AsyncTokioStream for Encrypted {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Consequence;
     use crate::compose::tests::{address, draft, input};
     use crate::testing::{Script, Step, TestCert, bearer, endpoint, password, serve, step};
     use crate::{compose, test_connection_with};
@@ -660,6 +661,8 @@ mod tests {
             (error.code.as_str(), error.retryable),
             ("connection_lost", true)
         );
+        // On the safe side: the user decides whether it is sent again.
+        assert!(!Consequence::of(&error).never_left());
 
         let mut after = sign_in_steps();
         after.extend([
@@ -675,6 +678,7 @@ mod tests {
             (error.code.as_str(), error.retryable),
             ("delivery_uncertain", false)
         );
+        assert_eq!(Consequence::of(&error), Consequence::NoAnswer);
     }
 
     #[tokio::test]

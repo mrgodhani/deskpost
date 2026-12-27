@@ -23,6 +23,7 @@ mod web;
 pub use compose::{
     ComposeInput, OutgoingAttachment, ReplySource, compose, load_attachments, quoted_original,
 };
+pub use errors::Consequence;
 pub use folders::{RemoteFolder, server_saves_sent_copy, vanished_uid_means_deleted};
 pub use imap::{FolderStatus, ImapSession, RENUMBERED};
 pub use parse::{ParsedMessage, parse_message};

@@ -3,6 +3,7 @@
 
 mod ai;
 mod app;
+mod failures;
 mod secrets;
 mod sync;
 
@@ -10,8 +11,8 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use sortwren_core::Store;
 use sortwren_core::model::*;
+use sortwren_core::{Part, Reading, Store};
 
 use crate::state::{Core, Event, lock, now};
 use crate::vault::{Backend, Vault};
@@ -133,6 +134,12 @@ pub fn address(email: &str) -> Address {
     }
 }
 
+pub fn open_inbox(core: &Core) -> Reading {
+    core.store
+        .open_folder("a", "INBOX", FolderRole::Inbox, 1, 90)
+        .unwrap()
+}
+
 /// Stores a new message for account "a" and returns its conversation.
 pub fn receive(core: &Core, uid: u32, subject: &str, html: Option<&str>) -> ThreadId {
     let message = IncomingMessage {
@@ -158,18 +165,7 @@ pub fn receive(core: &Core, uid: u32, subject: &str, html: Option<&str>) -> Thre
         attachments: Vec::new(),
     };
     core.store
-        .save_folder_state(
-            "a",
-            &FolderState {
-                name: "INBOX".into(),
-                role: FolderRole::Inbox,
-                uid_validity: 1,
-                last_uid: uid,
-            },
-        )
-        .unwrap();
-    core.store
-        .ingest(vec![message], now())
+        .store_read(&open_inbox(core), Part::New, vec![message], now())
         .unwrap()
         .new_inbox_threads[0]
 }
