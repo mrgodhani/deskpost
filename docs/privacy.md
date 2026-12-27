@@ -8,7 +8,7 @@ Sortwren is a desktop mail app published by Meet Godhani ("we"). Contact: the pr
 
 ## In short
 
-- Your mail is kept in a database on your computer. We do not run a server that receives it.
+- Your mail is kept in an encrypted database on your computer. We do not run a server that receives it.
 - We do not receive your mail, passwords, AI keys or usage data.
 - Sortwren connects to your mail provider. It connects to other services only for the reasons listed below.
 - AI is optional. It reads an email only when you ask, unless you turn on automatic AI sorting for an account.
@@ -17,9 +17,13 @@ Sortwren is a desktop mail app published by Meet Godhani ("we"). Contact: the pr
 ## What is stored on your computer
 
 - **In a database file:** messages and attachments that have synced, contact names and addresses found in them, drafts, the outbox, categories, rules, settings, account and server names, and the AI log.
-- **In your operating system's credential store:** mail passwords and AI keys. They are never written to the database or to logs.
+- **In your operating system's credential store:** mail passwords, AI keys and the key to the database. They are never written to the database or to logs.
 
-**Sortwren does not encrypt the database itself.** Anyone who can read your files can read it. We recommend turning on your computer's disk encryption. Backup software may copy the database, and some systems can copy stored credentials between your devices or a work network, depending on how they are set up.
+**Sortwren encrypts the database.** The key is made on your computer and kept in your operating system's credential store. A copy of the file alone, for example in a backup, cannot be read.
+
+This does not protect against someone who can use your computer as you, or against malicious software running there. Attachments you save and notifications are outside the database. We recommend a login password and your computer's disk encryption as well. Backup software may copy stored credentials too, and some systems can copy them between your devices or a work network, depending on how they are set up.
+
+**If the key is lost, nobody can open the database, and we cannot restore it.** This can happen when a login password is reset or the file is moved to another computer. Mail that is still at your provider is downloaded again. Drafts, messages waiting to be sent, categories you chose, rules, settings and the AI log are lost. If you then start over in Sortwren, the old file stays on your computer until you delete it or erase all local data.
 
 Notifications are passed to your operating system, which may display them on the lock screen and keep them in its history. You can turn them off in Sortwren.
 
@@ -71,7 +75,7 @@ Read the provider's current policy before you use it.
 ## Your choices
 
 - **Remove an account** in Settings to delete its local mail, its entries in the AI log and its stored sign-in details. Mail on the server is not affected.
-- **Erase all local data** in Settings.
+- **Erase all local data** in Settings. This also deletes the key to the database, so older copies of it on this computer can no longer be opened with it.
 - **Remove an AI key**, turn off automatic sorting or clear the AI log at any time.
 
 Before you uninstall, remove your accounts in Sortwren. Uninstalling may leave the database or stored credentials behind, depending on your system.

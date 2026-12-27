@@ -521,6 +521,8 @@ Sections are a heading, a short note and rows divided by hairlines. A row has it
 
 Empty and failed areas show a centred line at weight 500, one sentence in third ink, and usually a secondary button 16px below that offers the next step. Loading areas show still grey bars in `active` and `hover` with 4px corners, shaped like the content to come.
 
+If the mail cannot be opened, one screen fills the window. Its text is longer, so it is a left-aligned column of at most 448px in the middle: a title, what happened in second ink, the path of a damaged file on Tray, and the buttons. "Start over" stands next to "Try again" only when trying again cannot help, and asks first. Opening itself shows nothing for the first second, and then "Opening your mail".
+
 ### Request review
 
 The panel shown before every AI request the user starts. (Automatic AI sorting, which is off by default, asks once per account in a dialog and lists its requests under Privacy instead.) It rises from the bottom of the reading pane under a firm line and lists, as a ruled table, where the request goes, the model, what it contains, what was removed, the estimated cost and what the provider keeps. The full text is one click away. A reminder that the request may contain other people's information stands directly above the Send button, in the bar that stays in view. It is ordinary text, because an alarm shown every time is soon ignored. It uses the same type, rules and buttons as the rest of the app.
