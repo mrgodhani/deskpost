@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { useBackend } from '@/lib/api'
 import type { Address, Draft, DraftKind, Message, OutboxItem } from '@/lib/types'
 import { useMail } from './mail'
+import { usePanes } from './panes'
 import { useUi } from './ui'
 
 const prefix = (subject: string, tag: 'Re' | 'Fwd') =>
@@ -21,12 +22,15 @@ const unique = (list: Address[], except: Set<string>) => {
 export const useCompose = defineStore('compose', () => {
   const ui = useUi()
   const mail = useMail()
+  const panes = usePanes()
   const draft = ref<Draft | null>(null)
   const drafts = ref<Draft[]>([])
   const outbox = ref<OutboxItem[]>([])
   const saved = ref<'idle' | 'saving' | 'saved' | 'failed'>('idle')
   const sending = ref(false)
-  /** Set when a message is called back, so that typing can carry on in it. */
+  /** Set when a new message is opened, which then takes the focus. */
+  const fresh = ref(false)
+  /** Set when a message is called back or moves, so that typing can carry on in it. */
   const recalled = ref(false)
   let timer: ReturnType<typeof setTimeout> | undefined
   let chain: Promise<unknown> = Promise.resolve()
@@ -34,14 +38,17 @@ export const useCompose = defineStore('compose', () => {
   const scheduled = computed(() => outbox.value.filter((o) => o.status !== 'sending'))
   const failed = computed(() => outbox.value.filter((o) => o.status === 'failed'))
 
-  /** A reply sits under the conversation it answers, so that stays readable. */
+  /**
+   * A reply sits under the conversation it answers, so that stays readable. In
+   * one column, that conversation is off screen while others are selected.
+   */
   const docked = computed(
     () =>
       draft.value !== null &&
       draft.value.sourceMessageId !== null &&
       ui.screen === 'mail' &&
       mail.listPlace &&
-      mail.checked.size === 0 &&
+      !(mail.checked.size > 0 && panes.layout === 'one') &&
       !!mail.detail?.messages.some((m) => m.id === draft.value?.sourceMessageId),
   )
 
@@ -84,6 +91,7 @@ export const useCompose = defineStore('compose', () => {
     if (next.id && next.id === draft.value?.id) return true
     if (draft.value && !(await close())) return false
     draft.value = next
+    fresh.value = !next.id
     saved.value = 'idle'
     return true
   }
@@ -263,6 +271,7 @@ export const useCompose = defineStore('compose', () => {
     failed,
     saved,
     sending,
+    fresh,
     recalled,
     create,
     write,

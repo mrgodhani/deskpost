@@ -19,7 +19,12 @@ const mail = useMail()
 const ui = useUi()
 /** Read before the composer takes the focus. */
 const opener = document.activeElement
-onBeforeUnmount(() => void nextTick(() => compose.draft || restoreFocus(opener)))
+const root = ref<HTMLElement>()
+onBeforeUnmount(() => {
+  // It only moves, between the reading pane and its own window.
+  if (compose.draft && root.value?.contains(document.activeElement)) compose.recalled = true
+  void nextTick(() => compose.draft || restoreFocus(opener))
+})
 const to = ref<InstanceType<typeof AddressField>>()
 const cc = ref<InstanceType<typeof AddressField>>()
 const bcc = ref<InstanceType<typeof AddressField>>()
@@ -58,13 +63,15 @@ watch(
   { immediate: true },
 )
 watch(
-  () => compose.draft?.id === 0 && compose.draft,
-  async (fresh) => {
-    if (!fresh) return
-    more.value = !!(fresh.cc.length || fresh.bcc.length)
+  () => compose.fresh,
+  async (now) => {
+    if (!now) return
+    compose.fresh = false
+    const { cc, bcc, to: known } = draft.value
+    more.value = !!(cc.length || bcc.length)
     warning.value = ''
     await nextTick()
-    if (fresh.to.length) {
+    if (known.length) {
       body.value?.focus()
       body.value?.setSelectionRange(0, 0)
       if (body.value) body.value.scrollTop = 0
@@ -132,6 +139,7 @@ function keys(e: KeyboardEvent) {
 
 <template>
   <section
+    ref="root"
     class="flex flex-col"
     :class="
       docked
