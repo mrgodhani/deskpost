@@ -3,7 +3,7 @@ use sortwren_core::model::{AiProvider, AiTask};
 
 use super::*;
 use crate::prompt::budget;
-use crate::{Prepared, prepare};
+use crate::{Prepared, describe, prepare};
 
 fn prepared(provider: AiProvider, task: AiTask, redact: bool) -> Prepared {
     prepare(&sample(task), &settings(provider), redact, NOW).unwrap()
@@ -194,17 +194,19 @@ fn sorting_and_summaries_use_the_fast_model() {
 }
 
 #[test]
-fn gemini_is_refused_until_billing_is_confirmed() {
-    let mut settings = settings(AiProvider::Gemini);
-    settings.billing_confirmed = false;
-    for task in TASKS {
-        let error = prepare(&sample(task), &settings, true, NOW).unwrap_err();
-        assert_eq!(error.code, "ai_billing_unconfirmed");
-        assert!(error.message.contains("people at Google may read it"));
+fn every_provider_is_refused_until_its_conditions_are_confirmed() {
+    for provider in PROVIDERS {
+        let mut settings = settings(provider);
+        settings.conditions_confirmed = false;
+        for task in TASKS {
+            let error = prepare(&sample(task), &settings, true, NOW).unwrap_err();
+            assert_eq!(error.code, "ai_unconfirmed");
+            assert!(error.message.contains("Nothing was sent"));
+            assert!(error.message.contains(&describe(provider).name));
+        }
+        settings.conditions_confirmed = true;
+        assert!(prepare(&sample(AiTask::Summarize), &settings, true, NOW).is_ok());
     }
-    // The setting means nothing to other providers.
-    settings.provider = AiProvider::Openai;
-    assert!(prepare(&sample(AiTask::Summarize), &settings, true, NOW).is_ok());
 }
 
 #[test]

@@ -9,18 +9,20 @@ import {
   Tags,
   UserRound,
 } from '@lucide/vue'
-import { computed, onMounted, ref, watch, type Component } from 'vue'
+import { computed, defineAsyncComponent, onMounted, ref, watch, type Component } from 'vue'
 import { useBackend } from '@/lib/api'
 import { usePanes } from '@/stores/panes'
 import { useUi, type SettingsSection } from '@/stores/ui'
 import Logo from '../ui/Logo.vue'
 import Splitter from '../ui/Splitter.vue'
 import Accounts from './Accounts.vue'
-import AiProviders from './AiProviders.vue'
 import General from './General.vue'
 import Privacy from './Privacy.vue'
 import Shortcuts from './Shortcuts.vue'
 import Sorting from './Sorting.vue'
+
+// Long, and not needed at the start.
+const AiProviders = defineAsyncComponent(() => import('./AiProviders.vue'))
 
 const ui = useUi()
 const panes = usePanes()

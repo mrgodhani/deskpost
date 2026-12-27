@@ -68,6 +68,14 @@ describe('the address', () => {
     expect(text()).toContain('There is no Sortwren server.')
     none('Back')
   })
+  it('comes with promises that also hold with automatic sorting on', async () => {
+    await open()
+    expect(text()).toContain(
+      'You see each request before it is sent, unless you turn on automatic sorting.',
+    )
+    expect(text()).toContain('Kept on your computer')
+    expect(text()).not.toContain('Your mail stays here')
+  })
   it('is asked for in Settings too, without the welcome', async () => {
     await start()
     useUi().openSettings('accounts')

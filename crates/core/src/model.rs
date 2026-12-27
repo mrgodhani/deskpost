@@ -529,9 +529,11 @@ pub struct AiProviderSettings {
     pub provider: AiProvider,
     pub fast_model: String,
     pub writing_model: String,
-    /// Gemini only: the user confirmed the key's project has billing. Gemini
-    /// requests are refused until this is true.
-    pub billing_confirmed: bool,
+    /// The user confirmed this provider's conditions for the present key. No
+    /// mail is sent before that. An older confirmation covered Gemini's billing
+    /// alone, so it is not read.
+    #[serde(default)]
+    pub conditions_confirmed: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -542,6 +544,10 @@ pub struct AiProviderState {
     pub has_key: bool,
     pub ready: bool,
     pub blocked_reason: Option<String>,
+    /// What the user has to confirm about their account before any mail is
+    /// sent, because Sortwren cannot see it.
+    pub conditions: Vec<String>,
+    pub conditions_url: String,
     /// Privacy controls Sortwren sets on every request, in plain words.
     pub enforced: Vec<String>,
     /// What Sortwren cannot control or see, in plain words.

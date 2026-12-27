@@ -304,9 +304,8 @@ async fn a_change_without_an_answer_is_undone_with_its_reverse() {
     );
 }
 
-#[tokio::test]
-async fn the_first_mail_in_an_empty_folder_is_news_whatever_its_age() {
-    let app = app();
+/// Reads an empty inbox, then the first message that arrives in it.
+async fn first_mail_arrives(app: &App) -> Vec<String> {
     let empty = |uid_next| {
         step(
             "SELECT \"INBOX\"",
@@ -325,11 +324,39 @@ async fn the_first_mail_in_an_empty_folder_is_news_whatever_its_age() {
         flags(1, &[1]),
     ]);
     let (mut session, script) = connect(steps).await;
-    read_inbox(&app, &mut session).await.unwrap();
-    assert_eq!(new_mail(&app), 0);
-    read_inbox(&app, &mut session).await.unwrap();
-    assert_eq!(new_mail(&app), 1);
+    read_inbox(app, &mut session).await.unwrap();
+    assert_eq!(new_mail(app), 0);
+    read_inbox(app, &mut session).await.unwrap();
+    assert_eq!(new_mail(app), 1);
     drop(session);
-    let said = script.finish().await;
+    script.finish().await
+}
+
+#[tokio::test]
+async fn the_first_mail_in_an_empty_folder_is_news_whatever_its_age() {
+    let said = first_mail_arrives(&app()).await;
     assert!(said.iter().all(|line| !line.contains("SINCE")), "{said:?}");
+}
+
+#[tokio::test]
+async fn a_failed_round_of_ai_sorting_does_not_claim_to_have_ended() {
+    let app = app();
+    let opt_in = AccountPatch {
+        ai_auto_sort: Some(true),
+        ai_auto_sort_provider: Some(AiProvider::Openai),
+        ..AccountPatch::default()
+    };
+    app.core.store.patch_account("a", &opt_in).unwrap();
+    // There is no key, so the round fails before anything is sent.
+    first_mail_arrives(&app).await;
+    let notices = app.notices();
+    assert_eq!(notices.len(), 1, "{notices:?}");
+    assert!(
+        notices[0].starts_with(
+            "Automatic AI sorting is still on, but it could not sort some new mail. The key for OpenAI is missing."
+        ),
+        "{}",
+        notices[0]
+    );
+    assert!(app.core.store.account("a").unwrap().ai_auto_sort);
 }

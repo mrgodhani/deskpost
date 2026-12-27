@@ -3,8 +3,15 @@ import type { Backend } from '@/lib/api'
 import { createSampleBackend } from '@/lib/sample/backend'
 import { FACTS, SAMPLE_THREADS } from '@/lib/sample/mail'
 import microsoft from '@/lib/sample/microsoft.json'
-import type { AccountInput, View } from '@/lib/types'
+import type { AccountInput, AiProvider, View } from '@/lib/types'
 import { start, text } from './helpers'
+
+/** A made-up key with its conditions confirmed. */
+const ready = async (api: Backend, provider: AiProvider) => {
+  await api.setAiKey(provider, 'made-up')
+  const { settings } = (await api.aiProviders()).find((p) => p.settings.provider === provider)!
+  await api.saveAiSettings({ ...settings, conditionsConfirmed: true })
+}
 
 // facts.json is written by the app's own code (crates/ai/src/tests/sample.rs).
 describe('the sample mailbox says what the app says', () => {
@@ -13,7 +20,7 @@ describe('the sample mailbox says what the app says', () => {
     async (_, task, expected) => {
       const api = createSampleBackend(expected.now)
       await api.saveSettings({ ...(await api.settings()), redactBeforeAi: expected.redact })
-      await api.setAiKey('anthropic', 'made-up')
+      await ready(api, 'anthropic')
       const preview = await api.prepareAi({
         task,
         threadId: expected.thread + 1,
@@ -34,7 +41,7 @@ describe('the sample mailbox says what the app says', () => {
 
   it('names another model in the request, and does not guess its price', async () => {
     const api = createSampleBackend()
-    await api.setAiKey('openai', 'made-up')
+    await ready(api, 'openai')
     const { settings } = (await api.aiProviders()).find((p) => p.settings.provider === 'openai')!
     await api.saveAiSettings({ ...settings, fastModel: 'another-model' })
     const preview = await api.prepareAi({
@@ -45,6 +52,19 @@ describe('the sample mailbox says what the app says', () => {
     })
     expect(preview.payload).toContain('"model": "another-model"')
     expect(preview.estimatedCostUsd).toBeNull()
+  })
+
+  it('uses the first provider that may be used, not the first key', async () => {
+    const api = createSampleBackend()
+    const ask = { task: 'summarize', threadId: 1, instruction: null, provider: null } as const
+    await expect(api.prepareAi(ask)).rejects.toMatchObject({ code: 'ai_not_ready' })
+    await api.setAiKey('openai', 'made-up')
+    await expect(api.prepareAi(ask)).rejects.toMatchObject({
+      code: 'ai_not_ready',
+      message: "Confirm OpenAI's conditions for this key.",
+    })
+    await ready(api, 'openrouter')
+    expect((await api.prepareAi(ask)).provider).toBe('openrouter')
   })
 
   it('gives every sorted message its reason', async () => {

@@ -292,7 +292,7 @@ Cool greys with a slight blue cast carry the light theme, and midnight blue carr
 ### Status
 
 - **Danger** (`danger`, #b4232c light, #ff8d8f dark): errors and destructive labels. `danger-soft` is its hover fill.
-- **Warning** (`warn`, #8a5300 light, #f0bb62 dark): text that needs a second look. Notices put it on `warn-soft`, such as the billing check for Gemini or a forgotten attachment.
+- **Warning** (`warn`, #8a5300 light, #f0bb62 dark): text that needs a second look. Notices put it on `warn-soft`, such as an AI provider's conditions that wait to be confirmed, or a forgotten attachment.
 - **Good** (`ok`, #1a7346 light, #6fcf97 dark): a passed connection check, a ready key, an enforced privacy control. `ok-soft` is defined and not yet used.
 - **Favourite** (`star`, #b47700 light, #f0b83f dark): the filled star, and nothing else.
 
@@ -523,7 +523,7 @@ Empty and failed areas show a centred line at weight 500, one sentence in third 
 
 ### Request review
 
-The panel shown before every AI request the user starts. (Automatic AI sorting, which is off by default, asks once per account in a dialog and lists its requests under Privacy instead.) It rises from the bottom of the reading pane under a firm line and lists, as a ruled table, where the request goes, the model, what it contains, what was removed, the estimated cost and what the provider keeps. The full text is one click away. It uses the same type, rules and buttons as the rest of the app.
+The panel shown before every AI request the user starts. (Automatic AI sorting, which is off by default, asks once per account in a dialog and lists its requests under Privacy instead.) It rises from the bottom of the reading pane under a firm line and lists, as a ruled table, where the request goes, the model, what it contains, what was removed, the estimated cost and what the provider keeps. The full text is one click away. A reminder that the request may contain other people's information stands directly above the Send button, in the bar that stays in view. It is ordinary text, because an alarm shown every time is soon ignored. It uses the same type, rules and buttons as the rest of the app.
 
 ## Do's and Don'ts
 
