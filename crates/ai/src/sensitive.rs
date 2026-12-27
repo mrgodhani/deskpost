@@ -10,7 +10,7 @@ use std::sync::LazyLock;
 use regex::Regex;
 use sortwren_core::model::HiddenKind;
 
-use crate::redact::pattern;
+use crate::redact::{dates_and_amounts, pattern};
 
 /// What may stand between a name and its value: "number", "is", a colon, or
 /// a line break, which HTML mail has at every tag.
@@ -25,7 +25,15 @@ type Rule = fn(&str) -> Vec<Range<usize>>;
 
 /// Where two rules find the same text, the first one names it. A longer find
 /// takes the place of what lies inside it, so that nothing is left over.
-const RULES: [(HiddenKind, Rule); 1] = [(HiddenKind::Card, cards)];
+const RULES: [(HiddenKind, Rule); 6] = [
+    // Part of one can look like a card number.
+    (HiddenKind::BankAccount, ibans),
+    (HiddenKind::Card, cards),
+    (HiddenKind::IdentityNumber, named_identity_numbers),
+    (HiddenKind::BirthDate, birth_dates),
+    (HiddenKind::BankAccount, named_bank_accounts),
+    (HiddenKind::IdentityNumber, identity_numbers_by_shape),
+];
 
 /// All places to hide, in the order of the text and never overlapping.
 pub(crate) fn find(text: &str) -> Vec<Found> {
@@ -115,6 +123,28 @@ fn is_reference(text: &str, at: usize) -> bool {
     BEFORE.is_match(&text[start..at])
 }
 
+/// "Mobile: " or similar right before a number says what it is.
+fn is_phone(text: &str, at: usize) -> bool {
+    static BEFORE: LazyLock<Regex> = LazyLock::new(|| {
+        pattern(
+            r"(?i)(?:\b(?:(?:tele)?phone|t[ée]l|t[ée]l[ée]phone|mobile|mob|cell(?:phone|ulaire)?|fax|whatsapp|sms|call|ring|dial|text|landline|ph)\b[^0-9\n]{0,20}|[+(])$",
+        )
+    });
+    let start = text[..at]
+        .char_indices()
+        .rev()
+        .nth(39)
+        .map_or(0, |(i, _)| i);
+    BEFORE.is_match(&text[start..at])
+}
+
+/// The value is a date, a time or an amount, or lies inside one.
+fn is_date_or_amount(text: &str, span: &Range<usize>) -> bool {
+    dates_and_amounts(text, span)
+        .iter()
+        .any(|m| m.start <= span.start && span.end <= m.end)
+}
+
 fn merged(mut spans: Vec<Range<usize>>) -> Vec<Range<usize>> {
     spans.sort_by_key(|s| s.start);
     let mut result: Vec<Range<usize>> = Vec::with_capacity(spans.len());
@@ -169,6 +199,181 @@ fn cards(text: &str) -> Vec<Range<usize>> {
         }
     }
     merged(spans)
+}
+
+/// An IBAN has two letters, two check digits and up to 30 letters and digits,
+/// often in groups of four. Its end shows only in the check digits.
+fn ibans(text: &str) -> Vec<Range<usize>> {
+    static START: LazyLock<Regex> = LazyLock::new(|| pattern(r"\b[A-Za-z]{2}[0-9]{2}"));
+    static NAMED: LazyLock<Regex> = LazyLock::new(|| {
+        pattern(&format!(
+            r"\b(?i:iban)\b{GAP}([A-Z]{{2}}[0-9]{{2}}(?:[ \u{{a0}}-]?[A-Z0-9]{{1,4}}){{3,8}})"
+        ))
+    });
+    let mut spans = after_name(text, &NAMED);
+    for start in START.find_iter(text) {
+        let mut ends = Vec::new();
+        let mut value = String::new();
+        let mut characters = text[start.start()..].char_indices().peekable();
+        while let Some((at, c)) = characters.next() {
+            let next = characters.peek().map(|(_, c)| *c);
+            if c.is_ascii_alphanumeric() && value.len() < 34 {
+                value.push(c.to_ascii_uppercase());
+                if value.len() >= 15 && !next.is_some_and(char::is_alphanumeric) {
+                    ends.push((start.start() + at + 1, value.len()));
+                }
+            } else if !matches!(c, ' ' | '\u{a0}' | '-')
+                || !next.is_some_and(|c| c.is_ascii_alphanumeric())
+            {
+                break;
+            }
+        }
+        let end = ends
+            .iter()
+            .rev()
+            .find(|(_, len)| modulus_97(&value[..*len]));
+        spans.extend(end.map(|(end, _)| start.start()..*end));
+    }
+    merged(spans)
+}
+
+/// The check digits of an IBAN: the first four characters go to the end, a
+/// letter counts as 10 to 35, and the remainder is 1.
+fn modulus_97(iban: &str) -> bool {
+    let (start, rest) = iban.split_at(4);
+    let value = |c: char| c.to_digit(36).unwrap_or(0);
+    let remainder = rest.chars().chain(start.chars()).fold(0, |sum, c| {
+        let value = value(c);
+        (sum * if value > 9 { 100 } else { 10 } + value) % 97
+    });
+    remainder == 1
+}
+
+fn named_bank_accounts(text: &str) -> Vec<Range<usize>> {
+    static NAMED: LazyLock<[Regex; 5]> = LazyLock::new(|| {
+        [
+            r"(?:account|acct|a/c|chequing|checking|savings|compte(?: bancaire)?)\b{GAP}([0-9](?:[ \u{a0}-]?[0-9]){4,19})",
+            r"transit\b{GAP}([0-9]{5}(?:[ -][0-9]{3,4})?)",
+            r"institution\b{GAP}(0?[0-9]{3})",
+            r"(?:routing(?: transit)?|aba)\b{GAP}([0-9](?:[ -]?[0-9]){7,8})",
+            r"(?:sort[ -]?code|bsb)\b{GAP}([0-9]{2}[ -]?[0-9]{2}[ -]?[0-9]{2}|[0-9]{3}[ -][0-9]{3})",
+        ]
+        .map(|source| pattern(&format!(r"(?i)\b{}", source.replace("{GAP}", GAP))))
+    });
+    let [accounts, codes @ ..] = &*NAMED;
+    let mut spans = after_name(text, accounts);
+    spans.retain(|span| !is_date_or_amount(text, span));
+    // "12-34-56" is a sort code here, though it could be a date.
+    spans.extend(codes.iter().flat_map(|named| after_name(text, named)));
+    merged(spans)
+}
+
+fn named_identity_numbers(text: &str) -> Vec<Range<usize>> {
+    // Short names count in capitals only, as "sin" and "tin" are words.
+    static NAMED: LazyLock<Regex> = LazyLock::new(|| {
+        let names = [
+            r"(?-i:SIN|NAS|SSN|ITIN|TIN|NINO|NI|NHS|OHIP|RAMQ|UTR)",
+            r"(?:ssn|nino)",
+            r"social (?:insurance|security)",
+            r"assurance sociale",
+            r"national insurance",
+            r"aadhaa?r",
+            r"passport",
+            r"passeport",
+            r"(?:driver['’]?s?['’]?|driving) licen[cs]e",
+            r"permis de conduire",
+            r"health (?:card|insurance)",
+            r"carte (?:santé|d['’]assurance maladie|d['’]identité)",
+            r"assurance maladie",
+            r"medicare",
+            r"(?:tax|national|personal) (?:id|identification|identity)",
+            r"(?:identity|id) card",
+            r"numéro (?:fiscal|d['’]identification fiscale)",
+        ]
+        .join("|");
+        pattern(&format!(
+            r"(?i)\b(?:{names})\b{GAP}((?:(?-i:[A-Z]{{1,4}})[ -]?|[a-z]{{1,4}})?[0-9][a-z0-9]*(?:[ \u{{a0}}/-](?:[a-z]{{0,2}}[0-9][a-z0-9]*|(?-i:[A-Z]{{1,2}})\b)){{0,4}})"
+        ))
+    });
+    static LOWER_CASE: LazyLock<Regex> = LazyLock::new(|| {
+        pattern(&format!(
+            r"\b(?:sin|nas)\b{GAP}([0-9]{{3}}[ -]?[0-9]{{3}}[ -]?[0-9]{{3}})"
+        ))
+    });
+    let mut spans = after_name(text, &NAMED);
+    spans.extend(after_name(text, &LOWER_CASE));
+    spans.retain(|span| digits(&text[span.clone()]).len() >= 5 && !is_date_or_amount(text, span));
+    merged(spans)
+}
+
+fn identity_numbers_by_shape(text: &str) -> Vec<Range<usize>> {
+    /// The letters that HMRC does not use are left out.
+    static NATIONAL_INSURANCE: LazyLock<Regex> = LazyLock::new(|| {
+        pattern(
+            r"\b([A-CEGHJ-PR-TW-Z][A-CEGHJ-NPR-TW-Z])[ ]?[0-9]{2}[ ]?[0-9]{2}[ ]?[0-9]{2}[ ]?[A-D]\b",
+        )
+    });
+    let mut spans: Vec<_> = NATIONAL_INSURANCE
+        .captures_iter(text)
+        .filter(|c| !["BG", "GB", "KN", "NK", "NT", "TN", "ZZ"].contains(&&c[1]))
+        .filter_map(|c| c.get(0).map(|m| m.range()))
+        .collect();
+    for groups in digit_groups(text) {
+        let (Some(first), Some(last)) = (groups.first(), groups.last()) else {
+            continue;
+        };
+        let span = first.start..last.end;
+        let lengths: Vec<usize> = groups.iter().map(Range::len).collect();
+        let number = digits(&text[span.clone()]);
+        let hyphens = || !text[span.clone()].contains([' ', '\u{a0}', '.']);
+        let fits = match lengths.as_slice() {
+            // Canada
+            [3, 3, 3] => modulus_10(&number) && dates_and_amounts(text, &span).is_empty(),
+            // United States
+            [3, 2, 4] => hyphens(),
+            // India
+            [4, 4, 4] => verhoeff(&number),
+            _ => false,
+        };
+        if fits
+            && !joins_word(text, &span)
+            && !is_reference(text, span.start)
+            && !is_phone(text, span.start)
+        {
+            spans.push(span);
+        }
+    }
+    merged(spans)
+}
+
+/// The check digit of an Aadhaar number, by the algorithm of J. Verhoeff.
+fn verhoeff(digits: &[u32]) -> bool {
+    /// Adds two symmetries of a pentagon: 0 to 4 turn it, 5 to 9 flip it.
+    fn add(a: u32, b: u32) -> u32 {
+        match (a < 5, b < 5) {
+            (true, true) => (a + b) % 5,
+            (true, false) => (a + b) % 5 + 5,
+            (false, true) => (a - b % 5) % 5 + 5,
+            (false, false) => (a + 5 - b) % 5,
+        }
+    }
+    fn shuffle(digit: u32, times: usize) -> u32 {
+        const ONCE: [u32; 10] = [1, 5, 7, 6, 2, 8, 3, 0, 9, 4];
+        (0..times).fold(digit, |d, _| ONCE[d as usize])
+    }
+    let digits = digits.iter().rev().enumerate();
+    digits.fold(0, |sum, (i, d)| add(sum, shuffle(*d, i % 8))) == 0
+}
+
+fn birth_dates(text: &str) -> Vec<Range<usize>> {
+    static NAMED: LazyLock<Regex> = LazyLock::new(|| {
+        let month = r"(?:jan|feb|f[ée]v|mar|apr|avr|may|mai|jun|juin|jul|juil|aug|ao[uû]|sep|oct|nov|d[ée]c)\p{L}*\.?";
+        let day = r"[0-9]{1,2}(?:st|nd|rd|th|er)?";
+        pattern(&format!(
+            r"(?i)\b(?:date of birth|birth ?date|birthday|d\.?o\.?b\b\.?|born(?: on)?|date de naissance|née? le|né\(e\) le){GAP}([0-9]{{4}}[-/.][0-9]{{1,2}}[-/.][0-9]{{1,2}}|[0-9]{{1,2}}[-/. ][0-9]{{1,2}}[-/. ](?:[0-9]{{4}}|[0-9]{{2}})|{day} (?:of )?{month},? [0-9]{{4}}|{month} {day},? [0-9]{{4}})"
+        ))
+    });
+    after_name(text, &NAMED)
 }
 
 #[cfg(test)]
@@ -236,6 +441,156 @@ mod tests {
             "Your card expires 04/2029",
         ] {
             assert_eq!(hide(text), text);
+        }
+    }
+
+    /// Examples that banks and standards publish.
+    #[test]
+    fn bank_accounts() {
+        check(&[
+            ("IBAN DE89 3704 0044 0532 0130 00", "IBAN <BankAccount>"),
+            ("DE89370400440532013000.", "<BankAccount>."),
+            (
+                "Pay GB29 NWBK 6016 1331 9268 19 by Friday",
+                "Pay <BankAccount> by Friday",
+            ),
+            ("fr14 2004 1010 0505 0001 3m02 606", "<BankAccount>"),
+            ("GB82-WEST-1234-5698-7654-32", "<BankAccount>"),
+            // With its name, also with wrong check digits.
+            ("IBAN: DE88 3704 0044 0532 0130 00", "IBAN: <BankAccount>"),
+            (
+                "Transit 00012, institution 003, account 1234567",
+                "Transit <BankAccount>, institution <BankAccount>, account <BankAccount>",
+            ),
+            ("Transit number\n00012", "Transit number\n<BankAccount>"),
+            (
+                "Account number: 12-3456-789",
+                "Account number: <BankAccount>",
+            ),
+            (
+                "Numéro de compte : 1234567",
+                "Numéro de compte : <BankAccount>",
+            ),
+            (
+                "Compte bancaire n° 1234567",
+                "Compte bancaire n° <BankAccount>",
+            ),
+            ("Routing number 021000021", "Routing number <BankAccount>"),
+            ("Sort code 12-34-56", "Sort code <BankAccount>"),
+        ]);
+    }
+
+    #[test]
+    fn identity_numbers() {
+        check(&[
+            ("SIN 046 454 286", "SIN <IdentityNumber>"),
+            (
+                "My number is 046 454 286.",
+                "My number is <IdentityNumber>.",
+            ),
+            ("My sin is 046454286", "My sin is <IdentityNumber>"),
+            (
+                "Social insurance number: 046454287",
+                "Social insurance number: <IdentityNumber>",
+            ),
+            ("NAS : 046-454-286", "NAS : <IdentityNumber>"),
+            (
+                "Numéro d’assurance sociale\n046 454 286",
+                "Numéro d’assurance sociale\n<IdentityNumber>",
+            ),
+            ("SSN 078-05-1120", "SSN <IdentityNumber>"),
+            (
+                "It is 078-05-1120, I think",
+                "It is <IdentityNumber>, I think",
+            ),
+            ("ssn: 078051120", "ssn: <IdentityNumber>"),
+            ("AB 12 34 56 C", "<IdentityNumber>"),
+            ("NI number: QQ123456C", "NI number: <IdentityNumber>"),
+            ("Aadhaar: 9999 4105 7058", "Aadhaar: <IdentityNumber>"),
+            ("9999 4105 7058", "<IdentityNumber>"),
+            (
+                "Aadhaar number 999941057050",
+                "Aadhaar number <IdentityNumber>",
+            ),
+            ("Passport no. AB123456", "Passport no. <IdentityNumber>"),
+            ("Passeport : 12AB34567", "Passeport : <IdentityNumber>"),
+            (
+                "Driver's licence A1234-56789-01234",
+                "Driver's licence <IdentityNumber>",
+            ),
+            (
+                "Permis de conduire : A1234-567890-12",
+                "Permis de conduire : <IdentityNumber>",
+            ),
+            (
+                "Health card 1234-567-890-AB is due",
+                "Health card <IdentityNumber> is due",
+            ),
+            ("RAMQ: ABCD 1234 5678", "RAMQ: <IdentityNumber>"),
+            ("Tax ID: 12-3456789", "Tax ID: <IdentityNumber>"),
+        ]);
+    }
+
+    #[test]
+    fn dates_of_birth() {
+        check(&[
+            ("Date of birth: 12 March 1980", "Date of birth: <BirthDate>"),
+            ("DOB 1980-03-12", "DOB <BirthDate>"),
+            ("D.O.B.: 12/03/80", "D.O.B.: <BirthDate>"),
+            (
+                "She was born on March 12, 1980.",
+                "She was born on <BirthDate>.",
+            ),
+            ("Date of birth\n12.03.1980", "Date of birth\n<BirthDate>"),
+            (
+                "Date de naissance : 1er février 1980",
+                "Date de naissance : <BirthDate>",
+            ),
+            ("née le 12 août 1980", "née le <BirthDate>"),
+        ]);
+    }
+
+    #[test]
+    fn other_numbers_and_dates_stay() {
+        for text in [
+            "Account ending in 4242",
+            "Your account, 2026-12-24",
+            "Account balance: 12,500.00 EUR",
+            "account 12500.00 EUR",
+            "In transit since 14:30",
+            "An institution since 1850",
+            "Invoice 2041 for 3,480.00 EUR",
+            "The savings are 1,250,000.00 CAD",
+            "DE12 is a road, and so is GB34 in the north",
+            "046 454 287",
+            "Mobile 046 454 286",
+            "+33 046 454 286",
+            "Order 046 454 286",
+            "Order 078-05-1120",
+            "Tracking 9999 4105 7058",
+            "1234 5678 9012",
+            "Toronto, ON M5V 2T6",
+            "Boston, MA 02134-1234",
+            "Passport expires 2027-01-15",
+            "Passport renewal takes 10 days",
+            "Health card 2026-12-24",
+            "It is a sin 12345 times over",
+            "The meeting is on 12 March 2027",
+            "Birthday party, 12 March 2027",
+            "f47ac10b-58cc-0372-8567-0e02b2c3d479",
+        ] {
+            assert_eq!(hide(text), text);
+        }
+    }
+
+    /// 2363 is the usual example. The others are published by UIDAI for tests.
+    #[test]
+    fn verhoeff_check_digits() {
+        for valid in ["2363", "999941057058", "999971658847", "999933119405"] {
+            assert!(verhoeff(&digits(valid)), "{valid}");
+        }
+        for wrong in ["2364", "2336", "999941057085", "999941057057"] {
+            assert!(!verhoeff(&digits(wrong)), "{wrong}");
         }
     }
 
