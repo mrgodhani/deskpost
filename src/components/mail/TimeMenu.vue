@@ -1,12 +1,20 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import type { MenuPoint } from '@/lib/focus'
 import { choiceTime, localInput, snoozeChoices } from '@/lib/snooze'
 import Btn from '../ui/Btn.vue'
 import Menu from '../ui/Menu.vue'
 import MenuItem from '../ui/MenuItem.vue'
 
 /** Pick a time: used to snooze a conversation and to schedule a message. */
-defineProps<{ label: string; note: string; action: string; align?: 'start' | 'end' }>()
+defineProps<{
+  label: string
+  note: string
+  action: string
+  align?: 'start' | 'end'
+  /** Opens here, without a button. */
+  from?: MenuPoint
+}>()
 const emit = defineEmits<{ pick: [at: number] }>()
 const open = defineModel<boolean>('open', { default: false })
 const custom = ref('')
@@ -20,8 +28,8 @@ function pickCustom() {
 </script>
 
 <template>
-  <Menu v-model:open="open" :label="label" :align="align" :width="272">
-    <template #trigger="t"><slot v-bind="t" /></template>
+  <Menu v-model:open="open" :label="label" :align="align" :width="272" :from="from">
+    <template v-if="$slots.default" #trigger="t"><slot v-bind="t" /></template>
     <MenuItem
       v-for="c in snoozeChoices()"
       :key="c.label"

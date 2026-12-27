@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { CircleSlash2 } from '@lucide/vue'
 import { ref, shallowRef, watch } from 'vue'
+import type { MenuPoint } from '@/lib/focus'
 import { useMail } from '@/stores/mail'
 import Dot from '../ui/Dot.vue'
 import Menu from '../ui/Menu.vue'
@@ -11,6 +12,8 @@ const props = defineProps<{
   bulk?: boolean
   /** Who it is for. Otherwise the selected conversations, or else the open one. */
   of?: number[]
+  /** Opens here, without a button. */
+  from?: MenuPoint
 }>()
 const mail = useMail()
 const open = defineModel<boolean>('open', { default: false })
@@ -24,7 +27,7 @@ watch(
     ids.value = props.of ?? mail.targets
     learn.value = false
   },
-  { flush: 'sync' },
+  { flush: 'sync', immediate: true },
 )
 const pick = (categoryId: string | null) =>
   void mail.apply(
@@ -34,8 +37,8 @@ const pick = (categoryId: string | null) =>
 </script>
 
 <template>
-  <Menu v-model:open="open" label="Category" :width="248">
-    <template #trigger="t"><slot v-bind="t" /></template>
+  <Menu v-model:open="open" label="Category" :width="248" :from="from">
+    <template v-if="$slots.default" #trigger="t"><slot v-bind="t" /></template>
     <MenuItem
       v-for="c in mail.categories"
       :key="c.id"
