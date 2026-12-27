@@ -1,8 +1,10 @@
 //! Synthetic accounts and mail for the store tests.
 #![allow(dead_code)]
 
+use std::path::Path;
+
 use sortwren_core::model::*;
-use sortwren_core::{Reading, Store};
+use sortwren_core::{FileKey, Reading, Store};
 
 pub const NOW: Millis = 1_790_000_000_000;
 pub const MINUTE: Millis = 60_000;
@@ -52,6 +54,45 @@ pub const FOLDERS: [(&str, FolderRole); 6] = [
     ("Junk", FolderRole::Junk),
     ("Projects", FolderRole::Other),
 ];
+
+/// A made-up key. Its file begins with sixteen times `n`.
+pub fn file_key(n: u8) -> FileKey {
+    FileKey::new([n; 16], [n; 32])
+}
+
+/// Every page of a file made with `file_key(n)`, without the encryption. Pages
+/// that are no longer in use are among them, which a copy made with SQL would
+/// leave out.
+pub fn decrypted(path: &Path, n: u8) -> Vec<u8> {
+    let mut connection = rusqlite::Connection::open(path).expect("opens");
+    let digits = format!("{n:02x}").repeat(48);
+    connection
+        .pragma_update(None, "key", format!("x'{digits}'"))
+        .expect("takes the key");
+    connection.serialize("main").expect("reads").to_vec()
+}
+
+pub fn contains(bytes: &[u8], word: &[u8]) -> bool {
+    bytes
+        .windows(word.len())
+        .any(|part| part.eq_ignore_ascii_case(word))
+}
+
+/// Whether a word is readable in any file of a folder.
+pub fn on_disk(folder: &Path, word: &[u8]) -> bool {
+    names(folder)
+        .iter()
+        .any(|name| contains(&std::fs::read(folder.join(name)).expect("reads"), word))
+}
+
+pub fn names(folder: impl AsRef<Path>) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(folder)
+        .expect("lists")
+        .map(|file| file.expect("file").file_name().into_string().expect("text"))
+        .collect();
+    names.sort();
+    names
+}
 
 /// A store with account "a" and its folders.
 pub fn store_with(provider: MailProvider) -> Store {

@@ -118,7 +118,7 @@ pub fn run() {
 
 fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     let path = data_folder(app)?.join("mail.db");
-    let store = Store::open(&path)?;
+    let store = Store::open_unencrypted(&path)?;
     // A message cut off by the last exit is shown as failed, never sent twice.
     store.recover_outbox()?;
     let handle = app.handle().clone();
