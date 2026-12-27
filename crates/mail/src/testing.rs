@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use rcgen::{
-    BasicConstraints, CertificateParams, ExtendedKeyUsagePurpose, IsCa, Issuer, KeyPair,
+    BasicConstraints, CertificateParams, DnType, ExtendedKeyUsagePurpose, IsCa, Issuer, KeyPair,
     KeyUsagePurpose,
 };
 use rustls::ServerConfig as TlsServerConfig;
@@ -30,6 +30,9 @@ pub struct TestCert {
 impl TestCert {
     fn params(name: &str) -> CertificateParams {
         let mut params = CertificateParams::new(vec![name.to_owned()]).unwrap();
+        // rcgen gives every certificate the same name. Windows then takes one
+        // signed by `trusted`'s authority for a self-signed one and refuses it.
+        params.distinguished_name.push(DnType::CommonName, name);
         // Apple's verifier refuses certificates valid for more than 825 days.
         let year = mail_parser::DateTime::from_timestamp(crate::parse::now_ms() / 1000).year;
         params.not_before = rcgen::date_time_ymd(i32::from(year) - 1, 7, 1);
