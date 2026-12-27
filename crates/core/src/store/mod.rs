@@ -325,10 +325,10 @@ mod tests {
         let path = folder.path().join("mail.db");
         std::fs::write(&path, "not a database ".repeat(500)).expect("writes");
         let key = FileKey::new([1; 16], [2; 32]);
-        assert_eq!(
-            Store::open(&path, &key).expect_err("refuses").code,
-            "database_corrupt"
-        );
+        let error = Store::open(&path, &key).expect_err("refuses");
+        assert_eq!(error.code, "database_corrupt");
+        // Nobody has to look for the file. The next start says what can be done.
+        assert!(error.message.contains("Restart Sortwren"));
     }
 
     #[test]

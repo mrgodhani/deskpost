@@ -1,6 +1,6 @@
 # Sortwren
 
-A desktop mail app for macOS, Windows and Linux that sorts, reads and answers mail. It works with Gmail, iCloud, Yahoo, AOL, Fastmail, Proton, Zoho, GMX and other providers that let mail apps sign in with a password over IMAP and SMTP. Outlook.com and Microsoft 365 mailboxes cannot be connected. Mail is kept in a SQLite database on your computer. AI is optional, uses your own provider key, and sends requests straight from your computer to that provider. There is no Sortwren server.
+A desktop mail app for macOS, Windows and Linux that sorts, reads and answers mail. It works with Gmail, iCloud, Yahoo, AOL, Fastmail, Proton, Zoho, GMX and other providers that let mail apps sign in with a password over IMAP and SMTP. Outlook.com and Microsoft 365 mailboxes cannot be connected. Mail is kept in an encrypted SQLite database on your computer. AI is optional, uses your own provider key, and sends requests straight from your computer to that provider. There is no Sortwren server.
 
 It is in early development and has not been released.
 

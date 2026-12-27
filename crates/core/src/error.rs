@@ -58,7 +58,7 @@ pub(crate) fn disk_full() -> AppError {
 pub(crate) fn damaged() -> AppError {
     AppError::new(
         "database_corrupt",
-        "The mail database is damaged. Your mail on the server is safe. Move the database file away and restart Sortwren to download your mail again.",
+        "The mail database is damaged. Your mail on the server is safe. Restart Sortwren to see what you can do.",
     )
 }
 

@@ -713,6 +713,13 @@ describe('general and privacy', () => {
     expect(document.documentElement.dataset).toMatchObject({ theme: 'dark', density: 'compact' })
     expect(await api.settings()).toMatchObject({ theme: 'dark', density: 'compact' })
   })
+  it('says that mail is encrypted, and what that does not cover', async () => {
+    await start()
+    await show('privacy')
+    expect(text()).toContain('Mail is stored in one encrypted file.')
+    expect(text()).toContain('Anyone who can use this computer as you can still open Sortwren.')
+    expect(text()).toContain('Attachments you save are ordinary files.')
+  })
   it('erases only after the word is typed', async () => {
     const eraseAll = vi.fn(() => Promise.reject(refused))
     await start({ eraseAll })

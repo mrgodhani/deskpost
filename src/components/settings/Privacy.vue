@@ -133,7 +133,7 @@ const reload = () => location.reload()
 
   <Section
     title="Your data"
-    note="Mail is stored in one database file. Sortwren does not encrypt that file, so turn on disk encryption in your system settings if others can use this computer."
+    note="Mail is stored in one encrypted file. Its key is in your system's credential store, so a copy of the file alone cannot be read. Anyone who can use this computer as you can still open Sortwren. Attachments you save are ordinary files."
   >
     <Row label="Location"
       ><span class="selectable max-w-96 text-right text-ink-2 [overflow-wrap:anywhere]">{{
@@ -156,8 +156,8 @@ const reload = () => location.reload()
   <Modal v-else-if="erasing" title="Erase everything on this computer?" @close="erasing = false">
     <form class="p-5 pt-2" @submit.prevent="erase">
       <p class="text-ink-2">
-        This removes all accounts, saved sign-ins, AI keys, stored mail, drafts, rules and settings.
-        Mail at your providers is not touched.
+        This removes all accounts, saved sign-ins, AI keys, stored mail, drafts, rules and settings,
+        and any older mail file that was set aside. Mail at your providers is not touched.
       </p>
       <label for="erase" class="mt-4 mb-1 block font-medium">Type ERASE to confirm</label>
       <input id="erase" v-model="typed" class="field" autocomplete="off" spellcheck="false" />
