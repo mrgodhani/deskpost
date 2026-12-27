@@ -1,6 +1,6 @@
 name: Trial
-# Temporary: how long the window waits while sync stores 50 messages, on main
-# and on this branch. Goes before the merge.
+# Temporary: how long the window waits while sync stores 50 messages, before
+# encryption and on this branch. Goes before the merge.
 on:
   pull_request:
     paths: [.github/workflows/trial.yml]
@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: main
+          ref: de0ebf70736074b238719a1590f9033e81de8ad1 # the last one without encryption
           path: before
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
