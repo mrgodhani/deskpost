@@ -1,4 +1,10 @@
-import { describe, expect, it, vi } from 'vitest'
+import { mount } from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { h } from 'vue'
+import CategoryMenu from '@/components/mail/CategoryMenu.vue'
+import TimeMenu from '@/components/mail/TimeMenu.vue'
+import Menu from '@/components/ui/Menu.vue'
+import MenuItem from '@/components/ui/MenuItem.vue'
 import { useCompose } from '@/stores/compose'
 import { useMail } from '@/stores/mail'
 import { useSettings } from '@/stores/settings'
@@ -213,5 +219,276 @@ describe('signature on AI drafts', () => {
     expect(useCompose().draft!.body).toBe('Agreed.\n\nBest,\n\nSam Okafor\nOkafor Design')
     await useCompose().respond('reply', undefined, 'Agreed.')
     expect(useCompose().draft!.body).toBe('Agreed.\n\nSam Okafor\nOkafor Design')
+  })
+})
+
+describe('a menu at a point', () => {
+  const WIDTH = 232
+  const active = () => document.activeElement as HTMLElement
+  const panel = (label = 'Row') =>
+    document.querySelector<HTMLElement>(`body > [aria-label="${label}"]`)
+  const items = (label?: string) => [
+    ...panel(label)!.querySelectorAll<HTMLElement>('[role^=menuitem]'),
+  ]
+  const key = async (name: string, init: KeyboardEventInit = {}) => {
+    active().dispatchEvent(
+      new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...init }),
+    )
+    await settle()
+  }
+  /** jsdom has no layout, so the window and the content of the menu get a size here. */
+  function size(width: number, height: number, content: number) {
+    vi.stubGlobal('innerWidth', width)
+    vi.stubGlobal('innerHeight', height)
+    vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(content)
+  }
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  /** Stands for the row that the menu is for, and has the focus before it opens. */
+  function button(name: string) {
+    const made = document.body.appendChild(document.createElement('button'))
+    made.textContent = name
+    return made
+  }
+  function origin(x = 100, y = 100) {
+    const row = button('The row')
+    row.focus()
+    return { row, from: { x, y, focus: vi.fn(() => row.focus()) } }
+  }
+  const choices = () => ['One', 'Two'].map((name) => h(MenuItem, () => name))
+  async function openAt(x?: number, y?: number, footer = false) {
+    const { row, from } = origin(x, y)
+    const menu = mount(Menu, {
+      props: { label: 'Row', open: true, from },
+      slots: { default: choices, ...(footer && { footer: () => h('input') }) },
+      attachTo: document.body,
+    })
+    await settle()
+    expect(panel()!.contains(active())).toBe(true)
+    return { menu, row, from }
+  }
+
+  // The content is 300px high, and the border adds 2px.
+  it.each([
+    ['at the point', 100, 100, 100, 100],
+    ['at the point when it just fits', 1000 - 8 - WIDTH, 800 - 8 - 302, 760, 490],
+    ['to the left at the right edge', 761, 100, 761 - WIDTH, 100],
+    ['above at the bottom edge', 100, 491, 100, 491 - 302],
+    ['to the left and above in the corner', 999, 799, 760, 490],
+    ['inside for a point above and left of the window', -50, -50, 8, 8],
+    ['inside for a point below and right of the window', 3000, 3000, 760, 490],
+  ])('opens %s', async (_, x, y, left, top) => {
+    size(1000, 800, 300)
+    await openAt(x, y)
+    const { style } = panel()!
+    expect([style.left, style.top]).toEqual([`${left}px`, `${top}px`])
+  })
+  it('stays inside the window where it fits on neither side of the point', async () => {
+    size(400, 500, 300)
+    await openAt(200, 250)
+    expect([panel()!.style.left, panel()!.style.top]).toEqual(['8px', '8px'])
+  })
+  it('scrolls when it is higher than the window', async () => {
+    size(1000, 800, 2000)
+    await openAt(100, 700)
+    expect([panel()!.style.top, panel()!.style.maxHeight]).toEqual(['8px', '784px'])
+  })
+  it('moves when it is asked for at another point while it is open', async () => {
+    size(1000, 800, 300)
+    const { menu, from } = await openAt()
+    await key('ArrowDown')
+    await menu.setProps({ from: { ...from, x: 300, y: 200 } })
+    await settle()
+    expect([panel()!.style.left, panel()!.style.top]).toEqual(['300px', '200px'])
+    expect(active()).toBe(items()[0])
+    expect(from.focus).not.toHaveBeenCalled()
+  })
+
+  const ways: [string, () => unknown][] = [
+    ['Escape', () => key('Escape')],
+    ['Tab', () => key('Tab')],
+    ['choosing an item', () => items()[1]!.click()],
+    [
+      'pressing elsewhere',
+      () => document.body.dispatchEvent(new Event('pointerdown', { bubbles: true })),
+    ],
+    // Scrolling does not bubble, so this also shows that it is heard on its way down.
+    ['scrolling something else', () => document.body.dispatchEvent(new Event('scroll'))],
+    ['resizing the window', () => dispatchEvent(new Event('resize'))],
+    ['leaving the window', () => dispatchEvent(new Event('blur'))],
+  ]
+  it.each(ways)('closes by %s, and gives the focus back once', async (_, close) => {
+    const { row, from } = await openAt()
+    await close()
+    await settle()
+    expect(panel()).toBeNull()
+    expect(active()).toBe(row)
+    expect(from.focus).toHaveBeenCalledTimes(1)
+  })
+  it('gives the focus back when it is closed from outside or taken away', async () => {
+    const first = await openAt()
+    await first.menu.setProps({ open: false })
+    await settle()
+    expect(active()).toBe(first.row)
+    const second = await openAt()
+    second.menu.unmount()
+    await settle()
+    expect(active()).toBe(second.row)
+  })
+  it('leaves the focus alone where it has already moved on', async () => {
+    for (const close of ['blur', 'resize']) {
+      const { menu, from } = await openAt()
+      const frame = document.body.appendChild(document.createElement('iframe'))
+      frame.focus()
+      dispatchEvent(new Event(close))
+      await settle()
+      expect(panel()).toBeNull()
+      expect(active()).toBe(frame)
+      expect(from.focus).not.toHaveBeenCalled()
+      menu.unmount()
+    }
+  })
+  it('stays open while its own content scrolls', async () => {
+    await openAt()
+    panel()!.dispatchEvent(new Event('scroll'))
+    items()[0]!.dispatchEvent(new Event('scroll'))
+    await settle()
+    expect(panel()).not.toBeNull()
+  })
+  it('lets Tab reach its form before it closes', async () => {
+    const { row } = await openAt(100, 100, true)
+    await key('Tab')
+    expect(active().tagName).toBe('INPUT')
+    await key('Tab')
+    expect(panel()).toBeNull()
+    expect(active()).toBe(row)
+  })
+
+  /**
+   * In a browser, what an item does can be drawn before the same click reaches
+   * the menu around it. jsdom hands the click on at once, so it is sent late here.
+   */
+  it('does nothing more when the click that closed it arrives late', async () => {
+    const { menu, from } = await openAt()
+    const [item] = items()
+    await menu.setProps({ open: false })
+    const next = mount(Menu, {
+      props: { label: 'Next', open: true, from },
+      slots: { default: choices },
+      attachTo: document.body,
+    })
+    await settle()
+    expect(active()).toBe(items('Next')[0])
+    item!.click()
+    await settle()
+    expect(active()).toBe(items('Next')[0])
+    expect(from.focus).toHaveBeenCalledTimes(1)
+    next.unmount()
+
+    // The same menu can be the one that is open again.
+    await menu.setProps({ open: true })
+    await settle()
+    item!.click()
+    await settle()
+    expect(panel()!.contains(active())).toBe(true)
+  })
+  it('hears nothing once it has closed, even when that was at once', async () => {
+    const heard = vi.spyOn(document, 'addEventListener')
+    const { from } = origin()
+    const menu = mount(Menu, { props: { label: 'Row', from }, slots: { default: choices } })
+    await menu.setProps({ open: true })
+    void menu.setProps({ open: false })
+    await settle()
+    expect(panel()).toBeNull()
+    expect(heard.mock.calls.filter(([type]) => type === 'scroll')).toHaveLength(0)
+  })
+
+  it('keeps the system menu away from every menu, and tells nothing below', async () => {
+    const heard = vi.fn()
+    document.body.addEventListener('contextmenu', heard)
+    const ask = () => {
+      const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true })
+      active().dispatchEvent(event)
+      return event.defaultPrevented
+    }
+    const { menu } = await openAt()
+    expect(ask()).toBe(true)
+    menu.unmount()
+    await start()
+    await click(/All accounts/)
+    expect(active().getAttribute('role')).toMatch(/^menuitem/)
+    expect(ask()).toBe(true)
+    expect(heard).not.toHaveBeenCalled()
+    document.body.removeEventListener('contextmenu', heard)
+  })
+  it('leaves the menus on buttons as they are', async () => {
+    size(1000, 800, 300)
+    await start()
+    await click(/All accounts/)
+    const opener = control(/All accounts/).element
+    const menu = () => document.querySelector<HTMLElement>('body > [role=menu]')
+    const box = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+    box.mockReturnValue({ left: 40, right: 140, top: 50, bottom: 80 } as DOMRect)
+    dispatchEvent(new Event('resize'))
+    document.body.dispatchEvent(new Event('scroll'))
+    dispatchEvent(new Event('blur'))
+    await settle()
+    expect([menu()!.style.left, menu()!.style.top]).toEqual(['40px', '86px'])
+    await key('Escape')
+    expect(menu()).toBeNull()
+    expect(active()).toBe(opener)
+  })
+
+  it('offers times there, and gives the focus back after a chosen date', async () => {
+    size(1000, 800, 300)
+    const warned = vi.spyOn(console, 'warn')
+    const { row, from } = origin(990, 100)
+    const times = mount(TimeMenu, {
+      props: { label: 'Snooze until', note: '', action: 'Snooze', open: true, from },
+      attachTo: document.body,
+    })
+    await settle()
+    expect(panel('Snooze until')!.style.left).toBe(`${990 - 272}px`)
+    const field = control('Choose a date and time')
+    ;(field.element as HTMLElement).focus()
+    await field.setValue('2099-01-01T09:00')
+    field.element.closest('form')!.dispatchEvent(new Event('submit', { cancelable: true }))
+    await settle()
+    expect(times.emitted('pick')).toHaveLength(1)
+    expect(panel('Snooze until')).toBeNull()
+    expect(active()).toBe(row)
+    // A gap in the layout around it would count even an empty box.
+    expect(times.element.className).toMatch(/\bhidden\b/)
+    expect(warned).not.toHaveBeenCalled()
+  })
+  it('offers categories there, for the conversations it was given', async () => {
+    size(1000, 800, 300)
+    await start()
+    const mail = useMail()
+    const warned = vi.spyOn(console, 'warn')
+    const [open, ...others] = mail.threads.slice(0, 3).map((t) => t.id)
+    await mail.open(open!)
+    const before = mail.threads.find((t) => t.id === open)!.categoryId
+    const { row, from } = origin(120, 130)
+    const menu = mount(CategoryMenu, {
+      props: { current: null, bulk: true, of: others, open: true, from },
+      attachTo: document.body,
+    })
+    await settle()
+    expect([panel('Category')!.style.left, panel('Category')!.style.top]).toEqual([
+      '120px',
+      '130px',
+    ])
+    await click('Travel', panel('Category')!)
+    const travel = mail.categories.find((c) => c.name === 'Travel')!.id
+    const now = (id: number) => mail.threads.find((t) => t.id === id)!.categoryId
+    expect(others.map(now)).toEqual([travel, travel])
+    expect(now(open!)).toBe(before)
+    expect(active()).toBe(row)
+    expect(menu.element.className).toMatch(/\bhidden\b/)
+    expect(warned).not.toHaveBeenCalled()
   })
 })
