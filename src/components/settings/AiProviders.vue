@@ -304,7 +304,7 @@ const visit = (url: string) => void useBackend().openExternal(url).catch(ui.repo
     </Row>
     <Row
       label="Remove contact details first"
-      note="Email addresses and phone numbers are replaced on this computer before a request is sent. Names and everything else in the message stay."
+      note="Email addresses and phone numbers are replaced on this computer before a request is sent. Card numbers, bank accounts, identity numbers, dates of birth, passwords, keys and sign-in codes are always replaced when Sortwren recognises them. Names and everything else in the message stay."
     >
       <Switch
         label="Remove contact details first"
@@ -316,7 +316,7 @@ const visit = (url: string) => void useBackend().openExternal(url).catch(ui.repo
 
   <Section
     title="Automatic AI sorting"
-    note="Off by default. When on, mail that arrives and that your rules leave unsorted is sent to the provider you agree to, without asking each time. Earlier messages in the same conversation can go with it. Each request is listed under Privacy."
+    note="Off by default. When on, mail that arrives and that your rules leave unsorted is sent to the provider you agree to, without asking each time. Earlier messages in the same conversation can go with it. Mail that Sortwren recognises as being about sign-in codes or passwords is left out. Each request is listed under Privacy."
   >
     <Row
       v-for="a in mail.accounts"
