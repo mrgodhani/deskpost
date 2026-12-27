@@ -42,7 +42,6 @@ impl Core {
         Ok(AiProviderState {
             name: info.name,
             has_key: key.is_some(),
-            key_hint: key.as_ref().map(hint),
             ready: key.is_some() && !blocked,
             blocked_reason: blocked
                 .then(|| "Confirm that this key belongs to a project with billing.".to_owned()),
@@ -343,15 +342,6 @@ impl Core {
             }
         }
         Ok(())
-    }
-}
-
-/// The last four characters, and only of a key long enough to spare them.
-fn hint(key: &Secret) -> String {
-    let characters: Vec<char> = key.0.chars().collect();
-    match characters.len() {
-        12.. => characters[characters.len() - 4..].iter().collect(),
-        _ => String::new(),
     }
 }
 

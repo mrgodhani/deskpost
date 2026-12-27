@@ -276,7 +276,6 @@ export interface AiProviderState {
   settings: AiProviderSettings
   name: string
   hasKey: boolean
-  keyHint: string | null
   ready: boolean
   blockedReason: string | null
   enforced: string[]

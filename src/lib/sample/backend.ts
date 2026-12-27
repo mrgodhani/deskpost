@@ -269,7 +269,6 @@ export function createSampleBackend(now = Date.now(), options: { empty?: boolean
       ...clone({ name, enforced, limits, policyUrl, keysUrl }),
       settings: clone(current),
       hasKey: !!key,
-      keyHint: key?.slice(-4) ?? null,
       ready: !!key && !blocked,
       blockedReason: blocked,
     }
