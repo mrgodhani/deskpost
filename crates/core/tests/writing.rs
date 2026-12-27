@@ -1,6 +1,7 @@
 mod common;
 
 use common::*;
+use sortwren_core::Store;
 use sortwren_core::model::*;
 
 fn draft(to: &[&str]) -> Draft {
@@ -191,6 +192,72 @@ fn contacts_prefer_people_the_user_writes_to() {
     );
     assert!(find("%").is_empty() && find("_").is_empty() && find("\\").is_empty());
     assert_eq!(store.contacts("", 1).expect("lists").len(), 1);
+}
+
+fn suggested(store: &Store, text: &str) -> Vec<Address> {
+    store.contacts(text, 10).expect("lists")
+}
+
+#[test]
+fn mail_that_only_claims_to_be_from_the_user_suggests_nobody() {
+    let store = store();
+    // Anybody can write the user's address in From. Three copies would
+    // otherwise be enough to sort the stranger's own mail as a known person.
+    let forged = |uid, folder: &str| {
+        let mut message = in_folder(mail(uid, ME, "Invoice"), folder, uid);
+        message.to = vec![Address {
+            name: Some("Dana Okafor".into()),
+            email: "dana@stranger.example".into(),
+        }];
+        message.cc = vec![address("other@stranger.example")];
+        message
+    };
+    ingest(
+        &store,
+        vec![
+            forged(1, "INBOX"),
+            forged(2, "INBOX"),
+            forged(3, "Archive"),
+            forged(4, "Projects"),
+            forged(5, "Trash"),
+        ],
+    );
+    assert_eq!(suggested(&store, "dana"), []);
+    assert_eq!(suggested(&store, ""), []);
+
+    let id = ingest_one(&store, mail(6, "dana@stranger.example", "Payment details"));
+    let thread = store.thread(id).expect("reads");
+    assert_eq!(thread.summary.category_id, None, "still a stranger");
+}
+
+#[test]
+fn a_sent_message_first_seen_elsewhere_counts_once() {
+    let store = store();
+    // A copy to oneself reaches the inbox before the Sent folder is read.
+    let mut copy = sent(1, "andy@client.example", "Hi");
+    copy.cc = vec![address(ME)];
+    ingest(&store, vec![in_folder(copy.clone(), "INBOX", 9)]);
+    assert_eq!(suggested(&store, "andy"), [], "not proven yet");
+
+    ingest(&store, vec![copy.clone()]);
+    assert_eq!(suggested(&store, "andy"), [address("andy@client.example")]);
+
+    // Read again under new UIDs, as after a changed UID validity. One message
+    // to a rarely written address must not outrank two to another.
+    open(&store, "a", "Sent", FolderRole::Sent, 2);
+    ingest(&store, vec![in_folder(copy, "Sent", 40)]);
+    ingest(
+        &store,
+        vec![
+            sent(2, "anna@client.example", "Hi"),
+            sent(3, "anna@client.example", "Hi"),
+        ],
+    );
+    let found: Vec<String> = suggested(&store, "an")
+        .into_iter()
+        .map(|a| a.email)
+        .collect();
+    assert_eq!(found, ["anna@client.example", "andy@client.example"]);
 }
 
 #[test]

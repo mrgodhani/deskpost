@@ -574,8 +574,6 @@ pub struct AiProviderState {
     pub settings: AiProviderSettings,
     pub name: String,
     pub has_key: bool,
-    /// Last four characters only.
-    pub key_hint: Option<String>,
     pub ready: bool,
     pub blocked_reason: Option<String>,
     /// Privacy controls Sortwren sets on every request, in plain words.
