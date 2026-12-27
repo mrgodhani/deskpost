@@ -153,9 +153,12 @@ describe('resizing a column', () => {
   })
 })
 
-describe('midnight', () => {
+describe.each([
+  ['light', ':root {'],
+  ['midnight', "[data-theme='dark'] {"],
+])('contrast in %s', (theme, start) => {
   const css = readFileSync('src/styles.css', 'utf8')
-  const block = css.slice(css.indexOf("[data-theme='dark'] {")).split('}')[0]!
+  const block = css.slice(css.indexOf(start)).split('}')[0]!
   const color = (name: string) => block.match(new RegExp(`--${name}: (#[0-9a-f]{6});`))![1]!
   const light = (hex: string) => {
     const [r, g, b] = [1, 3, 5].map((i) => {
@@ -169,15 +172,51 @@ describe('midnight', () => {
     return (high + 0.05) / (low + 0.05)
   }
   const grounds = ['app', 'surface', 'raised', 'sunken', 'hover', 'active', 'selected']
-
-  it.each([
-    [4.5, ['text', 'text-2', 'text-3', 'accent-text', 'danger', 'warn', 'ok']],
-    [3, ['field-line', 'star', 'violet', 'blue', 'teal', 'green', 'amber', 'orange', 'rose']],
-    [3, ['slate']],
-  ])('keeps %s:1 on every background', (least, names) => {
+  const expectAll = (least: number, names: string[], on = grounds) => {
     for (const name of names)
-      for (const ground of grounds)
+      for (const ground of on)
         expect(contrast(name, ground), `${name} on ${ground}`).toBeGreaterThanOrEqual(least)
+  }
+
+  it('keeps text at 4.5:1 on every background', () => {
+    expectAll(4.5, ['text', 'text-2', 'text-3', 'accent-text', 'danger', 'warn', 'ok'])
+    expectAll(4.5, ['on-accent'], ['accent'])
+  })
+  it('keeps the star and the edge of a ticked checkbox at 3:1 on every background', () => {
+    expectAll(3, ['star', 'accent-text'])
+  })
+  it('keeps the dots and the lines of fields at 3:1', () => {
+    const dots = ['violet', 'blue', 'teal', 'green', 'orange', 'rose', 'slate']
+    // In light, amber on the current sidebar item is the one near miss.
+    const near = theme === 'light' ? grounds.filter((g) => g !== 'active') : grounds
+    expectAll(3, dots)
+    expectAll(3, ['amber'], near)
+    // An empty checkbox has the surface inside its line, whatever row it is on.
+    expectAll(3, ['field-line'], theme === 'light' ? ['app', 'surface', 'raised'] : grounds)
+  })
+})
+
+describe('a row', () => {
+  const rows = () =>
+    [...document.querySelectorAll<HTMLElement>('[data-row]')].slice(0, 3).map((r) => ({
+      ticked: r.className.includes('bg-selected'),
+      open: r.className.includes('bg-active'),
+      marks: [r.dataset.selected !== undefined, r.dataset.open !== undefined],
+    }))
+  it('that is open is violet, and neutral while others are selected', async () => {
+    await start()
+    const mail = useMail()
+    await mail.open(mail.threads[0]!.id)
+    await settle()
+    const plain = { ticked: false, open: false, marks: [false, false] }
+    const violet = { ticked: true, open: false, marks: [true, false] }
+    expect(rows()).toEqual([violet, plain, plain])
+    mail.toggle(mail.threads[1]!.id)
+    await settle()
+    expect(rows()).toEqual([{ ticked: false, open: true, marks: [false, true] }, violet, plain])
+    mail.toggle(mail.threads[0]!.id)
+    await settle()
+    expect(rows()).toEqual([violet, violet, plain])
   })
 })
 

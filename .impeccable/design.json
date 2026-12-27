@@ -415,7 +415,7 @@
       "star": {
         "role": "status",
         "displayName": "Favourite",
-        "canonical": "#b87a00",
+        "canonical": "#b47700",
         "cssVariable": "--star",
         "theme": "light",
         "tonalRamp": [

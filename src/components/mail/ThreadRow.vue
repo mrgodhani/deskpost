@@ -18,6 +18,9 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ open: []; toggle: [] }>()
 
+/** While selecting, violet means selected, and the open row is neutral. */
+const violet = computed(() => props.checked || (props.open && !props.selecting))
+
 /** WebKit does not give the focus to a button that is clicked. */
 const take = (event: MouseEvent) => (event.currentTarget as HTMLElement).focus()
 
@@ -41,9 +44,13 @@ const spoken = computed(() =>
 <template>
   <div
     data-row
-    :data-selected="checked || open || undefined"
+    :data-selected="violet || undefined"
+    :data-open="(open && !violet) || undefined"
     class="group relative h-full border-b border-line pr-3 pl-9 transition-colors"
-    :class="[checked || open ? 'bg-selected' : 'hover:bg-hover', compact ? 'py-1.5' : 'py-2.5']"
+    :class="[
+      violet ? 'bg-selected' : open ? 'bg-active' : 'hover:bg-hover',
+      compact ? 'py-1.5' : 'py-2.5',
+    ]"
   >
     <button
       type="button"
