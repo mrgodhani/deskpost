@@ -724,8 +724,8 @@ describe('starting', () => {
     await start({}, { empty: true })
     expect(text()).toContain('All your email, sorted on your own computer')
     expect(text()).not.toMatch(/sample|look around/i)
-    await click('Add your first account')
-    expect(text()).toContain('Who provides your email?')
+    expect(control('Email address')).toBeTruthy()
+    expect(control('Continue')).toBeTruthy()
   })
   it('labels invented mail, and sends nobody back to a mailbox of their own', async () => {
     const { api } = await start()
@@ -733,7 +733,7 @@ describe('starting', () => {
     expect(() => control('Leave')).toThrow('No control named Leave')
     const answers = await Promise.all([
       api.addAccount({} as AccountInput).catch((error) => error),
-      api.addOauthAccount('google', '', '').catch((error) => error),
+      api.testAccount({} as AccountInput).catch((error) => error),
       api.setAiKey('openai', 'key'),
     ])
     for (const { message } of answers) {
@@ -746,7 +746,7 @@ describe('starting', () => {
     expect(text()).toContain('Sortwren could not open your mail')
     api.accounts = async () => []
     await click('Try again')
-    expect(text()).toContain('Add your first account')
+    expect(text()).toContain('All your email, sorted on your own computer')
   })
   it('shows the real address before opening a link', async () => {
     const openExternal = vi.fn(async () => {})

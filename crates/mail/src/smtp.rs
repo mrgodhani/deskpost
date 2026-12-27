@@ -10,20 +10,20 @@ use std::time::Duration;
 
 use lettre::address::Address as Mailbox;
 use lettre::transport::smtp::Error as SmtpError;
-use lettre::transport::smtp::authentication::{Credentials, DEFAULT_MECHANISMS, Mechanism};
+use lettre::transport::smtp::authentication::{Credentials, DEFAULT_MECHANISMS};
 use lettre::transport::smtp::client::{
     AsyncSmtpConnection, AsyncTokioStream, Certificate, TlsParameters,
 };
-use lettre::transport::smtp::commands::{Auth, Data, Mail, Rcpt};
+use lettre::transport::smtp::commands::{Data, Mail, Rcpt};
 use lettre::transport::smtp::extension::{ClientId, Extension, MailBodyParameter, MailParameter};
-use sortwren_core::model::{Address, AppError, Draft, ServerConfig, TlsMode};
+use sortwren_core::model::{Address, AppError, Draft, Secret, ServerConfig, TlsMode};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::time::timeout;
 
+use crate::Endpoint;
 use crate::compose::clean_address;
-use crate::errors::{self, Service, SignIn};
+use crate::errors::{self, Service};
 use crate::tls::{self, MailStream, Trust};
-use crate::{Credential, Endpoint};
 
 const REPLY_TIMEOUT: Duration = Duration::from_secs(60);
 /// RFC 5321 allows servers ten minutes to accept a message.
@@ -36,16 +36,16 @@ const DELIVERY_TIMEOUT: Duration = Duration::from_secs(600);
 /// retry it without asking the user.
 pub async fn send(
     endpoint: &Endpoint,
-    credential: &Credential,
+    password: &Secret,
     draft: &Draft,
     message: &[u8],
 ) -> Result<(), AppError> {
-    send_with(endpoint, credential, draft, message, &Trust::default()).await
+    send_with(endpoint, password, draft, message, &Trust::default()).await
 }
 
 pub(crate) async fn send_with(
     endpoint: &Endpoint,
-    credential: &Credential,
+    password: &Secret,
     draft: &Draft,
     message: &[u8],
     trust: &Trust,
@@ -53,7 +53,7 @@ pub(crate) async fn send_with(
     let sender = mailbox(&crate::parse_message(message).from)?;
     let recipients = recipients(draft)?;
     let host = endpoint.smtp.host.trim();
-    let mut connection = connect(endpoint, credential, trust).await?;
+    let mut connection = connect(endpoint, password, trust).await?;
 
     let international = std::iter::once(&sender)
         .chain(&recipients)
@@ -122,10 +122,10 @@ pub(crate) async fn send_with(
 /// Signs in and leaves again.
 pub(crate) async fn check(
     endpoint: &Endpoint,
-    credential: &Credential,
+    password: &Secret,
     trust: &Trust,
 ) -> Result<(), AppError> {
-    let mut connection = connect(endpoint, credential, trust).await?;
+    let mut connection = connect(endpoint, password, trust).await?;
     let _ = timeout(Duration::from_secs(5), connection.quit()).await;
     Ok(())
 }
@@ -175,7 +175,7 @@ async fn reply<T>(
 
 async fn connect(
     endpoint: &Endpoint,
-    credential: &Credential,
+    password: &Secret,
     trust: &Trust,
 ) -> Result<AsyncSmtpConnection, AppError> {
     let server = &endpoint.smtp;
@@ -200,7 +200,7 @@ async fn connect(
             .map_err(|error| starttls_error(host, &error))?;
         connection
     };
-    sign_in(&mut connection, host, endpoint, credential).await?;
+    sign_in(&mut connection, host, endpoint, password).await?;
     Ok(connection)
 }
 
@@ -277,39 +277,20 @@ async fn sign_in(
     connection: &mut AsyncSmtpConnection,
     host: &str,
     endpoint: &Endpoint,
-    credential: &Credential,
+    password: &Secret,
 ) -> Result<(), AppError> {
-    let (secret, kind, mechanisms) = match credential {
-        Credential::Password(secret) => (secret, SignIn::Password, DEFAULT_MECHANISMS),
-        Credential::Bearer(secret) => (secret, SignIn::Oauth, &[Mechanism::Xoauth2][..]),
-    };
     if connection
         .server_info()
-        .get_auth_mechanism(mechanisms)
+        .get_auth_mechanism(DEFAULT_MECHANISMS)
         .is_none()
     {
         return Err(errors::unsupported_sign_in(host));
     }
-    let credentials = Credentials::new(endpoint.username.clone(), secret.0.clone());
-    let result = if kind == SignIn::Oauth {
-        let exchange = async {
-            let auth = Auth::new(Mechanism::Xoauth2, credentials, None)?;
-            let answer = connection.command(auth).await?;
-            // A challenge here carries the reason for a refusal. The server
-            // waits for an empty line before it says no.
-            if answer.has_code(334) {
-                connection.command("\r\n").await
-            } else {
-                Ok(answer)
-            }
-        };
-        reply(host, exchange).await?
-    } else {
-        reply(host, connection.auth(mechanisms, &credentials)).await?
-    };
+    let credentials = Credentials::new(endpoint.username.clone(), password.0.clone());
+    let result = reply(host, connection.auth(DEFAULT_MECHANISMS, &credentials)).await?;
     match result {
         Ok(answer) if answer.has_code(235) => Ok(()),
-        Ok(_) => Err(errors::sign_in_refused(host, Service::Smtp, kind, "")),
+        Ok(_) => Err(errors::sign_in_refused(host, Service::Smtp, "")),
         Err(error) if error.is_transient() => Err(AppError::retryable(
             "server_busy",
             format!(
@@ -319,7 +300,6 @@ async fn sign_in(
         Err(error) => Err(errors::sign_in_refused(
             host,
             Service::Smtp,
-            kind,
             &error.to_string(),
         )),
     }
@@ -419,14 +399,14 @@ mod tests {
     use super::*;
     use crate::Consequence;
     use crate::compose::tests::{address, draft, input};
-    use crate::testing::{Script, Step, TestCert, bearer, endpoint, password, serve, step};
+    use crate::testing::{Script, Step, TestCert, endpoint, password, serve, step};
     use crate::{compose, test_connection_with};
     use base64::Engine as _;
     use base64::engine::general_purpose::STANDARD;
     use sortwren_core::model::DraftKind;
 
     const GREETING: &str = "220 mail.example.com ESMTP\r\n";
-    const HELLO: &str = "250-mail.example.com\r\n250-8BITMIME\r\n250 AUTH PLAIN LOGIN XOAUTH2\r\n";
+    const HELLO: &str = "250-mail.example.com\r\n250-8BITMIME\r\n250 AUTH PLAIN LOGIN\r\n";
     const OK: &str = "250 2.0.0 OK\r\n";
 
     /// SMTP has no tags, so every step matches the whole line.
@@ -443,7 +423,6 @@ mod tests {
 
     async fn deliver(
         tls: TlsMode,
-        credential: Credential,
         steps: Vec<Step>,
         draft: &Draft,
     ) -> (Result<(), AppError>, Vec<String>) {
@@ -452,7 +431,7 @@ mod tests {
         let message = compose(&input(DraftKind::New)).unwrap();
         let result = send_with(
             &endpoint(script.port, tls),
-            &credential,
+            &password(),
             draft,
             &message,
             &cert.trust(),
@@ -475,7 +454,7 @@ mod tests {
             step("<data>", OK),
             say("QUIT", "221 Bye\r\n"),
         ]);
-        let (result, said) = deliver(TlsMode::Implicit, password(), steps, &draft).await;
+        let (result, said) = deliver(TlsMode::Implicit, steps, &draft).await;
         result.unwrap();
         let data = said.iter().find(|line| line.contains("Subject:")).unwrap();
         assert!(!data.contains("hidden"));
@@ -487,26 +466,25 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn starttls_and_xoauth2_work_together() {
+    async fn sends_over_starttls() {
         let steps = vec![
             say("EHLO", "250-mail.example.com\r\n250 STARTTLS\r\n"),
             say("STARTTLS", "220 Go\r\n").then_tls(),
             say("EHLO", HELLO),
-            say("AUTH XOAUTH2 ", "235 OK\r\n"),
+            say("AUTH PLAIN ", "235 OK\r\n"),
             say("MAIL", OK),
             say("RCPT", OK),
             say("DATA", "354 Go\r\n"),
             step("<data>", OK),
             say("QUIT", "221 Bye\r\n"),
         ];
-        let (result, said) =
-            deliver(TlsMode::Starttls, bearer(), steps, &draft(DraftKind::New)).await;
+        let (result, said) = deliver(TlsMode::Starttls, steps, &draft(DraftKind::New)).await;
         result.unwrap();
         assert_eq!(
             STANDARD
-                .decode(said[3].trim_start_matches("AUTH XOAUTH2 "))
+                .decode(said[3].trim_start_matches("AUTH PLAIN "))
                 .unwrap(),
-            b"user=ada@example.com\x01auth=Bearer synthetic-token\x01\x01"
+            b"\0ada@example.com\0correct horse"
         );
     }
 
@@ -523,8 +501,7 @@ mod tests {
             let mut steps = steps;
             let last = steps.pop().unwrap().then_close();
             steps.push(last);
-            let (result, said) =
-                deliver(TlsMode::Starttls, password(), steps, &draft(DraftKind::New)).await;
+            let (result, said) = deliver(TlsMode::Starttls, steps, &draft(DraftKind::New)).await;
             assert_eq!(result.unwrap_err().code, "encryption_unavailable");
             assert!(said.iter().all(|line| !line.starts_with("AUTH")));
         }
@@ -558,39 +535,18 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn xoauth2_answers_the_failure_challenge_with_an_empty_line() {
-        let challenge = STANDARD.encode(r#"{"status":"401"}"#);
-        let steps = vec![
-            say("EHLO", HELLO),
-            say("AUTH XOAUTH2 ", &format!("334 {challenge}\r\n")),
-            say(
-                "",
-                "535 5.7.139 Authentication unsuccessful, SmtpClientAuthentication is disabled for the Mailbox. synthetic-token\r\n",
-            ),
-        ];
-        let (result, said) =
-            deliver(TlsMode::Implicit, bearer(), steps, &draft(DraftKind::New)).await;
-        let error = result.unwrap_err();
-        assert_eq!(error.code, "smtp_disabled");
-        assert!(!error.message.contains("synthetic-token"));
-        assert_eq!(said[2], "");
-    }
-
-    #[tokio::test]
     async fn sign_in_problems_are_told_apart() {
         for (reply, code, retryable) in [
             ("535 5.7.8 Bad credentials\r\n", "sign_in_failed", false),
             ("454 4.7.0 Too many tries\r\n", "server_busy", true),
         ] {
             let steps = vec![say("EHLO", HELLO), say("AUTH", reply)];
-            let (result, _) =
-                deliver(TlsMode::Implicit, password(), steps, &draft(DraftKind::New)).await;
+            let (result, _) = deliver(TlsMode::Implicit, steps, &draft(DraftKind::New)).await;
             let error = result.unwrap_err();
             assert_eq!((error.code.as_str(), error.retryable), (code, retryable));
         }
-        let steps = vec![say("EHLO", "250-mail.example.com\r\n250 AUTH XOAUTH2\r\n")];
-        let (result, said) =
-            deliver(TlsMode::Implicit, password(), steps, &draft(DraftKind::New)).await;
+        let steps = vec![say("EHLO", "250-mail.example.com\r\n250 AUTH CRAM-MD5\r\n")];
+        let (result, said) = deliver(TlsMode::Implicit, steps, &draft(DraftKind::New)).await;
         assert_eq!(result.unwrap_err().code, "sign_in_unsupported");
         assert_eq!(said.len(), 1);
     }
@@ -627,7 +583,6 @@ mod tests {
         ] {
             let (result, _) = deliver(
                 TlsMode::Implicit,
-                password(),
                 refusal(stage, reply),
                 &draft(DraftKind::New),
             )
@@ -649,13 +604,7 @@ mod tests {
     async fn a_connection_lost_before_or_after_the_message_is_not_the_same() {
         let mut before = sign_in_steps();
         before.push(say("MAIL", "").then_close());
-        let (result, _) = deliver(
-            TlsMode::Implicit,
-            password(),
-            before,
-            &draft(DraftKind::New),
-        )
-        .await;
+        let (result, _) = deliver(TlsMode::Implicit, before, &draft(DraftKind::New)).await;
         let error = result.unwrap_err();
         assert_eq!(
             (error.code.as_str(), error.retryable),
@@ -671,8 +620,7 @@ mod tests {
             say("DATA", "354 Go\r\n"),
             step("<data>", "").then_close(),
         ]);
-        let (result, _) =
-            deliver(TlsMode::Implicit, password(), after, &draft(DraftKind::New)).await;
+        let (result, _) = deliver(TlsMode::Implicit, after, &draft(DraftKind::New)).await;
         let error = result.unwrap_err();
         assert_eq!(
             (error.code.as_str(), error.retryable),
@@ -699,7 +647,7 @@ mod tests {
     async fn accented_addresses_need_a_server_that_allows_them() {
         let mut draft = draft(DraftKind::New);
         draft.to = vec![address("", "zoë@studio.example")];
-        let (result, _) = deliver(TlsMode::Implicit, password(), sign_in_steps(), &draft).await;
+        let (result, _) = deliver(TlsMode::Implicit, sign_in_steps(), &draft).await;
         assert_eq!(result.unwrap_err().code, "address_unsupported");
     }
 

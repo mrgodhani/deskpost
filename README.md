@@ -1,6 +1,6 @@
 # Sortwren
 
-A desktop mail app for macOS, Windows and Linux that sorts, reads and answers mail from any IMAP and SMTP account. Mail is kept in a SQLite database on your computer. AI is optional, uses your own provider key, and sends requests straight from your computer to that provider. There is no Sortwren server.
+A desktop mail app for macOS, Windows and Linux that sorts, reads and answers mail. It works with Gmail, iCloud, Yahoo, AOL, Fastmail, Proton, Zoho, GMX and other providers that let mail apps sign in with a password over IMAP and SMTP. Outlook.com and Microsoft 365 mailboxes cannot be connected. Mail is kept in a SQLite database on your computer. AI is optional, uses your own provider key, and sends requests straight from your computer to that provider. There is no Sortwren server.
 
 It is in early development and has not been released.
 
@@ -53,7 +53,7 @@ Installers are written to `target/release/bundle`. They are not signed unless yo
 | `src/`                 | Vue interface                                                              |
 | `src-tauri/`           | Desktop shell: commands, sync, outbox, credential store, app configuration |
 | `crates/core`          | Data model, SQLite store, search, sorting rules, HTML sanitising           |
-| `crates/mail`          | IMAP, SMTP, OAuth, message parsing and building                            |
+| `crates/mail`          | IMAP, SMTP, message parsing and building                                   |
 | `crates/ai`            | AI provider requests and redaction                                         |
 | `packaging/windows`    | MSIX package for the Microsoft Store                                       |
 | `docs/architecture.md` | How the parts fit together, and the rules that must hold                   |

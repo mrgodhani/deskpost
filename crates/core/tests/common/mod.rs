@@ -27,7 +27,6 @@ pub fn account(id: &str, email: &str, provider: MailProvider) -> Account {
         email: email.into(),
         display_name: "Robin Example".into(),
         username: email.into(),
-        auth: AuthKind::Password,
         imap: server("imap.studio.example", 993),
         smtp: server("smtp.studio.example", 465),
         signature: String::new(),

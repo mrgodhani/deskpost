@@ -1,17 +1,17 @@
-//! Passwords, tokens and API keys, kept in the operating system's credential
+//! Passwords and API keys, kept in the operating system's credential
 //! store: Keychain, Credential Manager or the Secret Service.
 
 use std::sync::Arc;
 
-use sortwren_core::model::{AiProvider, AppError, OauthProvider, Secret};
+use sortwren_core::model::{AiProvider, AppError, Secret};
 
 const SERVICE: &str = "app.sortwren.desktop";
-/// Windows refuses secrets over 2,560 bytes and Microsoft's tokens can be
-/// longer, so long secrets are split. A piece shorter than this is the last.
+/// Windows refuses secrets over 2,560 bytes, so longer ones are split. A piece
+/// shorter than this is the last.
 const PIECE: usize = 2_400;
 const MAX_PIECES: usize = 16;
 
-/// The names of stored secrets. Accounts keep one: a password or a refresh token.
+/// The name under which an account's password is stored.
 pub fn mail_key(account_id: &str) -> String {
     format!("mail:{account_id}")
 }
@@ -24,14 +24,6 @@ pub fn ai_key(provider: AiProvider) -> String {
         AiProvider::Openrouter => "openrouter",
     };
     format!("ai:{name}")
-}
-
-pub fn oauth_key(provider: OauthProvider) -> String {
-    let name = match provider {
-        OauthProvider::Google => "google",
-        OauthProvider::Microsoft => "microsoft",
-    };
-    format!("oauth:{name}")
 }
 
 /// One small piece of storage per name.

@@ -11,12 +11,6 @@ pub(crate) enum Service {
     Smtp,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum SignIn {
-    Password,
-    Oauth,
-}
-
 /// What a failure means for what was asked of the server.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Consequence {
@@ -29,8 +23,6 @@ pub enum Consequence {
     NoAnswer,
     /// The server takes nothing at the moment.
     Busy,
-    /// The password or token is no good.
-    SignInRefused,
     /// Anything else. Trying the same again leads to the same.
     Refused,
 }
@@ -39,11 +31,10 @@ impl Consequence {
     /// The one place that reads the codes of this crate for their meaning.
     pub fn of(error: &AppError) -> Self {
         match error.code.as_str() {
-            "cannot_connect" | "unknown_host" | "sign_in_unreachable" => Self::NotReached,
+            "cannot_connect" | "unknown_host" => Self::NotReached,
             "bridge_not_running" => Self::NoBridge,
             "timeout" | "connection_lost" | "delivery_uncertain" => Self::NoAnswer,
             "server_busy" => Self::Busy,
-            "sign_in_failed" | "sign_in_expired" => Self::SignInRefused,
             _ => Self::Refused,
         }
     }
@@ -101,12 +92,6 @@ pub(crate) fn no_encryption(host: &str) -> AppError {
 }
 
 pub(crate) fn unsupported_sign_in(host: &str) -> AppError {
-    if provider_for_host(host) == Some(MailProvider::Outlook) {
-        return AppError::new(
-            "sign_in_unsupported",
-            "Microsoft no longer accepts passwords here. Remove this account and add it again with Sign in with Microsoft.",
-        );
-    }
     AppError::new(
         "sign_in_unsupported",
         format!(
@@ -117,27 +102,11 @@ pub(crate) fn unsupported_sign_in(host: &str) -> AppError {
 
 /// Explains a refused sign-in. `detail` is the server's own text; it chooses
 /// the explanation and is then dropped.
-pub(crate) fn sign_in_refused(
-    host: &str,
-    service: Service,
-    sign_in: SignIn,
-    detail: &str,
-) -> AppError {
+pub(crate) fn sign_in_refused(host: &str, service: Service, detail: &str) -> AppError {
     let provider = provider_for_host(host);
     let detail = detail.to_ascii_lowercase();
     let says = |phrases: &[&str]| phrases.iter().any(|phrase| detail.contains(phrase));
 
-    if service == Service::Smtp
-        && says(&[
-            "smtpclientauthentication is disabled",
-            "smtp auth is disabled",
-        ])
-    {
-        return AppError::new(
-            "smtp_disabled",
-            "Your organisation has switched off sending from mail apps. Ask your Microsoft 365 administrator to allow authenticated SMTP for your mailbox.",
-        );
-    }
     if service == Service::Imap
         && says(&[
             "not enabled for imap",
@@ -146,7 +115,6 @@ pub(crate) fn sign_in_refused(
             "imap disabled",
             "enable imap",
             "imap access is not enabled",
-            "authenticated but not connected",
         ])
     {
         return imap_switched_off(host, provider);
@@ -167,19 +135,6 @@ pub(crate) fn sign_in_refused(
             ),
         );
     }
-    if sign_in == SignIn::Oauth {
-        let name = match provider {
-            Some(MailProvider::Gmail) => "Google",
-            Some(MailProvider::Outlook) => "Microsoft",
-            _ => host,
-        };
-        return AppError::new(
-            "sign_in_expired",
-            format!(
-                "{name} did not accept the saved sign-in for this account. Sign in again to keep syncing. If it still fails, check that you chose the same address and that IMAP is switched on."
-            ),
-        );
-    }
     AppError::new("sign_in_failed", password_advice(host, provider))
 }
 
@@ -193,7 +148,6 @@ fn password_advice(host: &str, provider: Option<MailProvider>) -> String {
         Some(MailProvider::Proton) => "Proton Mail Bridge did not accept this password. Copy the username and password from Bridge's mailbox details; your Proton password does not work here.".into(),
         Some(MailProvider::Zoho) => "Zoho did not accept this sign-in. Check that IMAP is switched on in Zoho Mail settings, and use an application-specific password if you have two-factor authentication.".into(),
         Some(MailProvider::Gmx) => "GMX did not accept this sign-in. Check that POP3 & IMAP access is switched on in GMX settings, and use an app-specific password if you have two-factor authentication.".into(),
-        Some(MailProvider::Outlook) => "Microsoft no longer accepts passwords here. Remove this account and add it again with Sign in with Microsoft.".into(),
         Some(MailProvider::Custom) | None => format!("{host} did not accept this username and password. Check both, and ask your provider whether mail apps need an app password."),
     }
 }
@@ -201,7 +155,6 @@ fn password_advice(host: &str, provider: Option<MailProvider>) -> String {
 fn imap_switched_off(host: &str, provider: Option<MailProvider>) -> AppError {
     let message = match provider {
         Some(MailProvider::Gmail) => "IMAP is switched off for this Google account. If it is a work or school account, ask your administrator to allow IMAP, then try again.".into(),
-        Some(MailProvider::Outlook) => "IMAP is switched off for this mailbox. On Outlook.com, turn it on in Settings, Mail, Forwarding and IMAP. For a work or school account, ask your Microsoft 365 administrator.".into(),
         Some(MailProvider::Zoho) => "IMAP is switched off for this account. Turn it on in Zoho Mail under Settings, Mail Accounts, IMAP Access, then try again.".into(),
         Some(MailProvider::Gmx) => "IMAP is switched off for this account. Turn it on in GMX under Settings, POP3 & IMAP, then try again.".into(),
         _ => format!("IMAP is switched off for this account on {host}. Turn it on in your provider's settings, then try again."),
@@ -222,13 +175,11 @@ mod tests {
             ("imap.aol.com", "app password"),
             ("imap.fastmail.com", "app password"),
             ("127.0.0.1", "Bridge"),
-            ("outlook.office365.com", "Sign in with Microsoft"),
             ("mail.example.com", "mail.example.com"),
         ] {
             let error = sign_in_refused(
                 host,
                 Service::Imap,
-                SignIn::Password,
                 "[AUTHENTICATIONFAILED] Invalid credentials",
             );
             assert_eq!(error.code, "sign_in_failed", "{host}");
@@ -246,34 +197,16 @@ mod tests {
         let gmail = sign_in_refused(
             "imap.gmail.com",
             Service::Imap,
-            SignIn::Password,
             "[ALERT] Your account is not enabled for IMAP use. Please visit your Gmail settings page",
         );
         assert_eq!(gmail.code, "imap_disabled");
-        let outlook = sign_in_refused(
-            "outlook.office365.com",
-            Service::Imap,
-            SignIn::Oauth,
-            "User is authenticated but not connected.",
-        );
-        assert_eq!(outlook.code, "imap_disabled");
-        assert!(outlook.message.contains("Forwarding and IMAP"));
     }
 
     #[test]
-    fn organisation_blocks_and_throttling_have_their_own_codes() {
-        let blocked = sign_in_refused(
-            "smtp.office365.com",
-            Service::Smtp,
-            SignIn::Oauth,
-            "535 5.7.139 Authentication unsuccessful, SmtpClientAuthentication is disabled for the Tenant.",
-        );
-        assert_eq!(blocked.code, "smtp_disabled");
-        assert!(blocked.message.contains("administrator"));
+    fn throttling_has_its_own_code() {
         let busy = sign_in_refused(
             "imap.gmail.com",
             Service::Imap,
-            SignIn::Oauth,
             "[ALERT] Too many simultaneous connections.",
         );
         assert_eq!(busy.code, "server_busy");
@@ -285,7 +218,6 @@ mod tests {
         let error = sign_in_refused(
             "mail.example.com",
             Service::Imap,
-            SignIn::Password,
             "bad password hunter2 for ada@example.com",
         );
         assert!(!error.message.contains("hunter2"));

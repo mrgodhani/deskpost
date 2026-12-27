@@ -394,7 +394,7 @@ Icons are Lucide outlines at 16px by default, 14px for small inline ones and 12p
 
 ### Buttons
 
-Plain, compact and predictable: 32px tall with 6px corners, 12px sides, a 14px label at weight 500 and an optional 16px icon in front. The first-run screen uses the same buttons at 36px.
+Plain, compact and predictable: 32px tall with 6px corners, 12px sides, a 14px label at weight 500 and an optional 16px icon in front. The first screen of first run uses the same buttons at 36px.
 
 - **Primary:** Wren Violet fill with white text. Hover darkens it. At most one in any group of buttons.
 - **Secondary:** Paper with a firm line and full ink. Hover and press step through `hover` and `active`. This is the default.
@@ -404,7 +404,7 @@ Plain, compact and predictable: 32px tall with 6px corners, 12px sides, a 14px l
 - **Loading:** a spinning icon joins the label and the button stops taking input. Where the wait is long, the label also says what is happening ("Checking the connection").
 - **Disabled:** 55% opacity, no pointer events.
 - **Focus:** a 2px `accent-ink` outline, 1px away. This is the default for everything focusable. Fields, list rows and menu items adjust it as noted below. The borderless inputs in the composer and command palette show the caret, and the ruled line under them turns `accent-ink`.
-- **High contrast:** in the system's forced colours mode, backgrounds that carry state (selected row, current item, pressed segment, switch) are redrawn in `Highlight`. The open row while others are selected has a `Highlight` bar at its left edge instead, and a row that a menu is open for has a dashed edge, so that the three differ. Give any new state the same, in `src/styles.css`.
+- **High contrast:** in the system's forced colours mode, a primary button gets an edge, as its fill is gone. Backgrounds that carry state (selected row, current item, pressed segment, switch) are redrawn in `Highlight`. The open row while others are selected has a `Highlight` bar at its left edge instead, and a row that a menu is open for has a dashed edge, so that the three differ. Give any new state the same, in `src/styles.css`.
 
 ### Icon buttons and the action toolbar
 
@@ -502,6 +502,16 @@ A 576px dialog with no visible title. A 48px search row with 15px text and no bo
 A toast waits while the pointer or focus is on it, except Sending, which ends when the message leaves. Z takes back the newest of these offers. Clicking a button on a toast leaves the focus where it was; after a key, the focus goes back to the open conversation or its pane.
 
 Bottom left, over the list column and at most 356px wide, so they stay clear of the reply and AI buttons in the reading pane. While the floating composer is open they sit 80px from the bottom, above its Send button. Lifted paper with 8px corners and the pop shadow, an optional action in violet ink, and a dismiss button. Errors add a red icon and use the same neutral surface.
+
+### Connecting an account
+
+One column, at most three pages, the same on first run and in Settings. Each page has one heading, one primary action and Back, and pages change at once.
+
+- **Address:** one field, Continue and, as a ghost, Choose a provider. On first run the logo and the headline stand above it and three facts below it. An Outlook.com, Hotmail, Live or MSN address goes no further than this page, which says why.
+- **Provider:** only when the address does not tell it, or when asked for. After an address that did not tell it, a line above the list says: "Companies often use Google. Mailboxes at Microsoft 365 cannot be connected. If you are not sure, ask whoever set up your email." Rows of 48px with the initial, the name and, in third ink, what it takes to connect. No logos here.
+- **Password:** the heading names the provider, with the address and Change under it. What the person does is numbered: 22px round figures on `active`, the text beside them. The first step opens the provider's own page, the second takes the password.
+- **Focus:** it goes to the first field or button of each page, and a screen reader reads the heading with it. After a refusal it is in the password field, with the reason under it and everything typed still there.
+- **Not possible:** say so, say why, and offer the way on. Server settings stay closed until they are asked for.
 
 ### Settings lists
 

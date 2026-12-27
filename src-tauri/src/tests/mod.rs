@@ -117,7 +117,6 @@ pub fn account(id: &str) -> Account {
         email: format!("{id}@me.example"),
         display_name: "Me".into(),
         username: format!("{id}@me.example"),
-        auth: AuthKind::Password,
         imap: closed.clone(),
         smtp: closed,
         created_at: 0,

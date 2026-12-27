@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import {
+  computed,
+  defineAsyncComponent,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+} from 'vue'
 import CommandPalette from './components/CommandPalette.vue'
 import Composer from './components/mail/Composer.vue'
 import DeleteForever from './components/mail/DeleteForever.vue'
@@ -15,9 +23,9 @@ import Modal from './components/ui/Modal.vue'
 import Splitter from './components/ui/Splitter.vue'
 import Toasts from './components/ui/Toasts.vue'
 import Tooltip from './components/ui/Tooltip.vue'
-import Welcome from './components/Welcome.vue'
 import { isDesktop, toAppError, useBackend } from './lib/api'
 import { createKeyReader, isMac, type CommandId } from './lib/commands'
+import { restoreFocus } from './lib/focus'
 import { readMailto } from './lib/format'
 import { useActions } from './stores/actions'
 import { useAi } from './stores/ai'
@@ -26,6 +34,9 @@ import { useMail } from './stores/mail'
 import { usePanes } from './stores/panes'
 import { useSettings } from './stores/settings'
 import { useUi } from './stores/ui'
+
+/** Loaded on first run only, so that every other start has less to read. */
+const Welcome = defineAsyncComponent(() => import('./components/Welcome.vue'))
 
 const mail = useMail()
 const compose = useCompose()
@@ -82,6 +93,21 @@ async function boot() {
     failure.value = toAppError(error).message
     phase.value = 'failed'
   }
+}
+
+/** The first account is there: straight to its inbox. */
+async function enter() {
+  try {
+    await mail.loadBasics()
+  } catch (error) {
+    failure.value = toAppError(error).message
+    phase.value = 'failed'
+    return
+  }
+  phase.value = 'ready'
+  mail.go('inbox', { account: null })
+  await nextTick()
+  restoreFocus(document.querySelector('#conversations'))
 }
 
 /**
@@ -213,7 +239,7 @@ onBeforeUnmount(() => {
         <Btn variant="primary" class="mt-4" @click="boot">Try again</Btn>
       </div>
     </div>
-    <Welcome v-else-if="phase === 'welcome'" @done="boot" />
+    <Welcome v-else-if="phase === 'welcome'" @done="enter" />
     <template v-else-if="phase === 'ready'">
       <div
         v-if="sample"

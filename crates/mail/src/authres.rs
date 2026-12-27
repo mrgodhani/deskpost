@@ -29,14 +29,6 @@ impl Verifier {
     fn wrote(self, authserv_id: Option<&str>) -> bool {
         let domains: &[&str] = match self.0 {
             MailProvider::Gmail => &["google.com"],
-            // Microsoft leaves the name out, and renames headers that arrive
-            // with the message to Authentication-Results-Original.
-            MailProvider::Outlook => {
-                return match authserv_id {
-                    None => true,
-                    Some(id) => within(id, "outlook.com") || within(id, "microsoft.com"),
-                };
-            }
             MailProvider::Icloud => &["icloud.com"],
             MailProvider::Yahoo | MailProvider::Aol => &["yahoo.com", "aol.com"],
             MailProvider::Fastmail => &["messagingengine.com", "fastmail.com"],
@@ -299,14 +291,6 @@ mod tests {
     #[test]
     fn a_covering_signature_that_passed_is_accepted() {
         assert!(check(&[RESULTS, SIGNATURE, LIST], GMAIL));
-    }
-
-    #[test]
-    fn microsoft_results_have_no_name() {
-        let results = "Authentication-Results: spf=pass (sender IP is 192.0.2.1)\r\n smtp.mailfrom=news.example; dkim=pass (signature was verified)\r\n header.d=news.example;dmarc=pass action=none\r\n";
-        let outlook = Some(Verifier(MailProvider::Outlook));
-        assert!(check(&[results, SIGNATURE, LIST], outlook));
-        assert!(!check(&[results, SIGNATURE, LIST], GMAIL));
     }
 
     #[test]

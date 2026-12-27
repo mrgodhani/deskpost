@@ -6,12 +6,8 @@ const COMMANDS: &[&str] = &[
     "account_preset_for",
     "account_test",
     "account_add",
-    "account_add_oauth",
-    "account_oauth_cancel",
     "account_update",
     "account_remove",
-    "oauth_status",
-    "oauth_client_set",
     "sync_now",
     "sync_states",
     "counts",
@@ -54,14 +50,6 @@ const COMMANDS: &[&str] = &[
 ];
 
 fn main() {
-    // Read by option_env! in src/auth.rs.
-    for name in [
-        "SORTWREN_GOOGLE_CLIENT_ID",
-        "SORTWREN_GOOGLE_CLIENT_SECRET",
-        "SORTWREN_MICROSOFT_CLIENT_ID",
-    ] {
-        println!("cargo:rerun-if-env-changed={name}");
-    }
     let attributes = tauri_build::Attributes::new()
         .app_manifest(tauri_build::AppManifest::new().commands(COMMANDS));
     if let Err(error) = tauri_build::try_build(attributes) {

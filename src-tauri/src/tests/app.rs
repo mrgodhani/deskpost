@@ -180,15 +180,15 @@ fn an_address_leads_to_its_own_provider_and_servers() {
         (preset.provider, preset.imap.map(|server| server.host))
     };
     let host = |host: &str| Some(host.to_owned());
-    use MailProvider::{Custom, Gmx, Outlook};
+    use MailProvider::{Custom, Gmail, Gmx};
     assert_eq!(found("a@gmx.de", None), (Gmx, host("imap.gmx.net")));
     assert_eq!(found(" a@gmx.com\n", None), (Gmx, host("imap.gmx.com")));
     // Nothing tells who runs a company's mail, and nobody is asked.
     assert_eq!(found("a@okafor.example", None), (Custom, None));
     // Then the person chooses, also against what the address says.
     assert_eq!(
-        found("a@okafor.example", Some(Outlook)),
-        (Outlook, host("outlook.office365.com"))
+        found("a@okafor.example", Some(Gmail)),
+        (Gmail, host("imap.gmail.com"))
     );
     assert_eq!(found("a@gmx.de", Some(Custom)), (Custom, None));
 }
@@ -201,4 +201,67 @@ fn something_that_is_not_an_address_leads_nowhere() {
             assert_eq!(error.code, "invalid_account", "{text:?}");
         }
     }
+}
+
+#[test]
+fn a_microsoft_address_is_refused_whatever_provider_is_chosen() {
+    for email in [
+        "sam@outlook.com",
+        "sam@hotmail.co.uk",
+        "sam@live.com.au",
+        " sam@msn.com ",
+    ] {
+        for provider in [None, Some(MailProvider::Custom), Some(MailProvider::Gmail)] {
+            let error = preset_for_address(email, provider).unwrap_err();
+            assert_eq!(error.code, "microsoft_unsupported", "{email}");
+        }
+    }
+}
+
+/// The other server is one that would notice being called.
+#[tokio::test]
+async fn microsoft_servers_are_refused_before_anything_is_sent() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let watched = ServerConfig {
+        host: "127.0.0.1".into(),
+        port: listener.local_addr().unwrap().port(),
+        tls: TlsMode::Loopback,
+    };
+    let microsoft = |host: &str| ServerConfig {
+        host: host.into(),
+        port: 993,
+        tls: TlsMode::Implicit,
+    };
+    let app = app();
+    for (email, imap, smtp) in [
+        (
+            "sam@okafor.example",
+            microsoft("outlook.office365.com"),
+            watched.clone(),
+        ),
+        (
+            "sam@okafor.example",
+            watched.clone(),
+            microsoft("SMTP.office365.com."),
+        ),
+        ("sam@outlook.com", watched.clone(), watched.clone()),
+    ] {
+        let input = AccountInput {
+            provider: MailProvider::Custom,
+            email: email.into(),
+            display_name: String::new(),
+            username: String::new(),
+            password: Secret("synthetic".into()),
+            imap,
+            smtp,
+        };
+        let tested = app.core.test_account(&input).await.unwrap_err();
+        assert_eq!(tested.code, "microsoft_unsupported");
+        let added = app.core.add_account(input).await.unwrap_err();
+        assert_eq!(added.code, "microsoft_unsupported");
+    }
+    assert!(listener.accept().is_err(), "no connection was opened");
+    assert!(app.secrets.names().is_empty());
+    assert_eq!(app.core.store.accounts().unwrap().len(), 1);
 }

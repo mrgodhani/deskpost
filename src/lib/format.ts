@@ -97,6 +97,12 @@ export function parseAddresses(input: string): { valid: Address[]; invalid: stri
   return { valid, invalid }
 }
 
+/** The one address in what was typed or pasted, such as "Sam <sam@example.com>". */
+export function addressIn(input: string): string | null {
+  const { valid, invalid } = parseAddresses(input)
+  return valid.length === 1 && !invalid.length ? valid[0]!.email : null
+}
+
 /** Reads a mailto: link. Copies are left out, as they are easy to miss. */
 export function readMailto(link: string): { to: Address[]; subject: string; body: string } | null {
   if (!/^mailto:/i.test(link)) return null

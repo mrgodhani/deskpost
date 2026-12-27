@@ -1,11 +1,8 @@
 <script setup lang="ts">
-import { ref } from 'vue'
 import AddAccount from './settings/AddAccount.vue'
-import Btn from './ui/Btn.vue'
 import Logo from './ui/Logo.vue'
 
 const emit = defineEmits<{ done: [] }>()
-const adding = ref(false)
 const facts = [
   [
     'Your mail stays here',
@@ -25,27 +22,28 @@ const facts = [
 <template>
   <main class="flex h-full flex-col overflow-y-auto bg-surface">
     <div class="h-12 shrink-0" data-tauri-drag-region />
-    <div class="m-auto w-full max-w-xl px-8 pb-16">
-      <AddAccount v-if="adding" @cancel="adding = false" @done="emit('done')" />
-      <template v-else>
-        <Logo :size="34" />
-        <h1 class="mt-7 text-[1.75rem] leading-tight font-semibold tracking-tight">
-          All your email, sorted on your own computer
-        </h1>
-        <dl class="mt-7 border-t border-line">
-          <div
-            v-for="[term, text] in facts"
-            :key="term"
-            class="grid grid-cols-[11rem_1fr] gap-4 max-sm:grid-cols-1 max-sm:gap-1 border-b border-line py-3"
-          >
-            <dt class="font-medium">{{ term }}</dt>
-            <dd class="text-ink-2">{{ text }}</dd>
-          </div>
-        </dl>
-        <Btn variant="primary" class="mt-7 h-9! px-4!" @click="adding = true"
-          >Add your first account</Btn
-        >
-      </template>
+    <!-- In the middle of a tall window, and at the same height for every step. -->
+    <div class="mx-auto w-full max-w-xl px-8 pt-[max(0px,calc(50vh-22rem))] pb-16">
+      <AddAccount first @done="emit('done')">
+        <template #before="{ titleId }">
+          <Logo :size="34" />
+          <h1 :id="titleId" class="mt-7 text-[1.75rem] leading-tight font-semibold tracking-tight">
+            All your email, sorted on your own computer
+          </h1>
+        </template>
+        <template #after>
+          <dl class="mt-9 border-t border-line">
+            <div
+              v-for="[term, text] in facts"
+              :key="term"
+              class="grid grid-cols-[11rem_1fr] gap-4 max-sm:grid-cols-1 max-sm:gap-1 border-b border-line py-3"
+            >
+              <dt class="font-medium">{{ term }}</dt>
+              <dd class="text-ink-2">{{ text }}</dd>
+            </div>
+          </dl>
+        </template>
+      </AddAccount>
     </div>
   </main>
 </template>

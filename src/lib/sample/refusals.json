@@ -1,0 +1,20 @@
+{
+  "127.0.0.1": "Proton Mail Bridge did not accept this password. Copy the username and password from Bridge's mailbox details; your Proton password does not work here.",
+  "imap.aol.com": "AOL did not accept this password. Create an app password in your AOL account security settings and paste that instead of your normal password.",
+  "imap.fastmail.com": "Fastmail did not accept this password. Create an app password in Settings, Privacy & Security, and paste that instead of your normal password. Basic plans do not include IMAP.",
+  "imap.gmail.com": "Google did not accept this password. Your normal Google password does not work here: turn on 2-Step Verification, create an app password in your Google Account, and paste that instead.",
+  "imap.gmx.com": "GMX did not accept this sign-in. Check that POP3 & IMAP access is switched on in GMX settings, and use an app-specific password if you have two-factor authentication.",
+  "imap.gmx.net": "GMX did not accept this sign-in. Check that POP3 & IMAP access is switched on in GMX settings, and use an app-specific password if you have two-factor authentication.",
+  "imap.mail.me.com": "Apple did not accept this password. Create an app-specific password at account.apple.com and paste that instead of your Apple Account password.",
+  "imap.mail.yahoo.com": "Yahoo did not accept this password. Create an app password in your Yahoo account security settings and paste that instead of your normal password.",
+  "imap.zoho.com": "Zoho did not accept this sign-in. Check that IMAP is switched on in Zoho Mail settings, and use an application-specific password if you have two-factor authentication.",
+  "mail.gmx.com": "GMX did not accept this sign-in. Check that POP3 & IMAP access is switched on in GMX settings, and use an app-specific password if you have two-factor authentication.",
+  "mail.gmx.net": "GMX did not accept this sign-in. Check that POP3 & IMAP access is switched on in GMX settings, and use an app-specific password if you have two-factor authentication.",
+  "smtp.aol.com": "AOL did not accept this password. Create an app password in your AOL account security settings and paste that instead of your normal password.",
+  "smtp.fastmail.com": "Fastmail did not accept this password. Create an app password in Settings, Privacy & Security, and paste that instead of your normal password. Basic plans do not include IMAP.",
+  "smtp.gmail.com": "Google did not accept this password. Your normal Google password does not work here: turn on 2-Step Verification, create an app password in your Google Account, and paste that instead.",
+  "smtp.mail.me.com": "Apple did not accept this password. Create an app-specific password at account.apple.com and paste that instead of your Apple Account password.",
+  "smtp.mail.yahoo.com": "Yahoo did not accept this password. Create an app password in your Yahoo account security settings and paste that instead of your normal password.",
+  "smtp.zoho.com": "Zoho did not accept this sign-in. Check that IMAP is switched on in Zoho Mail settings, and use an application-specific password if you have two-factor authentication.",
+  "{host}": "{host} did not accept this username and password. Check both, and ask your provider whether mail apps need an app password."
+}

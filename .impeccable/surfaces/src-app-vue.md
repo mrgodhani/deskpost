@@ -24,4 +24,4 @@ related_targets: []
 
 ## Open decisions
 
-Pricing, licence, Google and Microsoft OAuth registrations, code-signing certificate, Microsoft Store account.
+Pricing, licence, code-signing certificate, Microsoft Store account.

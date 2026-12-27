@@ -1,19 +1,23 @@
 <script setup lang="ts">
 import { ChevronDown, Plus } from '@lucide/vue'
-import { ref } from 'vue'
+import { defineAsyncComponent, nextTick, ref } from 'vue'
 import { useBackend } from '@/lib/api'
+import { restoreFocus } from '@/lib/focus'
 import { relative } from '@/lib/format'
 import type { Account, AccountPatch } from '@/lib/types'
 import { useMail } from '@/stores/mail'
 import { useUi } from '@/stores/ui'
 import Btn from '../ui/Btn.vue'
 import Modal from '../ui/Modal.vue'
-import AddAccount from './AddAccount.vue'
 import Section from './Section.vue'
+
+/** Loaded when it is opened, so that starting has less to read. */
+const AddAccount = defineAsyncComponent(() => import('./AddAccount.vue'))
 
 const mail = useMail()
 const ui = useUi()
 const adding = ref(false)
+const addButton = ref<InstanceType<typeof Btn>>()
 const open = ref<string | null>(null)
 const removing = ref<Account | null>(null)
 const busy = ref(false)
@@ -28,6 +32,25 @@ function status(id: string) {
     text: s.lastSuccess ? `Checked ${relative(s.lastSuccess)}` : 'Not checked yet',
     bad: false,
   }
+}
+
+async function cancel() {
+  adding.value = false
+  await nextTick()
+  addButton.value?.$el.focus()
+}
+
+async function added(email: string) {
+  try {
+    await mail.loadBasics()
+  } catch (error) {
+    ui.reportError(error)
+  }
+  adding.value = false
+  mail.go('inbox', { account: null })
+  ui.toast(`${email} added. Recent mail is on its way.`)
+  await nextTick()
+  restoreFocus(document.querySelector('#conversations'))
 }
 
 async function patch(account: Account, change: AccountPatch) {
@@ -58,14 +81,14 @@ async function remove() {
 </script>
 
 <template>
-  <AddAccount v-if="adding" @done="adding = false" @cancel="adding = false" />
+  <AddAccount v-if="adding" @done="added" @cancel="cancel" />
   <template v-else>
     <Section
       title="Email accounts"
       note="Mail is copied to this computer and stays in sync with your provider."
     >
       <template #action
-        ><Btn variant="primary" @click="adding = true"
+        ><Btn ref="addButton" variant="primary" @click="adding = true"
           ><Plus aria-hidden="true" />Add account</Btn
         ></template
       >
@@ -118,9 +141,7 @@ async function remove() {
               <dt class="text-ink-3">Outgoing</dt>
               <dd>{{ a.smtp.host }}, port {{ a.smtp.port }}</dd>
               <dt class="text-ink-3">Sign-in</dt>
-              <dd>
-                {{ a.auth === 'oauth' ? 'Browser sign-in' : 'Password in your credential store' }}
-              </dd>
+              <dd>Password in your credential store</dd>
             </dl>
             <Btn variant="danger" class="mt-5" @click="removing = a">Remove account</Btn>
           </div>
@@ -129,7 +150,8 @@ async function remove() {
       <div v-else class="border-y border-line py-12 text-center">
         <p class="font-medium">No accounts yet</p>
         <p class="mt-1 text-ink-3">
-          Gmail, Outlook, iCloud, Yahoo, Fastmail, Proton and any IMAP provider.
+          Gmail, iCloud, Yahoo, AOL, Fastmail, Proton, Zoho, GMX and others that accept a password
+          over IMAP.
         </p>
       </div>
     </Section>

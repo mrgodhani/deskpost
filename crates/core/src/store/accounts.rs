@@ -16,7 +16,7 @@ use crate::model::{
 };
 use crate::text::email_key;
 
-const COLUMNS: &str = "id, provider, email, display_name, username, auth, imap, smtp, signature, ai_auto_sort, created_at, ai_auto_sort_provider";
+const COLUMNS: &str = "id, provider, email, display_name, username, imap, smtp, signature, ai_auto_sort, created_at, ai_auto_sort_provider";
 
 fn read_account(row: &Row<'_>) -> Result<Account> {
     Ok(Account {
@@ -25,14 +25,13 @@ fn read_account(row: &Row<'_>) -> Result<Account> {
         email: row.get(2)?,
         display_name: row.get(3)?,
         username: row.get(4)?,
-        auth: enum_from(row.get(5)?)?,
-        imap: serde_json::from_str(&row.get::<_, String>(6)?)?,
-        smtp: serde_json::from_str(&row.get::<_, String>(7)?)?,
-        signature: row.get(8)?,
-        ai_auto_sort: row.get(9)?,
-        created_at: row.get(10)?,
+        imap: serde_json::from_str(&row.get::<_, String>(5)?)?,
+        smtp: serde_json::from_str(&row.get::<_, String>(6)?)?,
+        signature: row.get(7)?,
+        ai_auto_sort: row.get(8)?,
+        created_at: row.get(9)?,
         ai_auto_sort_provider: row
-            .get::<_, Option<String>>(11)?
+            .get::<_, Option<String>>(10)?
             .map(enum_from)
             .transpose()?,
     })
@@ -110,14 +109,13 @@ impl Store {
             }
             run(
                 tx,
-                &format!("INSERT INTO accounts ({COLUMNS}) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)"),
+                &format!("INSERT INTO accounts ({COLUMNS}) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)"),
                 params![
                     account.id,
                     enum_text(&account.provider)?,
                     account.email.trim(),
                     account.display_name,
                     account.username,
-                    enum_text(&account.auth)?,
                     serde_json::to_string(&account.imap)?,
                     serde_json::to_string(&account.smtp)?,
                     account.signature,
