@@ -18,14 +18,20 @@ pub(crate) fn pattern(source: &str) -> Regex {
 }
 
 /// What each placeholder is called, in the order of the preview.
-const NAMES: [(HiddenKind, &str); 6] = [
+const NAMES: [(HiddenKind, &str); 9] = [
     (HiddenKind::Email, "email"),
     (HiddenKind::Phone, "phone"),
     (HiddenKind::Card, "card number"),
     (HiddenKind::BankAccount, "bank account"),
     (HiddenKind::IdentityNumber, "identity number"),
     (HiddenKind::BirthDate, "date of birth"),
+    (HiddenKind::Password, "password"),
+    (HiddenKind::Key, "key"),
+    (HiddenKind::SignInCode, "sign-in code"),
 ];
+
+/// Stands in for the end of a link. It has no number, as nothing refers to it.
+const LINK_DETAILS: &str = "[link details hidden]";
 
 static PLACEHOLDER: LazyLock<Regex> = LazyLock::new(|| {
     let names = NAMES
@@ -37,7 +43,9 @@ static PLACEHOLDER: LazyLock<Regex> = LazyLock::new(|| {
 /// Text in a mail that a model could take for a placeholder.
 static LOOKALIKE: LazyLock<Regex> = LazyLock::new(|| {
     let names = NAMES.map(|(_, name)| name.replace(' ', r"\s+")).join("|");
-    pattern(&format!(r"(?i)\[(\s*(?:{names})\s*\d+\s*)\]"))
+    pattern(&format!(
+        r"(?i)\[(\s*(?:(?:{names})\s*\d+|link\s+details\s+hidden)\s*)\]"
+    ))
 });
 
 fn name(kind: HiddenKind) -> &'static str {
@@ -243,8 +251,14 @@ impl Redactor {
         for found in sensitive::find(text) {
             let detail = &text[found.span.clone()];
             result.push_str(&text[copied..found.span.start]);
-            let key = detail.chars().filter(|c| c.is_alphanumeric()).collect();
-            result.push_str(&self.replaced.placeholder(found.kind, key, detail));
+            let key = match found.kind {
+                HiddenKind::Password | HiddenKind::Key => detail.to_string(),
+                _ => detail.chars().filter(|c| c.is_alphanumeric()).collect(),
+            };
+            result.push_str(&match found.kind {
+                HiddenKind::Link => LINK_DETAILS.to_string(),
+                kind => self.replaced.placeholder(kind, key, detail),
+            });
             copied = found.span.end;
         }
         result.push_str(&text[copied..]);
@@ -300,7 +314,12 @@ impl Redactor {
             let count = u32::try_from(distinct.len()).unwrap_or(u32::MAX);
             (count > 0).then_some(Hidden { kind, count })
         };
-        NAMES.into_iter().filter_map(count).collect()
+        let links = u32::try_from(sent.matches(LINK_DETAILS).count()).unwrap_or(u32::MAX);
+        let links = (links > 0).then_some(Hidden {
+            kind: HiddenKind::Link,
+            count: links,
+        });
+        NAMES.into_iter().filter_map(count).chain(links).collect()
     }
 }
 
@@ -323,7 +342,7 @@ fn phone_key(number: &str) -> String {
     }
 }
 
-fn find_phones(text: &str) -> Vec<Range<usize>> {
+pub(crate) fn find_phones(text: &str) -> Vec<Range<usize>> {
     // Start and end of each number, so overlaps are quick to find.
     let mut found = BTreeMap::new();
     for gap in gaps(text) {
@@ -458,7 +477,7 @@ mod tests {
             ),
             (
                 "https://x.example/?email=ana%40clinic.example&a=1",
-                "https://x.example/?email=[email 1]&a=1",
+                "https://x.example/[link details hidden]",
             ),
             (
                 "josé@bücher.example, o'neil@shop.example",
@@ -588,7 +607,6 @@ mod tests {
             "Boston, MA 02134-1234",
             "012345678905",
             "https://shop.example/orders/0123456789",
-            "https://shop.example/?o=0123456789",
             "f47ac10b-58cc-0372-8567-0e02b2c3d479",
             "Version 10.15.7",
             "pages 100-1200",
@@ -671,6 +689,25 @@ mod tests {
         assert_eq!(sent, "Pay to [bank account 1] or account [bank account 2]");
         r.finish();
         assert_eq!(r.restore(&sent), text);
+    }
+
+    #[test]
+    fn an_answer_with_every_placeholder_gets_no_secret_back() {
+        let mail = "ana@x.example, 020 7946 0958, 4111 1111 1111 1111, \
+            DE89370400440532013000, SIN 046 454 286, DOB 1980-03-12, \
+            Password: Winter-2026!, API key: 12ab34cd56, OTP 481920, \
+            https://bank.example/reset?token=9f8a77c2";
+        let mut r = Redactor::new(true);
+        let sent = r.text(mail);
+        r.finish();
+        assert_eq!(r.hidden(&sent).len(), 10, "{sent}");
+        assert_eq!(
+            r.restore(&sent),
+            "ana@x.example, 020 7946 0958, [card number 1], \
+            DE89370400440532013000, SIN [identity number 1], DOB [date of birth 1], \
+            Password: [password 1], API key: [key 1], OTP [sign-in code 1], \
+            https://bank.example/reset[link details hidden]"
+        );
     }
 
     #[test]
