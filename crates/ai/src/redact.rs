@@ -8,6 +8,7 @@ use std::ops::Range;
 use std::sync::LazyLock;
 
 use regex::{Captures, Regex};
+use sortwren_core::model::{Hidden, HiddenKind};
 
 fn pattern(source: &str) -> Regex {
     Regex::new(source).expect("fixed pattern, covered by tests")
@@ -212,20 +213,24 @@ impl Redactor {
             .into_owned()
     }
 
-    /// Different emails and phones hidden in `sent`.
-    pub fn counts(&self, sent: &str) -> (u32, u32) {
+    /// The different details hidden in `sent`, by kind.
+    pub fn hidden(&self, sent: &str) -> Vec<Hidden> {
         if !self.enabled {
-            return (0, 0);
+            return Vec::new();
         }
-        let count = |kind: &str| {
+        let count = |(name, kind): (&str, HiddenKind)| {
             let distinct: BTreeSet<&str> = PLACEHOLDER
                 .captures_iter(sent)
-                .filter(|c| &c[1] == kind)
+                .filter(|c| &c[1] == name)
                 .filter_map(|c| c.get(2).map(|m| m.as_str()))
                 .collect();
-            u32::try_from(distinct.len()).unwrap_or(u32::MAX)
+            let count = u32::try_from(distinct.len()).unwrap_or(u32::MAX);
+            (count > 0).then_some(Hidden { kind, count })
         };
-        (count("email"), count("phone"))
+        [("email", HiddenKind::Email), ("phone", HiddenKind::Phone)]
+            .into_iter()
+            .filter_map(count)
+            .collect()
     }
 }
 
@@ -547,7 +552,7 @@ mod tests {
         assert_eq!(r.address("ana@clinic.example"), "ana@clinic.example");
         assert_eq!(r.text(text), text);
         assert_eq!(r.restore(text), text);
-        assert_eq!(r.counts(text), (0, 0));
+        assert_eq!(r.hidden(text), []);
     }
 
     #[test]
@@ -562,6 +567,11 @@ mod tests {
     fn counts_only_what_is_sent_and_only_once() {
         let mut r = Redactor::new(true);
         r.text("a@x.example b@x.example 020 7946 0958");
-        assert_eq!(r.counts("[email 2] [email 2] [phone 1]"), (1, 1));
+        let found = |kind| Hidden { kind, count: 1 };
+        assert_eq!(
+            r.hidden("[phone 1] [email 2] [email 2]"),
+            [found(HiddenKind::Email), found(HiddenKind::Phone)]
+        );
+        assert_eq!(r.hidden("[phone 1]"), [found(HiddenKind::Phone)]);
     }
 }

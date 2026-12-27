@@ -1,5 +1,5 @@
 use serde_json::Value;
-use sortwren_core::model::{AiProvider, AiTask};
+use sortwren_core::model::{AiPreview, AiProvider, AiTask, HiddenKind};
 
 use super::*;
 use crate::prompt::budget;
@@ -135,14 +135,19 @@ fn redaction_reaches_every_part_of_the_body() {
     }
 }
 
+fn counts(preview: &AiPreview) -> Vec<(HiddenKind, u32)> {
+    preview.hidden.iter().map(|h| (h.kind, h.count)).collect()
+}
+
 #[test]
 fn counts_distinct_redactions() {
+    use HiddenKind::{Email, Phone};
     let preview = prepared(AiProvider::Openai, AiTask::Summarize, true).preview;
     // Ana, Sam and accounts; the landline and the mobile.
-    assert_eq!((preview.redacted_emails, preview.redacted_phones), (3, 2));
+    assert_eq!(counts(&preview), [(Email, 3), (Phone, 2)]);
     let preview = prepared(AiProvider::Openai, AiTask::DraftReply, true).preview;
     // The instruction adds one of each.
-    assert_eq!((preview.redacted_emails, preview.redacted_phones), (4, 3));
+    assert_eq!(counts(&preview), [(Email, 4), (Phone, 3)]);
 }
 
 #[test]
@@ -150,7 +155,7 @@ fn without_redaction_the_details_are_sent_and_shown() {
     let prepared = prepared(AiProvider::Openai, AiTask::Summarize, false);
     assert!(input(&prepared).contains("Ana Reyes <ana@reyes.example>"));
     assert!(prepared.preview.payload.contains("020 7946 0958"));
-    assert_eq!(prepared.preview.redacted_emails, 0);
+    assert_eq!(prepared.preview.hidden, []);
     assert!(!prepared.preview.payload.contains("placeholders"));
 }
 

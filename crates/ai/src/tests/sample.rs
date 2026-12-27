@@ -374,8 +374,7 @@ fn request(
         "payload": preview.payload,
         "messageCount": preview.message_count,
         "wordCount": preview.word_count,
-        "redactedEmails": preview.redacted_emails,
-        "redactedPhones": preview.redacted_phones,
+        "hidden": preview.hidden,
         "estimatedInputTokens": preview.estimated_input_tokens,
         "estimatedCostUsd": preview.estimated_cost_usd,
     })
