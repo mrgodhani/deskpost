@@ -277,6 +277,16 @@ describe('AI consent', () => {
     await click('Remove')
     expect((await api.aiProviders()).every((p) => !p.hasKey)).toBe(true)
   })
+  it('says what is replaced before a request, and what stays', async () => {
+    await start()
+    await show('ai')
+    expect(text()).toContain(
+      'Email addresses and phone numbers are replaced on this computer before a request is sent. Card numbers, bank accounts, identity numbers, dates of birth, passwords, keys and sign-in codes are always replaced when Sortwren recognises them. Names and everything else in the message stay.',
+    )
+    expect(text()).toContain(
+      'Mail that Sortwren recognises as being about sign-in codes or passwords is left out.',
+    )
+  })
   it('sorts automatically only with the provider that was agreed to', async () => {
     const { api } = await start()
     await addKey('OpenAI')

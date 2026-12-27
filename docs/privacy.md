@@ -45,8 +45,13 @@ On Windows, the interface uses Microsoft's WebView2 component, and the website i
 AI stays unavailable until you add your own key for OpenAI, Anthropic, Google Gemini or OpenRouter and confirm that provider's conditions. They are about your account with the provider, which Sortwren cannot check, and it asks again for each new key.
 
 - **You see it first.** Before a request, Sortwren shows the provider, the model and the full text to be sent. Nothing is sent until you confirm.
-- **Automatic sorting is the exception.** It is off by default and set for each account. You agree to one provider, and mail never goes to another one instead. While it is on, mail that arrives in that account and that your rules do not sort is sent without a preview. Earlier messages in the same conversation can go with it. It ends if you remove that provider's key. Each request is recorded in the AI log. You can turn it off at any time.
-- **Hiding details.** By default, Sortwren hides email addresses and phone numbers it recognises. It can miss some, and names and other content are still sent.
+- **Automatic sorting is the exception.** It is off by default and set for each account. You agree to one provider, and mail never goes to another one instead. While it is on, mail that arrives in that account and that your rules do not sort is sent without a preview. Earlier messages in the same conversation can go with it. A conversation that Sortwren recognises as being about sign-in codes or passwords is left out. It ends if you remove that provider's key. Each request is recorded in the AI log. You can turn it off at any time.
+- **Hiding details.** Before a request, Sortwren replaces the details below with placeholders where it recognises them. This happens on your computer, also for automatic sorting.
+  - Always: card numbers, bank accounts, identity numbers such as a SIN or passport number, dates of birth, passwords, keys, sign-in codes, and the parts of links that may give access to something.
+  - Unless you turn it off in Settings: email addresses and phone numbers.
+  - Still sent: names, postal addresses, health details and all other content. Attachments are never sent, but their names are.
+
+  Sortwren finds these details by their form and by the words next to them, in English and French. It can miss some, so read the preview before you send.
 - **The AI log** keeps a copy of what was sent, on your computer only. You can clear it.
 - **AI never sends, deletes or moves mail.** It suggests. With automatic sorting on, it also puts a conversation in a category without asking, which you can change.
 
