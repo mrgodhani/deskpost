@@ -5,6 +5,9 @@ import { isDesktop, setBackend } from './lib/api'
 import './styles.css'
 
 async function start() {
+  // The saved theme arrives a moment later. Until then, follow the system, not white.
+  if (matchMedia('(prefers-color-scheme: dark)').matches)
+    document.documentElement.dataset.theme = 'dark'
   if (isDesktop()) setBackend((await import('./lib/desktop')).desktopBackend)
   else {
     // In a plain browser there is no Rust side, so only sample mail is possible.

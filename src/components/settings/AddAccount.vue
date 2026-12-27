@@ -377,7 +377,7 @@ const label = 'mb-1 block font-medium'
           <fieldset
             v-for="kind in ['imap', 'smtp'] as const"
             :key="kind"
-            class="grid grid-cols-[1fr_5rem_9rem] gap-2"
+            class="grid grid-cols-[1fr_5rem_9rem] gap-2 max-sm:grid-cols-1"
           >
             <legend class="mb-1 font-medium">
               {{ kind === 'imap' ? 'Incoming mail (IMAP)' : 'Outgoing mail (SMTP)' }}

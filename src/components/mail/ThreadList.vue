@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { useVirtualizer } from '@tanstack/vue-virtual'
 import { Search, X } from '@lucide/vue'
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
+import { restoreFocus } from '@/lib/focus'
 import { useMail, type Place } from '@/stores/mail'
 import { useSettings } from '@/stores/settings'
 import { useUi } from '@/stores/ui'
 import Btn from '../ui/Btn.vue'
+import MailboxesButton from './MailboxesButton.vue'
 import ThreadRow from './ThreadRow.vue'
 
 const mail = useMail()
@@ -73,6 +75,42 @@ function clear() {
   mail.filter({ search: '' })
 }
 
+/** The row that Tab stops on: the open one, or the first one in view. */
+const tabStop = computed(() => {
+  if (rows.value.some((r) => r.index === mail.openIndex)) return mail.openIndex
+  const top = list.value.scrollOffset ?? 0
+  return (rows.value.find((r) => r.end > top) ?? rows.value[0])?.index
+})
+
+/** Focus that is on a row, or nowhere, goes with the conversation that is opened. */
+watch(
+  () => mail.openId,
+  async (id) => {
+    const follows = () => {
+      const active = document.activeElement
+      return !active || active === document.body || !!active.closest('[data-row]')
+    }
+    if (!follows()) return
+    await nextTick()
+    if (id === null) return restoreFocus()
+    const current = () => scroller.value?.querySelector<HTMLElement>('[aria-current=true]')
+    // A row far away is drawn only after the list has scrolled to it.
+    if (!current()) await new Promise(requestAnimationFrame)
+    if (follows()) current()?.focus({ preventScroll: true })
+  },
+)
+
+function arrows(event: KeyboardEvent) {
+  const by = ({ ArrowDown: 1, ArrowUp: -1 } as Record<string, number>)[event.key]
+  const item = (event.target as Element).closest('li')
+  if (!by || !item || event.metaKey || event.ctrlKey || event.altKey) return
+  event.preventDefault()
+  const at = Number(item.getAttribute('aria-posinset')) - 1 + by
+  const next = mail.threads[at]
+  if (next) void mail.open(next.id)
+  if (at > mail.threads.length - 8) void mail.loadMore()
+}
+
 const empty = computed(() => {
   if (mail.search)
     return {
@@ -86,12 +124,16 @@ const empty = computed(() => {
       title: `No mail in ${title.value}`,
       body: 'New mail that fits this category will appear here.',
     }
+  const keys = settings.values.singleKeyShortcuts
   const messages: Partial<Record<Place, { title: string; body: string }>> = {
     inbox: { title: 'Inbox is clear', body: 'New mail will appear here, already sorted.' },
-    favourites: { title: 'No favourites yet', body: 'Press S on a conversation to keep it here.' },
+    favourites: {
+      title: 'No favourites yet',
+      body: keys ? 'Press S on a conversation to keep it here.' : 'Favourites are kept here.',
+    },
     snoozed: {
       title: 'Nothing snoozed',
-      body: 'Press H on a conversation to bring it back later. Sortwren must be open for it to return on time.',
+      body: `${keys ? 'Press H on' : 'Snooze'} a conversation to bring it back later. Sortwren must be open for it to return on time.`,
     },
     sent: { title: 'No sent mail', body: 'Messages you send will appear here.' },
   }
@@ -114,6 +156,7 @@ defineExpose({ focusSearch })
   >
     <header class="border-b border-line px-3 pt-3 pb-2.5">
       <div class="flex h-9 items-center gap-2 pl-1" data-tauri-drag-region>
+        <MailboxesButton />
         <h1 class="truncate text-lg font-semibold tracking-tight">{{ title }}</h1>
         <div class="ml-auto flex rounded-md bg-sunken p-0.5" role="group" aria-label="Show">
           <button
@@ -210,7 +253,7 @@ defineExpose({ focusSearch })
           >Add an account</Btn
         >
       </div>
-      <ul v-else class="relative" :style="{ height: `${list.getTotalSize()}px` }">
+      <ul v-else class="relative" :style="{ height: `${list.getTotalSize()}px` }" @keydown="arrows">
         <li
           v-for="r in rows"
           :key="String(r.key)"
@@ -227,6 +270,7 @@ defineExpose({ focusSearch })
             :checked="mail.checked.has(mail.threads[r.index]!.id)"
             :selecting="mail.checked.size > 0"
             :compact="compact"
+            :tab-stop="r.index === tabStop"
             @open="mail.open(mail.threads[r.index]!.id)"
             @toggle="mail.toggle(mail.threads[r.index]!.id)"
           />

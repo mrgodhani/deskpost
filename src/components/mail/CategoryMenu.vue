@@ -29,12 +29,14 @@ const pick = (categoryId: string | null) =>
       {{ c.name }}
     </MenuItem>
     <MenuItem v-if="current || bulk" :icon="CircleSlash2" @click="pick(null)">No category</MenuItem>
-    <div class="my-1 h-px bg-line" />
-    <label
-      class="flex items-start gap-2.5 rounded-md px-2 py-1.5 text-sm text-ink-2 hover:bg-hover"
-    >
-      <input v-model="learn" type="checkbox" class="mt-0.5 size-4" />
-      Sort future mail from {{ bulk ? 'these senders' : 'this sender' }} the same way
-    </label>
+    <template #footer>
+      <div class="my-1 h-px bg-line" />
+      <label
+        class="flex items-start gap-2.5 rounded-md px-2 py-1.5 text-sm text-ink-2 hover:bg-hover"
+      >
+        <input v-model="learn" type="checkbox" class="mt-0.5 size-4" />
+        Sort future mail from {{ bulk ? 'these senders' : 'this sender' }} the same way
+      </label>
+    </template>
   </Menu>
 </template>

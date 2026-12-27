@@ -340,6 +340,8 @@ The first two columns can be resized, and the widths are kept with the other set
 
 Settings shares the width of the sidebar and centres its content in a 768px column with 40px side padding. Drafts and Outbox take the full width beside the sidebar.
 
+**Fewer pixels.** Zooming in (Ctrl or ⌘ with + or −) leaves less room than the window's minimum size. Below 880px the sidebar moves behind a Mailboxes button and opens over the mail. Below 680px the list and the open conversation take turns, with Back to list above the toolbar, and settings names its sections by icon. Below 480px of height a reply takes the whole reading pane.
+
 **Shared edges.** The sidebar has a 12px gutter. List rows leave 36px on the left for the dot or checkbox and 12px on the right. The reading pane has 32px sides, and plain message text, attachments and the reply row all start at 76px, in line with the sender's name beside the 32px avatar. HTML mail needs the width, so its frame and the blocked-images notice sit 16px from the edges. The docked composer has 20px sides.
 
 **Rhythm.** Spacing sits on a 4px base with 2px half steps for tight pairs. Icon to label is 6px in buttons, 8px in a field or the New message button, and 10px in sidebar and menu items. Dialogs pad 20px, settings sections start 36px apart, and a setting row is at least 52px tall.
@@ -366,7 +368,7 @@ Layers, from back to front: address suggestions (20, inside the composer), the f
 
 ### Motion
 
-Motion shows where something came from, then gets out of the way. Menus drop in over 140ms; dialogs, toasts, the AI panel and the floating composer rise over 200ms. Both use `cubic-bezier(0.16, 1, 0.3, 1)`. Buttons, fields, switches, mailbox items and list rows change colour over 150ms, and the arrow on an opened settings row turns in the same time. Menu items, segments and small text buttons change at once. Loading and syncing icons turn once a second. Surfaces do not animate on the way out. With reduced motion set in the system, entrances and transitions become instant.
+Motion shows where something came from, then gets out of the way. Menus drop in over 140ms; dialogs, toasts, the AI panel and the floating composer rise over 200ms. Both use `cubic-bezier(0.16, 1, 0.3, 1)`. Buttons, fields, switches, mailbox items and list rows change colour over 150ms, and the arrow on an opened settings row turns in the same time. Menu items, segments and small text buttons change at once. Loading and syncing icons turn once a second. Surfaces do not animate on the way out. With reduced motion set in the system, entrances and transitions become instant and the turning icons stand still.
 
 ## Shapes
 
@@ -395,7 +397,8 @@ Plain, compact and predictable: 32px tall with 6px corners, 12px sides, a 14px l
 - **Inline action:** a smaller button for notices, toasts and the selection bar, such as "Load images". 28px tall, 6px corners, 8px sides, violet ink at weight 500, and a `hover` fill.
 - **Loading:** a spinning icon joins the label and the button stops taking input. Where the wait is long, the label also says what is happening ("Checking the connection").
 - **Disabled:** 55% opacity, no pointer events.
-- **Focus:** a 2px `accent-ink` outline, 1px away. This is the default for everything focusable. Fields, list rows and menu items adjust it as noted below, and the borderless inputs in the composer and command palette show only the caret.
+- **Focus:** a 2px `accent-ink` outline, 1px away. This is the default for everything focusable. Fields, list rows and menu items adjust it as noted below. The borderless inputs in the composer and command palette show the caret, and the ruled line under them turns `accent-ink`.
+- **High contrast:** in the system's forced colours mode, backgrounds that carry state (selected row, current item, pressed segment, switch) are redrawn in `Highlight`. Give any new state the same, in `src/styles.css`.
 
 ### Icon buttons and the action toolbar
 
@@ -441,6 +444,7 @@ The hairline to the right of the sidebar and of the list is also the handle that
 
 Three lines in a fixed 83px: sender and time, subject, then preview and category name. Compact density drops the preview and moves the category name up to the subject line, for a 56px row.
 
+- **Keyboard:** the list is one tab stop. Up and Down open the row above or below, and the focus goes with the open conversation. The checkbox is drawn at 18px and pressed at 24px.
 - **Dot to checkbox:** a checkbox takes the place of the category dot when the pointer is over the row, when the checkbox itself has keyboard focus, and in every row while selecting. The text does not shift.
 - **Unread:** weight, as in the Weight First Rule. There is no extra badge, because the dot already means category.
 - **Open or ticked:** Violet Wash across the full width of the row.
@@ -452,7 +456,7 @@ The line under every subject: the category dot, then a plain sentence such as "I
 
 ### Menus
 
-Lifted paper with 8px corners, 4px padding and the pop shadow. Items are at least 32px tall. Hover and keyboard focus both use Violet Wash, and the focus ring is drawn 2px inside the item. The current choice has a violet tick. A menu opens 6px from its button and flips above when there is no room.
+Lifted paper with 8px corners, 4px padding and the pop shadow. Items are at least 32px tall. Hover and keyboard focus both use Violet Wash, and the focus ring is drawn 2px inside the item. The current choice has a violet tick. A menu opens 6px from its button and flips above when there is no room. A menu with a form under it (Snooze, Send later, Category) is a small dialog: arrows move between the choices and Tab reaches the form.
 
 ### Dialogs
 
@@ -466,6 +470,8 @@ Lifted paper with 12px corners over a 35% black backdrop, 448px wide unless the 
 A 576px dialog with no visible title. A 48px search row with 15px text and no box sits on a hairline, above results in 36px rows with 6px corners and 13px group names in third ink. One Violet Wash highlight follows both the pointer and the arrow keys, and each command shows its key on the right.
 
 ### Toasts
+
+A toast waits while the pointer or focus is on it, except Sending, which ends when the message leaves. Z takes back the newest of these offers.
 
 Bottom left, over the list column and at most 356px wide, so they stay clear of the reply and AI buttons in the reading pane. While the floating composer is open they sit 80px from the bottom, above its Send button. Lifted paper with 8px corners and the pop shadow, an optional action in violet ink, and a dismiss button. Errors add a red icon and use the same neutral surface.
 

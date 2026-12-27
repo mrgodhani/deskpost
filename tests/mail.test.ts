@@ -632,3 +632,25 @@ async function listen(replace: Partial<Backend> = {}) {
   })
   return handlers
 }
+
+describe('mail that keeps changing', () => {
+  it('reloads once at once, then once for everything that came meanwhile', async () => {
+    let changed = () => {}
+    const sample = createSampleBackend()
+    const threads = vi.fn(sample.threads)
+    await start({
+      threads,
+      on: (async (name: string, listener: () => void) => {
+        if (name === 'mail-changed') changed = listener
+        return () => {}
+      }) as Backend['on'],
+    })
+    threads.mockClear()
+    for (let i = 0; i < 20; i++) changed()
+    await settle()
+    expect(threads).toHaveBeenCalledTimes(1)
+    await vi.waitFor(() => expect(threads).toHaveBeenCalledTimes(2))
+    await new Promise((done) => setTimeout(done, 400))
+    expect(threads).toHaveBeenCalledTimes(2)
+  })
+})

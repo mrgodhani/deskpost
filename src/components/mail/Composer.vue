@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { Clock, Paperclip, Trash2, X } from '@lucide/vue'
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useBackend } from '@/lib/api'
+import { restoreFocus } from '@/lib/focus'
 import { fileSize } from '@/lib/format'
 import { useCompose } from '@/stores/compose'
 import { useMail } from '@/stores/mail'
@@ -16,12 +17,16 @@ defineProps<{ docked?: boolean }>()
 const compose = useCompose()
 const mail = useMail()
 const ui = useUi()
+/** Read before the composer takes the focus. */
+const opener = document.activeElement
+onBeforeUnmount(() => void nextTick(() => compose.draft || restoreFocus(opener)))
 const to = ref<InstanceType<typeof AddressField>>()
 const cc = ref<InstanceType<typeof AddressField>>()
 const bcc = ref<InstanceType<typeof AddressField>>()
 const body = ref<HTMLTextAreaElement>()
 const more = ref(!!(compose.draft?.cc.length || compose.draft?.bcc.length))
 const warning = ref('')
+const writing = ref(false)
 /** A docked reply keeps sender and subject folded away so the original stays in view. */
 const full = ref(false)
 
@@ -42,6 +47,16 @@ const mentions = computed(() =>
   /\b(attach(ed|ment|ments)?|enclosed)\b/i.test(draft.value.body.split(/\n>|\n-- /)[0] ?? ''),
 )
 
+watch(
+  () => compose.recalled,
+  async (now) => {
+    if (!now) return
+    compose.recalled = false
+    await nextTick()
+    body.value?.focus()
+  },
+  { immediate: true },
+)
 watch(
   () => compose.draft?.id === 0 && compose.draft,
   async (fresh) => {
@@ -120,7 +135,7 @@ function keys(e: KeyboardEvent) {
     class="flex flex-col"
     :class="
       docked
-        ? 'h-[46%] min-h-72 shrink-0 border-t border-line-strong bg-surface'
+        ? 'h-[46%] min-h-[min(23rem,65%)] shrink-0 border-t border-line-strong bg-surface short:min-h-0 short:flex-1'
         : 'slide-up fixed right-5 bottom-5 z-30 h-[min(38rem,calc(100vh-5rem))] w-[min(42rem,calc(100vw-var(--sidebar-width)-2.5rem))] rounded-xl border border-line-strong bg-raised shadow-pop'
     "
     :role="docked ? 'region' : 'dialog'"
@@ -179,7 +194,7 @@ function keys(e: KeyboardEvent) {
       </template>
       <div
         v-if="!docked || full"
-        class="flex h-10 shrink-0 items-center gap-1.5 border-b border-line"
+        class="flex h-10 shrink-0 items-center gap-1.5 border-b border-line focus-within:border-accent-ink"
       >
         <label for="compose-subject" class="w-14 text-ink-3">Subject</label>
         <input
@@ -191,8 +206,10 @@ function keys(e: KeyboardEvent) {
       <textarea
         ref="body"
         v-model="draft.body"
-        class="min-h-24 flex-1 resize-none bg-transparent py-4 text-md leading-relaxed outline-none"
+        class="min-h-32 flex-1 resize-none bg-transparent py-4 text-md leading-relaxed outline-none"
         aria-label="Message"
+        @focus="writing = true"
+        @blur="writing = false"
       />
       <p
         v-if="draft.sourceMessageId"
@@ -237,7 +254,11 @@ function keys(e: KeyboardEvent) {
     >
       {{ warning }}
     </p>
-    <footer class="flex h-13 shrink-0 items-center gap-1 border-t border-line px-3">
+    <!-- The message has no box, so the line under it shows where the typing goes. -->
+    <footer
+      class="flex h-13 shrink-0 items-center gap-1 border-t px-3"
+      :class="writing ? 'border-accent-ink' : 'border-line'"
+    >
       <Btn variant="primary" class="mr-1 ml-1" :loading="compose.sending" @click="send()">Send</Btn>
       <TimeMenu
         v-slot="{ toggle, attrs }"

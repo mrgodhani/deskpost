@@ -12,6 +12,8 @@ const props = defineProps<{
   checked: boolean
   selecting: boolean
   compact: boolean
+  /** Only one row is reached with Tab. Arrows move between them. */
+  tabStop: boolean
 }>()
 const emit = defineEmits<{ open: []; toggle: [] }>()
 
@@ -34,12 +36,15 @@ const spoken = computed(() =>
 
 <template>
   <div
+    data-row
+    :data-selected="checked || open || undefined"
     class="group relative h-full border-b border-line pr-3 pl-9 transition-colors"
     :class="[checked || open ? 'bg-selected' : 'hover:bg-hover', compact ? 'py-1.5' : 'py-2.5']"
   >
     <button
       type="button"
       class="absolute inset-0 outline-offset-[-2px]"
+      :tabindex="tabStop ? 0 : -1"
       :aria-label="spoken"
       :aria-current="open || undefined"
       @click="$event.metaKey || $event.ctrlKey ? emit('toggle') : emit('open')"
@@ -55,17 +60,19 @@ const spoken = computed(() =>
     <button
       type="button"
       role="checkbox"
+      :tabindex="tabStop ? 0 : -1"
       :aria-checked="checked"
       :aria-label="`Select ${subject}`"
-      class="absolute left-2.5 grid size-4.5 place-items-center rounded border opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-      :class="[
-        compact ? 'top-2' : 'top-3',
-        selecting && 'opacity-100',
-        checked ? 'border-accent bg-accent text-on-accent' : 'border-field-line bg-surface',
-      ]"
+      class="absolute left-1.75 grid size-6 place-items-center rounded opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+      :class="[compact ? 'top-1.25' : 'top-2.25', selecting && 'opacity-100']"
       @click="emit('toggle')"
     >
-      <Check v-if="checked" class="size-3" :stroke-width="3" aria-hidden="true" />
+      <span
+        class="grid size-4.5 place-items-center rounded border"
+        :class="checked ? 'border-accent bg-accent text-on-accent' : 'border-field-line bg-surface'"
+      >
+        <Check v-if="checked" class="size-3" :stroke-width="3" aria-hidden="true" />
+      </span>
     </button>
 
     <div class="pointer-events-none relative flex items-baseline gap-2" aria-hidden="true">

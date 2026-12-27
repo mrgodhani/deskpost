@@ -36,13 +36,13 @@ const facts = [
           <div
             v-for="[term, text] in facts"
             :key="term"
-            class="grid grid-cols-[11rem_1fr] gap-4 border-b border-line py-3"
+            class="grid grid-cols-[11rem_1fr] gap-4 max-sm:grid-cols-1 max-sm:gap-1 border-b border-line py-3"
           >
             <dt class="font-medium">{{ term }}</dt>
             <dd class="text-ink-2">{{ text }}</dd>
           </div>
         </dl>
-        <div class="mt-7 flex gap-2">
+        <div class="mt-7 flex flex-wrap gap-2">
           <Btn variant="primary" class="h-9! px-4!" @click="adding = true"
             >Add your first account</Btn
           >

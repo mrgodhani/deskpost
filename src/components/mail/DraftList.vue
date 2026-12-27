@@ -5,6 +5,7 @@ import type { Draft } from '@/lib/types'
 import { useCompose } from '@/stores/compose'
 import { useMail } from '@/stores/mail'
 import Btn from '../ui/Btn.vue'
+import MailboxesButton from './MailboxesButton.vue'
 
 /** Drafts and the outbox: messages that have not left yet. */
 const mail = useMail()
@@ -17,12 +18,16 @@ const names = (d: Draft) => d.to.map(personName).join(', ') || 'No recipient'
 </script>
 
 <template>
-  <section
-    class="flex min-w-0 flex-1 flex-col bg-surface"
+  <main
+    class="flex min-w-0 flex-1 flex-col bg-surface outline-none"
     :aria-label="outbox ? 'Outbox' : 'Drafts'"
+    tabindex="-1"
   >
     <header class="border-b border-line px-8 pt-4 pb-3" data-tauri-drag-region>
-      <h1 class="text-lg font-semibold tracking-tight">{{ outbox ? 'Outbox' : 'Drafts' }}</h1>
+      <div class="flex items-center gap-2">
+        <MailboxesButton />
+        <h1 class="text-lg font-semibold tracking-tight">{{ outbox ? 'Outbox' : 'Drafts' }}</h1>
+      </div>
       <p class="text-ink-3">
         {{
           outbox
@@ -79,5 +84,5 @@ const names = (d: Draft) => d.to.map(personName).join(', ') || 'No recipient'
         <Btn class="mt-4" @click="compose.create()">New message</Btn>
       </div>
     </div>
-  </section>
+  </main>
 </template>

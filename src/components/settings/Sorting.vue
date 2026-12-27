@@ -220,7 +220,7 @@ const newRule = () =>
 
   <Modal v-if="rule" :title="rule.id ? 'Edit rule' : 'New rule'" width="34rem" @close="rule = null">
     <form class="p-5 pt-4" @submit.prevent="saveRule">
-      <div class="grid grid-cols-[10rem_7.5rem_1fr] gap-2">
+      <div class="grid grid-cols-[10rem_7.5rem_1fr] gap-2 max-sm:grid-cols-1">
         <select v-model="rule.field" class="field" aria-label="Part of the message">
           <option v-for="(text, key) in FIELDS" :key="key" :value="key">{{ text }}</option>
         </select>

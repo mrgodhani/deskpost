@@ -97,7 +97,7 @@ defineExpose({ commit, focus: () => input.value?.focus() })
 </script>
 
 <template>
-  <div class="relative border-b border-line">
+  <div class="relative border-b border-line focus-within:border-accent-ink">
     <div class="flex min-h-10 flex-wrap items-center gap-1.5 py-1.5">
       <label :for="id" class="w-14 text-ink-3">{{ label }}</label>
       <span
