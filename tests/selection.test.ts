@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { useActions } from '@/stores/actions'
+import { useAi } from '@/stores/ai'
 import { useMail } from '@/stores/mail'
-import { click, press, region, settle, start, text } from './helpers'
+import { click, control, press, region, settle, start, text } from './helpers'
 
 const DAY = 86_400_000
 
@@ -299,6 +300,70 @@ describe('a menu', () => {
     await press('l')
     const chosen = region('Category').querySelector('[aria-checked=true]')!
     expect(chosen.textContent).toContain(mail.categoryById.get(sorted.categoryId!)!.name)
+  })
+})
+
+describe('the message, while others are selected', () => {
+  it('is the only one that an AI suggestion sorts', async () => {
+    const { api } = await start()
+    await api.setAiKey('anthropic', 'sk-ant-synthetic')
+    await useAi().load()
+    const mail = useMail()
+    const [open, ...others] = mail.threads.slice(0, 4).map((t) => t.id)
+    await mail.open(open!)
+    await press('i')
+    await click('Suggest a category')
+    await click('Send and suggest a category')
+    const accept = control('Move to Clients')
+    const apply = vi.spyOn(api, 'apply')
+    others.forEach(mail.toggle)
+    await accept.trigger('click')
+    await settle()
+    expect(apply.mock.calls).toEqual([
+      [[open], { type: 'categorize', categoryId: 'clients', learn: false }],
+    ])
+    expect([...mail.checked]).toEqual(others)
+  })
+  it.each(['sorted', 'unsorted'])('has its own category menu (%s)', async (what) => {
+    const { api } = await start()
+    const mail = useMail()
+    const open = mail.threads.find((t) => !!t.categoryId === (what === 'sorted'))!
+    const name = open.categoryId
+      ? mail.categoryById.get(open.categoryId)!.name
+      : 'Choose a category'
+    await mail.open(open.id)
+    await settle()
+    const button = control(name, region('Reading pane'))
+    const apply = vi.spyOn(api, 'apply')
+    await button.trigger('click')
+    expect(button.attributes('aria-expanded')).toBe('true')
+    mail.toggle(mail.threads.find((t) => t.id !== open.id)!.id)
+    await click('Travel', region('Category'))
+    expect(apply.mock.calls.map(([ids, a]) => [ids, a.type])).toEqual([[[open.id], 'categorize']])
+  })
+  it('keeps the focus on the category that was changed', async () => {
+    await start()
+    const mail = useMail()
+    await mail.open(mail.threads.find((t) => !t.categoryId)!.id)
+    await settle()
+    const button = control('Choose a category', region('Reading pane'))
+    await click('Choose a category', region('Reading pane'))
+    await click('Travel', region('Category'))
+    expect(document.activeElement).toBe(button.element)
+    expect(button.text()).toBe('Travel')
+  })
+  it('gives the focus a place when another one opens over its category menu', async () => {
+    await start()
+    const mail = useMail()
+    const [first, second] = mail.threads.filter((t) => t.categoryId)
+    await mail.open(first!.id)
+    await settle()
+    await click(mail.categoryById.get(first!.categoryId!)!.name, region('Reading pane'))
+    expect(region('Category').contains(document.activeElement)).toBe(true)
+    await mail.open(second!.id)
+    await settle()
+    expect(document.querySelector('[role=menu]')).toBeNull()
+    expect(document.activeElement).not.toBe(document.body)
   })
 })
 

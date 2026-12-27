@@ -6,7 +6,12 @@ import Dot from '../ui/Dot.vue'
 import Menu from '../ui/Menu.vue'
 import MenuItem from '../ui/MenuItem.vue'
 
-defineProps<{ current: string | null; bulk?: boolean }>()
+const props = defineProps<{
+  current: string | null
+  bulk?: boolean
+  /** Who it is for. Otherwise the selected conversations, or else the open one. */
+  of?: number[]
+}>()
 const mail = useMail()
 const open = defineModel<boolean>('open', { default: false })
 const learn = ref(false)
@@ -16,7 +21,7 @@ watch(
   open,
   (now) => {
     if (!now) return
-    ids.value = mail.targets
+    ids.value = props.of ?? mail.targets
     learn.value = false
   },
   { flush: 'sync' },
