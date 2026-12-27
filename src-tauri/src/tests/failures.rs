@@ -83,3 +83,29 @@ async fn a_message_stays_in_the_outbox_when_smtp_refuses_the_password() {
     assert_eq!(kept.status, OutboxStatus::Failed, "{:?}", kept.error);
     assert_eq!(app.secrets.names(), [mail_key("b")]);
 }
+
+/// Its number then belongs to the first message that is written afterwards.
+#[tokio::test]
+async fn a_message_that_was_erased_while_it_went_out_leaves_the_next_one_alone() {
+    let app = app();
+    for subject in ["Old", "Also old"] {
+        app.core.queue_draft(draft(subject), Some(now())).unwrap();
+    }
+    let (core, erased) = (app.core.clone(), account("a"));
+    // Between taking it from the outbox and the server's answer.
+    let erase = move || {
+        core.store.erase_all(&[]).unwrap();
+        core.count_erasure();
+        core.store.insert_account(&erased).unwrap();
+        core.queue_draft(draft("New"), Some(now())).unwrap();
+    };
+    *lock(&app.secrets.during_read) = Some((0, Box::new(erase)));
+    outbox::turn(&app.core, now()).await.unwrap();
+    let kept = app.core.store.outbox().unwrap();
+    let [new] = kept.as_slice() else {
+        panic!("{kept:?}");
+    };
+    assert_eq!((new.id, new.draft.subject.as_str()), (1, "New"));
+    assert_eq!(new.status, OutboxStatus::Waiting, "{:?}", new.error);
+    assert!(app.notices().is_empty(), "{:?}", app.notices());
+}
