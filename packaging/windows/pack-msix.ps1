@@ -102,7 +102,7 @@ if (Test-Path $layout) { Remove-Item $layout -Recurse -Force }
 $assets = New-Item -ItemType Directory -Force (Join-Path $layout 'Assets')
 
 Copy-Item $Executable (Join-Path $layout 'sortwren.exe')
-foreach ($icon in 'StoreLogo', 'Square44x44Logo', 'Square71x71Logo', 'Square150x150Logo', 'Square310x310Logo') {
+foreach ($icon in 'StoreLogo', 'Square44x44Logo', 'Square71x71Logo', 'Square150x150Logo') {
     Copy-Item (Join-Path $icons "$icon.png") $assets
 }
 
