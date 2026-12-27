@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Download, FileText, Image as ImageIcon, Paperclip, Reply } from '@lucide/vue'
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useBackend } from '@/lib/api'
 import { fileSize, fullDate, initials, listDate, personName } from '@/lib/format'
 import type { Attachment, Message, MessageFrame } from '@/lib/types'
@@ -19,6 +19,21 @@ const frame = ref<MessageFrame | null>(null)
 const failed = ref(false)
 const details = ref(false)
 const plain = ref(false)
+
+/** The sandboxed frame keeps its key presses to itself, so shortcuts stop there. */
+const body = ref<HTMLIFrameElement>()
+const inFrame = ref(false)
+const check = () => setTimeout(() => (inFrame.value = document.activeElement === body.value))
+onMounted(() => {
+  addEventListener('blur', check)
+  addEventListener('focus', check)
+  addEventListener('focusin', check)
+})
+onBeforeUnmount(() => {
+  removeEventListener('blur', check)
+  removeEventListener('focus', check)
+  removeEventListener('focusin', check)
+})
 
 const files = computed(() => props.message.attachments.filter((a) => !a.inline))
 /** Shown when an answer goes somewhere else than the From address. */
@@ -154,6 +169,7 @@ async function save(file: Attachment) {
 
       <iframe
         v-if="showHtml && frame"
+        ref="body"
         :src="frame.url ?? undefined"
         :srcdoc="frame.html ?? undefined"
         sandbox="allow-popups"
@@ -169,14 +185,14 @@ async function save(file: Attachment) {
       </div>
       <div v-else class="mx-4 mb-6 min-h-60 flex-1 rounded-lg bg-sunken" aria-busy="true" />
 
-      <button
-        v-if="message.hasHtml && !failed"
-        type="button"
-        class="mb-5 ml-8 self-start text-sm text-ink-3 hover:text-ink"
-        @click="plain = !plain"
-      >
-        {{ plain ? 'Show formatted message' : 'Show plain text' }}
-      </button>
+      <div v-if="message.hasHtml && !failed" class="mx-8 mb-5 flex items-baseline gap-4 text-sm">
+        <button type="button" class="shrink-0 text-ink-3 hover:text-ink" @click="plain = !plain">
+          {{ plain ? 'Show formatted message' : 'Show plain text' }}
+        </button>
+        <span class="text-ink-2" role="status">{{
+          inFrame ? 'Shortcuts are paused inside the message. Click or Tab out to use them.' : ''
+        }}</span>
+      </div>
 
       <ul v-if="files.length" class="flex flex-wrap gap-2 px-8 pb-6 pl-19" aria-label="Attachments">
         <li v-for="f in files" :key="f.id">

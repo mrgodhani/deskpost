@@ -6,7 +6,7 @@ defineProps<{ color: CategoryColor | null }>()
 
 <template>
   <span
-    class="inline-block size-2.25 shrink-0 rounded-full"
+    class="dot inline-block size-2.25 shrink-0 rounded-full"
     :class="color ? '' : 'border-[1.5px] border-ink-3'"
     :style="color ? { background: `var(--${color})` } : undefined"
     aria-hidden="true"

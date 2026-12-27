@@ -139,6 +139,7 @@ export function createSampleBackend(now = Date.now(), options: { empty?: boolean
     syncDays: 90,
     sidebarWidth: null,
     listWidth: null,
+    singleKeyShortcuts: true,
   }
   let nextId = 1000
   let messageId = 1

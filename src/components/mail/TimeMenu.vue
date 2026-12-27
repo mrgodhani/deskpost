@@ -29,18 +29,20 @@ function pickCustom() {
       @click="emit('pick', c.at)"
       >{{ c.label }}</MenuItem
     >
-    <div class="my-1 h-px bg-line" />
-    <form class="flex gap-1.5 px-2 py-1" @submit.prevent="pickCustom">
-      <input
-        v-model="custom"
-        type="datetime-local"
-        class="field min-w-0 flex-1 px-1.5"
-        :min="localInput(Date.now())"
-        aria-label="Choose a date and time"
-        required
-      />
-      <Btn type="submit">{{ action }}</Btn>
-    </form>
-    <p class="px-2 pt-1 pb-1.5 text-sm text-ink-3">{{ note }}</p>
+    <template #footer>
+      <div class="my-1 h-px bg-line" />
+      <form class="flex gap-1.5 px-2 py-1" @submit.prevent="pickCustom">
+        <input
+          v-model="custom"
+          type="datetime-local"
+          class="field min-w-0 flex-1 px-1.5"
+          :min="localInput(Date.now())"
+          aria-label="Choose a date and time"
+          required
+        />
+        <Btn type="submit">{{ action }}</Btn>
+      </form>
+      <p class="px-2 pt-1 pb-1.5 text-sm text-ink-3">{{ note }}</p>
+    </template>
   </Menu>
 </template>

@@ -52,8 +52,15 @@ const isTyping = (target: EventTarget | null) =>
 
 const SEQUENCE_MS = 1000
 
+/** Keys that act without Ctrl or ⌘. A person can turn these off. */
+export const isSingleKey = (keys: string) => !keys.startsWith('Mod+')
+
 /** Turns key presses into command ids. Single keys never fire while typing. */
-export function createKeyReader(run: (id: CommandId) => void, blocked: () => boolean) {
+export function createKeyReader(
+  run: (id: CommandId) => void,
+  blocked: () => boolean,
+  singles: () => boolean = () => true,
+) {
   const entries = Object.entries(COMMANDS) as [CommandId, CommandInfo][]
   let pending: { key: string; at: number } | null = null
 
@@ -71,6 +78,7 @@ export function createKeyReader(run: (id: CommandId) => void, blocked: () => boo
     }
     if (event.metaKey || event.ctrlKey || event.altKey || blocked() || isTyping(event.target))
       return
+    if (!singles()) return
     const first = pending && event.timeStamp - pending.at < SEQUENCE_MS ? pending.key : null
     pending = null
     const hit = entries.find(([, c]) => c.keys === (first ? `${first} ${key}` : key))

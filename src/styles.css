@@ -3,6 +3,8 @@
 
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
 @custom-variant compact (&:where([data-density=compact], [data-density=compact] *));
+/* Too short to show a message and a reply to it at once, as when zoomed far in. */
+@custom-variant short (@media (max-height: 480px));
 
 /* Components use the semantic names below, never raw values. */
 :root {
@@ -186,6 +188,12 @@
       animation-duration: 0.01ms !important;
       transition-duration: 0.01ms !important;
     }
+
+    /* A turn that never ends cannot be made instant, so it stands still. */
+    .animate-spin,
+    [class*='animate-spin'] svg {
+      animation: none !important;
+    }
   }
 }
 
@@ -268,4 +276,53 @@
 /* Leaves room for the macOS window buttons, which sit over the sidebar. */
 [data-overlay] .titlebar-inset {
   padding-top: 2.375rem;
+}
+
+/*
+ * High contrast modes replace our colours and drop backgrounds, which is how
+ * most states are drawn. These put the states back in the system's own colours.
+ */
+@media (forced-colors: active) {
+  [data-selected],
+  [data-selected] *,
+  [aria-current='page'],
+  [aria-current='page'] *,
+  [aria-pressed='true'],
+  [aria-pressed='true'] *,
+  [role='option'][aria-selected='true'],
+  [role='option'][aria-selected='true'] * {
+    forced-color-adjust: none;
+    color: HighlightText !important;
+  }
+
+  [data-selected],
+  [aria-current='page'],
+  [aria-pressed='true'],
+  [role='option'][aria-selected='true'] {
+    background-color: Highlight !important;
+  }
+
+  [role='switch'] > span {
+    forced-color-adjust: none;
+    background-color: CanvasText;
+  }
+
+  [role='switch'][aria-checked='true'] {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background-color: Highlight;
+  }
+
+  [role='switch'][aria-checked='true'] > span {
+    background-color: HighlightText;
+  }
+
+  /* A category keeps its colour; the empty ring of unsorted mail stays visible. */
+  .dot {
+    forced-color-adjust: none;
+  }
+
+  [role='checkbox'][aria-checked='true'] > span {
+    outline: 2px solid Highlight;
+  }
 }

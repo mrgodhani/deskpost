@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { FileText, KeyRound, ListChecks, PenLine, Tag, X } from '@lucide/vue'
-import { computed, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
+import { restoreFocus } from '@/lib/focus'
 import { cost, plural } from '@/lib/format'
 import { SUPPORT_EMAIL, reportBody } from '@/lib/support'
 import type { AiPreview } from '@/lib/types'
@@ -16,6 +17,8 @@ const mail = useMail()
 const compose = useCompose()
 const ui = useUi()
 const showPayload = ref(false)
+const opener = document.activeElement
+onBeforeUnmount(() => void nextTick(() => ai.isOpen || restoreFocus(opener)))
 
 const preview = computed(() => ('preview' in ai.stage ? ai.stage.preview : null))
 const suggested = computed(() => {

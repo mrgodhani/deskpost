@@ -170,6 +170,27 @@ export const useMail = defineStore('mail', () => {
     }
   }
 
+  /** The least time between two reloads that the backend asks for. */
+  const BETWEEN_RELOADS = 250
+  let reloading = false
+  let stale = false
+
+  /**
+   * Mail changed underneath. A sync says so once for every batch it stores, so
+   * the first is answered at once and those that follow are answered together.
+   */
+  async function changed() {
+    stale = true
+    if (reloading) return
+    reloading = true
+    while (stale) {
+      stale = false
+      await refresh()
+      await new Promise((done) => setTimeout(done, BETWEEN_RELOADS))
+    }
+    reloading = false
+  }
+
   function go(to: Place, options: { category?: string | null; account?: string | null } = {}) {
     place.value = to
     categoryId.value = options.category ?? null
@@ -294,12 +315,12 @@ export const useMail = defineStore('mail', () => {
       }
       if (!options.quiet) checked.value = new Set()
       if (!options.quiet || leaving) {
+        const token = result.undoToken
+        const run = token ? () => undo(token) : null
+        if (run) ui.offerUndo(run)
         ui.toast(describe(action, result.affected), {
-          action: result.undoToken
-            ? { label: 'Undo', run: () => undo(result.undoToken!) }
-            : undefined,
+          action: run ? { label: 'Undo', run } : undefined,
         })
-        if (result.undoToken) lastUndo.value = result.undoToken
       }
       await refresh()
     } catch (error) {
@@ -309,11 +330,7 @@ export const useMail = defineStore('mail', () => {
     }
   }
 
-  const lastUndo = ref<string | null>(null)
-
-  async function undo(token = lastUndo.value) {
-    if (!token) return
-    lastUndo.value = null
+  async function undo(token: string) {
     try {
       await useBackend().undo(token)
       taken = null
@@ -363,6 +380,7 @@ export const useMail = defineStore('mail', () => {
     loadThreads,
     loadMore,
     refresh,
+    changed,
     go,
     filter,
     open,
@@ -371,8 +389,6 @@ export const useMail = defineStore('mail', () => {
     toggle,
     toggleAll,
     apply,
-    lastUndo,
-    undo,
     syncNow,
     setSync,
   }
