@@ -38,7 +38,7 @@ const compose = useCompose()
 const ai = useAi()
 const actions = useActions()
 const { bulk, favourite, unread, snoozed, binned } = storeToRefs(actions)
-const emit = defineEmits<{ unsubscribe: []; deleteForever: [] }>()
+const emit = defineEmits<{ unsubscribe: [] }>()
 const snoozing = ref(false)
 const sorting = ref(false)
 
@@ -104,7 +104,7 @@ defineExpose({
       :icon="Trash2"
       label="Delete for good"
       class="text-danger"
-      @click="emit('deleteForever')"
+      @click="mail.askForGood()"
     />
     <IconBtn v-else :icon="Trash2" command="delete" @click="mail.apply({ type: 'delete' })" />
     <IconBtn

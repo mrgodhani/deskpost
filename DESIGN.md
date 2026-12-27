@@ -462,7 +462,7 @@ Lifted paper with 8px corners, 4px padding and the pop shadow. Items are at leas
 
 Lifted paper with 12px corners over a 35% black backdrop, 448px wide unless the content needs more.
 
-- **Confirmation:** the title asks the question ("Remove this account?"), the text says what will happen and what will not, and the buttons sit at the bottom right with the safe choice first. Labels name the result ("Keep account", "Remove account"); where nothing is destroyed, the safe choice is "Cancel".
+- **Confirmation:** the title asks the question ("Remove this account?"), the text says what will happen and what will not, and the buttons sit at the bottom right with the safe choice first. Labels name the result ("Keep account", "Remove account"); where nothing is destroyed, the safe choice is "Cancel". What it asks about is fixed when it opens. If some of it no longer applies, the count follows; if none does, the dialog closes and a toast says why.
 - **Form:** a plain title ("New rule"), with Cancel and the primary button at the bottom right. Delete, if there is one, sits alone at the bottom left.
 
 ### Command palette

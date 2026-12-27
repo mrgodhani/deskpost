@@ -53,6 +53,11 @@ export const useMail = defineStore('mail', () => {
   const detail = shallowRef<ThreadDetail | null>(null)
   const detailError = ref<string | null>(null)
   const checked = ref<Set<number>>(new Set())
+  /**
+   * What the "Delete for good" dialog asks about. Fixed when it opens: mail that
+   * leaves Trash or Junk drops out, and nothing ever takes its place.
+   */
+  const forGood = shallowRef<number[]>([])
   let listRun = 0
   let detailRun = 0
   /** The open conversation, once an action took it out of the current list. */
@@ -163,7 +168,7 @@ export const useMail = defineStore('mail', () => {
 
   async function refresh() {
     try {
-      await Promise.all([loadThreads(true), loadCounts()])
+      await Promise.all([loadThreads(true), loadCounts(), recheckForGood()])
       if (openId.value !== null) await loadDetail(openId.value)
     } catch (error) {
       ui.reportError(error)
@@ -330,6 +335,40 @@ export const useMail = defineStore('mail', () => {
     }
   }
 
+  /** Opens the dialog that asks before anything is deleted for good. */
+  function askForGood() {
+    forGood.value = [...targets.value]
+  }
+
+  async function deleteForGood() {
+    const ids = forGood.value
+    forGood.value = []
+    await apply({ type: 'deleteForever' }, { ids })
+  }
+
+  /**
+   * Stops asking about mail that has moved out of Trash or Junk meanwhile. The
+   * list cannot tell: a filter also hides mail that is still there.
+   */
+  async function recheckForGood() {
+    const asked = forGood.value
+    if (!asked.length) return
+    const all = { accountId: null, categoryId: null, search: null, unreadOnly: false }
+    const there = new Set<number>()
+    let next: string | null = null
+    do {
+      const page = await useBackend().threads({ ...query(next, MAX_PAGE), ...all })
+      for (const t of page.items) there.add(t.id)
+      next = page.nextCursor
+    } while (next && !asked.every((id) => there.has(id)))
+    const gone = asked.filter((id) => !there.has(id))
+    // The dialog can have been answered while this waited.
+    if (!forGood.value.some((id) => gone.includes(id))) return
+    forGood.value = forGood.value.filter((id) => !gone.includes(id))
+    if (!forGood.value.length)
+      ui.toast(`That mail is no longer in ${place.value === 'junk' ? 'Junk' : 'Trash'}`)
+  }
+
   async function undo(token: string) {
     try {
       await useBackend().undo(token)
@@ -371,6 +410,7 @@ export const useMail = defineStore('mail', () => {
     detail,
     detailError,
     checked,
+    forGood,
     categoryById,
     openIndex,
     targets,
@@ -389,6 +429,8 @@ export const useMail = defineStore('mail', () => {
     toggle,
     toggleAll,
     apply,
+    askForGood,
+    deleteForGood,
     syncNow,
     setSync,
   }
