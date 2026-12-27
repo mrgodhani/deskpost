@@ -13,6 +13,7 @@ import Dot from '../ui/Dot.vue'
 import Keys from '../ui/Keys.vue'
 import Modal from '../ui/Modal.vue'
 import AiPanel from './AiPanel.vue'
+import CategoryMenu from './CategoryMenu.vue'
 import Composer from './Composer.vue'
 import MessageCard from './MessageCard.vue'
 import Toolbar from './Toolbar.vue'
@@ -156,26 +157,25 @@ defineExpose({
           </h1>
           <p class="mt-1.5 flex items-baseline gap-2 text-ink-2">
             <Dot :color="category?.color ?? null" class="translate-y-px" />
-            <span v-if="category"
-              >In
-              <button
-                type="button"
-                class="font-medium text-ink hover:underline"
-                @click="toolbar?.categorize()"
+            <span
+              >{{ category ? 'In' : 'Not sorted yet.' }}
+              <CategoryMenu
+                v-slot="{ toggle: choose, attrs }"
+                :current="category?.id ?? null"
+                :of="[detail.summary.id]"
               >
-                {{ category.name }}</button><template v-if="detail.summary.reason?.text">
+                <button
+                  type="button"
+                  class="font-medium hover:underline"
+                  :class="category ? 'text-ink' : 'text-accent-ink'"
+                  v-bind="attrs"
+                  @click="choose"
+                >
+                  {{ category?.name ?? 'Choose a category' }}
+                </button></CategoryMenu
+              ><template v-if="category && detail.summary.reason?.text">
                 because {{ detail.summary.reason.text }}</template
               ></span
-            >
-            <span v-else
-              >Not sorted yet.
-              <button
-                type="button"
-                class="font-medium text-accent-ink hover:underline"
-                @click="toolbar?.categorize()"
-              >
-                Choose a category
-              </button></span
             >
           </p>
         </header>

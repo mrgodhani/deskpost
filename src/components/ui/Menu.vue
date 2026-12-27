@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, useSlots, watch } from 'vue'
+import { restoreFocus } from '@/lib/focus'
 
 /** A button-triggered menu. Rendered at the end of the body so no container can clip it. */
 const props = withDefaults(
@@ -108,7 +109,11 @@ function stop() {
   document.removeEventListener('pointerdown', outside, true)
   removeEventListener('resize', place)
 }
-onBeforeUnmount(stop)
+onBeforeUnmount(() => {
+  stop()
+  // The button goes with the menu, so the focus cannot go back to it.
+  if (panel.value?.contains(document.activeElement)) void nextTick(() => restoreFocus())
+})
 </script>
 
 <template>
