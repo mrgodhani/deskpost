@@ -137,6 +137,8 @@ export function createSampleBackend(now = Date.now(), options: { empty?: boolean
     redactBeforeAi: true,
     defaultAiProvider: null,
     syncDays: 90,
+    sidebarWidth: null,
+    listWidth: null,
   }
   let nextId = 1000
   let messageId = 1

@@ -2,7 +2,6 @@
 import { useVirtualizer } from '@tanstack/vue-virtual'
 import { Search, X } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
-import { plural } from '@/lib/format'
 import { useMail, type Place } from '@/stores/mail'
 import { useSettings } from '@/stores/settings'
 import { useUi } from '@/stores/ui'
@@ -109,7 +108,8 @@ defineExpose({ focusSearch })
 
 <template>
   <section
-    class="flex w-95 shrink-0 flex-col border-r border-line bg-surface max-lg:w-72"
+    id="conversations"
+    class="flex w-(--list-width) shrink-0 flex-col border-r border-line bg-surface"
     aria-label="Conversations"
   >
     <header class="border-b border-line px-3 pt-3 pb-2.5">
@@ -160,10 +160,14 @@ defineExpose({ focusSearch })
 
     <div
       v-if="mail.checked.size"
-      class="flex items-center gap-1 border-b border-line bg-accent-soft py-1 pr-2 pl-4 text-sm"
+      class="@container flex items-center gap-1 border-b border-line bg-accent-soft py-1 pr-2 pl-4 text-sm whitespace-nowrap"
     >
       <span class="font-medium text-accent-ink"
-        >{{ plural(mail.checked.size, 'conversation') }} selected</span
+        >{{ mail.checked.size.toLocaleString() }}
+        <span class="@max-[21rem]:hidden">{{
+          mail.checked.size === 1 ? 'conversation' : 'conversations'
+        }}</span>
+        selected</span
       >
       <button
         type="button"

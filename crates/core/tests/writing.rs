@@ -194,16 +194,26 @@ fn contacts_prefer_people_the_user_writes_to() {
 }
 
 #[test]
+fn settings_saved_before_columns_could_be_resized_still_load() {
+    let old: Settings = serde_json::from_str(r#"{"theme":"dark","syncDays":365}"#).expect("reads");
+    assert_eq!((old.theme, old.sync_days), (Theme::Dark, 365));
+    assert_eq!((old.sidebar_width, old.list_width), (None, None));
+}
+
+#[test]
 fn settings_and_logs_round_trip() {
     let store = store();
     assert!(!store.settings().expect("reads").load_remote_images);
     let settings = Settings {
         theme: Theme::Dark,
         undo_send_seconds: 30,
+        list_width: Some(480),
         ..Settings::default()
     };
     store.save_settings(&settings).expect("saves");
-    assert_eq!(store.settings().expect("reads").theme, Theme::Dark);
+    let saved = store.settings().expect("reads");
+    assert_eq!(saved.theme, Theme::Dark);
+    assert_eq!((saved.sidebar_width, saved.list_width), (None, Some(480)));
     let silly = Settings {
         undo_send_seconds: 9_999,
         ..settings

@@ -13,6 +13,7 @@ import { computed, onMounted, ref, watch, type Component } from 'vue'
 import { useBackend } from '@/lib/api'
 import { useUi, type SettingsSection } from '@/stores/ui'
 import Logo from '../ui/Logo.vue'
+import Splitter from '../ui/Splitter.vue'
 import Accounts from './Accounts.vue'
 import AiProviders from './AiProviders.vue'
 import General from './General.vue'
@@ -57,7 +58,11 @@ onMounted(async () => {
 
 <template>
   <div class="flex min-w-0 flex-1">
-    <nav class="w-58 shrink-0 border-r border-line bg-app px-3 pb-3" aria-label="Settings">
+    <nav
+      id="sidebar"
+      class="w-(--sidebar-width) shrink-0 border-r border-line bg-app px-3 pb-3"
+      aria-label="Settings"
+    >
       <div class="titlebar-inset pt-3 pb-2" data-tauri-drag-region>
         <button
           type="button"
@@ -82,6 +87,7 @@ onMounted(async () => {
         </li>
       </ul>
     </nav>
+    <Splitter pane="sidebar" label="Resize sidebar" controls="sidebar" />
     <main ref="pane" class="min-w-0 flex-1 overflow-y-auto bg-surface">
       <div class="h-10" data-tauri-drag-region />
       <div class="mx-auto max-w-3xl px-10 pb-20">

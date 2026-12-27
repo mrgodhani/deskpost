@@ -20,6 +20,7 @@ Object.defineProperties(HTMLElement.prototype, {
 })
 Element.prototype.scrollIntoView = () => {}
 Element.prototype.scrollTo = () => {}
+Element.prototype.setPointerCapture = () => {}
 
 beforeEach(() => {
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {} }))
