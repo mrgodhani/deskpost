@@ -24,51 +24,19 @@ jobs:
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
           toolchain: ${{ env.RUST_VERSION }}
-      - shell: bash
+      - name: Where NASM is without our own step
+        shell: bash
+        run: |
+          which -a nasm || true
+          nasm -v || true
+          which -a perl
+          perl -MIPC::Cmd -MLocale::Maketext::Simple -e 'print "Git Bash: perl has the modules\n"' || true
+      - name: Build without it
+        shell: bash
         env:
           OPENSSL_SRC_PERL: C:\Strawberry\perl\bin\perl.exe
         run: |
+          PATH=$(printf %s "$PATH" | tr : '\n' | while read -r folder; do [ -e "$folder/nasm.exe" ] || printf '%s:' "$folder"; done)
+          if which nasm; then echo 'NASM is still there.'; exit 1; fi
           if cargo build -p sortwren-core --locked > log.txt 2>&1; then cat log.txt; echo 'It built.'; exit 1; fi
           grep -i -B2 -A2 nasm log.txt
-      - name: Git Bash's own perl
-        shell: bash
-        run: |
-          which perl; perl -v | head -2
-          perl -MIPC::Cmd -MLocale::Maketext::Simple -e 'print "has the modules\n"' || true
-
-  oldest-linux:
-    name: Ubuntu 22.04
-    runs-on: ubuntu-22.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
-        with:
-          toolchain: ${{ env.RUST_VERSION }}
-      - run: cargo test -p sortwren-core --locked
-
-  size:
-    name: Size of the app before and after
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          path: after
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          ref: main
-          path: before
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
-        with:
-          toolchain: ${{ env.RUST_VERSION }}
-      - run: |
-          sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev
-          for side in before after; do
-            (cd $side && mkdir -p dist && echo '<!doctype html>' > dist/index.html && cargo build --release -p sortwren --locked)
-          done
-          ls -l ./*/target/release/sortwren
