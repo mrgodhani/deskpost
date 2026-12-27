@@ -26,6 +26,12 @@ const MAX_LISTED: usize = 20;
 pub(crate) const MAX_INSTRUCTION: usize = 4_000;
 /// Below this, part of an older message is not worth sending.
 const MIN_PARTIAL: usize = 400;
+/// Hiding details takes time, so a huge text is cut to this many times the
+/// budget first. That leaves room for what gets shorter, such as links.
+const EARLY_CUT: usize = 8;
+/// Left off after such a cut, because it can go through the middle of a detail
+/// or part it from its name, and then the detail is not recognised.
+const EARLY_CUT_END: usize = 200;
 
 /// Most characters of email sent for a task. Sorting needs the least.
 pub(crate) const fn budget(task: AiTask) -> usize {
@@ -86,7 +92,14 @@ pub(crate) fn build(context: &AskContext, redactor: &mut Redactor, now: Millis) 
             prefixed(&lines.join("\n"), HEADER)
         };
         // Hide details before cutting, so a cut cannot leave half an address.
-        let body = tidy(&redactor.text(&visible(&message.text)));
+        let text = visible(&message.text);
+        let text = text.trim_start();
+        let early = text.char_indices().nth(budget(context.task) * EARLY_CUT);
+        let mut body = tidy(&redactor.text(early.map_or(text, |(at, _)| &text[..at])));
+        if early.is_some() {
+            let length = body.chars().count();
+            body = cut(&body, length.saturating_sub(EARLY_CUT_END));
+        }
         let body = if body.is_empty() {
             "(No text in this message.)".to_string()
         } else {
@@ -96,7 +109,7 @@ pub(crate) fn build(context: &AskContext, redactor: &mut Redactor, now: Millis) 
 
         let size = header.chars().count() + body.chars().count();
         let newest = index + 1 == total;
-        if size <= remaining {
+        if size <= remaining && early.is_none() {
             remaining -= size;
             blocks.push((format!("{header}{body}"), body));
             continue;
