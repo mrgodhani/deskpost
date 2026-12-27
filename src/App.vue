@@ -42,8 +42,8 @@ const reader = ref<InstanceType<typeof Reader>>()
 const overlay = isDesktop() && isMac
 /** With one column, the list and the open conversation take turns. */
 const single = computed(() => panes.layout === 'one' && mail.listPlace)
-const selecting = computed(() => mail.checked.size > 0)
-const reading = computed(() => mail.openId !== null && !selecting.value)
+/** While selecting, the list keeps that one column. */
+const reading = computed(() => mail.openId !== null && !mail.checked.size)
 let stops: (() => void)[] = []
 
 const linkHost = computed(() => {
@@ -239,12 +239,7 @@ onBeforeUnmount(() => {
               label="Resize conversation list"
               controls="conversations"
             />
-            <Reader
-              v-show="!single || reading || selecting"
-              ref="reader"
-              :bar-only="single && selecting"
-              :back="single && reading"
-            />
+            <Reader v-show="!single || reading" ref="reader" :back="single" />
           </template>
         </template>
       </div>

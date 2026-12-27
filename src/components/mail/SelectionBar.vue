@@ -78,7 +78,7 @@ function arrows(event: KeyboardEvent) {
 
 /** Labels come as the list gets wider: the first action, then those most used. */
 const first = 'hidden @min-[340px]:inline'
-const more = 'hidden @min-[520px]:inline'
+const more = 'hidden @min-[530px]:inline'
 
 defineExpose({
   snooze: () => {
@@ -114,7 +114,7 @@ defineExpose({
       <button
         ref="clear"
         type="button"
-        class="-mr-1 ml-auto h-7 rounded-md px-2 text-sm font-medium text-accent-ink hover:bg-hover"
+        class="-mr-2 ml-auto h-7 rounded-md px-2 text-sm font-medium text-accent-ink hover:bg-hover"
         @click="mail.checked = new Set()"
       >
         Clear
@@ -126,7 +126,7 @@ defineExpose({
       ref="tools"
       role="toolbar"
       aria-label="Actions for selected conversations"
-      class="mt-1.5 flex h-8 items-center [scrollbar-width:none] @max-[233px]:overflow-x-auto @max-[233px]:[&_button]:-outline-offset-2"
+      class="mt-1.5 -ml-2.5 flex h-8 items-center [scrollbar-width:none] @max-[233px]:overflow-x-auto @max-[233px]:[&_button]:-outline-offset-2"
       @keydown="arrows"
       @focusin="remember"
     >

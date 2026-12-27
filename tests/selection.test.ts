@@ -503,6 +503,51 @@ describe('a menu', () => {
 })
 
 describe('the message, while others are selected', () => {
+  const pane = () => region('Reading pane')
+  it('stays open, and a click on a row shows that one', async () => {
+    const { api, mail, ids } = await select(0)
+    const [open, ticked] = mail.threads
+    await mail.open(open!.id)
+    mail.toggle(ticked!.id)
+    await settle()
+    expect(pane().querySelector('h1')!.textContent!.trim()).toBe(open!.subject)
+    expect(pane().textContent).not.toContain('selected')
+    const apply = vi.spyOn(api, 'apply')
+    const next = mail.threads.find((t) => t.unread && t.id !== ticked!.id)!
+    await click(new RegExp(next.subject), region('Conversations').querySelector('ul')!)
+    expect(pane().querySelector('h1')!.textContent!.trim()).toBe(next.subject)
+    expect(apply.mock.calls).toEqual([[[next.id], { type: 'markRead' }]])
+    expect([...mail.checked]).toEqual([...ids, ticked!.id])
+  })
+  it('gives way to the empty page when none is open', async () => {
+    await select(2)
+    expect(pane().textContent).toContain('Select a conversation to read it')
+    expect(pane().querySelector('[role=toolbar]')).toBeNull()
+  })
+  it('is answered with R, while E acts on the selection', async () => {
+    const { api, mail, ids } = await select(2, 1)
+    const open = mail.threads[0]!.id
+    await mail.open(open)
+    await press('r')
+    expect(useCompose().docked).toBe(true)
+    document.querySelector<HTMLElement>('[data-row] > button')!.focus()
+    const apply = vi.spyOn(api, 'apply')
+    await press('e')
+    expect(apply.mock.calls).toEqual([[ids, { type: 'archive' }]])
+    expect(mail.openId).toBe(open)
+    expect(useCompose().docked).toBe(true)
+    expect(pane().contains(document.querySelector('section[aria-label=Reply]'))).toBe(true)
+  })
+  it('keeps the controls that are only for one conversation', async () => {
+    const { mail } = await select(2, 1)
+    await mail.open(mail.threads[0]!.id)
+    await settle()
+    const tools = region('Conversation actions')
+    for (const name of ['Reply', 'Reply all', 'Forward', 'Ask AI', 'Next conversation'])
+      expect(() => control(name, tools)).not.toThrow()
+    await press('i')
+    expect(pane().querySelector('section[aria-label="Ask AI"]')).not.toBeNull()
+  })
   it('is the only one that an AI suggestion sorts', async () => {
     const { api } = await start()
     await api.setAiKey('anthropic', 'sk-ant-synthetic')

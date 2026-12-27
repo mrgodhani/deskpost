@@ -2,7 +2,7 @@
 import { ArrowLeft, Forward, Reply, ReplyAll } from '@lucide/vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useBackend } from '@/lib/api'
-import { participants, plural } from '@/lib/format'
+import { participants } from '@/lib/format'
 import { useAi } from '@/stores/ai'
 import { useCompose } from '@/stores/compose'
 import { useMail } from '@/stores/mail'
@@ -19,8 +19,6 @@ import MessageCard from './MessageCard.vue'
 import Toolbar from './Toolbar.vue'
 
 defineProps<{
-  /** Only the toolbar, above a list that is being selected from. */
-  barOnly?: boolean
   /** The list is not on screen, so this pane leads back to it. */
   back?: boolean
 }>()
@@ -108,8 +106,7 @@ defineExpose({
 <template>
   <!-- Takes the focus when what had it is gone. -->
   <main
-    class="flex min-w-0 flex-col bg-surface outline-none"
-    :class="barOnly ? 'order-first shrink-0' : 'min-h-0 flex-1'"
+    class="flex min-h-0 min-w-0 flex-1 flex-col bg-surface outline-none"
     aria-label="Reading pane"
     tabindex="-1"
   >
@@ -128,17 +125,7 @@ defineExpose({
     />
     <div v-else class="h-12 shrink-0" data-tauri-drag-region />
 
-    <template v-if="barOnly" />
-    <div v-else-if="mail.checked.size" class="grid flex-1 place-items-center p-10 text-center">
-      <div>
-        <p class="text-lg font-semibold">
-          {{ plural(mail.checked.size, 'conversation') }} selected
-        </p>
-        <p class="mt-1 text-ink-3">The toolbar above acts on all of them.</p>
-      </div>
-    </div>
-
-    <div v-else-if="mail.detailError" class="grid flex-1 place-items-center p-10 text-center">
+    <div v-if="mail.detailError" class="grid flex-1 place-items-center p-10 text-center">
       <div>
         <p class="font-medium">This conversation could not be opened</p>
         <p class="mt-1 max-w-80 text-ink-3">{{ mail.detailError }}</p>
