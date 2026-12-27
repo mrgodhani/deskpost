@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import type { CommandId } from '@/lib/commands'
 import { useCompose } from './compose'
 import { useMail } from './mail'
+import { usePanes } from './panes'
 import { useUi } from './ui'
 
 /**
@@ -12,6 +13,7 @@ import { useUi } from './ui'
 export const useActions = defineStore('actions', () => {
   const mail = useMail()
   const compose = useCompose()
+  const panes = usePanes()
   const ui = useUi()
 
   const bulk = computed(() => mail.checked.size > 0)
@@ -44,7 +46,8 @@ export const useActions = defineStore('actions', () => {
   /** False when a command would do nothing here, or not what it says. */
   function can(id: CommandId): boolean {
     const any = mail.targets.length > 0 && ready.value
-    const one = mail.openId !== null && !bulk.value
+    // In one column, the list has the screen while selecting.
+    const one = mail.openId !== null && !(bulk.value && panes.layout === 'one')
     switch (id) {
       case 'reply':
       case 'replyAll':
