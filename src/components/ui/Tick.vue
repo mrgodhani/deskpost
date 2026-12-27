@@ -8,7 +8,7 @@ defineProps<{ state: boolean | 'mixed' }>()
 <template>
   <span
     class="grid size-4.5 place-items-center rounded border"
-    :class="state ? 'border-accent bg-accent text-on-accent' : 'border-field-line bg-surface'"
+    :class="state ? 'border-accent-ink bg-accent text-on-accent' : 'border-field-line bg-surface'"
   >
     <component
       :is="state === 'mixed' ? Minus : Check"

@@ -216,7 +216,7 @@ defineExpose({
           />
         </TimeMenu>
       </template>
-      <span class="mx-1 h-5 w-px shrink-0 bg-line-strong" />
+      <span class="mx-1 h-5 w-px shrink-0 bg-ink-3/50" />
       <IconBtn
         :icon="Star"
         command="favourite"
