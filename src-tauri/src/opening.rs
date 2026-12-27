@@ -37,12 +37,46 @@ impl Mailbox {
         &self,
         emit: impl Fn(Event) + Send + Sync + 'static,
     ) -> Result<Arc<Core>, AppError> {
-        let core = self.core.get_or_try_init(|| async {
-            let store = open(&self.path, &self.vault).await?;
-            Ok(Core::new(store, self.vault.clone(), emit))
-        });
+        self.once(open(&self.path, &self.vault), emit).await
+    }
+
+    /// Makes an empty mailbox in place of a file that is lost: its key is gone,
+    /// or it is damaged. The file is set aside. In every other case this is the
+    /// same as `open`, so a key that turned up again still opens the mail.
+    pub async fn start_over(
+        &self,
+        emit: impl Fn(Event) + Send + Sync + 'static,
+    ) -> Result<Arc<Core>, AppError> {
+        let fresh = async {
+            match open(&self.path, &self.vault).await {
+                Err(error) if is_lost(&error) => {
+                    let path = self.path.clone();
+                    on_disk(move || Store::set_aside(&path, now())).await?;
+                    open(&self.path, &self.vault).await
+                }
+                other => other,
+            }
+        };
+        self.once(fresh, emit).await
+    }
+
+    async fn once(
+        &self,
+        store: impl Future<Output = Result<Store, AppError>>,
+        emit: impl Fn(Event) + Send + Sync + 'static,
+    ) -> Result<Arc<Core>, AppError> {
+        let core = self
+            .core
+            .get_or_try_init(|| async { Ok(Core::new(store.await?, self.vault.clone(), emit)) });
         core.await.cloned()
     }
+}
+
+fn is_lost(error: &AppError) -> bool {
+    matches!(
+        error.code.as_str(),
+        "database_key_missing" | "database_corrupt"
+    )
 }
 
 /// Opens the mail database. Makes it on the first start, and encrypts one from

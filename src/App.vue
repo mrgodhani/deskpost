@@ -72,7 +72,7 @@ const linkHost = computed(() => {
   }
 })
 
-async function boot() {
+async function boot(fresh = false) {
   phase.value = 'starting'
   stops.forEach((stop) => stop())
   stops = []
@@ -82,7 +82,7 @@ async function boot() {
   const timer = setTimeout(() => (slow.value = true), 1000)
   try {
     // Nothing else has an answer before this has.
-    await api.openMail()
+    await (fresh ? api.startOver() : api.openMail())
     await settings.load()
     stops = await Promise.all([
       api.on('mail-changed', () => void mail.changed()),
@@ -250,7 +250,12 @@ onBeforeUnmount(() => {
     >
       {{ slow ? 'Opening your mail' : '' }}
     </div>
-    <CannotOpen v-else-if="phase === 'failed' && failure" :error="failure" @retry="boot" />
+    <CannotOpen
+      v-else-if="phase === 'failed' && failure"
+      :error="failure"
+      @retry="boot()"
+      @start-over="boot(true)"
+    />
     <Welcome v-else-if="phase === 'welcome'" @done="enter" />
     <template v-else-if="phase === 'ready'">
       <div

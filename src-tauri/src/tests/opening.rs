@@ -291,3 +291,111 @@ async fn what_the_window_shows_first_can_be_read_or_the_file_counts_as_damaged()
     }
     assert!(0 < damaged && damaged < pages, "{damaged} of {pages}");
 }
+
+/// A folder whose newest mail is still in the write-ahead log, as after a crash.
+async fn crashed(folder: &Path, vault: &Vault) -> std::path::PathBuf {
+    let elsewhere = tempfile::tempdir().unwrap();
+    let running = elsewhere.path().join("mail.db");
+    let store = open(&running, vault).await.unwrap();
+    store.insert_account(&account("old")).unwrap();
+    for name in ["mail.db", "mail.db-wal"] {
+        std::fs::copy(elsewhere.path().join(name), folder.join(name)).unwrap();
+    }
+    drop(store);
+    folder.join("mail.db")
+}
+
+#[tokio::test]
+async fn starting_over_keeps_the_old_file_for_when_the_key_turns_up() {
+    let folder = tempfile::tempdir().unwrap();
+    let memory = Memory::default();
+    let vault = Vault::new(memory.clone());
+    let path = crashed(folder.path(), &vault).await;
+    let old = key_name(&path);
+    let key = lock(&memory.items).remove(&old).unwrap();
+    let mailbox = Mailbox::new(path.clone(), vault.clone());
+    let error = mailbox.open(|_| {}).await.err().unwrap();
+    assert_eq!(error.code, "database_key_missing");
+
+    let core = mailbox.start_over(|_| {}).await.unwrap();
+    assert!(core.store.accounts().unwrap().is_empty());
+    assert_eq!(memory.names(), [key_name(&path)]);
+    let aside: Vec<_> = names(folder.path())
+        .into_iter()
+        .filter(|name| name.starts_with("mail.db.2"))
+        .collect();
+    let [file, log] = aside.as_slice() else {
+        panic!("{aside:?}");
+    };
+    assert_eq!(*log, format!("{file}-wal"));
+
+    // As the user would do it by hand.
+    lock(&memory.items).insert(old, key);
+    let again = tempfile::tempdir().unwrap();
+    let restored = again.path().join("mail.db");
+    std::fs::copy(folder.path().join(file), &restored).unwrap();
+    std::fs::copy(folder.path().join(log), again.path().join("mail.db-wal")).unwrap();
+    let store = open(&restored, &vault).await.unwrap();
+    assert_eq!(store.accounts().unwrap()[0].id, "old");
+}
+
+#[tokio::test]
+async fn starting_over_replaces_a_damaged_file() {
+    for encrypted in [true, false] {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("mail.db");
+        let vault = Vault::new(Memory::default());
+        unencrypted(&path);
+        if encrypted {
+            drop(open(&path, &vault).await.unwrap());
+        }
+        let mut broken = std::fs::read(&path).unwrap();
+        broken[100..3_000].fill(7);
+        std::fs::write(&path, &broken).unwrap();
+        let mailbox = Mailbox::new(path.clone(), vault);
+        let error = mailbox.open(|_| {}).await.err().unwrap();
+        assert_eq!(error.code, "database_corrupt");
+        let core = mailbox.start_over(|_| {}).await.unwrap();
+        assert!(core.store.accounts().unwrap().is_empty());
+        let names = names(folder.path());
+        let aside = names.iter().find(|name| name.starts_with("mail.db.2"));
+        let aside = aside.unwrap_or_else(|| panic!("encrypted: {encrypted}, {names:?}"));
+        let kept = std::fs::read(folder.path().join(aside)).unwrap();
+        assert!(kept == broken, "changed while it was set aside");
+    }
+}
+
+#[tokio::test]
+async fn starting_over_leaves_a_file_alone_that_is_not_lost() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("mail.db");
+    let memory = Memory::default();
+    let vault = Vault::new(memory.clone());
+    let store = open(&path, &vault).await.unwrap();
+    store.insert_account(&account("a")).unwrap();
+    drop(store);
+
+    memory.locked.store(true, Ordering::SeqCst);
+    let mailbox = Mailbox::new(path.clone(), vault.clone());
+    let error = mailbox.start_over(|_| {}).await.err().unwrap();
+    assert_eq!(error.code, "database_locked");
+    memory.locked.store(false, Ordering::SeqCst);
+    assert_eq!(names(folder.path()), ["mail.db"]);
+
+    // The key is there after all, so this is the mail and not an empty mailbox.
+    let core = mailbox.start_over(|_| {}).await.unwrap();
+    assert_eq!(core.store.accounts().unwrap()[0].id, "a");
+    let same = mailbox.start_over(|_| {}).await.unwrap();
+    assert!(Arc::ptr_eq(&core, &same));
+    drop((core, same, mailbox));
+
+    let newer = tempfile::tempdir().unwrap();
+    let path = newer.path().join("mail.db");
+    let store = Store::open_unencrypted(&path).unwrap();
+    store.pretend_version(9_999).unwrap();
+    drop(store);
+    let mailbox = Mailbox::new(path, vault);
+    assert!(mailbox.start_over(|_| {}).await.is_err());
+    let names = names(newer.path());
+    assert!(!names.iter().any(|name| name.starts_with("mail.db.2")));
+}

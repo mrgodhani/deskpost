@@ -160,3 +160,33 @@ fn every_file_is_private_to_its_owner() {
         assert_eq!(file.permissions().mode() & 0o777, 0o600, "{name}");
     }
 }
+
+#[test]
+fn a_file_set_aside_never_replaces_another() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("mail.db");
+    let mut kept = Vec::new();
+    for text in ["one", "two", "three"] {
+        std::fs::write(&path, text).unwrap();
+        std::fs::write(folder.path().join("mail.db-shm"), "rebuilt when needed").unwrap();
+        kept.push((Store::set_aside(&path, 0).unwrap(), text));
+        assert!(!path.exists());
+    }
+    for (file, text) in &kept {
+        assert_eq!(std::fs::read_to_string(file).unwrap(), *text);
+        let name = file.file_name().unwrap().to_str().unwrap();
+        // The date is that of the user's own clock.
+        assert!(name.starts_with("mail.db.19"), "{name}");
+    }
+    assert_eq!(names(folder.path()).len(), 3);
+}
+
+/// A log without its database would be lost when the next one is made.
+#[test]
+fn a_log_stays_with_its_database_when_setting_aside_fails() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("mail.db");
+    std::fs::write(folder.path().join("mail.db-wal"), "newest mail").unwrap();
+    assert!(Store::set_aside(&path, 0).is_err());
+    assert_eq!(names(folder.path()), ["mail.db-wal"]);
+}

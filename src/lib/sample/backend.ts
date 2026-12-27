@@ -613,6 +613,7 @@ export function createSampleBackend(now = Date.now(), options: Options = {}): Ba
       settings = clone(next)
     },
     openMail: async () => {},
+    startOver: async () => {},
     dataInfo: async () => ({ path: 'In memory only', bytes: 0, version: '0.1.0' }),
     eraseAll: async () =>
       fail('sample', 'The sample mailbox keeps nothing, so there is nothing to erase.'),
