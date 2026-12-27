@@ -352,9 +352,9 @@ export function createSampleBackend(now = Date.now(), options: { empty?: boolean
     testAccount: async () =>
       fail('sample', 'This is the sample mailbox, so it cannot connect to a server.'),
     addAccount: async () =>
-      fail('sample', 'This is the sample mailbox. Leave it to add a real account.'),
+      fail('sample', 'This is the sample mailbox, so it cannot add an account.'),
     addOauthAccount: async () =>
-      fail('sample', 'This is the sample mailbox. Leave it to add a real account.'),
+      fail('sample', 'This is the sample mailbox, so it cannot add an account.'),
     cancelOauth: async () => {},
     updateAccount: async (id, patch) => {
       if (patch.aiAutoSort && !patch.aiAutoSortProvider)
@@ -561,7 +561,7 @@ export function createSampleBackend(now = Date.now(), options: { empty?: boolean
       return {
         ok: true,
         message:
-          'Saved in the sample mailbox only. It has not been checked, and is forgotten when you leave.',
+          'Saved in the sample mailbox only. It has not been checked, and a reload forgets it.',
       }
     },
     clearAiKey: async (provider) => {
