@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { DOMWrapper as Wrapper } from '@vue/test-utils'
 import App from '@/App.vue'
 // Loaded here already, as the app loads them only when they are needed.
+import '@/components/CannotOpen.vue'
 import '@/components/Welcome.vue'
 import '@/components/settings/AddAccount.vue'
 import '@/components/settings/AiProviders.vue'

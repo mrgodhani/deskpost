@@ -8,7 +8,7 @@ use std::sync::atomic::Ordering;
 use sortwren_core::{DatabaseFile, FileKey, Store};
 
 use super::{Memory, account};
-use crate::opening::{Mailbox, open};
+use crate::opening::{Mailbox, first_page, open};
 use crate::state::lock;
 use crate::vault::{Vault, database_key};
 
@@ -253,4 +253,41 @@ async fn asking_twice_opens_once_and_a_failure_can_be_repeated() {
     let (a, b) = (a.unwrap(), b.unwrap());
     assert!(Arc::ptr_eq(&a, &b));
     assert_eq!(memory.names(), [key_name(&path)]);
+}
+
+/// Damage deep in the file does not keep SQLite from opening it. The window
+/// has to hear about it on opening if it is in what it shows first.
+#[tokio::test]
+async fn what_the_window_shows_first_can_be_read_or_the_file_counts_as_damaged() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("mail.db");
+    let vault = Vault::new(Memory::default());
+    let store = open(&path, &vault).await.unwrap();
+    store.insert_account(&account("a")).unwrap();
+    drop(store);
+    let sound = std::fs::read(&path).unwrap();
+    let pages = sound.len() / 4096;
+    let mut damaged = 0;
+    for page in 0..pages {
+        let mut broken = sound.clone();
+        broken[page * 4096 + 100] ^= 1;
+        std::fs::write(&path, broken).unwrap();
+        match open(&path, &vault).await {
+            Ok(store) => {
+                assert_eq!(store.accounts().unwrap()[0].id, "a");
+                store.settings().unwrap();
+                store.categories().unwrap();
+                store.drafts().unwrap();
+                store.outbox().unwrap();
+                store.counts(None, 0).unwrap();
+                store.threads(&first_page(), 0).unwrap();
+            }
+            Err(error) => {
+                assert_eq!(error.code, "database_corrupt", "page {page}");
+                assert!(error.message.starts_with("Sortwren has the key but cannot"));
+                damaged += 1;
+            }
+        }
+    }
+    assert!(0 < damaged && damaged < pages, "{damaged} of {pages}");
 }

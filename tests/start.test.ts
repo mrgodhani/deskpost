@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Backend } from '@/lib/api'
-import { settle, start, text } from './helpers'
+import { click, control, settle, start, text } from './helpers'
 
 /** A mailbox that opens when the test says so. */
 function slow() {
@@ -55,5 +55,75 @@ describe('opening the mail', () => {
     mail.finish()
     await settle()
     expect(text()).not.toContain('Opening your mail')
+  })
+})
+
+describe('mail that cannot be opened', () => {
+  const failing = (code: string, message: string) =>
+    vi.fn<() => Promise<void>>().mockRejectedValueOnce({ code, message, retryable: true })
+  const buttons = () => [...document.querySelectorAll('button')].map((b) => b.textContent?.trim())
+  const title = () => document.querySelector('h1')?.textContent?.trim()
+
+  it.each([
+    ['database_locked', 'Sortwren could not unlock your mail'],
+    ['database_key_missing', 'The key to your mail is missing'],
+    ['database_corrupt', 'Your mail file is damaged'],
+    ['disk_full', 'Sortwren could not open your mail'],
+    ['unexpected', 'Sortwren could not open your mail'],
+  ])('says what happened for %s', async (code, heading) => {
+    await start({ openMail: failing(code, 'What the app found.') })
+    expect(title()).toBe(heading)
+    expect(text()).toContain('What the app found.')
+    expect(text()).toContain('Mail at your provider is not affected.')
+    expect(buttons()).toEqual(['Try again'])
+  })
+
+  it('shows where a damaged file is, and only then', async () => {
+    const dataInfo = async () => ({ path: '/made/up/mail.db', bytes: 1, version: '0.1.0' })
+    const { app } = await start({ dataInfo, openMail: failing('database_corrupt', 'Broken.') })
+    expect(text()).toContain('/made/up/mail.db')
+    app.unmount()
+    await start({ dataInfo, openMail: failing('database_locked', 'Locked.') })
+    expect(text()).not.toContain('/made/up/mail.db')
+  })
+
+  it('opens the mail once the cause is gone', async () => {
+    const openMail = failing('database_locked', 'Locked.')
+      .mockRejectedValueOnce({ code: 'disk_full', message: 'Full.', retryable: true })
+      .mockResolvedValue(undefined)
+    await start({ openMail })
+    await click('Try again')
+    expect(title()).toBe('Sortwren could not open your mail')
+    expect(text()).not.toContain('Locked.')
+    await click('Try again')
+    expect(document.querySelector('h1')?.textContent).not.toContain('could not')
+    expect(text()).toContain('Inbox')
+    expect(openMail).toHaveBeenCalledTimes(3)
+  })
+
+  it('takes the focus, so that it is read out and one key away from trying again', async () => {
+    const openMail = failing('database_locked', 'Locked.').mockRejectedValueOnce({
+      code: 'database_locked',
+      message: 'Still locked.',
+      retryable: true,
+    })
+    await start({ openMail })
+    const screen = document.querySelector('main')!
+    expect(document.activeElement).toBe(screen)
+    const named = document.getElementById(screen.getAttribute('aria-labelledby')!)
+    expect(named?.textContent?.trim()).toBe('Sortwren could not unlock your mail')
+    ;(control('Try again').element as HTMLElement).focus()
+    await click('Try again')
+    expect(text()).toContain('Still locked.')
+    expect(document.activeElement).toBe(document.querySelector('main'))
+  })
+
+  it('covers a failure after opening too', async () => {
+    const settings = async () => {
+      throw { code: 'stored_data', message: 'A saved record could not be read.', retryable: false }
+    }
+    await start({ settings })
+    expect(title()).toBe('Sortwren could not open your mail')
+    expect(text()).toContain('A saved record could not be read.')
   })
 })
