@@ -1,15 +1,12 @@
 import { AI_LOG_PAGE, type Backend, type BackendEvents } from '../api'
 import type * as T from '../types'
+import { type AddingAccounts, createFirstRun } from './firstrun'
 import { PRESETS, presetFor } from './presets'
 import { FACTS, type ProviderFacts, SAMPLE_CATEGORIES, SAMPLE_RULES, SAMPLE_THREADS } from './mail'
 import { buildRequest } from './request'
+import { clone, fail } from './shared'
 
 const HOUR = 3_600_000
-/** Goes through JSON, as the desktop bridge does, so reactive objects are accepted too. */
-const clone = <V>(value: V): V => JSON.parse(JSON.stringify(value)) as V
-const fail = (code: string, message: string): never => {
-  throw { code, message, retryable: false } satisfies T.AppError
-}
 
 interface Stored {
   detail: T.ThreadDetail
@@ -21,8 +18,29 @@ const PROVIDERS = Object.fromEntries(
   FACTS.providers.map((facts) => [facts.provider, facts]),
 ) as Record<T.AiProvider, ProviderFacts>
 
+interface Options {
+  /** Starts without an account, as for a new person. One can then be added. */
+  empty?: boolean
+  /** Milliseconds between two steps of adding an account. Without it nothing takes any time. */
+  pace?: number
+}
+
+/** The full mailbox is only looked at. An account of one's own would not fit in it. */
+const REFUSES_ACCOUNTS: AddingAccounts = {
+  testAccount: async () =>
+    fail('sample', 'This is the sample mailbox, so it cannot connect to a server.'),
+  addAccount: async () =>
+    fail('sample', 'This is the sample mailbox, so it cannot add an account.'),
+  addOauthAccount: async () =>
+    fail('sample', 'This is the sample mailbox, so it cannot add an account.'),
+  cancelOauth: async () => {},
+  oauthStatus: async () => ({ google: false, microsoft: false }),
+  setOauthClient: async () =>
+    fail('sample', 'This is the sample mailbox, so sign-in settings are not saved.'),
+}
+
 /** An in-memory mailbox. It makes no network requests and keeps nothing. */
-export function createSampleBackend(now = Date.now(), options: { empty?: boolean } = {}): Backend {
+export function createSampleBackend(now = Date.now(), options: Options = {}): Backend {
   const handlers = new Map<keyof BackendEvents, Set<(payload: never) => void>>()
   const emit = <K extends keyof BackendEvents>(event: K, payload: BackendEvents[K]) =>
     handlers.get(event)?.forEach((handler) => handler(payload as never))
@@ -48,6 +66,18 @@ export function createSampleBackend(now = Date.now(), options: { empty?: boolean
         account('home', 'icloud', 'sam.okafor@postbox.example'),
       ]
   const me = (id: string) => accounts.find((a) => a.id === id)!
+  const syncs = new Map<string, T.SyncState>(
+    accounts.map(({ id: accountId }) => [
+      accountId,
+      { accountId, phase: 'idle', lastSuccess: now - 60_000, message: null },
+    ]),
+  )
+  const report = (accountId: string, phase: T.SyncState['phase']) => {
+    const lastSuccess = phase === 'idle' ? Date.now() : (syncs.get(accountId)?.lastSuccess ?? null)
+    const state = { accountId, phase, lastSuccess, message: null }
+    syncs.set(accountId, state)
+    emit('sync-state', { ...state })
+  }
   let categories = clone(SAMPLE_CATEGORIES)
   let rules = clone(SAMPLE_RULES)
   let settings: T.Settings = {
@@ -69,57 +99,70 @@ export function createSampleBackend(now = Date.now(), options: { empty?: boolean
   let attachmentId = 1
   const threads = new Map<number, Stored>()
 
-  if (!options.empty)
-    SAMPLE_THREADS.forEach((s, index) => {
-      const id = index + 1
-      const accountId = s.account ?? 'work'
-      const owner: T.Address = { name: 'Sam Okafor', email: me(accountId).email }
-      const last = now - s.hoursAgo * HOUR
-      const sorted = FACTS.sorted[index] ?? null
-      const messages = s.messages.map((raw, i): T.Message => {
-        const mine = raw.startsWith('> ')
-        const final = i === s.messages.length - 1
-        return {
-          id: messageId++,
-          threadId: id,
-          from: mine ? owner : s.from,
-          replyTo: [],
-          to: s.to ?? (mine ? [s.from] : [owner]),
-          cc: [],
-          date: last - (s.messages.length - 1 - i) * 5 * HOUR,
-          subject: s.subject,
-          text: mine ? raw.slice(2) : raw,
-          hasHtml: final && !!s.html,
-          unread: final && !!s.unread,
-          attachments: final
-            ? (s.files ?? []).map((f) => ({ id: attachmentId++, inline: false, ...f }))
-            : [],
-          canUnsubscribe: !!s.newsletter,
-        }
-      })
-      threads.set(id, {
-        view: s.view ?? 'inbox',
-        html: s.html ?? null,
-        detail: {
-          messages,
-          summary: {
-            id,
-            accountId,
-            subject: s.subject,
-            participants: s.view === 'sent' ? s.to! : [s.from],
-            snippet: messages.at(-1)!.text.replace(/\s+/g, ' ').slice(0, 160),
-            lastDate: last,
-            messageCount: messages.length,
-            unread: !!s.unread,
-            favourite: !!s.favourite,
-            hasAttachments: !!s.files?.length,
-            categoryId: sorted?.categoryId ?? null,
-            reason: sorted && clone(sorted.reason),
-            snoozedUntil: null,
-          },
-        },
-      })
+  /** Stores a sample thread as mail of this account, sorted as the app sorts it. */
+  const receive = (index: number, account: T.Account) => {
+    const s = SAMPLE_THREADS[index]!
+    const id = index + 1
+    const owner: T.Address = { name: account.displayName || null, email: account.email }
+    const last = now - s.hoursAgo * HOUR
+    const sorted = FACTS.sorted[index] ?? null
+    const messages = s.messages.map((raw, i): T.Message => {
+      const mine = raw.startsWith('> ')
+      const final = i === s.messages.length - 1
+      return {
+        id: messageId++,
+        threadId: id,
+        from: mine ? owner : s.from,
+        replyTo: [],
+        to: s.to ?? (mine ? [s.from] : [owner]),
+        cc: [],
+        date: last - (s.messages.length - 1 - i) * 5 * HOUR,
+        subject: s.subject,
+        text: mine ? raw.slice(2) : raw,
+        hasHtml: final && !!s.html,
+        unread: final && !!s.unread,
+        attachments: final
+          ? (s.files ?? []).map((f) => ({ id: attachmentId++, inline: false, ...f }))
+          : [],
+        canUnsubscribe: !!s.newsletter,
+      }
     })
+    threads.set(id, {
+      view: s.view ?? 'inbox',
+      html: s.html ?? null,
+      detail: {
+        messages,
+        summary: {
+          id,
+          accountId: account.id,
+          subject: s.subject,
+          participants: s.view === 'sent' ? s.to! : [s.from],
+          snippet: messages.at(-1)!.text.replace(/\s+/g, ' ').slice(0, 160),
+          lastDate: last,
+          messageCount: messages.length,
+          unread: !!s.unread,
+          favourite: !!s.favourite,
+          hasAttachments: !!s.files?.length,
+          categoryId: sorted?.categoryId ?? null,
+          reason: sorted && clone(sorted.reason),
+          snoozedUntil: null,
+        },
+      },
+    })
+  }
+  if (!options.empty) SAMPLE_THREADS.forEach((s, index) => receive(index, me(s.account ?? 'work')))
+
+  const { adding, stop } = createFirstRun(
+    {
+      accounts: () => accounts,
+      add: (added) => void (accounts = [...accounts, added]),
+      newId: () => `account-${nextId++}`,
+      receive,
+      mailChanged: () => emit('mail-changed', null),
+      report,
+    },
+    options.pace ?? 0,
+  )
 
   let drafts: T.Draft[] = options.empty
     ? []
@@ -279,13 +322,7 @@ export function createSampleBackend(now = Date.now(), options: { empty?: boolean
     accounts: async () => clone(accounts),
     presets: async () => clone(PRESETS),
     accountPresetFor: async (email, provider) => clone(presetFor(email, provider)),
-    testAccount: async () =>
-      fail('sample', 'This is the sample mailbox, so it cannot connect to a server.'),
-    addAccount: async () =>
-      fail('sample', 'This is the sample mailbox, so it cannot add an account.'),
-    addOauthAccount: async () =>
-      fail('sample', 'This is the sample mailbox, so it cannot add an account.'),
-    cancelOauth: async () => {},
+    ...(options.empty ? adding : REFUSES_ACCOUNTS),
     updateAccount: async (id, patch) => {
       if (patch.aiAutoSort && !patch.aiAutoSortProvider)
         fail('ai_provider_missing', 'Choose the AI provider that new mail should go to first.')
@@ -294,30 +331,19 @@ export function createSampleBackend(now = Date.now(), options: { empty?: boolean
       return clone(me(id))
     },
     removeAccount: async (id) => {
+      stop(id)
+      syncs.delete(id)
       accounts = accounts.filter((a) => a.id !== id)
       log = log.filter((l) => l.accountId !== id)
       for (const [key, s] of threads) if (s.detail.summary.accountId === id) threads.delete(key)
       emit('mail-changed', null)
     },
-    oauthStatus: async () => ({ google: false, microsoft: false }),
-    setOauthClient: async () =>
-      fail('sample', 'This is the sample mailbox, so sign-in settings are not saved.'),
     syncNow: async () => {
-      for (const a of accounts)
-        emit('sync-state', {
-          accountId: a.id,
-          phase: 'idle',
-          lastSuccess: Date.now(),
-          message: null,
-        })
+      // An account that is still being read says so itself when it is done.
+      for (const { accountId, phase } of [...syncs.values()])
+        if (phase === 'idle') report(accountId, 'idle')
     },
-    syncStates: async () =>
-      accounts.map((a) => ({
-        accountId: a.id,
-        phase: 'idle',
-        lastSuccess: now - 60_000,
-        message: null,
-      })),
+    syncStates: async () => clone([...syncs.values()]),
 
     counts: async (accountId) => {
       const all = [...threads.values()].filter(

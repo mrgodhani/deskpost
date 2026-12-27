@@ -11,7 +11,8 @@ async function start() {
   if (import.meta.env.DEV && !isDesktop()) {
     // The dev server in a browser has no Rust side, so it runs on invented mail.
     const { createSampleBackend } = await import('./lib/sample/backend')
-    setBackend(createSampleBackend(Date.now(), { empty: location.hash === '#welcome' }))
+    // The pace lets a person follow how the first account is added and its mail arrives.
+    setBackend(createSampleBackend(Date.now(), { empty: location.hash === '#welcome', pace: 700 }))
   } else setBackend((await import('./lib/desktop')).desktopBackend)
   createApp(App).use(createPinia()).mount('#app')
 }

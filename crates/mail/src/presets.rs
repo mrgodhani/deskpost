@@ -311,6 +311,7 @@ pub(crate) fn provider_for_host(host: &str) -> Option<MailProvider> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::errors::{Service, SignIn, sign_in_refused};
 
     fn preset(provider: MailProvider) -> ProviderPreset {
         presets()
@@ -453,6 +454,28 @@ mod tests {
             found.insert(domain.into(), servers);
         }
         assert_recorded("addresses.json", &found);
+    }
+
+    /// What each server's refusal of a password is explained with. `{host}` stands
+    /// for a server that nobody knows.
+    #[test]
+    fn the_sample_mailbox_explains_refusals_the_same() {
+        let elsewhere = preset_for(MailProvider::Gmx, "a@gmx.de");
+        let mut told = serde_json::Map::new();
+        let mut record = |host: &str, service| {
+            let error = sign_in_refused(host, service, SignIn::Password, "");
+            assert_eq!(error.code, "sign_in_failed", "{host}");
+            told.insert(host.into(), error.message.into());
+        };
+        for preset in presets().into_iter().chain([elsewhere]) {
+            for (server, service) in [(preset.imap, Service::Imap), (preset.smtp, Service::Smtp)] {
+                if let Some(server) = server {
+                    record(&server.host, service);
+                }
+            }
+        }
+        record("{host}", Service::Imap);
+        assert_recorded("refusals.json", &told);
     }
 
     fn assert_recorded(file: &str, value: &impl serde::Serialize) {
