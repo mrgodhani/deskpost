@@ -287,6 +287,9 @@ fn store_message(
         Some(known) => {
             let was_in_inbox = placements(tx, known.id)?.iter().any(|p| p.role == INBOX);
             follow_flags(tx, &account.id, &key, &known, message.seen, message.flagged)?;
+            if role == SENT && count_as_sent(tx, known.id)? {
+                record_written(tx, batch, &account, message, sent_date(message, now))?;
+            }
             (known.id, known.thread, !was_in_inbox && !message.seen)
         }
         // Deleted here for good, and the server has not caught up yet.
@@ -373,13 +376,7 @@ fn insert_message(
         Some(html) if message.text.trim().is_empty() => html_to_text(html).unwrap_or_default(),
         _ => message.text.clone(),
     };
-    // A sender's clock may be wrong. Mail cannot have arrived after now, and
-    // must not sit on top of the inbox for years.
-    let date = if message.date <= 0 {
-        now
-    } else {
-        message.date.min(now)
-    };
+    let date = sent_date(message, now);
     let references = reference_keys(message);
     let thread = thread_for(tx, batch, &account.id, key, &references)?;
 
@@ -388,8 +385,8 @@ fn insert_message(
         "INSERT INTO messages (account_id, thread_id, match_key, message_id, in_reply_to, refs,
            from_name, from_email, from_key, from_self, recipients_to, recipients_cc, subject, date,
            snippet, seen, flagged, has_html, has_attachments, list_id, list_unsubscribe,
-           list_unsubscribe_post, reply_to)
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23)",
+           list_unsubscribe_post, reply_to, counted_sent)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24)",
         params![
             account.id,
             thread,
@@ -419,6 +416,7 @@ fn insert_message(
             message.list_unsubscribe,
             message.list_unsubscribe_post,
             serde_json::to_string(&message.reply_to)?,
+            role == SENT,
         ],
     )?;
     let id = tx.last_insert_rowid();
@@ -458,47 +456,80 @@ fn insert_message(
             ],
         )?;
     }
-    if role != JUNK {
-        record_people(tx, batch, account, message, &from_key, from_self, date)?;
+    if role == SENT {
+        record_written(tx, batch, account, message, date)?;
+    } else if role != JUNK && !from_self {
+        record_sender(tx, account, message, &from_key, date)?;
     }
     Ok((id, thread))
 }
 
-fn record_people(
+/// A sender's clock may be wrong. Mail cannot have arrived after now, and must
+/// not sit on top of the inbox for years.
+fn sent_date(message: &IncomingMessage, now: Millis) -> Millis {
+    if message.date <= 0 {
+        now
+    } else {
+        message.date.min(now)
+    }
+}
+
+const RECORD_PERSON: &str = "INSERT INTO correspondents (account_id, email, name, sent_count, received_count, bulk, last_date)
+    VALUES (?1,?2,?3,?4,?5,?6,?7)
+    ON CONFLICT (email, account_id) DO UPDATE SET
+      name = COALESCE(excluded.name, name), sent_count = sent_count + excluded.sent_count,
+      received_count = received_count + excluded.received_count, bulk = MIN(bulk, excluded.bulk),
+      last_date = MAX(last_date, excluded.last_date)";
+
+/// Marks a stored message as counted. False when it already was.
+fn count_as_sent(tx: &Transaction<'_>, message: i64) -> Result<bool> {
+    let marked = run(
+        tx,
+        "UPDATE messages SET counted_sent = 1 WHERE id = ?1 AND counted_sent = 0",
+        [message],
+    )?;
+    Ok(marked > 0)
+}
+
+/// Remembers who sent this message. Mail that claims to come from the user's
+/// own address says nothing about anyone: anybody can write that From line.
+fn record_sender(
+    tx: &Transaction<'_>,
+    account: &AccountFacts,
+    message: &IncomingMessage,
+    from_key: &str,
+    date: Millis,
+) -> Result<()> {
+    if from_key.contains('@') {
+        let bulk = message.list_id.is_some()
+            || message.list_unsubscribe.is_some()
+            || is_automated(from_key);
+        run(
+            tx,
+            RECORD_PERSON,
+            params![account.id, from_key, message.from.name, 0, 1, bulk, date],
+        )?;
+    }
+    Ok(())
+}
+
+/// Remembers the people a message in the Sent folder went to. Only that folder
+/// is proof that the user wrote it, so it is the only evidence for suggesting
+/// an address or for sorting mail from someone as mail from a known person.
+fn record_written(
     tx: &Transaction<'_>,
     batch: &mut Batch,
     account: &AccountFacts,
     message: &IncomingMessage,
-    from_key: &str,
-    from_self: bool,
     date: Millis,
 ) -> Result<()> {
-    const UPSERT: &str = "INSERT INTO correspondents (account_id, email, name, sent_count, received_count, bulk, last_date)
-        VALUES (?1,?2,?3,?4,?5,?6,?7)
-        ON CONFLICT (email, account_id) DO UPDATE SET
-          name = COALESCE(excluded.name, name), sent_count = sent_count + excluded.sent_count,
-          received_count = received_count + excluded.received_count, bulk = MIN(bulk, excluded.bulk),
-          last_date = MAX(last_date, excluded.last_date)";
-    if !from_self {
-        let bulk = message.list_id.is_some()
-            || message.list_unsubscribe.is_some()
-            || is_automated(from_key);
-        if from_key.contains('@') {
-            run(
-                tx,
-                UPSERT,
-                params![account.id, from_key, message.from.name, 0, 1, bulk, date],
-            )?;
-        }
-        return Ok(());
-    }
     let mut written = HashSet::new();
     for person in message.to.iter().chain(&message.cc) {
         let email = email_key(&person.email);
         if email.contains('@') && email != account.email_key && written.insert(email.clone()) {
             run(
                 tx,
-                UPSERT,
+                RECORD_PERSON,
                 params![account.id, email, person.name, 1, 0, false, date],
             )?;
             batch.written_to.insert(email);
