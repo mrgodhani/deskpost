@@ -34,6 +34,10 @@ cargo test --workspace
 
 Tests use synthetic mail and never contact a mail server or an AI provider.
 
+## Commits
+
+Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/), for example `fix: keep the draft when sending fails`. `pnpm install` sets up a [husky](https://typicode.github.io/husky/) hook that rejects other messages.
+
 ## Build
 
 ```sh
