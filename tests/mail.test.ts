@@ -635,6 +635,8 @@ async function listen(replace: Partial<Backend> = {}) {
 
 describe('mail that keeps changing', () => {
   it('reloads once at once, then once for everything that came meanwhile', async () => {
+    // Apps from earlier tests still end their pause between reloads, and would be counted here.
+    await new Promise((done) => setTimeout(done, 300))
     let changed = () => {}
     const sample = createSampleBackend()
     const threads = vi.fn(sample.threads)
