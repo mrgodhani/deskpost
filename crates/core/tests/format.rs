@@ -2,6 +2,7 @@
 //! the others, and a later SQLCipher must not change the format unnoticed.
 
 use std::path::{Path, PathBuf};
+use std::sync::Once;
 
 use rusqlite::Connection;
 
@@ -15,6 +16,9 @@ fn recorded() -> PathBuf {
 }
 
 fn open(path: &Path) -> Connection {
+    // The first connection sets up the encryption, and the others wait for it.
+    static FIRST: Once = Once::new();
+    FIRST.call_once(|| drop(Connection::open_in_memory()));
     let connection = Connection::open(path).expect("opens");
     connection
         .pragma_update(None, "key", KEY)

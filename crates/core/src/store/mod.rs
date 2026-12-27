@@ -15,7 +15,7 @@ mod undo;
 mod writing;
 
 use std::path::Path;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, Once, PoisonError};
 
 use rusqlite::{Connection, Params, Row, Transaction, TransactionBehavior};
 use serde::Serialize;
@@ -64,6 +64,7 @@ impl Store {
         if let Some(folder) = path.parent() {
             std::fs::create_dir_all(folder).map_err(|_| cannot_open())?;
         }
+        get_ready();
         let connection = Connection::open(path)?;
         restrict_access(path)?;
         Ok(Self::with(Self::prepare(connection)?))
@@ -71,7 +72,7 @@ impl Store {
 
     /// Never touches the disk, so it is not encrypted.
     pub fn open_in_memory() -> Result<Self> {
-        Ok(Self::with(Self::prepare(Connection::open_in_memory()?)?))
+        Ok(Self::with(Self::prepare(in_memory()?)?))
     }
 
     /// Deletes all mail, accounts, settings and logs, and leaves the database
@@ -131,8 +132,24 @@ impl Store {
     }
 }
 
-fn migrate(tx: &Transaction<'_>) -> Result<()> {
-    let version: i64 = tx.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+/// To be called before a connection is opened. SQLite lets other threads in
+/// while the first one is still setting up the encryption, and their keys are
+/// then refused.
+fn get_ready() {
+    static FIRST: Once = Once::new();
+    // If this fails, the caller's own connection fails too, and says why.
+    FIRST.call_once(|| drop(Connection::open_in_memory()));
+}
+
+fn in_memory() -> Result<Connection> {
+    get_ready();
+    Ok(Connection::open_in_memory()?)
+}
+
+/// How many migrations a database has had. One from a newer version of the app
+/// is refused.
+fn known_version(connection: &Connection) -> Result<usize> {
+    let version: i64 = connection.query_row("PRAGMA user_version", [], |row| row.get(0))?;
     let done = usize::try_from(version).unwrap_or(usize::MAX);
     if done > MIGRATIONS.len() {
         return Err(AppError::new(
@@ -140,6 +157,11 @@ fn migrate(tx: &Transaction<'_>) -> Result<()> {
             "This mail database was made by a newer version of Sortwren. Update Sortwren to open it. Nothing has been changed.",
         ));
     }
+    Ok(done)
+}
+
+fn migrate(tx: &Transaction<'_>) -> Result<()> {
+    let done = known_version(tx)?;
     for (index, migration) in MIGRATIONS.iter().enumerate().skip(done) {
         tx.execute_batch(migration)?;
         tx.execute_batch(&format!("PRAGMA user_version = {}", index + 1))?;
@@ -334,8 +356,8 @@ mod tests {
     }
 
     /// A database from the first version, with an account and what it stored.
-    fn first_version() -> Connection {
-        let connection = Connection::open_in_memory().unwrap();
+    pub(super) fn first_version() -> Connection {
+        let connection = in_memory().unwrap();
         connection.execute_batch(MIGRATIONS[0]).unwrap();
         connection
             .execute_batch(
@@ -407,7 +429,7 @@ mod tests {
     /// A database from version 5, with one account for each way to sign in that
     /// there was, and a message in both.
     fn fifth_version() -> Connection {
-        let connection = Connection::open_in_memory().unwrap();
+        let connection = in_memory().unwrap();
         for migration in &MIGRATIONS[..5] {
             connection.execute_batch(migration).unwrap();
         }
@@ -503,7 +525,7 @@ mod tests {
     /// Two accounts that sort automatically, a Gemini key confirmed for billing
     /// alone, and a conversation AI has sorted.
     fn sixth_version() -> Connection {
-        let connection = Connection::open_in_memory().unwrap();
+        let connection = in_memory().unwrap();
         for migration in &MIGRATIONS[..6] {
             connection.execute_batch(migration).unwrap();
         }
