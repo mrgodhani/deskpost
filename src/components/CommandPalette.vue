@@ -2,6 +2,7 @@
 import { Search } from '@lucide/vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { COMMANDS, type CommandId, type CommandInfo } from '@/lib/commands'
+import { useActions } from '@/stores/actions'
 import { useMail } from '@/stores/mail'
 import { useUi } from '@/stores/ui'
 import Keys from './ui/Keys.vue'
@@ -10,6 +11,7 @@ import Modal from './ui/Modal.vue'
 const emit = defineEmits<{ run: [id: CommandId] }>()
 const ui = useUi()
 const mail = useMail()
+const actions = useActions()
 const text = ref('')
 const at = ref(0)
 const list = ref<HTMLElement>()
@@ -23,13 +25,8 @@ interface Entry {
 }
 
 const entries = computed<Entry[]>(() => {
-  const acting = mail.targets.length > 0
   const commands = (Object.entries(COMMANDS) as [CommandId, CommandInfo][])
-    .filter(
-      ([id, c]) =>
-        id !== 'palette' &&
-        (id === 'undo' ? ui.lastUndo !== null : c.group !== 'Message' || acting),
-    )
+    .filter(([id]) => id !== 'palette' && actions.can(id))
     .map(([id, c]) => ({
       id,
       label: c.label,

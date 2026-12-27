@@ -73,9 +73,9 @@ const flip = (r: Rule, enabled: boolean) => attempt(() => useBackend().saveRule(
 const removeRule = (r: Rule) =>
   attempt(async () => {
     await useBackend().deleteRule(r.id)
-    ui.toast('Rule deleted', {
-      action: { label: 'Undo', run: () => attempt(() => useBackend().saveRule({ ...r, id: 0 })) },
-    })
+    const run = () => attempt(() => useBackend().saveRule({ ...r, id: 0 }))
+    ui.offerUndo(run)
+    ui.toast('Rule deleted', { action: { label: 'Undo', run } })
   })
 const resort = () =>
   attempt(async () =>
