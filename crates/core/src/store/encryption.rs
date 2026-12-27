@@ -8,7 +8,9 @@ use std::fmt;
 use std::fs::{File, OpenOptions};
 use std::io::{ErrorKind, Read};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
+use rusqlite::config::DbConfig;
 use rusqlite::{Connection, OpenFlags};
 
 use super::Store;
@@ -131,11 +133,156 @@ impl Store {
         Self::open(path, key)
     }
 
+    /// Encrypts a database that is not, and opens it. If this is cut off or
+    /// fails, the original is still there and complete, so it can be repeated.
+    pub fn encrypt(path: &Path, key: &FileKey) -> Result<Self> {
+        convert(path, key, &|_| {})?;
+        Self::open(path, key)
+    }
+
     /// Opens a database that is there. A wrong key and a damaged file cannot be
     /// told apart here, so ask `DatabaseFile` for the key's name first.
     pub fn open(path: &Path, key: &FileKey) -> Result<Self> {
         Ok(Self::with(Self::prepare(unlock(path, key)?)?))
     }
+}
+
+/// How far a conversion is, for the tests that cut it off.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Step {
+    Started,
+    Copied,
+    Checked,
+    /// The original is one file, without a log beside it.
+    LogClosed,
+    InPlace,
+}
+
+fn convert(path: &Path, key: &FileKey, reached: &dyn Fn(Step)) -> Result<()> {
+    let new = beside(path);
+    remove(&new)?;
+    let done = encrypted_copy(path, &new, key, reached).and_then(|()| {
+        // Replaces the unencrypted file, which is deleted by that.
+        put_in_place(&new, path)?;
+        reached(Step::InPlace);
+        Ok(())
+    });
+    if done.is_err() {
+        // The next attempt removes it too, so the first error is the one to report.
+        let _ = remove(&new);
+    }
+    done
+}
+
+/// Copies everything, checks the copy, and only then touches the original.
+fn encrypted_copy(path: &Path, new: &Path, key: &FileKey, reached: &dyn Fn(Step)) -> Result<()> {
+    let original = connect(path)?;
+    original.busy_timeout(Duration::from_secs(1))?;
+    // Alone with the file, so nothing is added to it while it is copied.
+    original.execute_batch("PRAGMA locking_mode = EXCLUSIVE; PRAGMA temp_store = MEMORY;")?;
+    // If this fails, closing leaves the original and its log as they are.
+    original.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)?;
+    let version = super::known_version(&original)?;
+
+    make_private(new)?;
+    attach(&original, new, key)?;
+    reached(Step::Started);
+    copy(&original).map_err(|error| match error.code.as_str() {
+        "disk_full" => no_room(path),
+        _ => error,
+    })?;
+    original.execute_batch(&format!("PRAGMA {COPY}.user_version = {version}"))?;
+    if contents(&original, "main")? != contents(&original, COPY)? {
+        return Err(incomplete());
+    }
+    original.execute_batch(&format!("DETACH DATABASE {COPY}"))?;
+    reached(Step::Copied);
+
+    let copy = unlock(new, key)?;
+    let sound = !copy.prepare("PRAGMA cipher_integrity_check")?.exists([])?;
+    close(copy)?;
+    if !sound {
+        return Err(incomplete());
+    }
+    reached(Step::Checked);
+
+    // The log would otherwise stay behind, and be taken for the new file's.
+    original.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, false)?;
+    let mode: String = original.query_row("PRAGMA journal_mode = DELETE", [], |row| row.get(0))?;
+    if mode != "delete" {
+        return Err(incomplete());
+    }
+    close(original)?;
+    reached(Step::LogClosed);
+    Ok(())
+}
+
+/// The name of the encrypted copy while both are open.
+const COPY: &str = "encrypted";
+
+fn attach(original: &Connection, new: &Path, key: &FileKey) -> Result<()> {
+    let new = new.to_str().ok_or_else(super::cannot_open)?;
+    original.execute(
+        &format!("ATTACH DATABASE ?1 AS {COPY} KEY ?2"),
+        [new, &key.for_sqlcipher()],
+    )?;
+    Ok(())
+}
+
+/// SQLCipher reports every failure in here with one general code, so only the
+/// text tells them apart. It is not passed on.
+fn copy(original: &Connection) -> Result<()> {
+    let copied = original.query_row(
+        &format!("SELECT sqlcipher_export('{COPY}')"),
+        [],
+        |_| Ok(()),
+    );
+    copied.map_err(|error| {
+        let text = error.to_string();
+        if text.contains("disk is full") {
+            disk_full()
+        } else if text.contains("malformed") || text.contains("not a database") {
+            damaged()
+        } else {
+            error.into()
+        }
+    })
+}
+
+/// Everything that is defined, and how many rows each table has.
+fn contents(connection: &Connection, schema: &str) -> Result<Vec<(String, String, i64)>> {
+    let mut found = super::collect(
+        connection,
+        &format!(
+            "SELECT name, coalesce(sql, ''), type = 'table' AND rootpage > 0
+             FROM {schema}.sqlite_schema ORDER BY type, name"
+        ),
+        [],
+        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+    )?;
+    for (name, _, rows) in found.iter_mut().filter(|(_, _, table)| *table == 1) {
+        let count = format!("SELECT count(*) FROM {schema}.\"{name}\"");
+        *rows = connection.query_row(&count, [], |row| row.get(0))?;
+    }
+    Ok(found)
+}
+
+fn incomplete() -> AppError {
+    AppError::retryable(
+        "database_copy",
+        "The encrypted copy of your mail database was not complete, so the original was kept. Try again.",
+    )
+}
+
+fn no_room(path: &Path) -> AppError {
+    let size = |path: &Path| std::fs::metadata(path).map_or(0, |file| file.len());
+    let megabytes = (size(path) + size(&with_suffix(path, "-wal"))) / 1_000_000 + 1;
+    AppError::retryable(
+        "disk_full",
+        format!(
+            "Sortwren encrypts your mail database now, and needs about {megabytes} MB of free disk space for it. Nothing was changed. Free some space and try again."
+        ),
+    )
 }
 
 /// Where a new file is built.
@@ -149,10 +296,15 @@ fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
     name.into()
 }
 
-fn unlock(path: &Path, key: &FileKey) -> Result<Connection> {
-    // Without the flag that makes a file: a missing one is an error here.
+/// Unlike `Connection::open`, this does not make a file that is missing.
+fn connect(path: &Path) -> Result<Connection> {
+    super::get_ready();
     let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
-    let connection = Connection::open_with_flags(path, flags)?;
+    Ok(Connection::open_with_flags(path, flags)?)
+}
+
+fn unlock(path: &Path, key: &FileKey) -> Result<Connection> {
+    let connection = connect(path)?;
     connection.pragma_update(None, "key", key.for_sqlcipher())?;
     // The key is only tried when something is read.
     connection.query_row("SELECT count(*) FROM sqlite_schema", [], |_| Ok(()))?;
@@ -231,3 +383,6 @@ fn file_error(error: std::io::Error) -> AppError {
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
+
+#[cfg(test)]
+mod tests;
