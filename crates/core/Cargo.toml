@@ -6,6 +6,10 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+# Databases as versions before encryption made them, for the app's own tests.
+testing = []
+
 [dependencies]
 ammonia = "4.2.7"
 percent-encoding = "2.3.2"

@@ -232,7 +232,7 @@ fn too_little_space_is_recognised() {
     let (folder, _) = after_a_crash();
     let path = folder.path().join("mail.db");
     let original = Connection::open(&path).unwrap();
-    attach(&original, &beside(&path), &file_key(3)).unwrap();
+    attach(&original, &Store::unfinished(&path), &file_key(3)).unwrap();
     original
         .query_row(&format!("PRAGMA {COPY}.max_page_count = 5"), [], |_| Ok(()))
         .unwrap();
@@ -248,7 +248,7 @@ fn a_copy_that_lacks_a_row_is_noticed() {
     let (folder, _) = after_a_crash();
     let path = folder.path().join("mail.db");
     let original = Connection::open(&path).unwrap();
-    attach(&original, &beside(&path), &file_key(3)).unwrap();
+    attach(&original, &Store::unfinished(&path), &file_key(3)).unwrap();
     copy(&original).unwrap();
     let same = || contents(&original, "main").unwrap() == contents(&original, COPY).unwrap();
     assert!(same());

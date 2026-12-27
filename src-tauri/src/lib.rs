@@ -6,6 +6,7 @@ mod auth;
 mod commands;
 mod downloads;
 mod mailview;
+mod opening;
 mod outbox;
 mod state;
 mod sync;
@@ -17,7 +18,6 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use sortwren_core::Store;
 use tauri::webview::NewWindowResponse;
 use tauri::{App, AppHandle, Manager, RunEvent, Url, WebviewWindowBuilder};
 use tauri_plugin_notification::NotificationExt;
@@ -118,11 +118,12 @@ pub fn run() {
 
 fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     let path = data_folder(app)?.join("mail.db");
-    let store = Store::open_unencrypted(&path)?;
+    let vault = Vault::new(Keychain);
+    let store = tauri::async_runtime::block_on(opening::open(&path, &vault))?;
     // A message cut off by the last exit is shown as failed, never sent twice.
     store.recover_outbox()?;
     let handle = app.handle().clone();
-    let core = Core::new(store, Vault::new(Keychain), move |event| {
+    let core = Core::new(store, vault, move |event| {
         on_event(&handle, event);
     });
     app.manage(core.clone());

@@ -37,6 +37,7 @@ tauri-plugin-window-state = "2.5"
 xattr = "1.7"
 
 [dev-dependencies]
+sortwren-core = { workspace = true, features = ["testing"] }
 sortwren-mail = { workspace = true, features = ["testing"] }
 tempfile = "3"
 tokio = { workspace = true, features = ["test-util"] }
