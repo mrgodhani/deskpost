@@ -189,6 +189,13 @@ describe('the provider', () => {
     expect(row('Gmail')).toMatch(/Browser sign-in or app password$/)
     expect(row('Outlook')).toMatch(/Browser sign-in$/)
   })
+  it('chosen far down the list opens its page at the top', async () => {
+    await open()
+    await click('Choose a provider')
+    const scrollTo = vi.spyOn(document.querySelector('main')!, 'scrollTo')
+    await click(/^Other/)
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0 })
+  })
   it('names a work account by its own product', async () => {
     await open()
     await give('sam@okafor.example')
@@ -233,6 +240,15 @@ describe('an app password', () => {
     ])
     expect(focused()).toBe(control('App-specific password').element)
     expect(api.addAccount).not.toHaveBeenCalled()
+  })
+  it('that both servers refuse in the same words is explained once', async () => {
+    await open({ testAccount: async () => ({ imap: no, smtp: no }) })
+    await give('sam@icloud.com')
+    await fill('App-specific password', 'wrong')
+    await click('Connect')
+    expect(document.querySelector('[role=alert]')!.textContent).toBe(
+      `Incoming and outgoing mail: ${no.message}`,
+    )
   })
   it.each([
     ['sam@gmail.com', 'App password', 'abcd efgh ijkl mnop', 'abcdefghijklmnop'],

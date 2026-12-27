@@ -12,7 +12,8 @@ withDefaults(
 )
 
 const looks = {
-  primary: 'bg-accent text-on-accent hover:bg-accent-hover',
+  // High contrast modes drop the fill, so an edge has to show that it is a button.
+  primary: 'bg-accent text-on-accent hover:bg-accent-hover forced-colors:border',
   secondary: 'border border-line-strong bg-surface text-ink hover:bg-hover active:bg-active',
   ghost: 'text-ink-2 hover:bg-hover hover:text-ink active:bg-active',
   danger:

@@ -22,7 +22,8 @@ const facts = [
 <template>
   <main class="flex h-full flex-col overflow-y-auto bg-surface">
     <div class="h-12 shrink-0" data-tauri-drag-region />
-    <div class="m-auto w-full max-w-xl px-8 pb-16">
+    <!-- In the middle of a tall window, and at the same height for every step. -->
+    <div class="mx-auto w-full max-w-xl px-8 pt-[max(0px,calc(50vh-22rem))] pb-16">
       <AddAccount first @done="emit('done')">
         <template #before="{ titleId }">
           <Logo :size="34" />

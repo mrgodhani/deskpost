@@ -5,6 +5,7 @@ import { toAppError, useBackend } from '@/lib/api'
 import { addressIn } from '@/lib/format'
 import type {
   AccountInput,
+  CheckResult,
   ConnectionReport,
   ProviderPreset,
   ServerConfig,
@@ -50,6 +51,17 @@ const passwordField = ref<HTMLInputElement>()
 const complete = computed(
   () => !!password.value && !!servers.value.imap.host && !!servers.value.smtp.host,
 )
+/** Both servers often say the same, and once is enough. */
+const results = computed((): [string, CheckResult][] => {
+  if (!report.value) return []
+  const { imap, smtp } = report.value
+  if (!imap.ok && !smtp.ok && imap.message === smtp.message)
+    return [['Incoming and outgoing mail', imap]]
+  return [
+    ['Incoming mail', imap],
+    ['Outgoing mail', smtp],
+  ]
+})
 let gone = false
 onBeforeUnmount(() => {
   gone = true
@@ -151,6 +163,23 @@ async function connect() {
         <p :id="`${id}-kept`" class="mt-1.5 text-ink-3">
           Kept in your computer's credential store, not in Sortwren's files.
         </p>
+        <!-- There from the start, because a region that arrives already filled is often not read out. -->
+        <div role="alert">
+          <ul v-if="report" class="mt-3 space-y-2">
+            <li v-for="[kind, r] in results" :key="kind" class="flex gap-2">
+              <component
+                :is="r.ok ? CircleCheck : CircleAlert"
+                class="mt-0.5 size-4 shrink-0"
+                :class="r.ok ? 'text-ok' : 'text-danger'"
+                aria-hidden="true"
+              />
+              <span class="min-w-0 wrap-anywhere"
+                ><span class="font-medium">{{ kind }}:</span> {{ r.message }}</span
+              >
+            </li>
+          </ul>
+          <p v-if="error" class="mt-3 text-danger">{{ error }}</p>
+        </div>
         <NameField v-model="name" class="mt-4" />
 
         <template v-if="!custom">
@@ -170,27 +199,6 @@ async function connect() {
           />
         </template>
 
-        <!-- There from the start, because a region that arrives already filled is often not read out. -->
-        <div role="alert">
-          <ul v-if="report" class="mt-5 space-y-2">
-            <li
-              v-for="(r, kind) in { 'Incoming mail': report.imap, 'Outgoing mail': report.smtp }"
-              :key="kind"
-              class="flex gap-2"
-            >
-              <component
-                :is="r.ok ? CircleCheck : CircleAlert"
-                class="mt-0.5 size-4 shrink-0"
-                :class="r.ok ? 'text-ok' : 'text-danger'"
-                aria-hidden="true"
-              />
-              <span class="min-w-0 wrap-anywhere"
-                ><span class="font-medium">{{ kind }}:</span> {{ r.message }}</span
-              >
-            </li>
-          </ul>
-          <p v-if="error" class="mt-4 text-danger">{{ error }}</p>
-        </div>
         <Btn type="submit" variant="primary" class="mt-5" :loading="busy" :disabled="!complete">{{
           busy ? 'Checking the connection' : 'Connect'
         }}</Btn>

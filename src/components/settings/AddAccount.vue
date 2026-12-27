@@ -68,6 +68,8 @@ const title = computed(() => {
 /** The first thing to fill in or press, so that the focus never falls back to the page. */
 async function focusStart() {
   await nextTick()
+  // The page before may have been scrolled down, and this one starts at its heading.
+  root.value?.closest('main')?.scrollTo({ top: 0 })
   const start = ['input[type=email]', '[data-start]', 'form input', 'li button', 'button']
     .map((what) => root.value?.querySelector<HTMLElement>(what))
     .find(Boolean)
