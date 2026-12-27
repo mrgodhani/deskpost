@@ -94,9 +94,6 @@ function follow(url: string) {
   else void compose.write(letter.to, letter.subject, letter.body, mail.detail?.summary.accountId)
 }
 
-/** Reloading drops the in-memory sample mailbox and returns to the real one. */
-const leave = () => location.reload()
-
 function openLink() {
   const url = ui.pendingLink
   ui.pendingLink = null
@@ -220,17 +217,10 @@ onBeforeUnmount(() => {
     <template v-else-if="phase === 'ready'">
       <div
         v-if="sample"
-        class="flex min-h-8 shrink-0 items-center justify-center gap-2 bg-accent-soft px-3 py-1.5 text-center text-sm text-accent-ink"
+        class="flex min-h-8 shrink-0 items-center justify-center bg-accent-soft px-3 py-1.5 text-center text-sm text-accent-ink"
         :inert="ui.drawer"
       >
-        <span>Sample mailbox. The people and messages are invented, and nothing is sent.</span>
-        <button
-          type="button"
-          class="rounded px-1.5 font-semibold underline underline-offset-2"
-          @click="leave"
-        >
-          Leave
-        </button>
+        Sample mailbox. The people and messages are invented, and nothing is sent.
       </div>
       <div class="flex min-h-0 flex-1" :class="single && 'flex-col'" :inert="ui.drawer">
         <SettingsView v-if="ui.screen === 'settings'" />
