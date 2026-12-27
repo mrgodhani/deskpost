@@ -7,11 +7,11 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use sortwren_core::model::AppError;
+use sortwren_core::model::{AppError, ThreadQuery, View};
 use sortwren_core::{DatabaseFile, FileKey, Store};
 use tokio::sync::OnceCell;
 
-use crate::state::{Core, Event, no_randomness};
+use crate::state::{Core, Event, no_randomness, now};
 use crate::vault::{Vault, advice, database_key};
 
 /// The mail on this computer, which is opened when the window asks for it. The
@@ -39,8 +39,6 @@ impl Mailbox {
     ) -> Result<Arc<Core>, AppError> {
         let core = self.core.get_or_try_init(|| async {
             let store = open(&self.path, &self.vault).await?;
-            // A message cut off by the last exit is shown as failed, never sent twice.
-            store.recover_outbox()?;
             Ok(Core::new(store, self.vault.clone(), emit))
         });
         core.await.cloned()
@@ -51,9 +49,11 @@ impl Mailbox {
 /// a version that did not.
 pub async fn open(path: &Path, vault: &Vault) -> Result<Store, AppError> {
     let database = path.to_owned();
-    let found = on_disk(move || DatabaseFile::at(&database)).await?;
+    let found = on_disk(move || DatabaseFile::at(&database))
+        .await
+        .map_err(|error| damaged(error, "Sortwren cannot read the file."))?;
     clear_leftovers(path, vault).await;
-    match found {
+    let store = match found {
         DatabaseFile::Encrypted(id) => {
             let saved = vault.get(database_key(id)).await.map_err(without_store)?;
             let key = saved
@@ -61,12 +61,45 @@ pub async fn open(path: &Path, vault: &Vault) -> Result<Store, AppError> {
                 .ok_or_else(key_missing)?;
             on_disk_with(path, key, Store::open)
                 .await
-                .map_err(|error| damaged(error, "Sortwren has the key but cannot read the file."))
+                .map_err(unreadable)?
         }
         DatabaseFile::Unencrypted => with_new_key(path, vault, Store::encrypt)
             .await
-            .map_err(|error| damaged(error, "Sortwren cannot read the file.")),
-        DatabaseFile::Missing => with_new_key(path, vault, Store::create).await,
+            .map_err(|error| damaged(error, "Sortwren cannot read the file."))?,
+        DatabaseFile::Missing => with_new_key(path, vault, Store::create).await?,
+    };
+    on_disk(move || {
+        // A message cut off by the last exit is shown as failed, never sent twice.
+        store.recover_outbox()?;
+        read_first(&store)?;
+        Ok(store)
+    })
+    .await
+    .map_err(unreadable)
+}
+
+/// Reads what the window shows first. If that part of the file is damaged, the
+/// user hears of it here, where there is something to do about it.
+fn read_first(store: &Store) -> Result<(), AppError> {
+    store.settings()?;
+    store.accounts()?;
+    store.categories()?;
+    store.drafts()?;
+    store.outbox()?;
+    store.counts(None, now())?;
+    store.threads(&first_page(), now())?;
+    Ok(())
+}
+
+pub fn first_page() -> ThreadQuery {
+    ThreadQuery {
+        view: View::Inbox,
+        account_id: None,
+        category_id: None,
+        search: None,
+        unread_only: false,
+        cursor: None,
+        limit: 60,
     }
 }
 
@@ -165,6 +198,10 @@ fn key_missing() -> AppError {
         "database_key_missing",
         "Your mail is encrypted, and its key is no longer in your system's credential store. This can happen after a login password was reset, or when the file came from another computer. Without the key nobody can read the file, and we cannot restore it.",
     )
+}
+
+fn unreadable(error: AppError) -> AppError {
+    damaged(error, "Sortwren has the key but cannot read the file.")
 }
 
 /// Other errors have their own advice.
