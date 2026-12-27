@@ -272,6 +272,19 @@ export interface AiAsk {
   provider: AiProvider | null
 }
 
+/** A kind of detail that is replaced before a request is built. */
+export type HiddenKind =
+  | 'email'
+  | 'phone'
+  | 'card'
+  | 'bankAccount'
+  | 'identityNumber'
+  | 'birthDate'
+  | 'password'
+  | 'key'
+  | 'signInCode'
+  | 'link'
+
 export interface AiPreview {
   token: string
   task: AiTask
@@ -281,8 +294,8 @@ export interface AiPreview {
   model: string
   messageCount: number
   wordCount: number
-  redactedEmails: number
-  redactedPhones: number
+  /** What was replaced. A kind that was not found is left out. */
+  hidden: { kind: HiddenKind; count: number }[]
   payload: string
   estimatedInputTokens: number
   estimatedCostUsd: number | null

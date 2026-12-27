@@ -1,4 +1,4 @@
-import type { Address, AiProvider, AiTask, Category, Rule, SortReason } from '../types'
+import type { Address, AiPreview, AiProvider, AiTask, Category, Rule, SortReason } from '../types'
 import facts from './facts.json'
 import mail from './mail.json'
 
@@ -59,8 +59,7 @@ export interface SampleRequest {
   payload: string
   messageCount: number
   wordCount: number
-  redactedEmails: number
-  redactedPhones: number
+  hidden: AiPreview['hidden']
   estimatedInputTokens: number
   estimatedCostUsd: number | null
 }

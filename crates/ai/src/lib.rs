@@ -143,7 +143,7 @@ pub fn prepare(
     let mut redactor = Redactor::new(redact);
     let prompt = prompt::build(context, &mut redactor, now);
     let body = wire::body(provider, model, context.task, &prompt.system, &prompt.input)?;
-    let (redacted_emails, redacted_phones) = redactor.counts(&prompt.input);
+    let hidden = redactor.hidden(&prompt.input);
     let payload = format!(
         "INSTRUCTIONS TO THE MODEL\n\n{}\n\nREQUEST AND EMAIL\n\n{}\n\nSETTINGS SENT WITH THE REQUEST\n\n{}\n\nYour {} key is sent too, in a request header.\n",
         prompt.system, prompt.input, body.settings, info.name
@@ -161,8 +161,7 @@ pub fn prepare(
             model: model.to_string(),
             message_count: prompt.message_count,
             word_count: prompt.word_count,
-            redacted_emails,
-            redacted_phones,
+            hidden,
             payload,
             estimated_input_tokens,
             estimated_cost_usd: price::estimate_cost(

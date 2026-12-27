@@ -566,6 +566,32 @@ pub struct AiAsk {
     pub provider: Option<AiProvider>,
 }
 
+/// A kind of detail that is replaced before a request is built. The preview
+/// lists them in this order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum HiddenKind {
+    Email,
+    Phone,
+    Card,
+    BankAccount,
+    IdentityNumber,
+    BirthDate,
+    Password,
+    Key,
+    SignInCode,
+    /// The part of a link that can give access.
+    Link,
+}
+
+/// How many different details of one kind were replaced.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Hidden {
+    pub kind: HiddenKind,
+    pub count: u32,
+}
+
 /// Exactly what will be sent. Nothing is sent until `ai_run` receives the
 /// token, and the bytes sent are the bytes described here.
 #[derive(Debug, Clone, Serialize)]
@@ -579,8 +605,8 @@ pub struct AiPreview {
     pub model: String,
     pub message_count: u32,
     pub word_count: u32,
-    pub redacted_emails: u32,
-    pub redacted_phones: u32,
+    /// What was replaced. A kind that was not found is left out.
+    pub hidden: Vec<Hidden>,
     /// The complete text of the request, for the user to read.
     pub payload: String,
     pub estimated_input_tokens: u32,

@@ -24,13 +24,7 @@ interface Asked {
 
 type Request = Pick<
   AiPreview,
-  | 'messageCount'
-  | 'wordCount'
-  | 'redactedEmails'
-  | 'redactedPhones'
-  | 'payload'
-  | 'estimatedInputTokens'
-  | 'estimatedCostUsd'
+  'messageCount' | 'wordCount' | 'hidden' | 'payload' | 'estimatedInputTokens' | 'estimatedCostUsd'
 >
 
 /** For example "Thu 24 Dec 2026 10:15 UTC". */
@@ -121,8 +115,9 @@ export function buildRequest(asked: Asked): Request {
   return {
     messageCount: messages.length,
     wordCount: blocks.reduce((n, b) => n + b.text.split(/\s+/).filter(Boolean).length, 0),
-    redactedEmails: seen.email.size,
-    redactedPhones: seen.phone.size,
+    hidden: (['email', 'phone'] as const)
+      .map((kind) => ({ kind, count: seen[kind].size }))
+      .filter((h) => h.count),
     payload: `INSTRUCTIONS TO THE MODEL\n\n${instructions}\n\nREQUEST AND EMAIL\n\n${input}\n\nSETTINGS SENT WITH THE REQUEST\n\n${settings}\n\nYour ${facts.name} key is sent too, in a request header.\n`,
     estimatedInputTokens,
     // The price of another model is not known here.
