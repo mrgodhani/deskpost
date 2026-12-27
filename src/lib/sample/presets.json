@@ -1,0 +1,238 @@
+[
+  {
+    "provider": "gmail",
+    "name": "Gmail or Google Workspace",
+    "imap": {
+      "host": "imap.gmail.com",
+      "port": 993,
+      "tls": "implicit"
+    },
+    "smtp": {
+      "host": "smtp.gmail.com",
+      "port": 465,
+      "tls": "implicit"
+    },
+    "signIn": [
+      {
+        "auth": "oauth",
+        "instructions": "Sign in with Google in your browser, and allow Sortwren to use your mail.",
+        "passwordPage": null,
+        "helpUrl": null
+      },
+      {
+        "auth": "password",
+        "instructions": "Create an app password in your Google Account and paste it here. 2-Step Verification must be on. Google may not offer one if your account belongs to an organisation, uses only security keys, or has Advanced Protection.",
+        "passwordPage": {
+          "name": "Google Account",
+          "url": "https://myaccount.google.com/apppasswords"
+        },
+        "helpUrl": "https://support.google.com/accounts/answer/185833"
+      }
+    ]
+  },
+  {
+    "provider": "outlook",
+    "name": "Outlook or Microsoft 365",
+    "imap": {
+      "host": "outlook.office365.com",
+      "port": 993,
+      "tls": "implicit"
+    },
+    "smtp": {
+      "host": "smtp-mail.outlook.com",
+      "port": 587,
+      "tls": "starttls"
+    },
+    "signIn": [
+      {
+        "auth": "oauth",
+        "instructions": "On Outlook.com, first turn on IMAP in Settings, Mail, Forwarding and IMAP. Then sign in with Microsoft in your browser. A work or school account may need your administrator to approve the app.",
+        "passwordPage": null,
+        "helpUrl": "https://support.microsoft.com/en-us/outlook/pop-imap-and-smtp-settings-for-outlook-com"
+      }
+    ]
+  },
+  {
+    "provider": "icloud",
+    "name": "iCloud Mail",
+    "imap": {
+      "host": "imap.mail.me.com",
+      "port": 993,
+      "tls": "implicit"
+    },
+    "smtp": {
+      "host": "smtp.mail.me.com",
+      "port": 587,
+      "tls": "starttls"
+    },
+    "signIn": [
+      {
+        "auth": "password",
+        "instructions": "In your Apple Account, under Sign-In and Security, choose App-Specific Passwords. Create one and paste it here. Two-factor authentication must be on.",
+        "passwordPage": {
+          "name": "Apple Account",
+          "url": "https://account.apple.com"
+        },
+        "helpUrl": "https://support.apple.com/en-us/102654"
+      }
+    ]
+  },
+  {
+    "provider": "yahoo",
+    "name": "Yahoo Mail",
+    "imap": {
+      "host": "imap.mail.yahoo.com",
+      "port": 993,
+      "tls": "implicit"
+    },
+    "smtp": {
+      "host": "smtp.mail.yahoo.com",
+      "port": 465,
+      "tls": "implicit"
+    },
+    "signIn": [
+      {
+        "auth": "password",
+        "instructions": "On Yahoo's Account Security page, under External connections, create an app password and paste it here. Your normal password will not work. If Yahoo does not show the option, it is not available for your account.",
+        "passwordPage": {
+          "name": "Yahoo Account Security",
+          "url": "https://login.yahoo.com/account/security"
+        },
+        "helpUrl": "https://help.yahoo.com/kb/SLN15241.html"
+      }
+    ]
+  },
+  {
+    "provider": "aol",
+    "name": "AOL Mail",
+    "imap": {
+      "host": "imap.aol.com",
+      "port": 993,
+      "tls": "implicit"
+    },
+    "smtp": {
+      "host": "smtp.aol.com",
+      "port": 465,
+      "tls": "implicit"
+    },
+    "signIn": [
+      {
+        "auth": "password",
+        "instructions": "On AOL's Account Security page, choose Generate app password. Create one and paste it here. Your normal password will not work.",
+        "passwordPage": {
+          "name": "AOL Account Security",
+          "url": "https://login.aol.com/myaccount/security"
+        },
+        "helpUrl": "https://help.aol.com/articles/create-and-manage-app-password"
+      }
+    ]
+  },
+  {
+    "provider": "fastmail",
+    "name": "Fastmail",
+    "imap": {
+      "host": "imap.fastmail.com",
+      "port": 993,
+      "tls": "implicit"
+    },
+    "smtp": {
+      "host": "smtp.fastmail.com",
+      "port": 465,
+      "tls": "implicit"
+    },
+    "signIn": [
+      {
+        "auth": "password",
+        "instructions": "In Fastmail's settings, under Privacy & Security, choose Manage app passwords and access. Create an app password and paste it here. Basic plans do not include IMAP, so they cannot connect.",
+        "passwordPage": {
+          "name": "Fastmail settings",
+          "url": "https://app.fastmail.com/settings/security"
+        },
+        "helpUrl": "https://www.fastmail.com/help/articles/360058752854/"
+      }
+    ]
+  },
+  {
+    "provider": "proton",
+    "name": "Proton Mail",
+    "imap": {
+      "host": "127.0.0.1",
+      "port": 1143,
+      "tls": "loopback"
+    },
+    "smtp": {
+      "host": "127.0.0.1",
+      "port": 1025,
+      "tls": "loopback"
+    },
+    "signIn": [
+      {
+        "auth": "password",
+        "instructions": "Install Proton Mail Bridge (needs a paid Proton plan), keep it running with STARTTLS selected, and copy the username, password and ports from its mailbox details. Your Proton password will not work here.",
+        "passwordPage": null,
+        "helpUrl": "https://proton.me/support/imap-smtp-and-pop3-setup"
+      }
+    ]
+  },
+  {
+    "provider": "zoho",
+    "name": "Zoho Mail",
+    "imap": {
+      "host": "imap.zoho.com",
+      "port": 993,
+      "tls": "implicit"
+    },
+    "smtp": {
+      "host": "smtp.zoho.com",
+      "port": 465,
+      "tls": "implicit"
+    },
+    "signIn": [
+      {
+        "auth": "password",
+        "instructions": "Turn on IMAP Access in Zoho Mail's settings, under Mail Accounts. New accounts on the free plan do not have it. Then enter your password, or an app password from Zoho Accounts if you use two-factor authentication. Paid organisations use imappro.zoho.com and smtppro.zoho.com.",
+        "passwordPage": {
+          "name": "Zoho Accounts",
+          "url": "https://accounts.zoho.com/home#security/app_password"
+        },
+        "helpUrl": "https://www.zoho.com/mail/help/imap-access.html"
+      }
+    ]
+  },
+  {
+    "provider": "gmx",
+    "name": "GMX",
+    "imap": {
+      "host": "imap.gmx.com",
+      "port": 993,
+      "tls": "implicit"
+    },
+    "smtp": {
+      "host": "mail.gmx.com",
+      "port": 465,
+      "tls": "implicit"
+    },
+    "signIn": [
+      {
+        "auth": "password",
+        "instructions": "In GMX's email settings, open POP3 & IMAP and allow access to your account. Then enter your password, or an app-specific password if you use two-factor authentication.",
+        "passwordPage": null,
+        "helpUrl": "https://support.gmx.com/pop-imap/toggle.html"
+      }
+    ]
+  },
+  {
+    "provider": "custom",
+    "name": "Other (IMAP and SMTP)",
+    "imap": null,
+    "smtp": null,
+    "signIn": [
+      {
+        "auth": "password",
+        "instructions": "Enter the IMAP and SMTP server names, ports and password from your mail provider. Many providers list them under a heading such as mail app or email client setup.",
+        "passwordPage": null,
+        "helpUrl": null
+      }
+    ]
+  }
+]

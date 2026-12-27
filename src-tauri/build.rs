@@ -3,6 +3,7 @@
 const COMMANDS: &[&str] = &[
     "accounts_list",
     "account_presets",
+    "account_preset_for",
     "account_test",
     "account_add",
     "account_add_oauth",

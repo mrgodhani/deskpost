@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import type { Backend } from '@/lib/api'
 import type { Account, AiLogEntry } from '@/lib/types'
 import { useAi } from '@/stores/ai'
 import { useCompose } from '@/stores/compose'
@@ -356,6 +357,21 @@ describe('accounts', () => {
     expect(text()).not.toContain('Locked.')
     expect(control('Email address')).toBeTruthy()
   })
+  it('explains only the way to sign in that is chosen', async () => {
+    const openExternal = vi.fn(async () => {})
+    await start({ oauthStatus: async () => ({ google: true, microsoft: true }), openExternal })
+    await show('accounts')
+    await click('Add account')
+    await click(/Gmail or Google Workspace/)
+    expect(text()).toContain('Sign in with Google in your browser')
+    expect(text()).not.toContain('2-Step Verification')
+    expect(() => control('Open Google Account')).toThrow()
+    await click('App password')
+    expect(text()).toContain('2-Step Verification must be on')
+    expect(text()).not.toContain('in your browser')
+    await click('Open Google Account')
+    expect(openExternal).toHaveBeenCalledWith('https://myaccount.google.com/apppasswords')
+  })
   it('shows which server refused and does not add the account', async () => {
     const addAccount = vi.fn(async () => account)
     await start({
@@ -370,12 +386,101 @@ describe('accounts', () => {
     expect(text()).toContain('Incoming mail: The server refused the password.')
     expect(addAccount).not.toHaveBeenCalled()
   })
+  it.each([
+    ['a@gmx.de', 'gmx', 'imap.gmx.net'],
+    [' A@iCloud.com ', 'icloud', 'imap.mail.me.com'],
+    ['a@okafor.example', 'custom', undefined],
+  ])('tells the provider of %s without being told', async (email, provider, host) => {
+    const { api } = await start()
+    const preset = await api.accountPresetFor(email, null)
+    expect([preset.provider, preset.imap?.host]).toEqual([provider, host])
+  })
+  describe('at a provider with several servers', () => {
+    const no = { ok: false, message: refused.message }
+    const testAccount = vi.fn<Backend['testAccount']>(async () => ({ imap: no, smtp: no }))
+    const tested = () => {
+      const { imap, smtp } = testAccount.mock.lastCall![0]
+      return [imap.host, smtp.host]
+    }
+    const openGmx = async (replace: Partial<Backend> = {}) => {
+      testAccount.mockClear()
+      await start({ testAccount, ...replace })
+      await show('accounts')
+      await click('Add account')
+      await click(/GMX/)
+      await fill('App password', 'app-password')
+    }
+
+    it.each([
+      ['a@gmx.de', ['imap.gmx.net', 'mail.gmx.net']],
+      ['a@gmx.com', ['imap.gmx.com', 'mail.gmx.com']],
+    ])('connects %s to its own', async (email, servers) => {
+      await openGmx()
+      await fill('Email address', email)
+      await click('Connect')
+      expect(tested()).toEqual(servers)
+    })
+    it('shows them once the address is typed, and follows a corrected one', async () => {
+      await openGmx()
+      await click('Server settings')
+      const shown = () => (control('IMAP server').element as HTMLInputElement).value
+      for (const [email, host] of [
+        [' a@gmx.de ', 'imap.gmx.net'],
+        ['a@gmx.com', 'imap.gmx.com'],
+      ] as const) {
+        await fill('Email address', email)
+        await control('Email address').trigger('blur')
+        await settle()
+        expect(shown()).toBe(host)
+      }
+    })
+    it('keeps a server that was changed by hand', async () => {
+      await openGmx()
+      await click('Server settings')
+      await fill('IMAP server', 'imap.own.example')
+      await fill('Email address', 'a@gmx.de')
+      await click('Connect')
+      expect(tested()).toEqual(['imap.own.example', 'mail.gmx.net'])
+      await fill('Email address', 'a@gmx.com')
+      await click('Connect')
+      expect(tested()).toEqual(['imap.own.example', 'mail.gmx.com'])
+    })
+    it('ignores an answer that comes after another provider was chosen', async () => {
+      const { api } = await start()
+      const late = await api.accountPresetFor('a@gmx.de', 'gmx')
+      let answer = () => {}
+      await openGmx({
+        accountPresetFor: (_, provider) =>
+          provider === 'gmx'
+            ? new Promise((done) => (answer = () => done(late)))
+            : api.accountPresetFor('a@gmx.de', provider),
+      })
+      await fill('Email address', 'a@gmx.de')
+      await control('Email address').trigger('blur')
+      await click('All providers')
+      await click(/Fastmail/)
+      answer()
+      await settle()
+      await fill('App password', 'app-password')
+      await click('Connect')
+      expect(tested()).toEqual(['imap.fastmail.com', 'smtp.fastmail.com'])
+    })
+    it('says so when the servers cannot be told, and connects to none', async () => {
+      await openGmx({
+        accountPresetFor: () => Promise.reject({ ...refused, message: 'Not a full address.' }),
+      })
+      await fill('Email address', 'a@gmx.de')
+      await click('Connect')
+      expect(text()).toContain('Not a full address.')
+      expect(testAccount).not.toHaveBeenCalled()
+    })
+  })
   it('asks for a client ID when browser sign-in is not registered', async () => {
     const setOauthClient = vi.fn(async () => ({ google: false, microsoft: true }))
     await start({ setOauthClient })
     await show('accounts')
     await click('Add account')
-    await click(/Outlook and Microsoft 365/)
+    await click(/Outlook or Microsoft 365/)
     await fill('Microsoft OAuth client ID', 'client-1')
     await click('Save registration')
     expect(setOauthClient).toHaveBeenCalledWith('microsoft', 'client-1', null)
@@ -399,7 +504,7 @@ describe('accounts', () => {
     await start({ oauthStatus: async () => ({ google: true, microsoft: true }), addOauthAccount })
     await show('accounts')
     await click('Add account')
-    await click(/Outlook and Microsoft 365/)
+    await click(/Outlook or Microsoft 365/)
     await click('Sign in with Microsoft')
     expect(addOauthAccount).not.toHaveBeenCalled()
     expect(text()).toContain('Enter a full address')
@@ -419,7 +524,7 @@ describe('accounts', () => {
     })
     await show('accounts')
     await click('Add account')
-    await click(/Outlook and Microsoft 365/)
+    await click(/Outlook or Microsoft 365/)
     await fill('Email address', 'sam@okafor.example')
     await click('Sign in with Microsoft')
     await click('Cancel')
