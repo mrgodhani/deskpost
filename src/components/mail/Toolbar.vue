@@ -22,7 +22,7 @@ import {
 } from '@lucide/vue'
 import { storeToRefs } from 'pinia'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
-import { restoreFocus } from '@/lib/focus'
+import { onFocusLost, restoreFocus } from '@/lib/focus'
 import { useActions } from '@/stores/actions'
 import { useAi } from '@/stores/ai'
 import { useCompose } from '@/stores/compose'
@@ -69,6 +69,12 @@ const tight = ref(false)
 const canUnsubscribe = computed(() => mail.detail?.messages.some((m) => m.canUnsubscribe))
 const more = computed(() => tight.value || !!canUnsubscribe.value)
 watch(more, () => (extra.value = false))
+
+// Selecting takes some of the buttons to the bar above the list.
+onFocusLost(
+  () => !!bar.value?.contains(document.activeElement),
+  () => bar.value?.querySelector('button')?.focus(),
+)
 
 let observer: ResizeObserver | undefined
 onMounted(() => {

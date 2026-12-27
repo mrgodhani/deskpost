@@ -18,6 +18,9 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ open: []; toggle: [] }>()
 
+/** WebKit does not give the focus to a button that is clicked. */
+const take = (event: MouseEvent) => (event.currentTarget as HTMLElement).focus()
+
 const who = computed(() => participants(props.thread.participants))
 const subject = computed(() => props.thread.subject.trim() || 'No subject')
 const spoken = computed(() =>
@@ -48,7 +51,7 @@ const spoken = computed(() =>
       :tabindex="tabStop ? 0 : -1"
       :aria-label="spoken"
       :aria-current="open || undefined"
-      @click="$event.metaKey || $event.ctrlKey ? emit('toggle') : emit('open')"
+      @click="(take($event), $event.metaKey || $event.ctrlKey ? emit('toggle') : emit('open'))"
     />
 
     <!-- The dot turns into a checkbox on hover, focus, or while selecting. -->
@@ -66,7 +69,7 @@ const spoken = computed(() =>
       :aria-label="`Select ${subject}`"
       class="absolute left-1.75 grid size-6 place-items-center rounded opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
       :class="[compact ? 'top-1.25' : 'top-2.25', selecting && 'opacity-100']"
-      @click="emit('toggle')"
+      @click="(take($event), emit('toggle'))"
     >
       <Tick :state="checked" />
     </button>

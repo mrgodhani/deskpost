@@ -193,3 +193,189 @@ describe('inside a message', () => {
     await vi.waitFor(() => expect(region('Reading pane').textContent).not.toContain('paused'))
   })
 })
+
+describe('focus while selecting', () => {
+  const refused = { code: 'internal', message: 'The list is out of reach.', retryable: true }
+  const bar = () => region('Actions for selected conversations')
+  const row = (id: number) =>
+    document.querySelector<HTMLElement>(`[data-id="${id}"] [data-row] > button`)!
+  const box = (id: number) =>
+    document.querySelector<HTMLElement>(`[data-id="${id}"] [role=checkbox]`)!
+  async function select(...at: number[]) {
+    const { api } = await start()
+    const mail = useMail()
+    const ids = mail.threads.map((t) => t.id)
+    at.forEach((i) => mail.toggle(ids[i]!))
+    await settle()
+    return { api, mail, ids }
+  }
+
+  it.each([
+    ['Archive', [1, 2], 3],
+    ['Delete', [0], 1],
+    ['Mark as junk', [2, 5], 3],
+    ['Archive', [14, 15], 13],
+  ])('goes to the row that takes the place (%s, rows %s)', async (name, at, next) => {
+    const { ids } = await select(...at)
+    const button = control(name, bar()).element as HTMLElement
+    button.focus()
+    button.click()
+    await vi.waitFor(() => expect(active()).toBe(row(ids[next]!)))
+  })
+  it('goes there from the menus of the bar', async () => {
+    const { ids } = await select(1)
+    await press('h')
+    await click(/^Tomorrow morning/)
+    await vi.waitFor(() => expect(active()).toBe(row(ids[2]!)))
+  })
+  it('goes there when a refresh drops everything selected', async () => {
+    const { api, mail, ids } = await select(1, 2)
+    ;(control('Snooze', bar()).element as HTMLElement).focus()
+    await api.apply(ids.slice(1, 3), { type: 'archive' })
+    await vi.waitFor(() => expect(mail.checked.size).toBe(0))
+    await vi.waitFor(() => expect(active()).toBe(row(ids[3]!)))
+  })
+  it('goes there after deleting for good', async () => {
+    const { mail, ids } = await select()
+    await mail.apply({ type: 'delete' }, { ids: ids.slice(0, 3) })
+    mail.go('trash')
+    await settle()
+    const [first, second] = mail.threads.map((t) => t.id)
+    mail.toggle(first!)
+    await settle()
+    const ask = control('Delete for good', bar()).element as HTMLElement
+    ask.focus()
+    ask.click()
+    await settle()
+    await click('Delete for good', document.querySelector('dialog')!)
+    await vi.waitFor(() => expect(active()).toBe(row(second!)))
+  })
+  it('goes to the reading pane when no row is left', async () => {
+    const { mail } = await select()
+    mail.toggleAll()
+    await settle()
+    const button = control('Archive', bar()).element as HTMLElement
+    button.focus()
+    button.click()
+    await settle()
+    expect(mail.threads).toHaveLength(0)
+    expect(active()).toBe(region('Reading pane'))
+  })
+  it('goes to the list itself in one column when no row is left', async () => {
+    vi.stubGlobal('innerWidth', 640)
+    const { mail } = await select()
+    mail.toggleAll()
+    await settle()
+    const button = control('Archive', bar()).element as HTMLElement
+    button.focus()
+    button.click()
+    await settle()
+    expect(active()).toBe(region('Conversations'))
+    vi.unstubAllGlobals()
+  })
+  it.each(['Clear', 'Escape'])('goes to the row last selected (%s)', async (way) => {
+    const { mail, ids } = await select(1, 4)
+    const button = control(way === 'Clear' ? 'Clear' : 'Favourite', region('Conversations'))
+    ;(button.element as HTMLElement).focus()
+    if (way === 'Clear') await click('Clear')
+    else await keyOn('Escape')
+    expect(mail.checked.size).toBe(0)
+    expect(active()).toBe(row(ids[4]!))
+  })
+  it('stays on the bar when the mail stays', async () => {
+    await select(1, 2)
+    for (const name of [/avourite/, /^Mark as (un)?read$/]) {
+      const button = control(name, bar()).element as HTMLElement
+      button.focus()
+      button.click()
+      await settle()
+      expect(active()).toBe(button)
+    }
+  })
+  it('stays on the action when it turns into another one', async () => {
+    const { api, mail, ids } = await select()
+    await api.apply([ids[0]!], { type: 'snooze', until: Date.now() + 86_400_000 })
+    mail.filter({ search: 'e' })
+    await settle()
+    mail.toggle(ids[0]!)
+    await settle()
+    const back = control('Bring back now', bar()).element as HTMLElement
+    back.focus()
+    back.click()
+    await settle()
+    expect(active()).toBe(control('Snooze', bar()).element)
+  })
+  it('stays in the message and in a reply', async () => {
+    const { mail, ids } = await select(1, 2)
+    await mail.open(ids[0]!)
+    await press('r')
+    const body = control('Message').element
+    expect(active()).toBe(body)
+    await mail.apply({ type: 'archive' })
+    await settle()
+    expect(active()).toBe(body)
+    mail.toggle(ids[4]!)
+    await useCompose().close()
+    await settle()
+    const reply = control('Reply', region('Conversation actions')).element as HTMLElement
+    reply.focus()
+    await press('Escape')
+    expect(mail.checked.size).toBe(0)
+    expect(active()).toBe(reply)
+  })
+  it('finds a place when the message it was in is taken away', async () => {
+    const { mail, ids } = await select(0, 1)
+    await mail.open(ids[0]!)
+    await settle()
+    ;(control(/^Reply to /, region('Reading pane')).element as HTMLElement).focus()
+    await mail.apply({ type: 'archive' })
+    await settle()
+    expect(active()).toBe(region('Reading pane'))
+  })
+  it('finds a place when the button it was on gives way to the bar', async () => {
+    const { mail, ids } = await select()
+    await mail.open(ids[0]!)
+    await settle()
+    ;(control('Archive', region('Conversation actions')).element as HTMLElement).focus()
+    await press('x')
+    expect(region('Conversation actions').contains(active())).toBe(true)
+  })
+  it.each(['Unread', 'Search mail'])('finds a place when the header goes (%s)', async (name) => {
+    const { mail, ids } = await select()
+    await mail.open(ids[2]!)
+    await settle()
+    ;(control(name).element as HTMLElement).focus()
+    mail.toggle(ids[2]!)
+    await settle()
+    expect(active()).toBe(row(ids[2]!))
+  })
+  it.each([0, 2])('finds a place after trying again (%s selected)', async (count) => {
+    const { api, ids } = await select(...[1, 2].slice(0, count))
+    const threads = api.threads
+    api.threads = () => Promise.reject(refused)
+    row(ids[1]!).focus()
+    await useMail().refresh()
+    await settle()
+    expect(active().textContent!.trim()).toBe('Try again')
+    // Chromium takes the focus off a button that is disabled while it loads.
+    active().addEventListener('click', () => active().blur())
+    active().click()
+    await vi.waitFor(() => expect(active().textContent!.trim()).toBe('Try again'))
+    api.threads = threads
+    active().click()
+    await vi.waitFor(() => expect(active().closest('[data-row]')).not.toBeNull())
+  })
+  it('goes to what is clicked, which WebKit does not do by itself', async () => {
+    const { mail, ids } = await select()
+    box(ids[3]!).click()
+    await settle()
+    expect(active()).toBe(box(ids[3]!))
+    ;(control(/avourite/, bar()).element as HTMLElement).click()
+    await settle()
+    expect(active()).toBe(control(/avourite/, bar()).element)
+    row(ids[5]!).click()
+    await settle()
+    expect(mail.openId).toBe(ids[5])
+    expect(active()).toBe(row(ids[5]!))
+  })
+})

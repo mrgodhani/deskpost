@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { useVirtualizer } from '@tanstack/vue-virtual'
 import { Search, X } from '@lucide/vue'
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { isFocusFree, restoreFocus } from '@/lib/focus'
+import { computed, nextTick, onBeforeUnmount, onUpdated, ref, watch } from 'vue'
+import { isFocusFree, onFocusLost, restoreFocus } from '@/lib/focus'
 import { useMail, type Place } from '@/stores/mail'
 import { usePanes } from '@/stores/panes'
 import { useSettings } from '@/stores/settings'
@@ -183,6 +183,57 @@ function move(by: 1 | -1) {
   void focusRow(at)
 }
 
+/** The row that takes the place of the first one that left, or the last row. */
+let successor: number | null = null
+watch(
+  () => mail.threads,
+  (now, before) => {
+    const still = new Set(now.map((t) => t.id))
+    const gap = before.findIndex((t) => !still.has(t.id))
+    if (gap < 0) return
+    const id = before.slice(gap).find((t) => still.has(t.id))?.id
+    const at = id === undefined ? now.length - 1 : now.findIndex((t) => t.id === id)
+    successor = at < 0 ? null : at
+  },
+)
+
+/** For when the control that had the focus is gone: a row, the header or the bar. */
+function refocus() {
+  // It may have to scroll first, and takes the focus once the row is drawn.
+  if (successor !== null && !mail.listError) return void focusRow(successor, isFocusFree)
+  if (mail.listError) scroller.value?.querySelector('button')?.focus()
+  else {
+    const top = scroller.value?.scrollTop ?? 0
+    const first = rows.value.find((r) => r.end > top)
+    const last = mail.lastToggled === null ? null : rowButton(mail.lastToggled)
+    const row = last ?? (first && rowButton(Number(first.key)))
+    row?.focus({ preventScroll: true })
+  }
+  restoreFocus()
+}
+const section = ref<HTMLElement>()
+let wasInBar = false
+onFocusLost(
+  () => {
+    const inBar = !!bar.value?.hasFocus()
+    wasInBar ||= inBar
+    return inBar || !!section.value?.contains(document.activeElement)
+  },
+  // A bar that is still there sees to its own buttons.
+  () => props.covered || (wasInBar && bar.value) || refocus(),
+)
+onUpdated(() => {
+  successor = null
+  wasInBar = false
+})
+
+async function retry() {
+  await mail.retry()
+  await nextTick()
+  // The button cannot hold the focus while it loads.
+  if (isFocusFree()) refocus()
+}
+
 function arrows(event: KeyboardEvent) {
   const by = ({ ArrowDown: 1, ArrowUp: -1 } as Record<string, 1 | -1>)[event.key]
   const item = (event.target as Element).closest('li')
@@ -241,7 +292,9 @@ defineExpose({
 <template>
   <section
     id="conversations"
-    class="flex w-(--list-width) flex-col border-r border-line bg-surface"
+    ref="section"
+    tabindex="-1"
+    class="flex outline-none w-(--list-width) flex-col border-r border-line bg-surface"
     :class="panes.layout === 'one' ? 'min-h-0 flex-1' : 'shrink-0'"
     aria-label="Conversations"
   >
@@ -300,7 +353,7 @@ defineExpose({
       <div v-if="mail.listError" class="px-6 py-14 text-center">
         <p class="font-medium">The list could not be loaded</p>
         <p class="mt-1 text-ink-3">{{ mail.listError }}</p>
-        <Btn class="mt-4" :loading="mail.loading" @click="mail.retry()">Try again</Btn>
+        <Btn class="mt-4" :loading="mail.loading" @click="retry">Try again</Btn>
       </div>
       <div v-else-if="mail.loading && !mail.threads.length" aria-hidden="true">
         <div v-for="i in 8" :key="i" class="flex flex-col gap-2 border-b border-line px-9 py-3.5">
