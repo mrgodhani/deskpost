@@ -323,3 +323,189 @@ fn a_change_of_keys_that_fails_changes_nothing() {
     let nowhere = Store::open_in_memory().unwrap();
     assert!(nowhere.path().is_none() && nowhere.change_key(&file_key(4)).is_err());
 }
+
+/// SQLite says nothing when it could not delete a log. It would then be taken
+/// for the log of the file that comes next, and ruin it.
+#[test]
+fn a_log_that_was_left_behind_does_no_harm_to_the_next_file() {
+    let (folder, before) = after_a_crash();
+    let path = folder.path().join("mail.db");
+    let log = folder.path().join("mail.db-wal");
+    let left = std::fs::read(&log).unwrap();
+    convert(&path, &file_key(3), &|step| {
+        if step == Step::LogClosed {
+            std::fs::write(&log, &left).unwrap();
+        }
+    })
+    .unwrap();
+    let store = Store::open(&path, &file_key(3)).unwrap();
+    assert_eq!(store.read(|c| Ok(everything(c))).unwrap(), before);
+
+    ingest_one(&store, mail(3, "anna@client.example", "Only in the log"));
+    let before = store.read(|c| Ok(everything(c))).unwrap();
+    let left = std::fs::read(&log).unwrap();
+    assert!(!left.is_empty());
+    store
+        .move_to(&file_key(4), &|step| {
+            if step == Step::LogClosed {
+                std::fs::write(&log, &left).unwrap();
+            }
+        })
+        .unwrap();
+    assert_eq!(store.read(|c| Ok(everything(c))).unwrap(), before);
+    drop(store);
+    let store = Store::open(&path, &file_key(4)).unwrap();
+    assert_eq!(store.read(|c| Ok(everything(c))).unwrap(), before);
+}
+
+/// Puts something at the place of the log that cannot be deleted like a file.
+fn block(log: &Path) {
+    std::fs::create_dir_all(log.join("full")).unwrap();
+}
+
+#[test]
+fn a_log_that_cannot_be_removed_keeps_the_old_file_in_its_place() {
+    let (folder, before) = after_a_crash();
+    let path = folder.path().join("mail.db");
+    let log = folder.path().join("mail.db-wal");
+    let blocked = |step| {
+        if step == Step::LogClosed {
+            block(&log);
+        }
+    };
+    convert(&path, &file_key(3), &blocked).unwrap_err();
+    assert_eq!(DatabaseFile::at(&path).unwrap(), DatabaseFile::Unencrypted);
+    std::fs::remove_dir_all(&log).unwrap();
+    let store = Store::encrypt(&path, &file_key(3)).unwrap();
+    assert_eq!(store.read(|c| Ok(everything(c))).unwrap(), before);
+
+    store.move_to(&file_key(4), &blocked).unwrap_err();
+    // Not even the old file can be opened beside that, and this says so.
+    assert!(store.path().is_none());
+    std::fs::remove_dir_all(&log).unwrap();
+    let store = Store::open(&path, &file_key(3)).unwrap();
+    assert_eq!(store.read(|c| Ok(everything(c))).unwrap(), before);
+}
+
+#[test]
+fn the_old_file_stays_in_use_when_the_new_one_cannot_take_its_place() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("mail.db");
+    drop(fill(&path));
+    let store = Store::encrypt(&path, &file_key(3)).unwrap();
+    let sharer = store.clone();
+    let before = store.read(|c| Ok(everything(c))).unwrap();
+    store
+        .move_to(&file_key(4), &|step| {
+            if step == Step::LogClosed {
+                Store::remove(&Store::unfinished(&path)).unwrap();
+            }
+        })
+        .unwrap_err();
+    assert_eq!(sharer.read(|c| Ok(everything(c))).unwrap(), before);
+    assert_eq!(sharer.path().unwrap().file_name(), path.file_name());
+    ingest_one(&sharer, mail(3, "anna@client.example", "Written after it"));
+    // It can be tried again without opening the file anew.
+    store.change_key(&file_key(4)).unwrap();
+    assert_eq!(search(&sharer, "written").len(), 1);
+    drop((store, sharer));
+    assert_eq!(names(folder.path()), ["mail.db"]);
+    Store::open(&path, &file_key(4)).unwrap();
+}
+
+#[test]
+fn closing_leaves_one_file_and_another_store_can_take_over() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("mail.db");
+    let store = Store::create(&path, &file_key(3)).unwrap();
+    add_account(&store, "a", ME, MailProvider::Custom);
+    assert_eq!(names(folder.path()).len(), 3, "with a log and its index");
+    store.close().unwrap();
+    assert_eq!(names(folder.path()), ["mail.db"]);
+    assert!(store.path().is_none() && store.accounts().is_err());
+
+    let sharer = store.clone();
+    store.take_over(Store::open(&path, &file_key(3)).unwrap());
+    assert_eq!(sharer.accounts().unwrap().len(), 1);
+    // The key came along.
+    sharer.change_key(&file_key(4)).unwrap();
+    assert_eq!(store.accounts().unwrap().len(), 1);
+}
+
+/// Damages one page after the other, and uses everything until it is found.
+#[test]
+fn damage_that_shows_later_is_noted_and_found_again() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("mail.db");
+    drop(fill(&path));
+    drop(Store::encrypt(&path, &file_key(3)).unwrap());
+    let sound = std::fs::read(&path).unwrap();
+    let use_everything = |store: &Store| -> Result<()> {
+        for item in store.threads(&query(View::Archive), NOW)?.items {
+            store.thread(item.id)?;
+        }
+        store.attachment(1)?;
+        store.threads(
+            &ThreadQuery {
+                search: Some("xylophonist".into()),
+                ..query(View::Archive)
+            },
+            NOW,
+        )?;
+        store.save_settings(&Settings::default())
+    };
+    let mut found = 0;
+    for page in 1..sound.len() / 4096 {
+        let mut broken = sound.clone();
+        broken[page * 4096 + 100] ^= 1;
+        std::fs::write(&path, broken).unwrap();
+        // Damage to what every start reads is reported on opening.
+        let Ok(store) = Store::open(&path, &file_key(3)) else {
+            continue;
+        };
+        assert!(!store.damage_noted());
+        let Err(error) = use_everything(&store) else {
+            store.check().unwrap();
+            continue;
+        };
+        found += 1;
+        assert_eq!(error.code, "database_corrupt", "page {page}");
+        assert!(store.damage_noted(), "page {page}");
+        // From then on nothing else works either.
+        assert_eq!(store.kv_set("a", "b").unwrap_err().code, "database_corrupt");
+        assert_eq!(store.erase_all(&[]).unwrap_err().code, "database_corrupt");
+        drop(store);
+
+        // A restart, where the first things read are fine.
+        let store = Store::open(&path, &file_key(3)).unwrap();
+        assert!(store.damage_noted());
+        assert_eq!(store.check().unwrap_err().code, "database_corrupt");
+        assert!(store.damage_noted(), "until the file is another one");
+        drop(store);
+
+        // A backup was put in its place.
+        std::fs::write(&path, &sound).unwrap();
+        let store = Store::open(&path, &file_key(3)).unwrap();
+        store.check().unwrap();
+        assert!(!store.damage_noted());
+        drop(store);
+        assert_eq!(names(folder.path()), ["mail.db"]);
+    }
+    assert!(found > 5, "{found} of {}", sound.len() / 4096);
+}
+
+#[test]
+fn a_new_file_does_not_inherit_the_note() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("mail.db");
+    let store = Store::create(&path, &file_key(3)).unwrap();
+    note_damage(&path);
+    assert!(store.damage_noted());
+    store.change_key(&file_key(4)).unwrap();
+    assert!(!store.damage_noted());
+    note_damage(&path);
+    drop(store);
+    Store::set_aside(&path, NOW).unwrap();
+    assert!(!Store::create(&path, &file_key(5)).unwrap().damage_noted());
+    assert!(!Store::open_in_memory().unwrap().damage_noted());
+}
