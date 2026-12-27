@@ -1,4 +1,4 @@
-# Temporary: answers three questions about the encrypted build, then goes away.
+# Temporary: answers questions about the encrypted build, then goes away.
 name: Trial
 
 on:
@@ -40,3 +40,44 @@ jobs:
           if which nasm; then echo 'NASM is still there.'; exit 1; fi
           if cargo build -p sortwren-core --locked > log.txt 2>&1; then cat log.txt; echo 'It built.'; exit 1; fi
           grep -i -B2 -A2 nasm log.txt
+
+  speed:
+    name: Speed before and after (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-24.04]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: after
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: main
+          path: before
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+      - uses: ./after/.github/actions/openssl-windows
+        if: runner.os == 'Windows'
+      - name: Build both
+        run: |
+          for side in before after; do
+            (cd $side && cargo test --release -p sortwren-core --test performance --locked --no-run)
+          done
+      - name: Take turns, three times
+        run: |
+          for turn in 1 2 3; do
+            for side in before after; do
+              echo "== $side $turn"
+              (cd $side && cargo test --release -p sortwren-core --test performance --locked -- --nocapture 2>/dev/null) |
+                grep -E ':.*s$|test result'
+            done
+          done
