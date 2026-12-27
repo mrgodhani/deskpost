@@ -121,7 +121,7 @@ function keys(e: KeyboardEvent) {
     :class="
       docked
         ? 'h-[46%] min-h-72 shrink-0 border-t border-line-strong bg-surface'
-        : 'slide-up fixed right-5 bottom-5 z-30 h-[min(38rem,calc(100vh-5rem))] w-[min(42rem,calc(100vw-17rem))] rounded-xl border border-line-strong bg-raised shadow-pop'
+        : 'slide-up fixed right-5 bottom-5 z-30 h-[min(38rem,calc(100vh-5rem))] w-[min(42rem,calc(100vw-var(--sidebar-width)-2.5rem))] rounded-xl border border-line-strong bg-raised shadow-pop'
     "
     :role="docked ? 'region' : 'dialog'"
     :aria-label="title"

@@ -73,7 +73,8 @@ const row =
 
 <template>
   <nav
-    class="flex w-58 shrink-0 max-lg:w-50 flex-col border-r border-line bg-app text-ink-2"
+    id="sidebar"
+    class="flex w-(--sidebar-width) shrink-0 flex-col border-r border-line bg-app text-ink-2"
     aria-label="Mailboxes"
   >
     <div class="titlebar-inset px-3 pt-3 pb-2" data-tauri-drag-region>
@@ -82,7 +83,7 @@ const row =
           <button
             type="button"
             v-bind="attrs"
-            class="flex h-9 w-51 max-lg:w-43 items-center gap-2 rounded-md px-1.5 text-left text-ink hover:bg-hover aria-expanded:bg-active"
+            class="flex h-9 w-[calc(var(--sidebar-width)-1.75rem)] items-center gap-2 rounded-md px-1.5 text-left text-ink hover:bg-hover aria-expanded:bg-active"
             @click="toggle"
           >
             <Logo :word="false" :size="22" />

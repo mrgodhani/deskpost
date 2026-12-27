@@ -1,0 +1,505 @@
+---
+name: Sortwren
+description: A calm three-column mail app where everything arrives in its place and one violet marks what matters.
+colors:
+  app: "#f7f7f8"
+  surface: "#ffffff"
+  raised: "#ffffff"
+  sunken: "#f3f3f5"
+  hover: "#f0f0f3"
+  active: "#e7e7ec"
+  selected: "#ececfa"
+  line: "#e4e4e9"
+  line-strong: "#cfcfd7"
+  field-line: "#8a8c98"
+  ink: "#1c1d21"
+  ink-2: "#4b4d57"
+  ink-3: "#63656f"
+  accent: "#5b5fc7"
+  accent-hover: "#4d51b6"
+  accent-ink: "#4a4eb8"
+  accent-soft: "#ececfa"
+  on-accent: "#ffffff"
+  danger: "#b4232c"
+  danger-soft: "#fdeeee"
+  warn: "#8a5300"
+  warn-soft: "#fdf3e0"
+  ok: "#1a7346"
+  ok-soft: "#e9f6ee"
+  star: "#b87a00"
+  violet: "#6a5fd0"
+  blue: "#2f73d6"
+  teal: "#12848a"
+  green: "#2b8a4e"
+  amber: "#b47a00"
+  orange: "#cc5a1b"
+  rose: "#cb3a68"
+  slate: "#687082"
+  app-dark: "#060a16"
+  surface-dark: "#0a0f1e"
+  raised-dark: "#131a2f"
+  sunken-dark: "#070b18"
+  hover-dark: "#121930"
+  active-dark: "#1c2541"
+  selected-dark: "#262959"
+  line-dark: "#1a2239"
+  line-strong-dark: "#313b5a"
+  field-line-dark: "#6f799d"
+  ink-dark: "#e6e9f5"
+  ink-2-dark: "#b0b8cf"
+  ink-3-dark: "#919ab6"
+  accent-dark: "#6266d4"
+  accent-hover-dark: "#575bc8"
+  accent-ink-dark: "#b1b4f8"
+  accent-soft-dark: "#262959"
+  on-accent-dark: "#ffffff"
+  danger-dark: "#ff8d8f"
+  danger-soft-dark: "#341726"
+  warn-dark: "#f0bb62"
+  warn-soft-dark: "#2d2318"
+  ok-dark: "#6fcf97"
+  ok-soft-dark: "#0e2a29"
+  star-dark: "#f0b83f"
+  violet-dark: "#9d95f2"
+  blue-dark: "#6ba4f5"
+  teal-dark: "#45bcc0"
+  green-dark: "#5fc083"
+  amber-dark: "#e0ab3e"
+  orange-dark: "#f08a52"
+  rose-dark: "#f0769b"
+  slate-dark: "#a0a7b8"
+typography:
+  display:
+    fontFamily: "'Inter Variable', ui-sans-serif, system-ui, sans-serif"
+    fontSize: "1.75rem"
+    fontWeight: 600
+    lineHeight: 1.25
+    letterSpacing: "-0.025em"
+  headline:
+    fontFamily: "'Inter Variable', ui-sans-serif, system-ui, sans-serif"
+    fontSize: "1.375rem"
+    fontWeight: 600
+    lineHeight: "1.75rem"
+    letterSpacing: "-0.025em"
+  title:
+    fontFamily: "'Inter Variable', ui-sans-serif, system-ui, sans-serif"
+    fontSize: "1.0625rem"
+    fontWeight: 600
+    lineHeight: "1.5rem"
+  section:
+    fontFamily: "'Inter Variable', ui-sans-serif, system-ui, sans-serif"
+    fontSize: "0.9375rem"
+    fontWeight: 600
+    lineHeight: "1.5rem"
+  reading:
+    fontFamily: "'Inter Variable', ui-sans-serif, system-ui, sans-serif"
+    fontSize: "0.9375rem"
+    fontWeight: 400
+    lineHeight: 1.625
+  body:
+    fontFamily: "'Inter Variable', ui-sans-serif, system-ui, sans-serif"
+    fontSize: "0.875rem"
+    fontWeight: 400
+    lineHeight: "1.375rem"
+  label:
+    fontFamily: "'Inter Variable', ui-sans-serif, system-ui, sans-serif"
+    fontSize: "0.875rem"
+    fontWeight: 500
+    lineHeight: "1.375rem"
+  meta:
+    fontFamily: "'Inter Variable', ui-sans-serif, system-ui, sans-serif"
+    fontSize: "0.8125rem"
+    fontWeight: 400
+    lineHeight: "1.25rem"
+  micro:
+    fontFamily: "'Inter Variable', ui-sans-serif, system-ui, sans-serif"
+    fontSize: "0.75rem"
+    fontWeight: 400
+    lineHeight: "1.125rem"
+rounded:
+  sm: "4px"
+  md: "6px"
+  lg: "8px"
+  xl: "12px"
+  full: "9999px"
+spacing:
+  "1": "4px"
+  "2": "8px"
+  "3": "12px"
+  "4": "16px"
+  "5": "20px"
+  "8": "32px"
+  "10": "40px"
+components:
+  button-primary:
+    backgroundColor: "{colors.accent}"
+    textColor: "{colors.on-accent}"
+    typography: "{typography.label}"
+    rounded: "{rounded.md}"
+    padding: "0 12px"
+    height: "32px"
+  button-primary-hover:
+    backgroundColor: "{colors.accent-hover}"
+  button-secondary:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+    typography: "{typography.label}"
+    rounded: "{rounded.md}"
+    padding: "0 12px"
+    height: "32px"
+  button-secondary-hover:
+    backgroundColor: "{colors.hover}"
+  button-secondary-active:
+    backgroundColor: "{colors.active}"
+  button-ghost:
+    textColor: "{colors.ink-2}"
+    typography: "{typography.label}"
+    rounded: "{rounded.md}"
+    padding: "0 12px"
+    height: "32px"
+  button-ghost-hover:
+    backgroundColor: "{colors.hover}"
+    textColor: "{colors.ink}"
+  button-danger:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.danger}"
+    typography: "{typography.label}"
+    rounded: "{rounded.md}"
+    padding: "0 12px"
+    height: "32px"
+  button-danger-hover:
+    backgroundColor: "{colors.danger-soft}"
+  icon-button:
+    textColor: "{colors.ink-2}"
+    typography: "{typography.label}"
+    rounded: "{rounded.md}"
+    padding: "0 8px"
+    height: "32px"
+  icon-button-hover:
+    backgroundColor: "{colors.hover}"
+    textColor: "{colors.ink}"
+  field:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+    typography: "{typography.body}"
+    rounded: "{rounded.md}"
+    padding: "0 10px"
+    height: "32px"
+  field-disabled:
+    backgroundColor: "{colors.sunken}"
+    textColor: "{colors.ink-3}"
+  sidebar-item:
+    textColor: "{colors.ink-2}"
+    typography: "{typography.body}"
+    rounded: "{rounded.md}"
+    padding: "0 8px"
+    height: "30px"
+  sidebar-item-current:
+    backgroundColor: "{colors.active}"
+    textColor: "{colors.ink}"
+    typography: "{typography.label}"
+  thread-row:
+    textColor: "{colors.ink}"
+    typography: "{typography.body}"
+    padding: "10px 12px 10px 36px"
+    height: "83px"
+  thread-row-compact:
+    padding: "6px 12px 6px 36px"
+    height: "56px"
+  thread-row-selected:
+    backgroundColor: "{colors.selected}"
+  menu:
+    backgroundColor: "{colors.raised}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.lg}"
+    padding: "4px"
+  menu-item-focus:
+    backgroundColor: "{colors.selected}"
+    rounded: "{rounded.md}"
+    padding: "4px 8px"
+  dialog:
+    backgroundColor: "{colors.raised}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.xl}"
+  toast:
+    backgroundColor: "{colors.raised}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.lg}"
+    padding: "6px 6px 6px 14px"
+  key-cap:
+    backgroundColor: "{colors.sunken}"
+    textColor: "{colors.ink-2}"
+    rounded: "{rounded.sm}"
+    padding: "0 4px"
+    height: "18px"
+  category-dot:
+    rounded: "{rounded.full}"
+    size: "9px"
+---
+
+# Design System: Sortwren
+
+## Overview
+
+**Creative North Star: "The Sorting Desk"**
+
+Picture a clear desk where the post has already been put in its place. Every pile has a label, the label says why the letter is there, and nothing on the desk asks for attention unless it needs an answer. Sortwren's interface works the same way: cool neutral greys by day and midnight blue by night, hairline rules between things, and a single violet that points to what is selected, what has focus and what to press.
+
+The form is the familiar three-column mail app, and that is a deliberate choice. Convention does the explaining, so the effort goes into alignment, density, complete states and speed. The bar for finish is Linear and Notion.
+
+Light and dark are two designed themes with their own values, not one theme inverted. In light, the sidebar is slightly darker than the page and floating surfaces are lifted by shadow. Dark is midnight: a near-black blue ground on which surfaces get lighter as they come forward, and floating ones gain a faint light edge.
+
+**Key Characteristics:**
+
+- One accent on a neutral ground, used for meaning and never for mood.
+- 14px interface text on 32px controls: dense, with a small set of steady heights.
+- 1px rules and spacing do the grouping.
+- Flat at rest. Shadow belongs to things that float.
+- Category colour always travels with the category's name.
+- The common actions have a key, and the key is shown beside the name.
+
+## Colors
+
+Cool greys with a slight blue cast carry the light theme, and midnight blue carries the dark one; in both, one violet carries meaning. The midnight blues stay deep and low in colour, so Violet Wash is still the only fill that reads as violet. Each token below has a light value and a dark one, stored in the frontmatter as `name` and `name-dark`. In code the pair shares one name: `src/styles.css` swaps the value when `data-theme` changes, so a component written with `bg-surface` is already correct in both themes. The three text tokens are `--text`, `--text-2` and `--text-3` in CSS and `ink`, `ink-2` and `ink-3` as utilities. `accent-ink` is `--accent-text`.
+
+### Primary
+
+- **Wren Violet** (`accent`, #5b5fc7 light, #6266d4 dark): the fill of the main action, a switch that is on, a ticked checkbox, and the outline of a focused field. The brand mark in the sidebar uses it in light and `accent-ink` in dark.
+- **Wren Violet, pressed darker** (`accent-hover`, #4d51b6 light, #575bc8 dark): hover on a violet fill. It goes darker in both themes so the white label stays readable.
+- **Wren Violet Ink** (`accent-ink`, #4a4eb8 light, #b1b4f8 dark): violet as text. Inline actions such as "Load images" and "Undo", links, the tick in a menu, and the global focus ring.
+- **Violet Wash** (`selected` and `accent-soft`, #ececfa light, #262959 dark): the background of the open or ticked conversation, the focused menu item, the selection bar, the active Ask AI button and the sample-mailbox banner.
+
+### Neutral
+
+- **Desk Grey** (`app`, #f7f7f8 light, #060a16 dark): the window ground and the sidebars.
+- **Paper** (`surface`, #ffffff light, #0a0f1e dark): the list, the reading pane, settings and fields.
+- **Lifted Paper** (`raised`, #ffffff light, #131a2f dark): menus, dialogs, toasts, tooltips, the floating composer and the pressed half of a segmented control.
+- **Tray** (`sunken`, #f3f3f5 light, #070b18 dark): segmented control tracks, key caps, address chips, quoted request text, the blocked-images notice and disabled fields.
+- **Hover** (`hover`, #f0f0f3 light, #121930 dark) and **Pressed** (`active`, #e7e7ec light, #1c2541 dark): the two interaction steps. Pressed is also the resting fill of the current sidebar item, avatars and provider initials.
+- **Hairline** (`line`, #e4e4e9 light, #1a2239 dark): dividers between rows, columns and sections, and the border of menus, dialogs, toasts and the HTML mail frame.
+- **Firm Line** (`line-strong`, #cfcfd7 light, #313b5a dark): borders of buttons, attachments, key caps and the floating composer, toolbar dividers, and the top edge of a docked panel.
+- **Field Line** (`field-line`, #8a8c98 light, #6f799d dark): the borders of boxed inputs, the list checkbox and switches that are off. It keeps at least 3:1 against `surface`, which the two lighter lines do not.
+- **Ink** (`ink`, #1c1d21 light, #e6e9f5 dark): names, subjects, message text and labels.
+- **Second Ink** (`ink-2`, #4b4d57 light, #b0b8cf dark): read subjects, sidebar items, toolbar icons and explanatory text in dialogs.
+- **Third Ink** (`ink-3`, #63656f light, #919ab6 dark): times, previews, counts, notes and placeholders. It passes 4.5:1 on every neutral background and on Violet Wash, so it is the lightest text allowed.
+
+### Status
+
+- **Danger** (`danger`, #b4232c light, #ff8d8f dark): errors and destructive labels. `danger-soft` is its hover fill.
+- **Warning** (`warn`, #8a5300 light, #f0bb62 dark): text that needs a second look. Notices put it on `warn-soft`, such as the billing check for Gemini or a forgotten attachment.
+- **Good** (`ok`, #1a7346 light, #6fcf97 dark): a passed connection check, a ready key, an enforced privacy control. `ok-soft` is defined and not yet used.
+- **Favourite** (`star`, #b87a00 light, #f0b83f dark): the filled star, and nothing else.
+
+### Category dots
+
+Eight colours a user can give a category: **violet**, **blue**, **teal**, **green**, **amber**, **orange**, **rose** and **slate**. They appear only as dots. Each keeps at least 3:1 against the sidebar, the list and a selected row in both themes. The one near miss is amber on the current sidebar item in light (2.98:1), where the name beside it does the work. The category violet (#6a5fd0) is a separate token from Wren Violet; do not swap one for the other.
+
+### Named Rules
+
+**The One Violet Rule.** Violet means selected, focused, or press this. If a new violet element is none of those, it is the wrong colour. Two things sit outside the rule: the brand mark, and the banner that marks the sample mailbox. The current sidebar item is neutral on purpose, so the New message button above it stays the loudest thing in the column.
+
+**The Named Dot Rule.** A category dot never appears without the category's name in the same row, menu item or accessible label. Test: read the screen in greyscale, and every category must still be clear. The colour picker in the category dialog is the exception: its dots are swatches, named by colour in their tooltip and label.
+
+**The Token Rule.** Components use the semantic names and never raw values. There are three exceptions: the white page behind HTML mail, which senders design for; the 35% black behind a dialog; and the arrow in select fields (#808390 in both themes), because an image in CSS cannot read a token.
+
+## Typography
+
+**Interface Font:** Inter Variable, self-hosted (with ui-sans-serif, system-ui, sans-serif)
+
+One family does everything. Inter is neutral at small sizes and holds up in long messages, so hierarchy comes from weight and ink before it comes from size. Seven sizes cover the app, from 12px to 28px, and only two of them are larger than 17px.
+
+### Hierarchy
+
+- **Display** (600, 28px, 1.25, -0.025em): the first-run headline. Used once.
+- **Headline** (600, 22px on 28px, -0.025em): the open message's subject and the settings page title. One per screen.
+- **Title** (600, 17px on 24px): the list title, dialog titles and the add-account steps. The titles of the list, Drafts and Outbox also take -0.025em.
+- **Section** (600, 15px on 24px): settings section headings.
+- **Reading** (400, 15px, 1.625): plain-text messages, the composer and AI answers. AI answers are held to 72ch. A message sits in a 72ch box that includes its side padding, so its lines are shorter.
+- **Body** (400, 14px on 22px): the default for everything else. Notes and form help in settings are this size in third ink, held to 62ch or 68ch.
+- **Label** (500, 14px on 22px): buttons, field labels, setting names and the current sidebar item.
+- **Meta** (400, 13px on 20px): times, list previews, counts, sidebar group headings (500), field errors, and small notes in the AI panel and composer.
+- **Micro** (400, 12px): key caps and the size line on a received attachment. Nothing the user must read to act is this small.
+
+### Named Rules
+
+**The Weight First Rule.** State changes weight and ink, never size. An unread conversation is a 600 sender, a 500 subject and a time in full ink; once read, the same line drops to 400 and the row does not move.
+
+**The Steady Digits Rule.** Times in lists and messages, sidebar and thread counts, and the position in the toolbar use tabular figures (the `time` element or the `tabular` class), so numbers do not shift as they change. Give any new count or time the same treatment.
+
+## Layout
+
+The window opens at 1280 by 820 and never goes below 900 by 600. It fills the viewport and the page itself never scrolls; each column scrolls on its own.
+
+| Column | From 1024px | Below 1024px | Can be set to |
+| --- | --- | --- | --- |
+| Sidebar | 232px | 200px | 200 to 320px |
+| Conversation list | 380px | 288px | 280 to 560px |
+| Reading pane | the rest | the rest | at least 400px |
+
+The first two columns can be resized, and the widths are kept with the other settings. When the window is too small for them, the list gives way first and then the sidebar; the chosen widths return with the space. `src/lib/panes.ts` holds the numbers. Anything that lines up with a column reads `--sidebar-width` or `--list-width`, never a fixed number.
+
+Settings shares the width of the sidebar and centres its content in a 768px column with 40px side padding. Drafts and Outbox take the full width beside the sidebar.
+
+**Shared edges.** The sidebar has a 12px gutter. List rows leave 36px on the left for the dot or checkbox and 12px on the right. The reading pane has 32px sides, and plain message text, attachments and the reply row all start at 76px, in line with the sender's name beside the 32px avatar. HTML mail needs the width, so its frame and the blocked-images notice sit 16px from the edges. The docked composer has 20px sides.
+
+**Rhythm.** Spacing sits on a 4px base with 2px half steps for tight pairs. Icon to label is 6px in buttons, 8px in a field or the New message button, and 10px in sidebar and menu items. Dialogs pad 20px, settings sections start 36px apart, and a setting row is at least 52px tall.
+
+**Heights.** Buttons, icon buttons and fields are 32px. Inline action buttons and settings segments are 28px, and the All and Unread segments above the list are 24px. The account switcher, Back to mail and the first-run buttons are 36px. The toolbar is 48px, a panel header 44px, the composer footer 52px, a sidebar item 30px. List rows are fixed at 83px, or 56px in compact density, because the list is virtualised: content must fit the row, not stretch it.
+
+**The Labels First Rule.** When the reading pane narrows, words go before buttons. The toolbar hides the Category label and the position counter at 760px, all labels at 600px, and only below 480px moves the less common actions into More. These are inner widths of the toolbar, 24px less than the pane. Every action stays reachable at every width.
+
+## Elevation & Depth
+
+Flat at rest, with depth shown by tone. Two grounds sit side by side, Desk Grey and Paper, with a 1px hairline between them. Tray is an inset tone within a surface and normally has no border. Shadow appears only when something leaves the page and floats over other content.
+
+### Shadow Vocabulary
+
+- **Pop, light** (`box-shadow: 0 8px 28px rgb(20 21 30 / 0.14), 0 2px 6px rgb(20 21 30 / 0.07)`): menus, dialogs, toasts, tooltips, address suggestions and the floating composer.
+- **Pop, dark** (`box-shadow: 0 12px 36px rgb(2 4 14 / 0.6), 0 0 0 1px rgb(190 200 255 / 0.07)`): the same surfaces. The second layer is a light edge, because shadow alone disappears on a dark ground.
+- **Segment** (`box-shadow: 0 1px 2px rgb(0 0 0 / 0.05)`): the pressed half of a segmented control. This is the only shadow on something that does not float.
+
+### Named Rules
+
+**The Flat Until It Floats Rule.** If a surface does not cover other content, it has no shadow. A docked reply is part of the page and gets a firm top line; the same composer opened as a window floats and gets the pop shadow.
+
+Layers, from back to front: address suggestions (20, inside the composer), the floating composer (30), menus (50), toasts and tooltips (60). Dialogs use the browser's top layer.
+
+### Motion
+
+Motion shows where something came from, then gets out of the way. Menus drop in over 140ms; dialogs, toasts, the AI panel and the floating composer rise over 200ms. Both use `cubic-bezier(0.16, 1, 0.3, 1)`. Buttons, fields, switches, mailbox items and list rows change colour over 150ms, and the arrow on an opened settings row turns in the same time. Menu items, segments and small text buttons change at once. Loading and syncing icons turn once a second. Surfaces do not animate on the way out. With reduced motion set in the system, entrances and transitions become instant.
+
+## Shapes
+
+Corners are gently rounded and grow with the size of the object.
+
+- **4px:** things inside a control. Segments, key caps, the list checkbox, the remove button in a chip, and bare text buttons such as Edit.
+- **6px:** the standard control. Buttons, fields, menu items, sidebar items, chips, notices.
+- **8px:** small floating surfaces and the HTML mail frame. Menus, toasts, suggestions.
+- **12px:** large floating surfaces. Dialogs and the floating composer.
+- **Full:** category dots, sender avatars and switches only.
+
+Columns, list rows and the toolbar are square and run edge to edge. All borders are 1px, except the empty dot for unsorted mail, which is a 1.5px ring.
+
+Icons are Lucide outlines at 16px by default, 14px for small inline ones and 12px inside chips and checkboxes. The stroke is 1.75 for icon buttons, menu items and most icons that stand alone. Icons placed inside a standard button, and small ticks and arrows, keep Lucide's default of 2. The only filled icon is the favourite star. The brand mark is a separate drawing; its rules are in `brand/README.md`.
+
+## Components
+
+### Buttons
+
+Plain, compact and predictable: 32px tall with 6px corners, 12px sides, a 14px label at weight 500 and an optional 16px icon in front. The first-run screen uses the same buttons at 36px.
+
+- **Primary:** Wren Violet fill with white text. Hover darkens it. At most one in any group of buttons.
+- **Secondary:** Paper with a firm line and full ink. Hover and press step through `hover` and `active`. This is the default.
+- **Ghost:** no fill or border, second ink. For the quieter choice beside another button.
+- **Danger:** looks like a secondary button with a red label. The border turns red and the fill turns `danger-soft` on hover. It is never solid red; the dialog's words carry the warning.
+- **Inline action:** a smaller button for notices, toasts and the selection bar, such as "Load images". 28px tall, 6px corners, 8px sides, violet ink at weight 500, and a `hover` fill.
+- **Loading:** a spinning icon joins the label and the button stops taking input. Where the wait is long, the label also says what is happening ("Checking the connection").
+- **Disabled:** 55% opacity, no pointer events.
+- **Focus:** a 2px `accent-ink` outline, 1px away. This is the default for everything focusable. Fields, list rows and menu items adjust it as noted below, and the borderless inputs in the composer and command palette show only the caret.
+
+### Icon buttons and the action toolbar
+
+The toolbar is the signature of the reading pane: 48px tall, always present while a message is open, and grouped by purpose with short vertical dividers. The order is respond, then clear away, then mark, then Ask AI, then previous and next. Selecting several conversations keeps the same toolbar and drops only the actions that make no sense for a group.
+
+- **Shape:** 32px tall and at least 32px wide, 6px corners, 16px icon. The common actions also carry a word.
+- **States:** second ink at rest; hover adds a fill and full ink; an open menu holds the `active` fill. Ask AI turns Violet Wash while its panel is open. Disabled is 40% opacity.
+- **Names:** a button tied to a command takes its key, and by default its name and tooltip, from `src/lib/commands.ts`, the same list that feeds the command palette and the shortcut sheet. Toggles change the name to match their state ("Mark as read"). Buttons that depend on the folder, such as Move to Inbox, bring their own.
+
+### Tooltips and key caps
+
+One tooltip serves the main window: 28px tall, 6px corners, 13px text at weight 500, with the key beside the name. It waits 450ms, then appears at once on neighbours while the user moves along a row. It is drawn below dialogs, so nothing inside a dialog should depend on it. Key caps are 18px tall on Tray with a firm line.
+
+### Inputs
+
+- **Style:** 32px tall, Paper, a 1px field line, 6px corners, 10px sides. Text areas share the look at a set number of rows.
+- **Hover:** the border steps up to third ink, which raises its contrast in both themes.
+- **Focus:** a 2px Wren Violet outline takes the place of the border, so nothing moves.
+- **Error:** a `danger` border, with the reason in words underneath.
+- **Disabled:** Tray fill and third ink.
+- **Labels:** a form field has a visible label above it, weight 500, and its placeholder is only an example or a hint. Fields grouped on one line (server settings, the rule builder), search and one-line prompts carry an accessible name instead. A control in a settings row is labelled by the row. In the composer, To, Cc and Subject sit on ruled lines with no box.
+
+### Switches and segmented controls
+
+- **Switch:** 36 by 20px. Off is a field line with a grey knob on `active`; on is solid Wren Violet with a white knob. The knob slides for 150ms.
+- **Segmented control:** two or three choices on a Tray track with 2px padding. The chosen one is lifted paper with full ink. It is neutral, because it shows a setting and not a selection to act on.
+
+### Sidebar
+
+Desk Grey with 30px items: a 16px icon or a category dot, the name, and a count in third ink. Hover uses `hover`. The current item uses `active`, full ink and weight 500. Group headings are 13px at weight 500 in third ink, in sentence case. The New message button sits under the account switcher and is the only violet control in the column.
+
+### Column lines
+
+The hairline to the right of the sidebar and of the list is also the handle that resizes it. It looks like any other hairline until it is used. The area that takes the pointer is 8px wide, centred on the line.
+
+- **Hover:** a 2px `field-line`, after 100ms, so it does not flash when the pointer only passes over it.
+- **Dragging and keyboard focus:** a 2px `accent-ink` line.
+- **Pointer:** the columns follow the drag. Escape puts the width back, and a double click returns to the standard width.
+- **Keyboard:** arrows move it 16px, or 64px with Shift. Home and End go to the limits.
+- **Without dragging:** General settings offers Narrow, Standard and Wide for each column.
+
+### Conversation row
+
+Three lines in a fixed 83px: sender and time, subject, then preview and category name. Compact density drops the preview and moves the category name up to the subject line, for a 56px row.
+
+- **Dot to checkbox:** a checkbox takes the place of the category dot when the pointer is over the row, when the checkbox itself has keyboard focus, and in every row while selecting. The text does not shift.
+- **Unread:** weight, as in the Weight First Rule. There is no extra badge, because the dot already means category.
+- **Open or ticked:** Violet Wash across the full width of the row.
+- **Focus:** the ring is drawn 2px inside the row so its neighbours do not hide it.
+
+### Reason line
+
+The line under every subject: the category dot, then a plain sentence such as "In **Clients** because you have replied to this sender 14 times". The category name is a button that opens the category menu. If mail is unsorted, the dot is an empty ring and the line offers "Choose a category". This is how the interface shows its reasoning, so it is never hidden behind a tooltip.
+
+### Menus
+
+Lifted paper with 8px corners, 4px padding and the pop shadow. Items are at least 32px tall. Hover and keyboard focus both use Violet Wash, and the focus ring is drawn 2px inside the item. The current choice has a violet tick. A menu opens 6px from its button and flips above when there is no room.
+
+### Dialogs
+
+Lifted paper with 12px corners over a 35% black backdrop, 448px wide unless the content needs more.
+
+- **Confirmation:** the title asks the question ("Remove this account?"), the text says what will happen and what will not, and the buttons sit at the bottom right with the safe choice first. Labels name the result ("Keep account", "Remove account"); where nothing is destroyed, the safe choice is "Cancel".
+- **Form:** a plain title ("New rule"), with Cancel and the primary button at the bottom right. Delete, if there is one, sits alone at the bottom left.
+
+### Command palette
+
+A 576px dialog with no visible title. A 48px search row with 15px text and no box sits on a hairline, above results in 36px rows with 6px corners and 13px group names in third ink. One Violet Wash highlight follows both the pointer and the arrow keys, and each command shows its key on the right.
+
+### Toasts
+
+Bottom left, over the list column and at most 356px wide, so they stay clear of the reply and AI buttons in the reading pane. While the floating composer is open they sit 80px from the bottom, above its Send button. Lifted paper with 8px corners and the pop shadow, an optional action in violet ink, and a dismiss button. Errors add a red icon and use the same neutral surface.
+
+### Settings lists
+
+Sections are a heading, a short note and rows divided by hairlines. A row has its name and note on the left and one control on the right. Accounts and AI providers open in place, below their own row.
+
+### Empty, loading and failed states
+
+Empty and failed areas show a centred line at weight 500, one sentence in third ink, and usually a secondary button 16px below that offers the next step. Loading areas show still grey bars in `active` and `hover` with 4px corners, shaped like the content to come.
+
+### Request review
+
+The panel shown before every AI request the user starts. (Automatic AI sorting, which is off by default, asks once per account in a dialog and lists its requests under Privacy instead.) It rises from the bottom of the reading pane under a firm line and lists, as a ruled table, where the request goes, the model, what it contains, what was removed, the estimated cost and what the provider keeps. The full text is one click away. It uses the same type, rules and buttons as the rest of the app.
+
+## Do's and Don'ts
+
+### Do:
+
+- **Do** check every new screen in both themes. Each token has a light and a dark value, and both are designed.
+- **Do** use the semantic utilities (`bg-surface`, `text-ink-2`, `border-line`) for every colour.
+- **Do** pair colour with words: a category dot with its name, an error border with its reason.
+- **Do** give boxed inputs and other custom form controls the `field-line` border, which keeps 3:1 contrast in both themes.
+- **Do** keep text at `ink-3` or stronger, and at 4.5:1 or better on its background.
+- **Do** add new actions to `src/lib/commands.ts` first, so the toolbar, palette and shortcut sheet agree.
+- **Do** keep controls at 32px and corners at 6px unless this file names another size.
+- **Do** design the empty, loading, failed and disabled states along with the main one. Failures say what happened and offer the next step.
+
+### Don't:
+
+- **Don't** use decorative shadows. The pop shadow is only for menus, dialogs, toasts, tooltips, suggestions and the floating composer.
+- **Don't** use gradients, glows, glass or background blur anywhere in the interface.
+- **Don't** use Wren Violet for decoration, headings, unread marks or category labels.
+- **Don't** show a category by colour alone.
+- **Don't** put raw hex values in components.
+- **Don't** make a solid red button. Actions that cannot be undone and lose something real use the danger variant and a dialog that explains the result. Actions that can be undone happen at once.
+- **Don't** change text size or row height to show state.

@@ -331,6 +331,9 @@ export interface Settings {
   redactBeforeAi: boolean
   defaultAiProvider: AiProvider | null
   syncDays: number
+  /** Chosen column widths in pixels. `null` is the standard width. */
+  sidebarWidth: number | null
+  listWidth: number | null
 }
 
 export interface DataInfo {

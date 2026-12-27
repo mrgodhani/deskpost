@@ -666,6 +666,10 @@ pub struct Settings {
     pub redact_before_ai: bool,
     pub default_ai_provider: Option<AiProvider>,
     pub sync_days: u32,
+    /// Chosen column widths in pixels. `None` is the standard width. The interface
+    /// fits them to the window, so any value is safe to keep.
+    pub sidebar_width: Option<u32>,
+    pub list_width: Option<u32>,
 }
 
 impl Default for Settings {
@@ -680,6 +684,8 @@ impl Default for Settings {
             redact_before_ai: true,
             default_ai_provider: None,
             sync_days: 90,
+            sidebar_width: None,
+            list_width: None,
         }
     }
 }
