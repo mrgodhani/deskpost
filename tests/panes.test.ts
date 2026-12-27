@@ -218,6 +218,16 @@ describe('a row', () => {
     await settle()
     expect(rows()).toEqual([violet, violet, plain])
   })
+  it('draws a ticked checkbox with an edge, as its fill alone is too faint in dark', async () => {
+    await start()
+    const mail = useMail()
+    mail.toggle(mail.threads[0]!.id)
+    await settle()
+    const boxes = ['Select all shown', `Select ${mail.threads[0]!.subject}`].map((name) =>
+      document.querySelector(`[aria-label="${name}"] > span`),
+    )
+    expect(boxes.map((box) => box?.classList.contains('border-accent-ink'))).toEqual([true, true])
+  })
 })
 
 describe('what lines up with a column', () => {
@@ -348,6 +358,32 @@ describe('a window with fewer pixels, as when zoomed in', () => {
     // The 14th row of 83px just fits at the end of the 900px that every element has here.
     const scroller = region('Conversations').querySelector('.overflow-y-auto')!
     expect(scroller.scrollTop).toBe(14 * 83 - 900)
+    vi.unstubAllGlobals()
+  })
+  it('puts the list back where it was after a row in view was opened', async () => {
+    const { mail } = await reading(0)
+    const scroller = region('Conversations').querySelector('.overflow-y-auto')!
+    scroller.scrollTop = 200
+    row(mail.threads[4]!.id).click()
+    await settle()
+    expect(shown('Conversations')).toBe(false)
+    // A browser forgets this for what is off screen. There is no layout here to do so.
+    scroller.scrollTop = 0
+    await click('Back to list')
+    await focused(row(mail.threads[4]!.id))
+    expect(scroller.scrollTop).toBe(200)
+    vi.unstubAllGlobals()
+  })
+  it('leaves the focus in a new message when the selection ends', async () => {
+    const { mail } = await reading()
+    await press('x')
+    await press('c')
+    const to = control('To').element as HTMLElement
+    to.focus()
+    mail.checked = new Set()
+    await settle()
+    expect(shown('Reading pane')).toBe(true)
+    expect(document.activeElement).toBe(to)
     vi.unstubAllGlobals()
   })
   it('stays near the place when the row has left the list', async () => {
