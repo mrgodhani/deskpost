@@ -45,6 +45,17 @@ pub struct AskContext {
     pub user_name: String,
 }
 
+/// Whether any message lets someone in: with a sign-in code or link, a
+/// password reset, a password or a key. Such mail is never sorted
+/// automatically, as nobody would see the request first.
+pub fn lets_someone_in(thread: &ThreadDetail) -> bool {
+    thread.messages.iter().any(|message| {
+        [&message.subject, &message.text]
+            .into_iter()
+            .any(|text| sensitive::lets_someone_in(&prompt::visible(text)))
+    })
+}
+
 /// A request that is ready to send. The bytes cannot be changed after the
 /// preview is made.
 #[derive(Clone)]

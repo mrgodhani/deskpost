@@ -6,7 +6,7 @@ use crate::prompt::budget;
 use crate::{Prepared, describe, prepare};
 
 /// A detail as it stands in a mail, and the parts that must not be sent.
-const SENSITIVE: [(&str, &[&str]); 5] = [
+const SENSITIVE: [(&str, &[&str]); 10] = [
     ("Card 4111 1111 1111 1111", &["4111", "1111"]),
     (
         "IBAN DE89 3704 0044 0532 0130 00",
@@ -21,6 +21,14 @@ const SENSITIVE: [(&str, &[&str]); 5] = [
         &["454", "078", "1120"],
     ),
     ("Date of birth: 12 March 1980", &["March", "1980"]),
+    ("Your verification code is 481920", &["481920"]),
+    ("Password: Winter-2026!", &["Winter-2026"]),
+    ("PIN: 7391", &["7391"]),
+    ("API key: 12ab34cd56", &["12ab34cd56"]),
+    (
+        "https://bank.example/reset?token=9f8a77c2",
+        &["?token", "9f8a77c2"],
+    ),
 ];
 
 fn prepared(provider: AiProvider, task: AiTask, redact: bool) -> Prepared {
