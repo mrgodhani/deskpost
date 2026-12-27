@@ -439,6 +439,14 @@ export function createSampleBackend(now = Date.now(), options: { empty?: boolean
       const before = ids.flatMap((id) =>
         threads.has(id) ? [[id, clone(threads.get(id)!)] as const] : [],
       )
+      if (
+        action.type === 'deleteForever' &&
+        before.some(([, s]) => s.view !== 'trash' && s.view !== 'junk')
+      )
+        fail(
+          'not_in_trash',
+          'Mail can only be deleted for good from Trash or Junk. Nothing was deleted. Move it to Trash first.',
+        )
       const beforeRules = clone(rules)
       before.forEach(([id]) => act(threads.get(id)!, action))
       emit('mail-changed', null)

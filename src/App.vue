@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import CommandPalette from './components/CommandPalette.vue'
 import Composer from './components/mail/Composer.vue'
+import DeleteForever from './components/mail/DeleteForever.vue'
 import DraftList from './components/mail/DraftList.vue'
 import Drawer from './components/mail/Drawer.vue'
 import Reader from './components/mail/Reader.vue'
@@ -242,6 +243,7 @@ onBeforeUnmount(() => {
       </div>
       <Drawer v-if="ui.drawer && panes.layout !== 'three'" />
       <Composer v-if="compose.draft && !compose.docked" />
+      <DeleteForever />
       <CommandPalette v-if="ui.palette" @run="(id) => nextTick(() => execute(id))" />
       <Modal
         v-if="ui.shortcuts"

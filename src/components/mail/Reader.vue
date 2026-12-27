@@ -30,7 +30,7 @@ const ui = useUi()
 const settings = useSettings()
 const toolbar = ref<InstanceType<typeof Toolbar>>()
 const expanded = ref<Set<number>>(new Set())
-const confirming = ref<'forever' | 'unsubscribe' | null>(null)
+const confirming = ref(false)
 const busy = ref(false)
 
 const detail = computed(() => mail.detail)
@@ -94,13 +94,8 @@ async function unsubscribe() {
     ui.reportError(error)
   } finally {
     busy.value = false
-    confirming.value = null
+    confirming.value = false
   }
-}
-
-async function deleteForever() {
-  confirming.value = null
-  await mail.apply({ type: 'deleteForever' })
 }
 
 defineExpose({
@@ -128,8 +123,7 @@ defineExpose({
       v-if="mail.checked.size || mail.openId !== null"
       ref="toolbar"
       :class="compose.docked && 'short:hidden'"
-      @unsubscribe="confirming = 'unsubscribe'"
-      @delete-forever="confirming = 'forever'"
+      @unsubscribe="confirming = true"
     />
     <div v-else class="h-12 shrink-0" data-tauri-drag-region />
 
@@ -234,27 +228,13 @@ defineExpose({
       </div>
     </div>
 
-    <Modal v-if="confirming === 'forever'" title="Delete for good?" @close="confirming = null">
-      <p class="px-5 pt-2 text-ink-2">
-        {{ plural(mail.targets.length, 'conversation') }} will be removed from this computer and
-        from your mail server. This cannot be undone.
-      </p>
-      <div class="flex justify-end gap-2 p-5">
-        <Btn @click="confirming = null">Keep</Btn
-        ><Btn variant="danger" @click="deleteForever">Delete for good</Btn>
-      </div>
-    </Modal>
-    <Modal
-      v-if="confirming === 'unsubscribe'"
-      title="Unsubscribe from this list?"
-      @close="confirming = null"
-    >
+    <Modal v-if="confirming" title="Unsubscribe from this list?" @close="confirming = false">
       <p class="px-5 pt-2 text-ink-2">
         Sortwren will ask {{ detail?.summary.participants[0]?.email }} to stop. This tells the
         sender your address is in use, so only do it for lists you recognise.
       </p>
       <div class="flex justify-end gap-2 p-5">
-        <Btn @click="confirming = null">Cancel</Btn
+        <Btn @click="confirming = false">Cancel</Btn
         ><Btn variant="primary" :loading="busy" @click="unsubscribe">Unsubscribe</Btn>
       </div>
     </Modal>
