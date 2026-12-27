@@ -104,6 +104,9 @@ export const useMail = defineStore('mail', () => {
   /** Which list is showing. */
   const listed = () => JSON.stringify(query(null))
 
+  const isConnected = (email: string) =>
+    accounts.value.some((a) => a.email.toLowerCase() === email.toLowerCase())
+
   async function loadBasics() {
     const api = useBackend()
     const [a, c, s] = await Promise.all([api.accounts(), api.categories(), api.syncStates()])
@@ -506,6 +509,7 @@ export const useMail = defineStore('mail', () => {
     targets,
     allChecked,
     listPlace,
+    isConnected,
     loadBasics,
     loadCounts,
     loadThreads,

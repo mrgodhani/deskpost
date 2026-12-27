@@ -40,7 +40,7 @@ pub fn presets() -> Vec<ProviderPreset> {
                     None,
                 ),
                 password(
-                    "Create an app password in your Google Account and paste it here. 2-Step Verification must be on. Google may not offer one if your account belongs to an organisation, uses only security keys, or has Advanced Protection.",
+                    "Create an app password in your Google Account. 2-Step Verification must be on. Google may not offer one if your account belongs to an organisation, uses only security keys, or has Advanced Protection.",
                     Some((
                         "Google Account",
                         "https://myaccount.google.com/apppasswords",
@@ -55,7 +55,7 @@ pub fn presets() -> Vec<ProviderPreset> {
             server("outlook.office365.com", 993, Implicit),
             server("smtp-mail.outlook.com", 587, Starttls),
             vec![browser(
-                "On Outlook.com, first turn on IMAP in Settings, Mail, Forwarding and IMAP. Then sign in with Microsoft in your browser. A work or school account may need your administrator to approve the app.",
+                "On Outlook.com, turn on IMAP in Settings, Mail, Forwarding and IMAP. A work or school account may need your administrator to approve the app.",
                 Some(
                     "https://support.microsoft.com/en-us/outlook/pop-imap-and-smtp-settings-for-outlook-com",
                 ),
@@ -67,7 +67,7 @@ pub fn presets() -> Vec<ProviderPreset> {
             server("imap.mail.me.com", 993, Implicit),
             server("smtp.mail.me.com", 587, Starttls),
             vec![password(
-                "In your Apple Account, under Sign-In and Security, choose App-Specific Passwords. Create one and paste it here. Two-factor authentication must be on.",
+                "In your Apple Account, under Sign-In and Security, choose App-Specific Passwords and create one. Two-factor authentication must be on.",
                 Some(("Apple Account", "https://account.apple.com")),
                 Some("https://support.apple.com/en-us/102654"),
             )],
@@ -78,7 +78,7 @@ pub fn presets() -> Vec<ProviderPreset> {
             server("imap.mail.yahoo.com", 993, Implicit),
             server("smtp.mail.yahoo.com", 465, Implicit),
             vec![password(
-                "On Yahoo's Account Security page, under External connections, create an app password and paste it here. Your normal password will not work. If Yahoo does not show the option, it is not available for your account.",
+                "On Yahoo's Account Security page, under External connections, create an app password. Your normal password will not work. If Yahoo does not show the option, it is not available for your account.",
                 Some((
                     "Yahoo Account Security",
                     "https://login.yahoo.com/account/security",
@@ -92,7 +92,7 @@ pub fn presets() -> Vec<ProviderPreset> {
             server("imap.aol.com", 993, Implicit),
             server("smtp.aol.com", 465, Implicit),
             vec![password(
-                "On AOL's Account Security page, choose Generate app password. Create one and paste it here. Your normal password will not work.",
+                "On AOL's Account Security page, choose Generate app password. Your normal password will not work.",
                 Some((
                     "AOL Account Security",
                     "https://login.aol.com/myaccount/security",
@@ -106,7 +106,7 @@ pub fn presets() -> Vec<ProviderPreset> {
             server("imap.fastmail.com", 993, Implicit),
             server("smtp.fastmail.com", 465, Implicit),
             vec![password(
-                "In Fastmail's settings, under Privacy & Security, choose Manage app passwords and access. Create an app password and paste it here. Basic plans do not include IMAP, so they cannot connect.",
+                "In Fastmail's settings, under Privacy & Security, choose Manage app passwords and access, and create an app password. Basic plans do not include IMAP, so they cannot connect.",
                 Some((
                     "Fastmail settings",
                     "https://app.fastmail.com/settings/security",
@@ -131,7 +131,7 @@ pub fn presets() -> Vec<ProviderPreset> {
             server("imap.zoho.com", 993, Implicit),
             server("smtp.zoho.com", 465, Implicit),
             vec![password(
-                "Turn on IMAP Access in Zoho Mail's settings, under Mail Accounts. New accounts on the free plan do not have it. Then enter your password, or an app password from Zoho Accounts if you use two-factor authentication. Paid organisations use imappro.zoho.com and smtppro.zoho.com.",
+                "Turn on IMAP Access in Zoho Mail's settings, under Mail Accounts. New accounts on the free plan do not have it. If you use two-factor authentication, also create an app password in Zoho Accounts. Paid organisations use imappro.zoho.com and smtppro.zoho.com.",
                 Some((
                     "Zoho Accounts",
                     "https://accounts.zoho.com/home#security/app_password",
@@ -145,7 +145,7 @@ pub fn presets() -> Vec<ProviderPreset> {
             server("imap.gmx.com", 993, Implicit),
             server("mail.gmx.com", 465, Implicit),
             vec![password(
-                "In GMX's email settings, open POP3 & IMAP and allow access to your account. Then enter your password, or an app-specific password if you use two-factor authentication.",
+                "In GMX's email settings, open POP3 & IMAP and allow access to your account. If you use two-factor authentication, also create an app-specific password.",
                 None,
                 Some("https://support.gmx.com/pop-imap/toggle.html"),
             )],
@@ -187,7 +187,7 @@ fn custom_preset() -> ProviderPreset {
         imap: None,
         smtp: None,
         sign_in: vec![password(
-            "Enter the IMAP and SMTP server names, ports and password from your mail provider. Many providers list them under a heading such as mail app or email client setup.",
+            "Enter the IMAP and SMTP server names and ports from your mail provider. Many providers list them under a heading such as mail app or email client setup.",
             None,
             None,
         )],
