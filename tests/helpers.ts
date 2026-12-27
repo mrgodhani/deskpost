@@ -2,6 +2,9 @@ import { flushPromises, mount, type DOMWrapper, type VueWrapper } from '@vue/tes
 import { createPinia, setActivePinia } from 'pinia'
 import { DOMWrapper as Wrapper } from '@vue/test-utils'
 import App from '@/App.vue'
+// Loaded here already, as the app loads them only when they are needed.
+import '@/components/Welcome.vue'
+import '@/components/settings/AddAccount.vue'
 import { setBackend, type Backend } from '@/lib/api'
 import { createSampleBackend } from '@/lib/sample/backend'
 
