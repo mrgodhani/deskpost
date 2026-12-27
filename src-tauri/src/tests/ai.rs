@@ -282,6 +282,45 @@ async fn agreement_withdrawn_at_the_last_moment_counts() {
 }
 
 #[tokio::test]
+async fn mail_that_lets_someone_in_is_never_sorted_automatically() {
+    let (app, first) = with_key(AiProvider::Openai).await;
+    let html = |text: &str| Some(format!("<p>{text}</p>"));
+    // The code in the second one is written in a way that is not recognised.
+    let threads = [
+        first,
+        receive(&app.core, 2, "Your verification code is 481920", None),
+        receive(&app.core, 3, "Sign-in code: four eight one nine", None),
+        receive(&app.core, 4, "Reset your password", None),
+        receive(&app.core, 5, "The Wi-Fi password is Winter-2026!", None),
+        receive(&app.core, 6, "Lunch again", html("Same place?").as_deref()),
+    ];
+    agree(&app, AiProvider::Openai);
+    let sent = std::sync::Mutex::new(Vec::new());
+    let answer = app.core.auto_sort_with("a", &threads, async |prepared, _| {
+        lock(&sent).push(prepared.preview.payload.clone());
+        Ok(sortwren_ai::AiOutcome {
+            result: AiResult::Category {
+                category_id: None,
+                reason: String::new(),
+            },
+            input_tokens: None,
+            output_tokens: None,
+        })
+    });
+    answer.await.unwrap();
+    let sent = lock(&sent).clone();
+    assert_eq!(sent.len(), 2, "{sent:#?}");
+    assert!(sent[1].contains("Lunch again"));
+    // Nothing was sent about the others, so the log does not name them.
+    assert_eq!(requests(&app), 2);
+
+    // The user can still ask by hand, and sees it without the code.
+    let preview = app.core.prepare_ai(ask(threads[1], None)).await.unwrap();
+    assert!(preview.payload.contains("[sign-in code 1]"));
+    assert!(!preview.payload.contains("481920"));
+}
+
+#[tokio::test]
 async fn settings_changed_during_a_round_count_for_the_rest() {
     let (app, first) = with_key(AiProvider::Openai).await;
     let threads = [
