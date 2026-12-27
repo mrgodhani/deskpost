@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { CircleAlert, X } from '@lucide/vue'
+import { useCompose } from '@/stores/compose'
 import { useUi } from '@/stores/ui'
 import type { Toast } from '@/stores/ui'
 
 const ui = useUi()
+const compose = useCompose()
 
 function run(toast: Toast) {
   ui.dismiss(toast.id)
@@ -11,10 +13,14 @@ function run(toast: Toast) {
 }
 </script>
 
-<!-- Sits over the list column, never over the reply or AI buttons in the reading pane. -->
+<!--
+  Sits over the list column, never over the reply or AI buttons in the reading pane. It moves up
+  while a message is written in the floating window, whose Send button can reach over the list.
+-->
 <template>
   <div
-    class="pointer-events-none fixed bottom-4 left-61 z-60 flex w-89 flex-col gap-2 max-lg:left-53 max-lg:w-66"
+    class="pointer-events-none fixed left-[calc(var(--sidebar-width)+0.75rem)] z-60 flex w-[min(calc(var(--list-width)-1.5rem),22.25rem)] flex-col gap-2"
+    :class="compose.draft && !compose.docked ? 'bottom-20' : 'bottom-4'"
     role="status"
     aria-live="polite"
   >

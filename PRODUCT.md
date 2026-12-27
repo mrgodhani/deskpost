@@ -47,7 +47,7 @@ The combination is the claim. Its parts are not unique, so never write "the only
 - Training on email data is off by default. Sortwren never trains on mail. It sets every request-level privacy control a provider offers (OpenAI and Gemini `store: false`; OpenRouter `data_collection: deny` and `zdr: true`), and these cannot be switched off by accident.
 - Sortwren cannot see or change a user's account settings with a provider, and must say so. Gemini's unpaid tier uses content for training and human review with no way to opt out, so Gemini stays blocked until the user confirms the key belongs to a project with billing.
 - Automatic sorting without AI runs on local rules.
-- Appearance: light, dark and follow-system.
+- Appearance: light, dark (midnight blue) and follow-system. The sidebar and conversation list can be resized.
 - Platforms: macOS, Windows and Linux. The Windows build must be suitable for Microsoft Store submission.
 
 Deferred, and to be stated plainly: calendar, mobile. Snoozed and scheduled mail is handled only while the app is running, or when it next opens.

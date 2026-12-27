@@ -14,6 +14,8 @@ const DEFAULTS: Settings = {
   redactBeforeAi: true,
   defaultAiProvider: null,
   syncDays: 90,
+  sidebarWidth: null,
+  listWidth: null,
 }
 
 export const useSettings = defineStore('settings', () => {

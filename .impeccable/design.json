@@ -1,0 +1,1395 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-27T06:22:25.377Z",
+  "title": "Design System: Sortwren",
+  "extensions": {
+    "colorMeta": {
+      "app": {
+        "role": "neutral",
+        "displayName": "Desk Grey",
+        "canonical": "#f7f7f8",
+        "cssVariable": "--app",
+        "theme": "light",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#262627",
+          "#454546",
+          "#666667",
+          "#89898a",
+          "#aeaeae",
+          "#d1d1d1",
+          "#eeeeee"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Paper",
+        "canonical": "#ffffff",
+        "cssVariable": "--surface",
+        "theme": "light",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#262626",
+          "#454545",
+          "#666666",
+          "#898989",
+          "#aeaeae",
+          "#d1d1d1",
+          "#eeeeee"
+        ]
+      },
+      "raised": {
+        "role": "neutral",
+        "displayName": "Lifted Paper",
+        "canonical": "#ffffff",
+        "cssVariable": "--raised",
+        "theme": "light",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#262626",
+          "#454545",
+          "#666666",
+          "#898989",
+          "#aeaeae",
+          "#d1d1d1",
+          "#eeeeee"
+        ]
+      },
+      "sunken": {
+        "role": "neutral",
+        "displayName": "Tray",
+        "canonical": "#f3f3f5",
+        "cssVariable": "--sunken",
+        "theme": "light",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#262627",
+          "#454546",
+          "#666667",
+          "#89898b",
+          "#aeaeaf",
+          "#d1d1d2",
+          "#eeeeef"
+        ]
+      },
+      "hover": {
+        "role": "neutral",
+        "displayName": "Hover",
+        "canonical": "#f0f0f3",
+        "cssVariable": "--hover",
+        "theme": "light",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#262628",
+          "#454547",
+          "#666668",
+          "#89898b",
+          "#aeaeb0",
+          "#d1d1d2",
+          "#eeeeef"
+        ]
+      },
+      "active": {
+        "role": "neutral",
+        "displayName": "Pressed",
+        "canonical": "#e7e7ec",
+        "cssVariable": "--active",
+        "theme": "light",
+        "tonalRamp": [
+          "#0b0b0d",
+          "#262629",
+          "#454449",
+          "#66666a",
+          "#89898d",
+          "#adadb1",
+          "#d1d1d3",
+          "#eeeeef"
+        ]
+      },
+      "selected": {
+        "role": "primary",
+        "displayName": "Violet Wash",
+        "canonical": "#ececfa",
+        "cssVariable": "--selected",
+        "theme": "light",
+        "tonalRamp": [
+          "#0b0b0f",
+          "#26252e",
+          "#44444f",
+          "#656571",
+          "#888894",
+          "#adadb8",
+          "#d0d0d7",
+          "#eeeef1"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "#e4e4e9",
+        "cssVariable": "--line",
+        "theme": "light",
+        "tonalRamp": [
+          "#0b0b0d",
+          "#262629",
+          "#454449",
+          "#66666a",
+          "#89898d",
+          "#adadb1",
+          "#d1d1d3",
+          "#eeeeef"
+        ]
+      },
+      "line-strong": {
+        "role": "neutral",
+        "displayName": "Firm Line",
+        "canonical": "#cfcfd7",
+        "cssVariable": "--line-strong",
+        "theme": "light",
+        "tonalRamp": [
+          "#0b0b0d",
+          "#26262b",
+          "#44444b",
+          "#65656c",
+          "#888890",
+          "#adadb4",
+          "#d0d0d4",
+          "#eeeef0"
+        ]
+      },
+      "field-line": {
+        "role": "neutral",
+        "displayName": "Field Line",
+        "canonical": "#8a8c98",
+        "cssVariable": "--field-line",
+        "theme": "light",
+        "tonalRamp": [
+          "#0a0b0f",
+          "#25262e",
+          "#43444f",
+          "#636571",
+          "#868894",
+          "#abadb8",
+          "#cfd0d7",
+          "#eeeef1"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#1c1d21",
+        "cssVariable": "--text",
+        "theme": "light",
+        "tonalRamp": [
+          "#0b0b0d",
+          "#25262a",
+          "#444549",
+          "#65666b",
+          "#87898e",
+          "#acaeb2",
+          "#d0d1d3",
+          "#eeeef0"
+        ]
+      },
+      "ink-2": {
+        "role": "neutral",
+        "displayName": "Second Ink",
+        "canonical": "#4b4d57",
+        "cssVariable": "--text-2",
+        "theme": "light",
+        "tonalRamp": [
+          "#0a0b0f",
+          "#25262d",
+          "#42444e",
+          "#636570",
+          "#868894",
+          "#abadb7",
+          "#cfd1d7",
+          "#eeeef1"
+        ]
+      },
+      "ink-3": {
+        "role": "neutral",
+        "displayName": "Third Ink",
+        "canonical": "#63656f",
+        "cssVariable": "--text-3",
+        "theme": "light",
+        "tonalRamp": [
+          "#0a0b0f",
+          "#25262d",
+          "#43444e",
+          "#63656f",
+          "#868893",
+          "#abadb7",
+          "#cfd1d6",
+          "#eeeef1"
+        ]
+      },
+      "accent": {
+        "role": "primary",
+        "displayName": "Wren Violet",
+        "canonical": "#5b5fc7",
+        "cssVariable": "--accent",
+        "theme": "light",
+        "tonalRamp": [
+          "#07032b",
+          "#1d1662",
+          "#363297",
+          "#5457be",
+          "#757ce7",
+          "#9ba5fe",
+          "#c6cdff",
+          "#eaedfe"
+        ]
+      },
+      "accent-hover": {
+        "role": "primary",
+        "displayName": "Wren Violet, pressed darker",
+        "canonical": "#4d51b6",
+        "cssVariable": "--accent-hover",
+        "theme": "light",
+        "tonalRamp": [
+          "#07032b",
+          "#1c1761",
+          "#353396",
+          "#5358bd",
+          "#737ce6",
+          "#9aa5ff",
+          "#c5cefe",
+          "#eaedfe"
+        ]
+      },
+      "accent-ink": {
+        "role": "primary",
+        "displayName": "Wren Violet Ink",
+        "canonical": "#4a4eb8",
+        "cssVariable": "--accent-text",
+        "theme": "light",
+        "tonalRamp": [
+          "#07022c",
+          "#1c1564",
+          "#34329a",
+          "#5157c1",
+          "#727cea",
+          "#99a6fe",
+          "#c5cefe",
+          "#eaeefe"
+        ]
+      },
+      "accent-soft": {
+        "role": "primary",
+        "displayName": "Violet Wash",
+        "canonical": "#ececfa",
+        "cssVariable": "--accent-soft",
+        "theme": "light",
+        "tonalRamp": [
+          "#0b0b0f",
+          "#26252e",
+          "#44444f",
+          "#656571",
+          "#888894",
+          "#adadb8",
+          "#d0d0d7",
+          "#eeeef1"
+        ]
+      },
+      "on-accent": {
+        "role": "primary",
+        "displayName": "On Violet",
+        "canonical": "#ffffff",
+        "cssVariable": "--on-accent",
+        "theme": "light",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#262626",
+          "#454545",
+          "#666666",
+          "#898989",
+          "#aeaeae",
+          "#d1d1d1",
+          "#eeeeee"
+        ]
+      },
+      "danger": {
+        "role": "status",
+        "displayName": "Danger",
+        "canonical": "#b4232c",
+        "cssVariable": "--danger",
+        "theme": "light",
+        "tonalRamp": [
+          "#210001",
+          "#4f0008",
+          "#860015",
+          "#b7262e",
+          "#e15151",
+          "#fe857f",
+          "#febfba",
+          "#fee9e7"
+        ]
+      },
+      "danger-soft": {
+        "role": "status",
+        "displayName": "Danger, soft",
+        "canonical": "#fdeeee",
+        "cssVariable": "--danger-soft",
+        "theme": "light",
+        "tonalRamp": [
+          "#0e0a0a",
+          "#2d2424",
+          "#4d4242",
+          "#6f6363",
+          "#938585",
+          "#b7abab",
+          "#d6cfcf",
+          "#f1eded"
+        ]
+      },
+      "warn": {
+        "role": "status",
+        "displayName": "Warning",
+        "canonical": "#8a5300",
+        "cssVariable": "--warn",
+        "theme": "light",
+        "tonalRamp": [
+          "#160700",
+          "#3a1f00",
+          "#633a00",
+          "#8f580a",
+          "#b57b39",
+          "#d6a36d",
+          "#eacbac",
+          "#faecde"
+        ]
+      },
+      "warn-soft": {
+        "role": "status",
+        "displayName": "Warning, soft",
+        "canonical": "#fdf3e0",
+        "cssVariable": "--warn-soft",
+        "theme": "light",
+        "tonalRamp": [
+          "#0e0b05",
+          "#2c261a",
+          "#4c4434",
+          "#6e6555",
+          "#918877",
+          "#b5ad9e",
+          "#d5d0c7",
+          "#f0eeea"
+        ]
+      },
+      "ok": {
+        "role": "status",
+        "displayName": "Good",
+        "canonical": "#1a7346",
+        "cssVariable": "--ok",
+        "theme": "light",
+        "tonalRamp": [
+          "#001005",
+          "#003018",
+          "#00532e",
+          "#21784b",
+          "#4a9d6d",
+          "#7cc095",
+          "#b5dcc2",
+          "#e2f4e8"
+        ]
+      },
+      "ok-soft": {
+        "role": "status",
+        "displayName": "Good, soft",
+        "canonical": "#e9f6ee",
+        "cssVariable": "--ok-soft",
+        "theme": "light",
+        "tonalRamp": [
+          "#080c0a",
+          "#212924",
+          "#3d4842",
+          "#5e6962",
+          "#818d85",
+          "#a7b1ab",
+          "#ccd3cf",
+          "#ecefed"
+        ]
+      },
+      "star": {
+        "role": "status",
+        "displayName": "Favourite",
+        "canonical": "#b87a00",
+        "cssVariable": "--star",
+        "theme": "light",
+        "tonalRamp": [
+          "#150800",
+          "#372100",
+          "#5f3d00",
+          "#8a5b02",
+          "#b97a01",
+          "#d9a357",
+          "#eccba1",
+          "#fbecd9"
+        ]
+      },
+      "violet": {
+        "role": "category",
+        "displayName": "Category Violet",
+        "canonical": "#6a5fd0",
+        "cssVariable": "--violet",
+        "theme": "light",
+        "tonalRamp": [
+          "#0a012c",
+          "#241064",
+          "#402c99",
+          "#5e51c1",
+          "#7f76ea",
+          "#a4a2ff",
+          "#cbccfe",
+          "#ecedfe"
+        ]
+      },
+      "blue": {
+        "role": "category",
+        "displayName": "Category Blue",
+        "canonical": "#2f73d6",
+        "cssVariable": "--blue",
+        "theme": "light",
+        "tonalRamp": [
+          "#000827",
+          "#002357",
+          "#004091",
+          "#1c62c3",
+          "#4387ec",
+          "#7aaffe",
+          "#b6d3fe",
+          "#e5effe"
+        ]
+      },
+      "teal": {
+        "role": "category",
+        "displayName": "Category Teal",
+        "canonical": "#12848a",
+        "cssVariable": "--teal",
+        "theme": "light",
+        "tonalRamp": [
+          "#000e10",
+          "#012d2f",
+          "#024f53",
+          "#05747a",
+          "#349aa0",
+          "#6ebdc2",
+          "#afdbdd",
+          "#e0f3f4"
+        ]
+      },
+      "green": {
+        "role": "category",
+        "displayName": "Category Green",
+        "canonical": "#2b8a4e",
+        "cssVariable": "--green",
+        "theme": "light",
+        "tonalRamp": [
+          "#001003",
+          "#003013",
+          "#005427",
+          "#137a3f",
+          "#439f61",
+          "#77c28c",
+          "#b3debd",
+          "#e1f4e5"
+        ]
+      },
+      "amber": {
+        "role": "category",
+        "displayName": "Category Amber",
+        "canonical": "#b47a00",
+        "cssVariable": "--amber",
+        "theme": "light",
+        "tonalRamp": [
+          "#140800",
+          "#362200",
+          "#5e3e01",
+          "#895c00",
+          "#b67c06",
+          "#d7a458",
+          "#eacca1",
+          "#faecda"
+        ]
+      },
+      "orange": {
+        "role": "category",
+        "displayName": "Category Orange",
+        "canonical": "#cc5a1b",
+        "cssVariable": "--orange",
+        "theme": "light",
+        "tonalRamp": [
+          "#1c0300",
+          "#441600",
+          "#742b00",
+          "#a74200",
+          "#d56326",
+          "#f59062",
+          "#ffc1a6",
+          "#feeae1"
+        ]
+      },
+      "rose": {
+        "role": "category",
+        "displayName": "Category Rose",
+        "canonical": "#cb3a68",
+        "cssVariable": "--rose",
+        "theme": "light",
+        "tonalRamp": [
+          "#200007",
+          "#4e001e",
+          "#820038",
+          "#b42156",
+          "#df4d78",
+          "#fe809f",
+          "#febcc9",
+          "#fee8ec"
+        ]
+      },
+      "slate": {
+        "role": "category",
+        "displayName": "Category Slate",
+        "canonical": "#687082",
+        "cssVariable": "--slate",
+        "theme": "light",
+        "tonalRamp": [
+          "#080b12",
+          "#212632",
+          "#3e4555",
+          "#5e6678",
+          "#81899c",
+          "#a6aebf",
+          "#ccd1db",
+          "#eceef3"
+        ]
+      },
+      "app-dark": {
+        "role": "neutral",
+        "displayName": "Desk Grey (dark)",
+        "canonical": "#060a16",
+        "cssVariable": "--app",
+        "theme": "dark",
+        "tonalRamp": [
+          "#090b0f",
+          "#212633",
+          "#404552",
+          "#5f6677",
+          "#82899a",
+          "#a8aebc",
+          "#cdd1da",
+          "#eceef2"
+        ]
+      },
+      "surface-dark": {
+        "role": "neutral",
+        "displayName": "Paper (dark)",
+        "canonical": "#0a0f1e",
+        "cssVariable": "--surface",
+        "theme": "dark",
+        "tonalRamp": [
+          "#080b13",
+          "#202635",
+          "#3f4555",
+          "#5e667a",
+          "#81899d",
+          "#a7aebe",
+          "#ccd1dd",
+          "#ebeef6"
+        ]
+      },
+      "raised-dark": {
+        "role": "neutral",
+        "displayName": "Lifted Paper (dark)",
+        "canonical": "#131a2f",
+        "cssVariable": "--raised",
+        "theme": "dark",
+        "tonalRamp": [
+          "#080b13",
+          "#1f2637",
+          "#3c445b",
+          "#5c6680",
+          "#7f89a3",
+          "#a5aec4",
+          "#ccd1de",
+          "#ebeef7"
+        ]
+      },
+      "sunken-dark": {
+        "role": "neutral",
+        "displayName": "Tray (dark)",
+        "canonical": "#070b18",
+        "cssVariable": "--sunken",
+        "theme": "dark",
+        "tonalRamp": [
+          "#090b12",
+          "#212633",
+          "#3f4556",
+          "#5f6677",
+          "#82899a",
+          "#a8aebc",
+          "#cdd1db",
+          "#eceef5"
+        ]
+      },
+      "hover-dark": {
+        "role": "neutral",
+        "displayName": "Hover (dark)",
+        "canonical": "#121930",
+        "cssVariable": "--hover",
+        "theme": "dark",
+        "tonalRamp": [
+          "#080b14",
+          "#1f2538",
+          "#3c445d",
+          "#5b6582",
+          "#7e89a5",
+          "#a5aec6",
+          "#ccd1df",
+          "#ebeef7"
+        ]
+      },
+      "active-dark": {
+        "role": "neutral",
+        "displayName": "Pressed (dark)",
+        "canonical": "#1c2541",
+        "cssVariable": "--active",
+        "theme": "dark",
+        "tonalRamp": [
+          "#070a17",
+          "#1d253d",
+          "#3a4461",
+          "#596586",
+          "#7c88a9",
+          "#a3aecb",
+          "#cad1e2",
+          "#ebeef6"
+        ]
+      },
+      "selected-dark": {
+        "role": "primary",
+        "displayName": "Violet Wash (dark)",
+        "canonical": "#262959",
+        "cssVariable": "--selected",
+        "theme": "dark",
+        "tonalRamp": [
+          "#08091c",
+          "#1f2246",
+          "#3a3f71",
+          "#5b6196",
+          "#7d84bc",
+          "#a2aadc",
+          "#c9cfee",
+          "#ebeefb"
+        ]
+      },
+      "line-dark": {
+        "role": "neutral",
+        "displayName": "Hairline (dark)",
+        "canonical": "#1a2239",
+        "cssVariable": "--line",
+        "theme": "dark",
+        "tonalRamp": [
+          "#070a16",
+          "#1f2639",
+          "#3c455c",
+          "#5b6581",
+          "#7e89a4",
+          "#a4aec6",
+          "#cad1e1",
+          "#ebeef6"
+        ]
+      },
+      "line-strong-dark": {
+        "role": "neutral",
+        "displayName": "Firm Line (dark)",
+        "canonical": "#313b5a",
+        "cssVariable": "--line-strong",
+        "theme": "dark",
+        "tonalRamp": [
+          "#070a18",
+          "#1d253d",
+          "#3a4463",
+          "#596588",
+          "#7c88ab",
+          "#a3aecd",
+          "#cad1e2",
+          "#eaeef8"
+        ]
+      },
+      "field-line-dark": {
+        "role": "neutral",
+        "displayName": "Field Line (dark)",
+        "canonical": "#6f799d",
+        "cssVariable": "--field-line",
+        "theme": "dark",
+        "tonalRamp": [
+          "#070a17",
+          "#1e253e",
+          "#3b4364",
+          "#5b6488",
+          "#7e88ab",
+          "#a3adcd",
+          "#cad0e4",
+          "#ebeef8"
+        ]
+      },
+      "ink-dark": {
+        "role": "neutral",
+        "displayName": "Ink (dark)",
+        "canonical": "#e6e9f5",
+        "cssVariable": "--text",
+        "theme": "dark",
+        "tonalRamp": [
+          "#0a0b0e",
+          "#24262c",
+          "#43454e",
+          "#64666f",
+          "#878992",
+          "#aaadb9",
+          "#cfd1d7",
+          "#edeef1"
+        ]
+      },
+      "ink-2-dark": {
+        "role": "neutral",
+        "displayName": "Second Ink (dark)",
+        "canonical": "#b0b8cf",
+        "cssVariable": "--text-2",
+        "theme": "dark",
+        "tonalRamp": [
+          "#090b11",
+          "#212635",
+          "#3d4459",
+          "#5e657a",
+          "#81889f",
+          "#a6adc2",
+          "#cdd1dc",
+          "#eceef4"
+        ]
+      },
+      "ink-3-dark": {
+        "role": "neutral",
+        "displayName": "Third Ink (dark)",
+        "canonical": "#919ab6",
+        "cssVariable": "--text-3",
+        "theme": "dark",
+        "tonalRamp": [
+          "#080b13",
+          "#202637",
+          "#3c445d",
+          "#5d657e",
+          "#7f88a4",
+          "#a5adc7",
+          "#cdd1de",
+          "#eceef5"
+        ]
+      },
+      "accent-dark": {
+        "role": "primary",
+        "displayName": "Wren Violet (dark)",
+        "canonical": "#6266d4",
+        "cssVariable": "--accent",
+        "theme": "dark",
+        "tonalRamp": [
+          "#07022c",
+          "#1d1464",
+          "#37309a",
+          "#5455c2",
+          "#747beb",
+          "#9ba5fe",
+          "#c6cdff",
+          "#ebedfe"
+        ]
+      },
+      "accent-hover-dark": {
+        "role": "primary",
+        "displayName": "Wren Violet, pressed darker (dark)",
+        "canonical": "#575bc8",
+        "cssVariable": "--accent-hover",
+        "theme": "dark",
+        "tonalRamp": [
+          "#07022d",
+          "#1d1465",
+          "#35319b",
+          "#5356c2",
+          "#737beb",
+          "#9aa5ff",
+          "#c5cdff",
+          "#eaedfe"
+        ]
+      },
+      "accent-ink-dark": {
+        "role": "primary",
+        "displayName": "Wren Violet Ink (dark)",
+        "canonical": "#b1b4f8",
+        "cssVariable": "--accent-text",
+        "theme": "dark",
+        "tonalRamp": [
+          "#09071f",
+          "#22204b",
+          "#3e3e74",
+          "#5e5f98",
+          "#8183bf",
+          "#a5a8e1",
+          "#cbcef1",
+          "#ecedfd"
+        ]
+      },
+      "accent-soft-dark": {
+        "role": "primary",
+        "displayName": "Violet Wash (dark)",
+        "canonical": "#262959",
+        "cssVariable": "--accent-soft",
+        "theme": "dark",
+        "tonalRamp": [
+          "#08091c",
+          "#1f2246",
+          "#3a3f71",
+          "#5b6196",
+          "#7d84bc",
+          "#a2aadc",
+          "#c9cfee",
+          "#ebeefb"
+        ]
+      },
+      "on-accent-dark": {
+        "role": "primary",
+        "displayName": "On Violet (dark)",
+        "canonical": "#ffffff",
+        "cssVariable": "--on-accent",
+        "theme": "dark",
+        "tonalRamp": [
+          "#0b0b0b",
+          "#262626",
+          "#454545",
+          "#666666",
+          "#898989",
+          "#aeaeae",
+          "#d1d1d1",
+          "#eeeeee"
+        ]
+      },
+      "danger-dark": {
+        "role": "status",
+        "displayName": "Danger (dark)",
+        "canonical": "#ff8d8f",
+        "cssVariable": "--danger",
+        "theme": "dark",
+        "tonalRamp": [
+          "#200002",
+          "#4f000e",
+          "#7f1625",
+          "#a63e44",
+          "#cf6266",
+          "#ef8f8f",
+          "#fbc0bf",
+          "#ffe8e8"
+        ]
+      },
+      "danger-soft-dark": {
+        "role": "status",
+        "displayName": "Danger, soft (dark)",
+        "canonical": "#341726",
+        "cssVariable": "--danger-soft",
+        "theme": "dark",
+        "tonalRamp": [
+          "#13070d",
+          "#361e2a",
+          "#5a3949",
+          "#7d5a6b",
+          "#a27d8e",
+          "#c4a3b2",
+          "#dfcad4",
+          "#f4ecef"
+        ]
+      },
+      "warn-dark": {
+        "role": "status",
+        "displayName": "Warning (dark)",
+        "canonical": "#f0bb62",
+        "cssVariable": "--warn",
+        "theme": "dark",
+        "tonalRamp": [
+          "#130900",
+          "#352200",
+          "#5c3f00",
+          "#865d04",
+          "#b17f1b",
+          "#d2a65d",
+          "#e7cda4",
+          "#f9eddb"
+        ]
+      },
+      "warn-soft-dark": {
+        "role": "status",
+        "displayName": "Warning, soft (dark)",
+        "canonical": "#2d2318",
+        "cssVariable": "--warn-soft",
+        "theme": "dark",
+        "tonalRamp": [
+          "#0f0a06",
+          "#2d251d",
+          "#4e4337",
+          "#706457",
+          "#93877a",
+          "#b7aca0",
+          "#d7d0c9",
+          "#f1eeeb"
+        ]
+      },
+      "ok-dark": {
+        "role": "status",
+        "displayName": "Good (dark)",
+        "canonical": "#6fcf97",
+        "cssVariable": "--ok",
+        "theme": "dark",
+        "tonalRamp": [
+          "#001005",
+          "#003018",
+          "#00532f",
+          "#007a48",
+          "#3c9f6a",
+          "#73c293",
+          "#b1dec1",
+          "#e1f4e7"
+        ]
+      },
+      "ok-soft-dark": {
+        "role": "status",
+        "displayName": "Good, soft (dark)",
+        "canonical": "#0e2a29",
+        "cssVariable": "--ok-soft",
+        "theme": "dark",
+        "tonalRamp": [
+          "#030d0d",
+          "#162b2a",
+          "#304b49",
+          "#4f6d6b",
+          "#72908f",
+          "#9ab4b2",
+          "#c5d5d4",
+          "#e9f0ef"
+        ]
+      },
+      "star-dark": {
+        "role": "status",
+        "displayName": "Favourite (dark)",
+        "canonical": "#f0b83f",
+        "cssVariable": "--star",
+        "theme": "dark",
+        "tonalRamp": [
+          "#130900",
+          "#342300",
+          "#5a4000",
+          "#835f02",
+          "#af8006",
+          "#d4a646",
+          "#e9cd9a",
+          "#f9edd7"
+        ]
+      },
+      "violet-dark": {
+        "role": "category",
+        "displayName": "Category Violet (dark)",
+        "canonical": "#9d95f2",
+        "cssVariable": "--violet",
+        "theme": "dark",
+        "tonalRamp": [
+          "#0b0425",
+          "#251857",
+          "#423487",
+          "#6257ae",
+          "#847bd5",
+          "#a8a3f2",
+          "#cdcbfc",
+          "#ededfe"
+        ]
+      },
+      "blue-dark": {
+        "role": "category",
+        "displayName": "Category Blue (dark)",
+        "canonical": "#6ba4f5",
+        "cssVariable": "--blue",
+        "theme": "dark",
+        "tonalRamp": [
+          "#000926",
+          "#002455",
+          "#06428a",
+          "#2f65b1",
+          "#528ad8",
+          "#7fb0f5",
+          "#b6d3fd",
+          "#e5efff"
+        ]
+      },
+      "teal-dark": {
+        "role": "category",
+        "displayName": "Category Teal (dark)",
+        "canonical": "#45bcc0",
+        "cssVariable": "--teal",
+        "theme": "dark",
+        "tonalRamp": [
+          "#000f0f",
+          "#012d2f",
+          "#005052",
+          "#027578",
+          "#129ca0",
+          "#62bfc2",
+          "#a9dcdd",
+          "#def4f4"
+        ]
+      },
+      "green-dark": {
+        "role": "category",
+        "displayName": "Category Green (dark)",
+        "canonical": "#5fc083",
+        "cssVariable": "--green",
+        "theme": "dark",
+        "tonalRamp": [
+          "#001004",
+          "#003016",
+          "#00542b",
+          "#007a42",
+          "#3c9f64",
+          "#73c28e",
+          "#b1debe",
+          "#e1f4e6"
+        ]
+      },
+      "amber-dark": {
+        "role": "category",
+        "displayName": "Category Amber (dark)",
+        "canonical": "#e0ab3e",
+        "cssVariable": "--amber",
+        "theme": "dark",
+        "tonalRamp": [
+          "#130900",
+          "#342300",
+          "#5a4000",
+          "#845f02",
+          "#b08006",
+          "#d3a650",
+          "#e8cd9e",
+          "#f9edd8"
+        ]
+      },
+      "orange-dark": {
+        "role": "category",
+        "displayName": "Category Orange (dark)",
+        "canonical": "#f08a52",
+        "cssVariable": "--orange",
+        "theme": "dark",
+        "tonalRamp": [
+          "#1b0400",
+          "#421800",
+          "#712e00",
+          "#a34700",
+          "#cd6a30",
+          "#ec9567",
+          "#f9c4a9",
+          "#ffeadf"
+        ]
+      },
+      "rose-dark": {
+        "role": "category",
+        "displayName": "Category Rose (dark)",
+        "canonical": "#f0769b",
+        "cssVariable": "--rose",
+        "theme": "dark",
+        "tonalRamp": [
+          "#1f0009",
+          "#4d0022",
+          "#80043e",
+          "#a9355e",
+          "#d25b81",
+          "#f289a7",
+          "#fdbccc",
+          "#ffe8ed"
+        ]
+      },
+      "slate-dark": {
+        "role": "category",
+        "displayName": "Category Slate (dark)",
+        "canonical": "#a0a7b8",
+        "cssVariable": "--slate",
+        "theme": "dark",
+        "tonalRamp": [
+          "#090b11",
+          "#222631",
+          "#3f4553",
+          "#606675",
+          "#828999",
+          "#a8aebc",
+          "#cdd1da",
+          "#edeef2"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "The first-run headline. Used once."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "The open message's subject and the settings page title."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "The list title, dialog titles and the add-account steps."
+      },
+      "section": {
+        "displayName": "Section",
+        "purpose": "Settings section headings."
+      },
+      "reading": {
+        "displayName": "Reading",
+        "purpose": "Plain-text messages, the composer and AI answers."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "The default for everything else."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Buttons, field labels, setting names and the current sidebar item."
+      },
+      "meta": {
+        "displayName": "Meta",
+        "purpose": "Times, list previews, counts, field errors and small notes."
+      },
+      "micro": {
+        "displayName": "Micro",
+        "purpose": "Key caps and the size line on a received attachment."
+      }
+    },
+    "shadows": [
+      {
+        "name": "pop",
+        "value": "0 8px 28px rgb(20 21 30 / 0.14), 0 2px 6px rgb(20 21 30 / 0.07)",
+        "purpose": "Light theme. Menus, dialogs, toasts, tooltips, address suggestions and the floating composer."
+      },
+      {
+        "name": "pop-dark",
+        "value": "0 12px 36px rgb(2 4 14 / 0.6), 0 0 0 1px rgb(190 200 255 / 0.07)",
+        "purpose": "Dark theme. The same surfaces, with a light edge."
+      },
+      {
+        "name": "segment",
+        "value": "0 1px 2px 0 rgb(0 0 0 / 0.05)",
+        "purpose": "The pressed half of a segmented control."
+      }
+    ],
+    "motion": [
+      {
+        "name": "pop-in",
+        "value": "140ms cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Menus: fade in, move down 4px, scale from 0.985."
+      },
+      {
+        "name": "slide-up",
+        "value": "200ms cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Dialogs, toasts, the AI panel and the floating composer: fade in and rise 12px."
+      },
+      {
+        "name": "colour-change",
+        "value": "150ms cubic-bezier(0.4, 0, 0.2, 1)",
+        "purpose": "Colour changes on buttons, fields, switches, mailbox items and list rows, the switch knob, and the arrow on an opened settings row. Menu items, segments and small text buttons change at once."
+      },
+      {
+        "name": "spin",
+        "value": "1s linear infinite",
+        "purpose": "Loading and syncing icons."
+      },
+      {
+        "name": "tooltip-delay",
+        "value": "450ms",
+        "purpose": "Wait before a tooltip. None if another closed less than 400ms ago."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "0.01ms",
+        "purpose": "Duration of animations and transitions when the system asks for reduced motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "window-min",
+        "value": "900px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      },
+      {
+        "name": "toolbar-extra (container)",
+        "value": "760px"
+      },
+      {
+        "name": "toolbar-text (container)",
+        "value": "600px"
+      },
+      {
+        "name": "toolbar-tight (container)",
+        "value": "480px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one main action in a group: connect, save, send.",
+      "html": "<button type=\"button\" class=\"ds-btn-primary\">Add account</button>",
+      "css": ".ds-btn-primary { box-sizing: border-box; display: inline-flex; height: 32px; align-items: center; justify-content: center; gap: 6px; padding: 0 12px; border-radius: 6px; font-family: 'Inter Variable', ui-sans-serif, system-ui, sans-serif; font-size: 14px; line-height: 22px; font-weight: 500; white-space: nowrap; transition: color 150ms cubic-bezier(0.4, 0, 0.2, 1), background-color 150ms cubic-bezier(0.4, 0, 0.2, 1), border-color 150ms cubic-bezier(0.4, 0, 0.2, 1); border: 0; background: var(--accent); color: var(--on-accent); } .ds-btn-primary:hover, .ds-btn-primary:active { background: var(--accent-hover); } .ds-btn-primary:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 1px; } .ds-btn-primary:disabled { pointer-events: none; opacity: 0.55; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "The default button for everything that is not the main action.",
+      "html": "<button type=\"button\" class=\"ds-btn-secondary\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M20 18v-2a4 4 0 0 0-4-4H4\"/><path d=\"m9 17-5-5 5-5\"/></svg>Reply</button>",
+      "css": ".ds-btn-secondary { box-sizing: border-box; display: inline-flex; height: 32px; align-items: center; justify-content: center; gap: 6px; padding: 0 12px; border-radius: 6px; font-family: 'Inter Variable', ui-sans-serif, system-ui, sans-serif; font-size: 14px; line-height: 22px; font-weight: 500; white-space: nowrap; transition: color 150ms cubic-bezier(0.4, 0, 0.2, 1), background-color 150ms cubic-bezier(0.4, 0, 0.2, 1), border-color 150ms cubic-bezier(0.4, 0, 0.2, 1); border: 1px solid var(--line-strong); background: var(--surface); color: var(--text); } .ds-btn-secondary:hover { background: var(--hover); } .ds-btn-secondary:active { background: var(--active); } .ds-btn-secondary:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 1px; } .ds-btn-secondary:disabled { pointer-events: none; opacity: 0.55; }"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "The quieter choice beside another button, such as Cancel.",
+      "html": "<button type=\"button\" class=\"ds-btn-ghost\">Ask something else</button>",
+      "css": ".ds-btn-ghost { box-sizing: border-box; display: inline-flex; height: 32px; align-items: center; justify-content: center; gap: 6px; padding: 0 12px; border-radius: 6px; font-family: 'Inter Variable', ui-sans-serif, system-ui, sans-serif; font-size: 14px; line-height: 22px; font-weight: 500; white-space: nowrap; transition: color 150ms cubic-bezier(0.4, 0, 0.2, 1), background-color 150ms cubic-bezier(0.4, 0, 0.2, 1), border-color 150ms cubic-bezier(0.4, 0, 0.2, 1); border: 0; background: transparent; color: var(--text-2); } .ds-btn-ghost:hover { background: var(--hover); color: var(--text); } .ds-btn-ghost:active { background: var(--active); } .ds-btn-ghost:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 1px; } .ds-btn-ghost:disabled { pointer-events: none; opacity: 0.55; }"
+    },
+    {
+      "name": "Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Destructive actions. A red label, never a solid red fill.",
+      "html": "<button type=\"button\" class=\"ds-btn-danger\">Remove account</button>",
+      "css": ".ds-btn-danger { box-sizing: border-box; display: inline-flex; height: 32px; align-items: center; justify-content: center; gap: 6px; padding: 0 12px; border-radius: 6px; font-family: 'Inter Variable', ui-sans-serif, system-ui, sans-serif; font-size: 14px; line-height: 22px; font-weight: 500; white-space: nowrap; transition: color 150ms cubic-bezier(0.4, 0, 0.2, 1), background-color 150ms cubic-bezier(0.4, 0, 0.2, 1), border-color 150ms cubic-bezier(0.4, 0, 0.2, 1); border: 1px solid var(--line-strong); background: var(--surface); color: var(--danger); } .ds-btn-danger:hover, .ds-btn-danger:active { border-color: var(--danger); background: var(--danger-soft); } .ds-btn-danger:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 1px; } .ds-btn-danger:disabled { pointer-events: none; opacity: 0.55; }"
+    },
+    {
+      "name": "Action Toolbar",
+      "kind": "custom",
+      "refersTo": "icon-button",
+      "description": "Signature component. Actions for the open conversation, grouped by purpose with short dividers.",
+      "html": "<div class=\"ds-toolbar\" role=\"toolbar\" aria-label=\"Conversation actions\"><button type=\"button\" class=\"ds-tool\" aria-label=\"Reply\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M20 18v-2a4 4 0 0 0-4-4H4\"/><path d=\"m9 17-5-5 5-5\"/></svg><span>Reply</span></button><span class=\"ds-tool-divider\"></span><button type=\"button\" class=\"ds-tool\" aria-label=\"Archive\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect width=\"20\" height=\"5\" x=\"2\" y=\"3\" rx=\"1\"/><path d=\"M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8\"/><path d=\"M10 12h4\"/></svg><span>Archive</span></button><button type=\"button\" class=\"ds-tool\" aria-label=\"Delete\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M10 11v6\"/><path d=\"M14 11v6\"/><path d=\"M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6\"/><path d=\"M3 6h18\"/><path d=\"M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2\"/></svg></button><span class=\"ds-tool-divider\"></span><button type=\"button\" class=\"ds-tool\" aria-label=\"Remove from Favourites\" aria-pressed=\"true\"><svg class=\"ds-tool-star\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z\"/></svg></button></div>",
+      "css": ".ds-toolbar { box-sizing: border-box; display: flex; height: 48px; align-items: center; padding: 0 12px; border-bottom: 1px solid var(--line); background: var(--surface); } .ds-tool { box-sizing: border-box; display: inline-flex; height: 32px; min-width: 32px; align-items: center; justify-content: center; gap: 6px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text-2); font-family: 'Inter Variable', ui-sans-serif, system-ui, sans-serif; font-size: 14px; line-height: 22px; font-weight: 500; transition: color 150ms cubic-bezier(0.4, 0, 0.2, 1), background-color 150ms cubic-bezier(0.4, 0, 0.2, 1), border-color 150ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-tool:hover { background: var(--hover); color: var(--text); } .ds-tool:active { background: var(--active); } .ds-tool:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 1px; } .ds-tool:disabled { pointer-events: none; opacity: 0.4; } .ds-tool-star { fill: var(--star); color: var(--star); } .ds-tool-divider { width: 1px; height: 20px; margin: 0 4px; background: var(--line-strong); }"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "field",
+      "description": "Single-line input with its label above.",
+      "html": "<div class=\"ds-field-group\"><label class=\"ds-field-label\" for=\"ds-field-name\">Your name</label><input id=\"ds-field-name\" class=\"ds-field\" type=\"text\" placeholder=\"Shown on messages you send\"></div>",
+      "css": ".ds-field-group { width: 280px; font-family: 'Inter Variable', ui-sans-serif, system-ui, sans-serif; font-size: 14px; line-height: 22px; color: var(--text); } .ds-field-label { display: block; margin-bottom: 4px; font-weight: 500; } .ds-field { box-sizing: border-box; width: 100%; height: 32px; padding: 0 10px; border: 1px solid var(--field-line); border-radius: 6px; background: var(--surface); color: var(--text); font-family: 'Inter Variable', ui-sans-serif, system-ui, sans-serif; font-size: 14px; line-height: 22px; transition: color 150ms cubic-bezier(0.4, 0, 0.2, 1), background-color 150ms cubic-bezier(0.4, 0, 0.2, 1), border-color 150ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-field::placeholder { color: var(--text-3); opacity: 1; } .ds-field:hover:not(:disabled) { border-color: var(--text-3); } .ds-field:focus, .ds-field:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; } .ds-field:active { border-color: transparent; } .ds-field:disabled { background: var(--sunken); color: var(--text-3); } .ds-field[aria-invalid='true'] { border-color: var(--danger); }"
+    },
+    {
+      "name": "Sidebar Item",
+      "kind": "nav",
+      "refersTo": "sidebar-item",
+      "description": "A mailbox or category. The current one is neutral, not violet.",
+      "html": "<nav class=\"ds-side\" aria-label=\"Mailboxes\"><button type=\"button\" class=\"ds-side-item\" aria-current=\"page\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><polyline points=\"22 12 16 12 14 15 10 15 8 12 2 12\"/><path d=\"M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11\"/></svg><span class=\"ds-side-name\">Inbox</span><span class=\"ds-side-count\">4</span></button><button type=\"button\" class=\"ds-side-item\"><span class=\"ds-side-lead\"><span class=\"ds-side-dot\"></span></span><span class=\"ds-side-name\">Clients</span><span class=\"ds-side-count\">2</span></button></nav>",
+      "css": ".ds-side { box-sizing: border-box; width: 232px; padding: 12px; background: var(--app); } .ds-side-item { box-sizing: border-box; display: flex; width: 100%; height: 30px; align-items: center; gap: 10px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text-2); text-align: left; font-family: 'Inter Variable', ui-sans-serif, system-ui, sans-serif; font-size: 14px; line-height: 22px; font-weight: 400; transition: color 150ms cubic-bezier(0.4, 0, 0.2, 1), background-color 150ms cubic-bezier(0.4, 0, 0.2, 1), border-color 150ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-side-item:hover, .ds-side-item:active { background: var(--hover); } .ds-side-item[aria-current='page'] { background: var(--active); color: var(--text); font-weight: 500; } .ds-side-item:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 1px; } .ds-side-name { flex: 1; } .ds-side-count { color: var(--text-3); font-size: 13px; line-height: 20px; font-variant-numeric: tabular-nums; } .ds-side-lead { display: grid; width: 16px; height: 16px; place-items: center; } .ds-side-dot { width: 9px; height: 9px; border-radius: 9999px; background: var(--violet); }"
+    },
+    {
+      "name": "Conversation Row",
+      "kind": "custom",
+      "refersTo": "thread-row",
+      "description": "Signature component. Fixed 83px; unread is shown by weight, category by a dot and its name. The dot becomes a checkbox on hover; add ds-row-selected for the open or ticked row.",
+      "html": "<div class=\"ds-row\"><button type=\"button\" class=\"ds-row-hit\" aria-label=\"Unread, Halden Studio, Invoice 2041 is due Friday, Yesterday, in Money, has attachments\"></button><span class=\"ds-row-dot\"></span><button type=\"button\" class=\"ds-row-check\" role=\"checkbox\" aria-checked=\"false\" aria-label=\"Select Invoice 2041 is due Friday\"></button><div class=\"ds-row-line\" aria-hidden=\"true\"><span class=\"ds-row-who\">Halden Studio</span><span class=\"ds-row-meta\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551\"/></svg><time>Yesterday</time></span></div><div class=\"ds-row-subject\" aria-hidden=\"true\">Invoice 2041 is due Friday</div><div class=\"ds-row-line ds-row-small\" aria-hidden=\"true\"><span class=\"ds-row-preview\">Hello Sam, Invoice 2041 for 3,480.00 EUR is attached</span><span>Money</span></div></div>",
+      "css": ".ds-row { position: relative; box-sizing: border-box; width: 380px; height: 83px; padding: 10px 12px 10px 36px; border-bottom: 1px solid var(--line); background: var(--surface); color: var(--text); font-family: 'Inter Variable', ui-sans-serif, system-ui, sans-serif; font-size: 14px; line-height: 22px; transition: color 150ms cubic-bezier(0.4, 0, 0.2, 1), background-color 150ms cubic-bezier(0.4, 0, 0.2, 1), border-color 150ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-row:hover, .ds-row:active { background: var(--hover); } .ds-row.ds-row-selected { background: var(--selected); } .ds-row:hover .ds-row-dot, .ds-row:focus-within .ds-row-dot { opacity: 0; } .ds-row-check { position: absolute; top: 12px; left: 10px; box-sizing: border-box; width: 18px; height: 18px; padding: 0; border: 1px solid var(--field-line); border-radius: 4px; background: var(--surface); opacity: 0; } .ds-row:hover .ds-row-check, .ds-row-check:focus-visible { opacity: 1; } .ds-row-check:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 1px; } .ds-row-hit { position: absolute; inset: 0; padding: 0; border: 0; background: transparent; } .ds-row-hit:focus-visible { outline: 2px solid var(--accent-text); outline-offset: -2px; } .ds-row-dot { position: absolute; top: 16px; left: 13.5px; width: 9px; height: 9px; border-radius: 9999px; background: var(--green); } .ds-row-line { display: flex; align-items: center; gap: 8px; } .ds-row-who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; } .ds-row-meta { display: flex; flex-shrink: 0; align-items: center; gap: 6px; margin-left: auto; color: var(--text-3); font-size: 13px; line-height: 20px; } .ds-row-meta time { color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; } .ds-row-subject { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; } .ds-row-small { gap: 12px; color: var(--text-3); font-size: 13px; line-height: 20px; } .ds-row-preview { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }"
+    },
+    {
+      "name": "Reason Line",
+      "kind": "custom",
+      "refersTo": "category-dot",
+      "description": "Signature component. Says which category a conversation is in, and why.",
+      "html": "<p class=\"ds-reason\"><span class=\"ds-reason-dot\" aria-hidden=\"true\"></span><span>In <button type=\"button\" class=\"ds-reason-name\">Clients</button> because you have replied to this sender 14 times</span></p>",
+      "css": ".ds-reason { display: flex; align-items: baseline; gap: 8px; margin: 0; color: var(--text-2); font-family: 'Inter Variable', ui-sans-serif, system-ui, sans-serif; font-size: 14px; line-height: 22px; } .ds-reason-dot { flex-shrink: 0; width: 9px; height: 9px; border-radius: 9999px; background: var(--violet); transform: translateY(1px); } .ds-reason-name { padding: 0; border: 0; background: transparent; color: var(--text); font: inherit; font-weight: 500; } .ds-reason-name:hover, .ds-reason-name:active { text-decoration: underline; } .ds-reason-name:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 1px; }"
+    },
+    {
+      "name": "Menu",
+      "kind": "custom",
+      "refersTo": "menu",
+      "description": "Floating choices. Hover and keyboard focus share one violet wash; the current choice has a tick.",
+      "html": "<div class=\"ds-menu\" role=\"menu\" aria-label=\"Category\"><button type=\"button\" class=\"ds-menu-item\" role=\"menuitemradio\" aria-checked=\"true\"><span class=\"ds-menu-lead\"><span class=\"ds-menu-dot\" style=\"background: var(--violet)\"></span></span><span class=\"ds-menu-text\">Clients</span><svg class=\"ds-menu-tick\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M20 6 9 17l-5-5\"/></svg></button><button type=\"button\" class=\"ds-menu-item\" role=\"menuitemradio\" aria-checked=\"false\"><span class=\"ds-menu-lead\"><span class=\"ds-menu-dot\" style=\"background: var(--green)\"></span></span><span class=\"ds-menu-text\">Money</span></button></div>",
+      "css": ".ds-menu { box-sizing: border-box; width: 248px; padding: 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); box-shadow: var(--shadow); } .ds-menu-item { box-sizing: border-box; display: flex; width: 100%; min-height: 32px; align-items: center; gap: 10px; padding: 4px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text); text-align: left; font-family: 'Inter Variable', ui-sans-serif, system-ui, sans-serif; font-size: 14px; line-height: 22px; } .ds-menu-item:hover, .ds-menu-item:focus, .ds-menu-item:active { background: var(--selected); } .ds-menu-item:focus-visible { outline: 2px solid var(--accent-text); outline-offset: -2px; } .ds-menu-item:disabled { opacity: 0.45; } .ds-menu-lead { display: grid; width: 16px; height: 16px; place-items: center; } .ds-menu-dot { width: 9px; height: 9px; border-radius: 9999px; } .ds-menu-text { flex: 1; } .ds-menu-tick { color: var(--accent-text); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Sorting Desk",
+    "overview": "Picture a clear desk where the post has already been put in its place. Every pile has a label, the label says why the letter is there, and nothing on the desk asks for attention unless it needs an answer. Sortwren's interface works the same way: cool neutral greys by day and midnight blue by night, hairline rules between things, and a single violet that points to what is selected, what has focus and what to press.\n\nThe form is the familiar three-column mail app, and that is a deliberate choice. Convention does the explaining, so the effort goes into alignment, density, complete states and speed. The bar for finish is Linear and Notion.\n\nLight and dark are two designed themes with their own values, not one theme inverted. In light, the sidebar is slightly darker than the page and floating surfaces are lifted by shadow. Dark is midnight: a near-black blue ground on which surfaces get lighter as they come forward, and floating ones gain a faint light edge.",
+    "keyCharacteristics": [
+      "One accent on a neutral ground, used for meaning and never for mood.",
+      "14px interface text on 32px controls: dense, with a small set of steady heights.",
+      "1px rules and spacing do the grouping.",
+      "Flat at rest. Shadow belongs to things that float.",
+      "Category colour always travels with the category's name.",
+      "The common actions have a key, and the key is shown beside the name."
+    ],
+    "rules": [
+      {
+        "name": "The One Violet Rule",
+        "body": "Violet means selected, focused, or press this. If a new violet element is none of those, it is the wrong colour. Two things sit outside the rule: the brand mark, and the banner that marks the sample mailbox. The current sidebar item is neutral on purpose, so the New message button above it stays the loudest thing in the column.",
+        "section": "colors"
+      },
+      {
+        "name": "The Named Dot Rule",
+        "body": "A category dot never appears without the category's name in the same row, menu item or accessible label. Test: read the screen in greyscale, and every category must still be clear. The colour picker in the category dialog is the exception: its dots are swatches, named by colour in their tooltip and label.",
+        "section": "colors"
+      },
+      {
+        "name": "The Token Rule",
+        "body": "Components use the semantic names and never raw values. There are three exceptions: the white page behind HTML mail, which senders design for; the 35% black behind a dialog; and the arrow in select fields (#808390 in both themes), because an image in CSS cannot read a token.",
+        "section": "colors"
+      },
+      {
+        "name": "The Weight First Rule",
+        "body": "State changes weight and ink, never size. An unread conversation is a 600 sender, a 500 subject and a time in full ink; once read, the same line drops to 400 and the row does not move.",
+        "section": "typography"
+      },
+      {
+        "name": "The Steady Digits Rule",
+        "body": "Times in lists and messages, sidebar and thread counts, and the position in the toolbar use tabular figures (the `time` element or the `tabular` class), so numbers do not shift as they change. Give any new count or time the same treatment.",
+        "section": "typography"
+      },
+      {
+        "name": "The Labels First Rule",
+        "body": "When the reading pane narrows, words go before buttons. The toolbar hides the Category label and the position counter at 760px, all labels at 600px, and only below 480px moves the less common actions into More. These are inner widths of the toolbar, 24px less than the pane. Every action stays reachable at every width.",
+        "section": "layout"
+      },
+      {
+        "name": "The Flat Until It Floats Rule",
+        "body": "If a surface does not cover other content, it has no shadow. A docked reply is part of the page and gets a firm top line; the same composer opened as a window floats and gets the pop shadow.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do check every new screen in both themes. Each token has a light and a dark value, and both are designed.",
+      "Do use the semantic utilities (`bg-surface`, `text-ink-2`, `border-line`) for every colour.",
+      "Do pair colour with words: a category dot with its name, an error border with its reason.",
+      "Do give boxed inputs and other custom form controls the `field-line` border, which keeps 3:1 contrast in both themes.",
+      "Do keep text at `ink-3` or stronger, and at 4.5:1 or better on its background.",
+      "Do add new actions to `src/lib/commands.ts` first, so the toolbar, palette and shortcut sheet agree.",
+      "Do keep controls at 32px and corners at 6px unless this file names another size.",
+      "Do design the empty, loading, failed and disabled states along with the main one. Failures say what happened and offer the next step."
+    ],
+    "donts": [
+      "Don't use decorative shadows. The pop shadow is only for menus, dialogs, toasts, tooltips, suggestions and the floating composer.",
+      "Don't use gradients, glows, glass or background blur anywhere in the interface.",
+      "Don't use Wren Violet for decoration, headings, unread marks or category labels.",
+      "Don't show a category by colour alone.",
+      "Don't put raw hex values in components.",
+      "Don't make a solid red button. Actions that cannot be undone and lose something real use the danger variant and a dialog that explains the result. Actions that can be undone happen at once.",
+      "Don't change text size or row height to show state."
+    ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "11ddfb520ac32f5c1d5d32531df6757e339286205260e738bc1fb00161bb883a"
+  }
+}

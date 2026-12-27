@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { Monitor, Moon, Sun } from '@lucide/vue'
+import { PANES, type Pane } from '@/lib/panes'
+import { usePanes } from '@/stores/panes'
 import { useSettings } from '@/stores/settings'
 import Switch from '../ui/Switch.vue'
 import Row from './Row.vue'
 import Section from './Section.vue'
 
 const s = useSettings()
+const panes = usePanes()
 const themes = [
   ['system', 'System', Monitor],
   ['light', 'Light', Sun],
@@ -15,6 +18,22 @@ const densities = [
   ['comfortable', 'Comfortable'],
   ['compact', 'Compact'],
 ] as const
+/** The same choice as dragging the line beside a column, for anyone who cannot drag. */
+const columns: { pane: Pane; label: string; note?: string; wide: number }[] = [
+  {
+    pane: 'sidebar',
+    label: 'Sidebar width',
+    note: 'You can also drag the line beside a column. Double-click it for the standard width.',
+    wide: 288,
+  },
+  { pane: 'list', label: 'Conversation list width', wide: 480 },
+]
+const sizes = (pane: Pane, wide: number) =>
+  [
+    ['Narrow', PANES[pane].min],
+    ['Standard', null],
+    ['Wide', wide],
+  ] as const
 const seg =
   'inline-flex h-7 items-center gap-1.5 rounded px-3 font-medium text-ink-3 hover:text-ink aria-pressed:bg-raised aria-pressed:text-ink aria-pressed:shadow-xs'
 </script>
@@ -44,6 +63,20 @@ const seg =
           :class="seg"
           :aria-pressed="s.values.density === value"
           @click="s.update({ density: value })"
+        >
+          {{ text }}
+        </button>
+      </div>
+    </Row>
+    <Row v-for="c in columns" :key="c.pane" :label="c.label" :note="c.note">
+      <div class="flex rounded-md bg-sunken p-0.5" role="group" :aria-label="c.label">
+        <button
+          v-for="[text, width] in sizes(c.pane, c.wide)"
+          :key="text"
+          type="button"
+          :class="seg"
+          :aria-pressed="s.values[PANES[c.pane].setting] === width"
+          @click="panes.save(c.pane, width)"
         >
           {{ text }}
         </button>

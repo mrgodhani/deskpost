@@ -43,34 +43,35 @@
   --slate: #687082;
 }
 
+/* Midnight: a deep blue ground that gets lighter as surfaces come forward. */
 [data-theme='dark'] {
   color-scheme: dark;
-  --app: #121316;
-  --surface: #18191d;
-  --raised: #202126;
-  --sunken: #131418;
-  --hover: #212227;
-  --active: #2b2d34;
-  --selected: #27294a;
-  --line: #282a30;
-  --line-strong: #3d4049;
-  --field-line: #70747f;
-  --text: #ececf0;
-  --text-2: #b7b9c4;
-  --text-3: #9497a4;
+  --app: #060a16;
+  --surface: #0a0f1e;
+  --raised: #131a2f;
+  --sunken: #070b18;
+  --hover: #121930;
+  --active: #1c2541;
+  --selected: #262959;
+  --line: #1a2239;
+  --line-strong: #313b5a;
+  --field-line: #6f799d;
+  --text: #e6e9f5;
+  --text-2: #b0b8cf;
+  --text-3: #919ab6;
   --accent: #6266d4;
   --accent-hover: #575bc8;
-  --accent-text: #aeb1f5;
-  --accent-soft: #27294a;
+  --accent-text: #b1b4f8;
+  --accent-soft: #262959;
   --on-accent: #ffffff;
   --danger: #ff8d8f;
-  --danger-soft: #3a1c20;
+  --danger-soft: #341726;
   --warn: #f0bb62;
-  --warn-soft: #352813;
+  --warn-soft: #2d2318;
   --ok: #6fcf97;
-  --ok-soft: #16301f;
+  --ok-soft: #0e2a29;
   --star: #f0b83f;
-  --shadow: 0 12px 36px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(255 255 255 / 0.05);
+  --shadow: 0 12px 36px rgb(2 4 14 / 0.6), 0 0 0 1px rgb(190 200 255 / 0.07);
   --violet: #9d95f2;
   --blue: #6ba4f5;
   --teal: #45bcc0;
@@ -253,6 +254,15 @@
 
 .slide-up {
   animation: slide-up 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* While a column is dragged, the pointer keeps its shape and HTML mail does not catch it. */
+[data-resizing] * {
+  cursor: col-resize !important;
+}
+
+[data-resizing] iframe {
+  pointer-events: none;
 }
 
 /* Leaves room for the macOS window buttons, which sit over the sidebar. */

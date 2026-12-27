@@ -10,6 +10,7 @@ import SettingsView from './components/settings/SettingsView.vue'
 import Shortcuts from './components/settings/Shortcuts.vue'
 import Btn from './components/ui/Btn.vue'
 import Modal from './components/ui/Modal.vue'
+import Splitter from './components/ui/Splitter.vue'
 import Toasts from './components/ui/Toasts.vue'
 import Tooltip from './components/ui/Tooltip.vue'
 import Welcome from './components/Welcome.vue'
@@ -19,6 +20,7 @@ import { readMailto } from './lib/format'
 import { useAi } from './stores/ai'
 import { useCompose } from './stores/compose'
 import { useMail } from './stores/mail'
+import { usePanes } from './stores/panes'
 import { useSettings } from './stores/settings'
 import { useUi } from './stores/ui'
 
@@ -27,6 +29,7 @@ const compose = useCompose()
 const ai = useAi()
 const settings = useSettings()
 const ui = useUi()
+const panes = usePanes()
 const phase = ref<'starting' | 'welcome' | 'ready' | 'failed'>('starting')
 const failure = ref('')
 const sample = ref(false)
@@ -164,16 +167,27 @@ function onKey(event: KeyboardEvent) {
 
 onMounted(() => {
   addEventListener('keydown', onKey)
+  addEventListener('resize', panes.measure)
+  panes.measure()
   void boot()
 })
 onBeforeUnmount(() => {
   removeEventListener('keydown', onKey)
+  removeEventListener('resize', panes.measure)
   stops.forEach((stop) => stop())
 })
 </script>
 
 <template>
-  <div class="flex h-full flex-col" :data-overlay="overlay || undefined">
+  <div
+    class="flex h-full flex-col"
+    :data-overlay="overlay || undefined"
+    :data-resizing="panes.dragging || undefined"
+    :style="{
+      '--sidebar-width': `${panes.widths.sidebar}px`,
+      '--list-width': `${panes.widths.list}px`,
+    }"
+  >
     <div v-if="phase === 'failed'" class="grid h-full place-items-center p-10 text-center">
       <div>
         <h1 class="text-lg font-semibold">Sortwren could not open your mail</h1>
@@ -201,8 +215,13 @@ onBeforeUnmount(() => {
         <SettingsView v-if="ui.screen === 'settings'" />
         <template v-else>
           <Sidebar />
+          <Splitter pane="sidebar" label="Resize sidebar" controls="sidebar" />
           <DraftList v-if="!mail.listPlace" />
-          <template v-else><ThreadList ref="list" /><Reader ref="reader" /></template>
+          <template v-else>
+            <ThreadList ref="list" />
+            <Splitter pane="list" label="Resize conversation list" controls="conversations" />
+            <Reader ref="reader" />
+          </template>
         </template>
       </div>
       <Composer v-if="compose.draft && !compose.docked" />

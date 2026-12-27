@@ -26,9 +26,9 @@ To rebuild every app icon: `pnpm tauri icon brand/icon.svg`. That overwrites `sr
 | Role                       | Light     | Dark      |
 | -------------------------- | --------- | --------- |
 | Accent, for buttons        | `#5b5fc7` | `#6266d4` |
-| Accent, for text and links | `#4a4eb8` | `#aeb1f5` |
-| Text                       | `#1c1d21` | `#ececf0` |
-| Surface                    | `#ffffff` | `#18191d` |
+| Accent, for text and links | `#4a4eb8` | `#b1b4f8` |
+| Text                       | `#1c1d21` | `#e6e9f5` |
+| Surface                    | `#ffffff` | `#0a0f1e` |
 
 Violet marks what is selected, focused or the main action, and nothing else. Category colours always come with their name. The typeface is Inter. `src/styles.css` holds the full set and is the source of truth.
 
