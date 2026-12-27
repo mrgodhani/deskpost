@@ -220,7 +220,12 @@ describe('a window with fewer pixels, as when zoomed in', () => {
 
   it('shows the list or the conversation, with a way back', async () => {
     await start()
+    // Only a list that may shrink scrolls inside the window. There is no layout here to measure.
+    const shrinks = () => region('Conversations').className.includes('min-h-0')
+    expect(shrinks()).toBe(false)
     await size(450)
+    expect(shrinks()).toBe(true)
+    expect(region('Conversations').className).not.toContain('shrink-0')
     expect(shown('Reading pane')).toBe(false)
     await press('j')
     expect(shown('Conversations')).toBe(false)
