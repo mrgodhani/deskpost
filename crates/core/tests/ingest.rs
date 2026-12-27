@@ -354,10 +354,16 @@ fn everything_survives_reopening_and_erasing_starts_over() {
         5,
         "categories are seeded once"
     );
-    store.erase_all().expect("erases");
+    let secrets = ["mail:a", "ai:openai", "mail:a"].map(String::from);
+    store.erase_all(&secrets).expect("erases");
+    store.compact().expect("compacts");
     assert!(store.accounts().expect("lists").is_empty() && search(&store, "zanzibar").is_empty());
     assert_eq!(store.categories().expect("lists").len(), 6);
     assert!(!contains(&decrypted(&path, 1), b"zanzibar"));
+    let noted = || store.secrets_to_delete().expect("lists");
+    assert_eq!(noted(), ["ai:openai", "mail:a"]);
+    store.secret_done("mail:a").expect("saves");
+    assert_eq!(noted(), ["ai:openai"]);
     add_account(&store, "a", ME, MailProvider::Custom);
     ingest_one(&store, mail(1, "anna@client.example", "Hello again"));
 }

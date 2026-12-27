@@ -5,6 +5,7 @@ mod ai;
 mod auth;
 mod commands;
 mod downloads;
+mod erasing;
 mod mailview;
 mod opening;
 mod outbox;

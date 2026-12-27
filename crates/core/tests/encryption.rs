@@ -179,6 +179,27 @@ fn a_file_set_aside_never_replaces_another() {
         assert!(name.starts_with("mail.db.19"), "{name}");
     }
     assert_eq!(names(folder.path()).len(), 3);
+
+    // They are found again by their names, and nothing else is.
+    for other in [
+        "mail.db",
+        "mail.db.new",
+        "mail.db.bak",
+        "mail.db.2026",
+        "mail.db.2026-12-27",
+        "mail.db.2026-12-27-1200 old",
+        "mail.db.2026-12-27-120000-copy",
+        "mail.db.2026-12-27-120000-",
+        "other.db.2026-12-27-120000",
+    ] {
+        std::fs::write(folder.path().join(other), "").unwrap();
+    }
+    let lone = folder.path().join("mail.db.2026-12-27-120000-3");
+    std::fs::write(folder.path().join("mail.db.2026-12-27-120000-3-wal"), "").unwrap();
+    let mut expected: Vec<_> = kept.into_iter().map(|(file, _)| file).collect();
+    expected.push(lone);
+    expected.sort();
+    assert_eq!(Store::files_set_aside(&path).unwrap(), expected);
 }
 
 /// A log without its database would be lost when the next one is made.

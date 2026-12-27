@@ -4,7 +4,7 @@ use sortwren_core::model::*;
 
 use super::{Memory, app};
 use crate::state::lock;
-use crate::vault::{Vault, ai_key, mail_key};
+use crate::vault::{Vault, mail_key};
 
 #[tokio::test]
 async fn long_secrets_are_split_for_windows_and_come_back_whole() {
@@ -54,27 +54,4 @@ async fn removing_an_account_removes_its_password_first() {
     assert!(lock(&app.core.workers).is_empty());
     assert!(app.secrets.names().is_empty());
     assert!(app.core.store.accounts().unwrap().is_empty());
-}
-
-#[tokio::test]
-async fn erasing_removes_mail_and_every_secret() {
-    let app = app();
-    for name in [mail_key("a"), ai_key(AiProvider::Openai)] {
-        app.core.vault.set(name, Secret("s".into())).await.unwrap();
-    }
-    super::receive(&app.core, 1, "Hello", None);
-    app.core.erase_all().await.unwrap();
-    assert!(app.secrets.names().is_empty());
-    assert!(app.core.store.accounts().unwrap().is_empty());
-}
-
-#[tokio::test]
-async fn erasing_says_when_a_secret_could_not_be_removed() {
-    let app = app();
-    app.secrets.locked.store(true, Ordering::SeqCst);
-    assert!(app.core.erase_all().await.is_err());
-    assert!(
-        app.core.store.accounts().unwrap().is_empty(),
-        "mail is gone"
-    );
 }

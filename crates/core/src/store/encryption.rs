@@ -216,7 +216,99 @@ fn rename(from: &Path, to: &Path) -> Result<()> {
     }
 }
 
-/// How far a conversion is, for the tests that cut it off.
+impl Store {
+    /// The file that is open, or nothing for a database in memory.
+    pub fn path(&self) -> Option<PathBuf> {
+        file_of(&self.lock())
+    }
+
+    /// Moves everything into a new file with this key, which then takes the
+    /// place of the one that is open. The old key opens nothing here after it.
+    pub fn change_key(&self, key: &FileKey) -> Result<()> {
+        self.move_to(key, &|_| {})
+    }
+
+    fn move_to(&self, key: &FileKey, reached: &dyn Fn(Step)) -> Result<()> {
+        // Held until the new file is open, so nobody notices the change.
+        let mut connection = self.lock();
+        let path = file_of(&connection).ok_or_else(super::cannot_open)?;
+        let new = Store::unfinished(&path);
+        Store::remove(&new)?;
+        let copied = copy_to(&connection, &new, key, reached).and_then(|()| close_log(&connection));
+        if let Err(error) = copied {
+            Store::remove(&new)?;
+            return Err(error);
+        }
+        // Windows does not replace a file that is open.
+        let old = std::mem::replace(&mut *connection, super::in_memory()?);
+        if let Err((old, error)) = old.close() {
+            *connection = old;
+            Store::remove(&new)?;
+            return Err(error.into());
+        }
+        reached(Step::LogClosed);
+        // If one of these fails, nothing is open until the next start. That
+        // finds either file whole.
+        put_in_place(&new, &path)?;
+        reached(Step::InPlace);
+        *connection = Self::prepare(unlock(&path, key)?)?;
+        Ok(())
+    }
+
+    /// The files that `set_aside` made beside this database.
+    pub fn files_set_aside(path: &Path) -> Result<Vec<PathBuf>> {
+        let (Some(folder), Some(name)) = (path.parent(), path.file_name()) else {
+            return Ok(Vec::new());
+        };
+        let start = format!("{}.", name.to_string_lossy());
+        let mut found = Vec::new();
+        for entry in std::fs::read_dir(folder).map_err(file_error)? {
+            let name = entry.map_err(file_error)?.file_name();
+            let Some(name) = name.to_str() else { continue };
+            let end = COMPANIONS.iter().find(|end| name.ends_with(*end));
+            // Also a log whose database is gone.
+            let file = name.strip_suffix(end.unwrap_or(&"")).unwrap_or(name);
+            if file.strip_prefix(&start).is_some_and(is_time) {
+                found.push(folder.join(file));
+            }
+        }
+        found.sort();
+        found.dedup();
+        Ok(found)
+    }
+}
+
+/// Whether this is what `set_aside` adds to a name. A copy that the user made
+/// and named is not.
+fn is_time(text: &str) -> bool {
+    let like = |text: &str, pattern: &str| {
+        text.len() == pattern.len()
+            && text
+                .bytes()
+                .zip(pattern.bytes())
+                .all(|(byte, pattern)| match pattern {
+                    b'0' => byte.is_ascii_digit(),
+                    _ => byte == pattern,
+                })
+    };
+    let Some((time, count)) = text.split_at_checked(17) else {
+        return false;
+    };
+    let count = count.is_empty()
+        || count
+            .strip_prefix('-')
+            .is_some_and(|n| !n.is_empty() && n.bytes().all(|byte| byte.is_ascii_digit()));
+    like(time, "0000-00-00-000000") && count
+}
+
+fn file_of(connection: &Connection) -> Option<PathBuf> {
+    connection
+        .path()
+        .filter(|path| !path.is_empty())
+        .map(PathBuf::from)
+}
+
+/// How far a new file is, for the tests that cut it off.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Step {
     Started,
@@ -251,20 +343,26 @@ fn encrypted_copy(path: &Path, new: &Path, key: &FileKey, reached: &dyn Fn(Step)
     original.execute_batch("PRAGMA locking_mode = EXCLUSIVE; PRAGMA temp_store = MEMORY;")?;
     // If this fails, closing leaves the original and its log as they are.
     original.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, true)?;
-    let version = super::known_version(&original)?;
-
-    make_private(new)?;
-    attach(&original, new, key)?;
-    reached(Step::Started);
-    copy(&original).map_err(|error| match error.code.as_str() {
+    copy_to(&original, new, key, reached).map_err(|error| match error.code.as_str() {
         "disk_full" => no_room(path),
         _ => error,
     })?;
-    original.execute_batch(&format!("PRAGMA {COPY}.user_version = {version}"))?;
-    if contents(&original, "main")? != contents(&original, COPY)? {
-        return Err(incomplete());
-    }
-    original.execute_batch(&format!("DETACH DATABASE {COPY}"))?;
+    original.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, false)?;
+    close_log(&original)?;
+    close(original)?;
+    reached(Step::LogClosed);
+    Ok(())
+}
+
+/// Makes a complete and checked copy at `new`, encrypted with `key`.
+fn copy_to(original: &Connection, new: &Path, key: &FileKey, reached: &dyn Fn(Step)) -> Result<()> {
+    let version = super::known_version(original)?;
+    make_private(new)?;
+    attach(original, new, key)?;
+    let copied = fill_copy(original, version, reached);
+    let detached = original.execute_batch(&format!("DETACH DATABASE {COPY}"));
+    copied?;
+    detached?;
     reached(Step::Copied);
 
     let copy = unlock(new, key)?;
@@ -274,16 +372,30 @@ fn encrypted_copy(path: &Path, new: &Path, key: &FileKey, reached: &dyn Fn(Step)
         return Err(incomplete());
     }
     reached(Step::Checked);
-
-    // The log would otherwise stay behind, and be taken for the new file's.
-    original.set_db_config(DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE, false)?;
-    let mode: String = original.query_row("PRAGMA journal_mode = DELETE", [], |row| row.get(0))?;
-    if mode != "delete" {
-        return Err(incomplete());
-    }
-    close(original)?;
-    reached(Step::LogClosed);
     Ok(())
+}
+
+fn fill_copy(original: &Connection, version: usize, reached: &dyn Fn(Step)) -> Result<()> {
+    reached(Step::Started);
+    copy(original)?;
+    original.execute_batch(&format!("PRAGMA {COPY}.user_version = {version}"))?;
+    if contents(original, "main")? == contents(original, COPY)? {
+        Ok(())
+    } else {
+        Err(incomplete())
+    }
+}
+
+/// Moves what is in the log into the file. The log would otherwise stay
+/// behind, and be taken for that of the file that comes next.
+fn close_log(connection: &Connection) -> Result<()> {
+    let mode: String =
+        connection.query_row("PRAGMA journal_mode = DELETE", [], |row| row.get(0))?;
+    if mode == "delete" {
+        Ok(())
+    } else {
+        Err(incomplete())
+    }
 }
 
 /// The name of the encrypted copy while both are open.
