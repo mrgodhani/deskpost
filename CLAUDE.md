@@ -35,7 +35,7 @@ cargo test --workspace
 ## Layout
 
 - `crates/core`: model, store, search, sorting rules, HTML sanitising. No network.
-- `crates/mail`: IMAP, SMTP, OAuth, message parsing and building.
+- `crates/mail`: IMAP, SMTP, message parsing and building.
 - `crates/ai`: provider requests and redaction.
 - `src-tauri`: commands, credential store, sync, outbox, AI consent gate.
 - `src`: Vue interface. Makes no network requests of its own.

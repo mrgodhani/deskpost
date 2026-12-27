@@ -18,11 +18,8 @@ env:
   RUST_VERSION: 1.100.1
   # aws-lc-sys needs NASM on Windows x64, which the runner does not have.
   AWS_LC_SYS_PREBUILT_NASM: 1
-  # Built into the app, so they are not secret from its users. See docs/release.md.
+  # Built into the app, so it is not secret from its users. See docs/release.md.
   VITE_SUPPORT_EMAIL: ${{ vars.SUPPORT_EMAIL }}
-  SORTWREN_GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
-  SORTWREN_GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
-  SORTWREN_MICROSOFT_CLIENT_ID: ${{ vars.MICROSOFT_CLIENT_ID }}
 
 # Release jobs use no build caches, so a poisoned cache cannot reach users.
 jobs:

@@ -58,7 +58,7 @@
     "publisher": "REPLACE ME: legal publisher name",
     "category": "Productivity",
     "shortDescription": "Private sorting for all your email",
-    "longDescription": "Sortwren is a desktop mail app that sorts, reads and answers mail from any IMAP and SMTP account. Mail is kept in a database on your computer. AI is optional and uses your own provider key.",
+    "longDescription": "Sortwren is a desktop mail app that sorts, reads and answers mail. It works with Gmail, iCloud, Yahoo, AOL, Fastmail, Proton, Zoho, GMX and other providers that let mail apps sign in with a password over IMAP and SMTP. Outlook.com and Microsoft 365 mailboxes cannot be connected. Mail is kept in a database on your computer. AI is optional and uses your own provider key.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

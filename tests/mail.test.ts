@@ -733,7 +733,7 @@ describe('starting', () => {
     expect(() => control('Leave')).toThrow('No control named Leave')
     const answers = await Promise.all([
       api.addAccount({} as AccountInput).catch((error) => error),
-      api.addOauthAccount('google', '', '').catch((error) => error),
+      api.testAccount({} as AccountInput).catch((error) => error),
       api.setAiKey('openai', 'key'),
     ])
     for (const { message } of answers) {

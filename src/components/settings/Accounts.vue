@@ -141,9 +141,7 @@ async function remove() {
               <dt class="text-ink-3">Outgoing</dt>
               <dd>{{ a.smtp.host }}, port {{ a.smtp.port }}</dd>
               <dt class="text-ink-3">Sign-in</dt>
-              <dd>
-                {{ a.auth === 'oauth' ? 'Browser sign-in' : 'Password in your credential store' }}
-              </dd>
+              <dd>Password in your credential store</dd>
             </dl>
             <Btn variant="danger" class="mt-5" @click="removing = a">Remove account</Btn>
           </div>
@@ -152,7 +150,8 @@ async function remove() {
       <div v-else class="border-y border-line py-12 text-center">
         <p class="font-medium">No accounts yet</p>
         <p class="mt-1 text-ink-3">
-          Gmail, Outlook, iCloud, Yahoo, Fastmail, Proton and any IMAP provider.
+          Gmail, iCloud, Yahoo, AOL, Fastmail, Proton, Zoho, GMX and others that accept a password
+          over IMAP.
         </p>
       </div>
     </Section>

@@ -1,19 +1,8 @@
 // Mirrors crates/core/src/model.rs. Times are Unix milliseconds.
 
 export type MailProvider =
-  | 'gmail'
-  | 'outlook'
-  | 'icloud'
-  | 'yahoo'
-  | 'aol'
-  | 'fastmail'
-  | 'proton'
-  | 'zoho'
-  | 'gmx'
-  | 'custom'
+  'gmail' | 'icloud' | 'yahoo' | 'aol' | 'fastmail' | 'proton' | 'zoho' | 'gmx' | 'custom'
 export type TlsMode = 'implicit' | 'starttls' | 'loopback'
-export type AuthKind = 'password' | 'oauth'
-export type OauthProvider = 'google' | 'microsoft'
 
 export interface ServerConfig {
   host: string
@@ -27,7 +16,6 @@ export interface Account {
   email: string
   displayName: string
   username: string
-  auth: AuthKind
   imap: ServerConfig
   smtp: ServerConfig
   signature: string
@@ -56,21 +44,11 @@ export interface ProviderPreset {
   name: string
   imap: ServerConfig | null
   smtp: ServerConfig | null
-  /** In order of preference. */
-  signIn: SignInMethod[]
-}
-
-export interface SignInMethod {
-  auth: AuthKind
+  /** What the person needs before connecting. */
   instructions: string
   /** Where the password for this app is made. `name` is what the provider calls the page. */
   passwordPage: { name: string; url: string } | null
   helpUrl: string | null
-}
-
-export interface OauthStatus {
-  google: boolean
-  microsoft: boolean
 }
 
 export interface CheckResult {

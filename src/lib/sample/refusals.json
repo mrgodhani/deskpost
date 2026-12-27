@@ -10,8 +10,6 @@
   "imap.zoho.com": "Zoho did not accept this sign-in. Check that IMAP is switched on in Zoho Mail settings, and use an application-specific password if you have two-factor authentication.",
   "mail.gmx.com": "GMX did not accept this sign-in. Check that POP3 & IMAP access is switched on in GMX settings, and use an app-specific password if you have two-factor authentication.",
   "mail.gmx.net": "GMX did not accept this sign-in. Check that POP3 & IMAP access is switched on in GMX settings, and use an app-specific password if you have two-factor authentication.",
-  "outlook.office365.com": "Microsoft no longer accepts passwords here. Remove this account and add it again with Sign in with Microsoft.",
-  "smtp-mail.outlook.com": "Microsoft no longer accepts passwords here. Remove this account and add it again with Sign in with Microsoft.",
   "smtp.aol.com": "AOL did not accept this password. Create an app password in your AOL account security settings and paste that instead of your normal password.",
   "smtp.fastmail.com": "Fastmail did not accept this password. Create an app password in Settings, Privacy & Security, and paste that instead of your normal password. Basic plans do not include IMAP.",
   "smtp.gmail.com": "Google did not accept this password. Your normal Google password does not work here: turn on 2-Step Verification, create an app password in your Google Account, and paste that instead.",

@@ -34,22 +34,20 @@ describe('desktop backend', () => {
     invoke.mockClear()
     await desktopBackend.messageFrame(7, false)
     await desktopBackend.setAiKey('openai', 'k')
-    await desktopBackend.addOauthAccount('google', 'a@b.example', 'A')
-    await desktopBackend.setOauthClient('google', 'id', 'secret')
+    await desktopBackend.updateAccount('a', { displayName: 'A' })
     expect(invoke.mock.calls).toEqual([
       ['message_frame', { id: 7, allowRemote: false }],
       ['ai_key_set', { provider: 'openai', key: 'k' }],
-      ['account_add_oauth', { provider: 'google', email: 'a@b.example', displayName: 'A' }],
-      ['oauth_client_set', { provider: 'google', clientId: 'id', clientSecret: 'secret' }],
+      ['account_update', { id: 'a', patch: { displayName: 'A' } }],
     ])
   })
   it('asks for the servers of an address, with or without a provider', async () => {
     invoke.mockClear()
     await desktopBackend.accountPresetFor('a@gmx.de', null)
-    await desktopBackend.accountPresetFor('a@okafor.example', 'outlook')
+    await desktopBackend.accountPresetFor('a@okafor.example', 'gmail')
     expect(invoke.mock.calls).toEqual([
       ['account_preset_for', { email: 'a@gmx.de', provider: null }],
-      ['account_preset_for', { email: 'a@okafor.example', provider: 'outlook' }],
+      ['account_preset_for', { email: 'a@okafor.example', provider: 'gmail' }],
     ])
   })
   it('lets a Rust error through and unwraps event payloads', async () => {

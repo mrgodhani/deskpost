@@ -15,45 +15,12 @@ macOS 13.3 is the minimum because it is the first version whose built-in WebKit 
 ## What only the owner can do
 
 - [ ] **Publisher name.** Replace `REPLACE ME: legal publisher name` in `src-tauri/tauri.conf.json`. It must differ from "Sortwren", or the Store rejects it. The release workflow stops until this is done.
-- [ ] **Privacy policy.** Have `docs/privacy.md` reviewed by a lawyer, fill in its placeholders and host it at a public HTTPS address. Google and the Microsoft Store both need the link.
+- [ ] **Privacy policy.** Have `docs/privacy.md` reviewed by a lawyer, fill in its placeholders and host it at a public HTTPS address. The Microsoft Store needs the link.
 - [ ] **Apple.** Join the Apple Developer Program (US$99 a year). The Account Holder must create the Developer ID Application certificate.
 - [ ] **Partner Center.** Open an account at <https://storedeveloper.microsoft.com>. There is no registration fee. An individual account cannot be changed to a company account later. Microsoft directs freelancers and developers distributing in the course of a trade to a company account. Reserve the name "Sortwren".
 - [ ] **Windows signing.** Needed for the website installer and the Store EXE, not for the Store MSIX. The workflow supports Azure Artifact Signing. Public certificates are limited to organisations in listed countries and to individuals in the United States or Canada. Identity checks take 1 to 30 business days or longer. Certificates issued by other authorities since June 2023 keep the key on hardware, so they need a different `signCommand`.
-- [ ] **Google sign-in.** See below.
-- [ ] **Microsoft sign-in.** See below.
 - [ ] **Legal reading of the Gemini terms.** They allow only paid services for users in the EEA, Switzerland and the UK, describe the API as "not for consumer use", and bar apps likely to be used by under-18s. Whether that covers an app where each user brings a key is not stated.
 - [ ] **Download site.** Still undecided in `PRODUCT.md`. The app is free and under the MIT licence (`LICENSE`).
-
-### Google OAuth
-
-1. Create a Google Cloud project and an OAuth client of type **Desktop app**.
-2. Set up the consent screen with the scope `https://mail.google.com/`, the app home page and the privacy policy.
-3. Submit for restricted-scope verification.
-
-What to expect:
-
-- The scope is **restricted**, so verification is required. Google estimates six weeks and does not guarantee it.
-- **Google may refuse it.** Its FAQ says an IMAP app should request this scope only if it needs to delete mail permanently, bypassing Trash. Otherwise it must use the Gmail API with narrower scopes. Sortwren has "delete forever", so explain and demonstrate it in the submission. A refusal would mean building a Gmail API transport.
-- A yearly security assessment (CASA) applies to apps that reach restricted data "from or through a third-party server". Sortwren has no server, but Google publishes no clear exemption for local apps. Ask Google in writing. Google charges nothing. Independent assessors set their own prices.
-- Until it is verified, the app shows a warning screen and is capped at 100 new users in total. In "Testing" status, refresh tokens expire after 7 days.
-- Gmail data must never train or improve general AI models. Transfers to an AI provider need user consent for a visible feature, and the policy asks for protection against prompt injection.
-- App passwords work without any of this for accounts that allow them.
-
-### Microsoft OAuth
-
-1. Register an app in Microsoft Entra that accepts work, school and personal accounts.
-2. Under **Mobile and desktop applications**, add the redirect `http://localhost`. To use `http://127.0.0.1`, edit the app manifest, because the portal does not accept it. Do not create a client secret.
-3. Add the delegated permissions `IMAP.AccessAsUser.All`, `SMTP.Send` and `offline_access`.
-4. Complete publisher verification. It is free, but needs a verified Partner Program account and a domain that is not `onmicrosoft.com`.
-
-What to expect:
-
-- Many work and school tenants, including new ones by default, require **an administrator to approve** mail access for apps Microsoft has not listed. Publisher verification does not remove this.
-- Personal Outlook.com accounts are not affected by that rule. Their owners must first turn on IMAP in Outlook.com settings.
-
-In the Google Cloud project, also enable the Gmail API: Sortwren asks it for the address that signed in.
-
-Client IDs are not secrets, and are built into a release (see "Set up GitHub"). Without them, Sortwren asks each user to enter their own.
 
 ## Set up GitHub
 
@@ -73,13 +40,7 @@ Add these **secrets**. Set all of a group or none. With none, signing is skipped
 
 Add these **variables** for the MSIX, copied exactly from Partner Center > Product identity: `MSIX_IDENTITY_NAME`, `MSIX_PUBLISHER` (starts with `CN=`) and `MSIX_PUBLISHER_DISPLAY_NAME`.
 
-Add these to the **repository**, not to the environment, because every build reads them. They end up inside the app, so anyone who has the app can read them.
-
-| Kind     | Name                                      | Value                                                                      |
-| -------- | ----------------------------------------- | -------------------------------------------------------------------------- |
-| Variable | `GOOGLE_CLIENT_ID`, `MICROSOFT_CLIENT_ID` | The registrations for browser sign-in                                      |
-| Secret   | `GOOGLE_CLIENT_SECRET`                    | Issued by Google with the client ID                                        |
-| Variable | `SUPPORT_EMAIL`                           | Receives reports about AI answers. Microsoft Store policy 11.16 requires it |
+Add the variable `SUPPORT_EMAIL` to the **repository**, not to the environment, because every build reads it. It receives reports about AI answers, which Microsoft Store policy 11.16 requires. It ends up inside the app, so anyone who has the app can read it.
 
 ## Make a release
 
@@ -161,7 +122,7 @@ To test without a certificate, turn on Developer Mode, run the script, then:
 Add-AppxPackage -Register target/release/bundle/msix/layout/AppxManifest.xml
 ```
 
-Check that a password survives a restart, sign-in through the browser returns to the app, notifications appear, attachments open and save, a second launch focuses the first window, and upgrading keeps the database. Then run the Windows App Certification Kit.
+Check that a password survives a restart, notifications appear, attachments open and save, a second launch focuses the first window, and upgrading keeps the database. Then run the Windows App Certification Kit.
 
 ### Submission checklist
 
@@ -188,15 +149,14 @@ Use the downloaded release file on a clean machine, with a test account that hol
 1. Install. No security warning appears on macOS. On Windows the publisher name is correct, though SmartScreen may warn until the certificate builds a reputation.
 2. Open the app. The window appears, resizes to 900 by 600 and follows light and dark mode.
 3. Add an account with an app password. Quit and reopen. The account still connects.
-4. Sign in with Google and Microsoft, if configured.
-5. Read an HTML message. Remote images are blocked, and "load images" shows them. A link opens in the browser, not in the app.
-6. Send a message with an attachment to yourself. It arrives once and opens correctly. Undo send works.
-7. Archive, undo, then delete. The server shows the same state.
-8. Go offline. Synced mail still opens and search still works. Reconnect. Queued changes reach the server.
-9. Ask for a summary. The preview names the provider and shows the text, and nothing is sent before you confirm. The AI log lists the request.
-10. Receive mail in the background. A notification appears.
-11. Install over the previous version. Accounts, mail and settings are kept.
-12. Remove the account. Its password is gone from the system's credential store.
+4. Read an HTML message. Remote images are blocked, and "load images" shows them. A link opens in the browser, not in the app.
+5. Send a message with an attachment to yourself. It arrives once and opens correctly. Undo send works.
+6. Archive, undo, then delete. The server shows the same state.
+7. Go offline. Synced mail still opens and search still works. Reconnect. Queued changes reach the server.
+8. Ask for a summary. The preview names the provider and shows the text, and nothing is sent before you confirm. The AI log lists the request.
+9. Receive mail in the background. A notification appears.
+10. Install over the previous version. Accounts, mail and settings are kept.
+11. Remove the account. Its password is gone from the system's credential store.
 
 ## Rollback
 
@@ -205,5 +165,5 @@ Installed copies cannot be recalled, so the fix is always a newer version.
 1. **Stop new installs.** On GitHub, mark the release as a pre-release or return it to draft. In Partner Center, submit the previous package again, or make the product unavailable. This does not change what people already have.
 2. **Do not tell people to reinstall an older version** if the bad release changed the database. An older app may not open a newer one. Check `PRAGMA user_version` in both versions first.
 3. **Release a fix.** Revert the change on `main`, raise the version and tag it. The Store only updates to a higher version. Never move a tag or replace a published file.
-4. **If a credential leaked**, revoke it first: the Apple certificate or API key, the Azure client secret, or the OAuth client. Revoking a Developer ID certificate can stop people installing or opening apps already signed with it, so check with Apple first.
+4. **If a credential leaked**, revoke it first: the Apple certificate or API key, or the Azure client secret. Revoking a Developer ID certificate can stop people installing or opening apps already signed with it, so check with Apple first.
 5. Say what failed, what is safe and what to do next in the release notes.

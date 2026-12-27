@@ -44,23 +44,6 @@ pub async fn account_add(core: Shared<'_>, input: AccountInput) -> Answer<Accoun
     core.add_account(input).await
 }
 
-#[tauri::command]
-pub async fn account_add_oauth(
-    app: AppHandle,
-    core: Shared<'_>,
-    provider: OauthProvider,
-    email: String,
-    display_name: String,
-) -> Answer<Account> {
-    core.add_oauth_account(provider, &email, &display_name, |url| open(&app, url))
-        .await
-}
-
-#[tauri::command(async)]
-pub fn account_oauth_cancel(core: Shared<'_>) {
-    core.cancel_sign_in();
-}
-
 #[tauri::command(async)]
 pub fn account_update(core: Shared<'_>, id: String, patch: AccountPatch) -> Answer<Account> {
     core.store.patch_account(&id, &patch)
@@ -72,22 +55,6 @@ pub async fn account_remove(core: Shared<'_>, id: String) -> Answer<()> {
     core.emit(Event::MailChanged);
     core.emit(Event::OutboxChanged);
     Ok(())
-}
-
-#[tauri::command]
-pub async fn oauth_status(core: Shared<'_>) -> Answer<OauthStatus> {
-    core.oauth_status().await
-}
-
-#[tauri::command]
-pub async fn oauth_client_set(
-    core: Shared<'_>,
-    provider: OauthProvider,
-    client_id: Option<String>,
-    client_secret: Option<Secret>,
-) -> Answer<OauthStatus> {
-    core.set_oauth_client(provider, client_id, client_secret)
-        .await
 }
 
 #[tauri::command(async)]

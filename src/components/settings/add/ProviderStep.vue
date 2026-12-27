@@ -1,20 +1,15 @@
 <script setup lang="ts">
 import { Mail } from '@lucide/vue'
-import type { OauthStatus, ProviderPreset } from '@/lib/types'
-import { BROWSER, passwordName } from './providers'
+import type { ProviderPreset } from '@/lib/types'
+import { passwordName } from './providers'
 
-const props = defineProps<{ presets: ProviderPreset[]; oauth: OauthStatus }>()
+defineProps<{ presets: ProviderPreset[] }>()
 const emit = defineEmits<{ choose: [preset: ProviderPreset] }>()
 
-/** What it takes to connect with this copy of the app. */
-function needs({ provider, signIn }: ProviderPreset) {
+/** What it takes to connect. */
+function needs({ provider }: ProviderPreset) {
   if (provider === 'custom') return 'Server settings'
   if (provider === 'proton') return 'Needs Bridge'
-  const browser = BROWSER[provider]
-  const password = signIn.some((way) => way.auth === 'password')
-  if (browser && props.oauth[browser])
-    return password ? 'Browser sign-in or app password' : 'Browser sign-in'
-  if (!password) return 'Not available yet'
   return passwordName(provider).startsWith('App') ? 'App password' : 'Password'
 }
 </script>

@@ -3,15 +3,11 @@ import { ArrowLeft } from '@lucide/vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, watch } from 'vue'
 import { toAppError, useBackend } from '@/lib/api'
 import { addressIn } from '@/lib/format'
-import type { AuthKind, OauthStatus, ProviderPreset } from '@/lib/types'
+import type { ProviderPreset } from '@/lib/types'
 import { useMail } from '@/stores/mail'
 import { useUi } from '@/stores/ui'
-import Btn from '../ui/Btn.vue'
 import AddressStep from './add/AddressStep.vue'
-import BrowserStep from './add/BrowserStep.vue'
-import OwnRegistration from './add/OwnRegistration.vue'
 import PasswordStep from './add/PasswordStep.vue'
-import { BROWSER } from './add/providers'
 import ProviderStep from './add/ProviderStep.vue'
 
 /** `first`: on first run, where there is nothing to go back to. */
@@ -22,7 +18,6 @@ const ui = useUi()
 const id = useId()
 
 const presets = ref<ProviderPreset[]>([])
-const oauth = ref<OauthStatus>({ google: false, microsoft: false })
 const step = ref<'address' | 'provider' | 'sign-in'>('address')
 const email = ref('')
 const name = ref('')
@@ -33,27 +28,13 @@ const preset = shallowRef<ProviderPreset | null>(null)
 const recognised = ref(false)
 /** The address is known, so the sign-in does not ask for it. */
 const settled = ref(false)
-const wanted = ref<AuthKind | null>(null)
 const busy = ref(false)
 const error = ref('')
 const root = ref<HTMLElement>()
+const addressStep = ref<InstanceType<typeof AddressStep>>()
 let turn = 0
 let gone = false
 
-const browser = computed(() => (preset.value && BROWSER[preset.value.provider]) || null)
-const registered = computed(() => !!browser.value && oauth.value[browser.value])
-const way = computed(() => {
-  const ways = preset.value?.signIn ?? []
-  const auth = wanted.value ?? (registered.value ? 'oauth' : 'password')
-  return ways.find((w) => w.auth === auth) ?? ways[0]
-})
-const other = computed(() =>
-  registered.value ? preset.value?.signIn.find((w) => w !== way.value) : undefined,
-)
-/** Changes with everything that puts other controls on the page. */
-const page = computed(() =>
-  step.value === 'sign-in' ? `${way.value?.auth} ${registered.value}` : step.value,
-)
 const title = computed(() => {
   if (step.value === 'address') return 'Add an account'
   if (step.value === 'provider')
@@ -77,20 +58,15 @@ async function focusStart() {
   // Typing replaces the address that was there.
   if (start instanceof HTMLInputElement) start.select()
 }
-watch(page, focusStart)
+watch(step, focusStart)
 
 onMounted(async () => {
   void focusStart()
-  const failed = (e: unknown) => void (error.value = toAppError(e).message)
-  // Apart, so that the providers are listed even if saved sign-ins cannot be read.
-  await Promise.all([
-    useBackend()
-      .presets()
-      .then((list) => (presets.value = list), failed),
-    useBackend()
-      .oauthStatus()
-      .then((status) => (oauth.value = status), failed),
-  ])
+  try {
+    presets.value = await useBackend().presets()
+  } catch (e) {
+    error.value = toAppError(e).message
+  }
 })
 onBeforeUnmount(() => (gone = true))
 
@@ -119,12 +95,13 @@ async function signInTo(address: string | null, chosen?: ProviderPreset) {
     preset.value = found
     recognised.value = !chosen
     settled.value = !!address
-    wanted.value = null
     show('sign-in')
   } catch (e) {
     if (mine !== turn) return
     busy.value = false
-    error.value = toAppError(e).message
+    const { message } = toAppError(e)
+    if (address && step.value === 'address') addressStep.value?.refuse(address, message)
+    else error.value = message
   }
 }
 
@@ -148,16 +125,11 @@ function finish(address: string) {
   if (gone) mail.loadBasics().catch(ui.reportError)
   else emit('done', address)
 }
-
-function saved(status: OauthStatus) {
-  oauth.value = status
-  wanted.value = null
-}
 </script>
 
 <template>
   <!-- A new element for each page, so that its name is read out when the focus gets there. -->
-  <div :key="page" ref="root" role="group" :aria-labelledby="`${id}-title`">
+  <div :key="step" ref="root" role="group" :aria-labelledby="`${id}-title`">
     <button
       v-if="!first || step !== 'address'"
       type="button"
@@ -171,6 +143,7 @@ function saved(status: OauthStatus) {
 
     <AddressStep
       v-if="step === 'address'"
+      ref="addressStep"
       v-model:email="email"
       class="mt-5"
       :busy="busy"
@@ -180,57 +153,21 @@ function saved(status: OauthStatus) {
     />
     <template v-else-if="step === 'provider'">
       <p v-if="unknown" class="mt-1 max-w-[62ch] text-ink-2">
-        Companies often use Google or Microsoft. If you are not sure, ask whoever set up your email.
+        Companies often use Google. Mailboxes at Microsoft 365 cannot be connected. If you are not
+        sure, ask whoever set up your email.
       </p>
-      <ProviderStep class="mt-4" :presets="presets" :oauth="oauth" @choose="choose" />
+      <ProviderStep class="mt-4" :presets="presets" @choose="choose" />
     </template>
-    <template v-else-if="preset && way">
+    <template v-else-if="preset">
       <p v-if="settled" class="mt-1 text-ink-2">
         <span class="selectable wrap-anywhere">{{ email }}</span>
         <button type="button" class="link ml-2" @click="show('address')">Change</button>
       </p>
       <PasswordStep
-        v-if="way.auth === 'password'"
         v-model:email="email"
         v-model:name="name"
         class="mt-5"
-        v-bind="{ preset, way, settled, finish }"
-      />
-      <BrowserStep
-        v-else-if="browser && registered"
-        v-model:email="email"
-        v-model:name="name"
-        class="mt-5"
-        :provider="browser"
-        v-bind="{ way, settled, finish }"
-      />
-      <div v-else class="mt-5 max-w-[62ch]">
-        <p class="font-medium">This copy of Sortwren cannot sign in to Microsoft yet</p>
-        <p class="mt-1 text-ink-2">
-          Microsoft accepts no passwords from mail apps, so there is no other way to connect this
-          account for now.
-        </p>
-        <Btn variant="primary" class="mt-4" data-start @click="show('address')"
-          >Use another address</Btn
-        >
-      </div>
-      <button
-        v-if="other"
-        type="button"
-        class="mt-5 block font-medium text-accent-ink hover:underline"
-        @click="wanted = other.auth"
-      >
-        {{
-          other.auth === 'password'
-            ? 'Use an app password instead'
-            : 'Sign in with the browser instead'
-        }}
-      </button>
-      <OwnRegistration
-        v-else-if="browser && !registered"
-        class="mt-8"
-        :provider="browser"
-        @saved="saved"
+        v-bind="{ preset, settled, finish }"
       />
     </template>
     <p v-if="error" class="mt-4 max-w-[62ch] text-danger" role="alert">{{ error }}</p>

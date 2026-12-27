@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Backend } from '@/lib/api'
+import { createSampleBackend } from '@/lib/sample/backend'
+import microsoft from '@/lib/sample/microsoft.json'
 import type { Account, AccountInput } from '@/lib/types'
 import { useMail } from '@/stores/mail'
 import { useUi } from '@/stores/ui'
@@ -8,22 +10,18 @@ import { click, control, fill, settle, start, text } from './helpers'
 const ok = { ok: true, message: 'Connected' }
 const no = { ok: false, message: 'The server refused the password.' }
 const failed = (message: string) => ({ code: 'test', message, retryable: false })
-const both = { google: true, microsoft: true }
 
 /** Accepts every account, and remembers it as the store does. */
 function provider<R extends Partial<Backend>>(replace?: R) {
   const added: Account[] = []
-  const add = (input: Partial<AccountInput>, auth: Account['auth']): Account => {
+  const add = (input: AccountInput): Account => {
     const account = {
       id: `a${added.length}`,
-      provider: 'custom',
-      username: input.email,
       signature: '',
       aiAutoSort: false,
       aiAutoSortProvider: null,
       createdAt: 0,
       ...input,
-      auth,
     } as Account
     added.push(account)
     return account
@@ -31,10 +29,7 @@ function provider<R extends Partial<Backend>>(replace?: R) {
   return {
     accounts: vi.fn(async () => [...added]),
     testAccount: vi.fn<Backend['testAccount']>(async () => ({ imap: ok, smtp: ok })),
-    addAccount: vi.fn<Backend['addAccount']>(async (input) => add(input, 'password')),
-    addOauthAccount: vi.fn<Backend['addOauthAccount']>(async (_, email, displayName) =>
-      add({ email, displayName }, 'oauth'),
-    ),
+    addAccount: vi.fn<Backend['addAccount']>(async (input) => add(input)),
     openExternal: vi.fn(async () => {}),
     ...replace,
   }
@@ -144,7 +139,7 @@ describe('the provider', () => {
     await open()
     await give('sam@okafor.example')
     expect(heading()).toBe('Who provides okafor.example?')
-    expect(text()).toContain('Companies often use Google or Microsoft.')
+    expect(text()).toContain('Companies often use Google.')
     await click(/Fastmail/)
     expect(text()).toContain('sam@okafor.example')
     none('Email address')
@@ -163,6 +158,7 @@ describe('the provider', () => {
     await fill('App-specific password', 'secret')
     await click('Connect')
     expect(text()).toContain('Enter a full address')
+    expect(focused()).toBe(control('Email address').element)
     expect(api.testAccount).not.toHaveBeenCalled()
     await fill('Email address', 'Sam <sam@me.com>')
     await click('Connect')
@@ -175,19 +171,13 @@ describe('the provider', () => {
     await click(/iCloud Mail/)
     expect(value('Email address')).toBe('sam@')
   })
-  it('says what each one needs in this copy of the app', async () => {
+  it('says what each one needs', async () => {
     await open()
     await click('Choose a provider')
     expect(row('Gmail')).toMatch(/App password$/)
-    expect(row('Outlook')).toMatch(/Not available yet$/)
+    expect(row('GMX')).toMatch(/Password$/)
     expect(row('Proton')).toMatch(/Needs Bridge$/)
     expect(row('Other')).toMatch(/Server settings$/)
-  })
-  it('offers browser sign-in where the app is registered', async () => {
-    await open({ oauthStatus: async () => both })
-    await click('Choose a provider')
-    expect(row('Gmail')).toMatch(/Browser sign-in or app password$/)
-    expect(row('Outlook')).toMatch(/Browser sign-in$/)
   })
   it('chosen far down the list opens its page at the top', async () => {
     await open()
@@ -277,129 +267,204 @@ describe('an app password', () => {
     expect(control('IMAP server')).toBeTruthy()
     none('Server settings')
   })
-  it('is not used any more once the person has gone back', async () => {
-    let answer = () => {}
-    const api = await open({
-      testAccount: () => new Promise((done) => (answer = () => done({ imap: ok, smtp: ok }))),
-    })
+  it('that could not be checked says why, and can be tried again', async () => {
+    const testAccount = vi.fn<Backend['testAccount']>(async () => ({ imap: ok, smtp: ok }))
+    testAccount.mockRejectedValueOnce(failed('No connection.'))
+    const api = await open({ testAccount })
     await give('sam@icloud.com')
     await fill('App-specific password', 'secret')
     await click('Connect')
-    await click('Back')
-    answer()
-    await settle()
+    expect(document.querySelector('[role=alert]')!.textContent).toBe('No connection.')
+    expect(focused()).toBe(control('App-specific password').element)
     expect(api.addAccount).not.toHaveBeenCalled()
-  })
-})
-
-describe('signing in with the browser', () => {
-  it('comes first for Gmail, with an app password as the other way', async () => {
-    const api = await open({ oauthStatus: async () => both })
-    await give('sam@gmail.com')
-    expect(focused()).toBe(control('Sign in with Google').element)
-    expect(text()).toContain('Sortwren never sees your password.')
-    expect(text()).not.toContain('2-Step Verification')
-    await click('Use an app password instead')
-    expect(text()).toContain('2-Step Verification must be on')
-    expect(focused()).toBe(control('App password').element)
-    await click('Sign in with the browser instead')
-    await click('Sign in with Google')
-    expect(api.addOauthAccount).toHaveBeenCalledWith('google', 'sam@gmail.com', 'sam')
+    await click('Connect')
+    expect(sent(api.addAccount).password).toBe('secret')
     expect(useMail().accounts).toHaveLength(1)
   })
-  it('tells first what Outlook needs, and has no other way', async () => {
-    await open({ oauthStatus: async () => both })
-    await give('sam@outlook.com')
-    expect(text()).toContain('turn on IMAP in Settings')
-    none('Use an app password instead')
-    expect(control('Sign in with Microsoft')).toBeTruthy()
-  })
-  it('asks for an address when none was given', async () => {
-    const api = await open({ oauthStatus: async () => both })
-    await click('Choose a provider')
-    await click(/Outlook/)
-    await click('Sign in with Microsoft')
-    expect(api.addOauthAccount).not.toHaveBeenCalled()
-    expect(focused()).toBe(control('Email address').element)
-    await fill('Email address', 'sam@okafor.example')
-    await click('Sign in with Microsoft')
-    expect(api.addOauthAccount).toHaveBeenCalledWith('microsoft', 'sam@okafor.example', 'sam')
-  })
-  it.each(['Cancel', 'Back', 'Change'])('ends without a message on %s', async (way) => {
-    let cancel: (error: unknown) => void = () => {}
-    const cancelOauth = vi.fn(async () => cancel({ code: 'oauth_cancelled', message: 'Ended.' }))
-    await open({
-      oauthStatus: async () => both,
-      addOauthAccount: () => new Promise((_, reject) => (cancel = reject)),
-      cancelOauth,
+  describe.each(['Back', 'Change'])('is not used any more after %s', (way) => {
+    it.each([
+      ['accepted', () => Promise.resolve({ imap: ok, smtp: ok })],
+      ['refused', () => Promise.resolve({ imap: no, smtp: no })],
+      ['not checked', () => Promise.reject(failed('No connection.'))],
+    ])('also when it is %s then', async (_, outcome) => {
+      let answer = () => {}
+      const api = await open({
+        testAccount: () =>
+          new Promise<void>((done) => (answer = done)).then<Awaited<ReturnType<typeof outcome>>>(
+            outcome,
+          ),
+      })
+      await give('sam@icloud.com')
+      await fill('App-specific password', 'secret')
+      await click('Connect')
+      expect(text()).toContain('Checking the connection')
+      await click(way)
+      answer()
+      await settle()
+      expect(api.addAccount).not.toHaveBeenCalled()
+      expect(text()).not.toMatch(/No connection|refused the password/)
+      expect(focused()).toBe(control('Email address').element)
     })
-    await give('sam@gmail.com')
-    await click('Sign in with Google')
-    expect(text()).toContain('Waiting for your browser')
-    expect(focused()).toBe(control('Cancel').element)
-    await click(way)
-    expect(cancelOauth).toHaveBeenCalledOnce()
-    expect(text()).not.toContain('Ended.')
-    expect(focused()).toBe(
-      control(way === 'Cancel' ? 'Sign in with Google' : 'Email address').element,
-    )
-  })
-  it('that fails says why and can be tried again', async () => {
-    await open({
-      oauthStatus: async () => both,
-      addOauthAccount: () => Promise.reject({ code: 'oauth', message: 'Google said no.' }),
-    })
-    await give('sam@gmail.com')
-    await click('Sign in with Google')
-    expect(document.querySelector('[role=alert]')!.textContent).toContain('Google said no.')
-    expect(focused()).toBe(control('Sign in with Google').element)
   })
 })
 
-describe('a copy of the app without registrations', () => {
-  it('goes straight to the app password for Gmail', async () => {
+/** Mail arrives after connecting, and a late answer to it would end up in the next test. */
+const quiet: Partial<Backend> = { on: async () => () => {} }
+/** The two places that add an account, with servers that answer as in the sample mailbox. */
+describe.each([
+  ['on first run', async () => (await start(quiet, { empty: true })).api],
+  [
+    'in Settings',
+    async () => {
+      const api = createSampleBackend(Date.now(), { empty: true })
+      const server = { host: 'imap.fastmail.com', port: 993, tls: 'implicit' } as const
+      await api.addAccount({
+        provider: 'fastmail',
+        email: 'ada@quill.example',
+        displayName: 'Ada',
+        username: '',
+        password: 'made-up',
+        imap: server,
+        smtp: server,
+      })
+      await start({ ...api, ...quiet })
+      useUi().openSettings('accounts')
+      await settle()
+      await click('Add account')
+      return api
+    },
+  ],
+])('one way to sign in, %s', (_, open) => {
+  const say = (el: Element) => el.textContent!.replace(/\s+/g, ' ').trim()
+  const title = () => say(document.querySelector('[role=group] :is(h1, h2)')!)
+
+  it('leads from a Gmail address to its app password in one click', async () => {
     await open()
-    await give('sam@gmail.com')
-    expect(control('App password')).toBeTruthy()
-    expect(text()).not.toMatch(/browser|client ID/i)
+    await fill('Email address', 'sam@gmail.com')
+    await click('Continue')
+    expect(title()).toBe('Connect Gmail')
+    expect(focused()).toBe(control('App password').element)
+    expect(text()).toContain('2-Step Verification must be on')
     expect(text()).toContain('Google may not offer one')
+    expect(text()).not.toMatch(/browser|client ID|instead/i)
   })
-  it('says that Outlook is not possible yet, and offers another address', async () => {
+  it.each(['sam@outlook.com', 'sam@hotmail.co.uk', 'sam@live.com.au', 'sam@msn.com'])(
+    'stops %s at its field, and says why',
+    async (address) => {
+      const api = await open()
+      const before = await api.accounts()
+      await fill('Email address', address)
+      const field = control('Email address')
+      // There before it is filled, so that a screen reader reads out what arrives in it.
+      const problem = document.getElementById(field.attributes('aria-describedby')!.split(' ')[0]!)!
+      expect(problem.getAttribute('role')).toBe('alert')
+      expect(say(problem)).toBe('')
+      const next = control('Continue')
+      ;(next.element as HTMLElement).focus()
+      await click('Continue')
+      expect(say(problem)).toBe(microsoft.address.message)
+      expect(problem.isConnected).toBe(true)
+      expect(text().split(microsoft.address.message)).toHaveLength(2)
+      expect(field.attributes('aria-invalid')).toBe('true')
+      expect(focused()).toBe(field.element)
+      expect(value('Email address')).toBe(address)
+      expect(next.attributes('disabled')).toBeUndefined()
+      expect(document.querySelector('input[type=password]')).toBeNull()
+      expect(await api.accounts()).toEqual(before)
+    },
+  )
+  it('goes on once the address is another one', async () => {
+    const api = await open()
+    const before = await api.accounts()
+    await give('sam@outlook.com')
+    await fill('Email address', 'sam@fastmail.com')
+    expect(text()).not.toContain(microsoft.address.message)
+    expect(control('Email address').attributes('aria-invalid')).toBe('false')
+    await enter('Email address')
+    await fill('App password', 'secret')
+    await click('Connect')
+    const added = (await api.accounts()).slice(before.length)
+    expect(added.map((a) => a.email)).toEqual(['sam@fastmail.com'])
+  })
+  it('says so again when the same address is given again', async () => {
     await open()
     await give('sam@outlook.com')
-    expect(text()).toContain('This copy of Sortwren cannot sign in to Microsoft yet')
-    expect(text()).toContain('accepts no passwords from mail apps')
-    expect(text()).not.toMatch(/client ID/i)
-    expect(focused()).toBe(control('Use another address').element)
-    await click('Use another address')
+    await enter('Email address')
+    expect(text()).toContain(microsoft.address.message)
     expect(focused()).toBe(control('Email address').element)
   })
-  it.each([
-    ['google', 'sam@gmail.com', 'Google', 'shh'],
-    ['microsoft', 'sam@outlook.com', 'Microsoft', null],
-  ] as const)('takes a registration for %s of your own', async (id, address, brand, secret) => {
-    const setOauthClient = vi.fn(async () => ({ google: false, microsoft: false, [id]: true }))
-    await open({ setOauthClient })
-    await give(address)
-    await click('Use your own registration')
-    await fill(`${brand} OAuth client ID`, 'client-1')
-    if (secret) {
-      expect(control('Save registration').attributes('disabled')).toBeDefined()
-      await fill('Google client secret', secret)
-    }
-    await click('Save registration')
-    expect(setOauthClient).toHaveBeenCalledWith(id, 'client-1', secret)
-    expect(focused()).toBe(control(`Sign in with ${brand}`).element)
+  it('asks for no password either when a provider is chosen for the address', async () => {
+    await open()
+    await fill('Email address', 'sam@outlook.com')
+    await click('Choose a provider')
+    await click(/^Other/)
+    expect(say(document.querySelector('[role=alert]')!)).toBe(microsoft.address.message)
+    expect(document.querySelector('input[type=password]')).toBeNull()
+    await click('Back')
+    expect(value('Email address')).toBe('sam@outlook.com')
   })
-  it('says why a registration was not saved', async () => {
-    await open({ setOauthClient: () => Promise.reject(failed('The keychain is locked.')) })
-    await give('sam@outlook.com')
-    await click('Use your own registration')
-    await fill('Microsoft OAuth client ID', 'client-1')
-    await click('Save registration')
-    expect(text()).toContain('The keychain is locked.')
-    expect(value('Microsoft OAuth client ID')).toBe('client-1')
+  it('stops at the address too when the provider was chosen before it', async () => {
+    const api = await open()
+    const before = await api.accounts()
+    await click('Choose a provider')
+    await click(/Yahoo Mail/)
+    const alerts = () => [...document.querySelectorAll('[role=alert]')].map(say).filter(Boolean)
+    const field = control('Email address')
+    await fill('Email address', 'sam@outlook.com')
+    ;(control('App password').element as HTMLElement).focus()
+    await settle()
+    // Said as soon as the field is left, and the person can still go where they want.
+    expect(alerts()).toEqual([microsoft.address.message])
+    expect(field.attributes('aria-invalid')).toBe('true')
+    expect(focused()).toBe(control('App password').element)
+
+    await fill('App password', 'secret')
+    await click('Connect')
+    expect(alerts()).toEqual([microsoft.address.message])
+    expect(field.element.parentElement!.textContent).toContain(microsoft.address.message)
+    expect(focused()).toBe(field.element)
+    expect(await api.accounts()).toEqual(before)
+
+    await fill('Email address', 'sam@yahoo.com')
+    expect(alerts()).toEqual([])
+    await click('Connect')
+    const added = (await api.accounts()).slice(before.length)
+    expect(added.map((a) => a.email)).toEqual(['sam@yahoo.com'])
   })
+  it('says who often provides the address of a company, and who cannot', async () => {
+    await open()
+    await give('sam@okafor.example')
+    expect(title()).toBe('Who provides okafor.example?')
+    expect([...document.querySelectorAll('[role=group] p')].map(say)).toEqual([
+      'Companies often use Google. Mailboxes at Microsoft 365 cannot be connected. If you are not sure, ask whoever set up your email.',
+    ])
+  })
+  it('offers nine providers, none of them Microsoft', async () => {
+    await open()
+    await click('Choose a provider')
+    const rows = [...document.querySelectorAll('[role=group] li button')].map(say)
+    expect(rows).toHaveLength(9)
+    expect(rows.join()).not.toMatch(/outlook|microsoft|not available/i)
+  })
+  it.each(['IMAP server', 'SMTP server'])(
+    'refuses a Microsoft %s typed by hand, and saves nothing',
+    async (server) => {
+      const api = await open()
+      const before = await api.accounts()
+      await give('sam@okafor.example')
+      await click(/^Other/)
+      await fill('IMAP server', 'imap.okafor.example')
+      await fill('SMTP server', 'smtp.okafor.example')
+      await fill(server, 'outlook.office365.com')
+      await fill('Password', 'secret')
+      await click('Connect')
+      expect([...document.querySelectorAll('[role=alert]')].map(say).filter(Boolean)).toEqual([
+        microsoft.server.message,
+      ])
+      expect(focused()).toBe(control('Password').element)
+      expect(await api.accounts()).toEqual(before)
+    },
+  )
 })
 
 describe('after connecting', () => {

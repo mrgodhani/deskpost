@@ -1,7 +1,7 @@
 import type { Backend } from '../api'
 import type * as T from '../types'
 import { SAMPLE_THREADS } from './mail'
-import { presetFor } from './presets'
+import { refuseMicrosoft } from './presets'
 import refusals from './refusals.json'
 import { clone, fail } from './shared'
 
@@ -43,15 +43,7 @@ interface Mailbox {
 }
 
 /** The calls that add an account. The full mailbox refuses them. */
-export type AddingAccounts = Pick<
-  Backend,
-  | 'testAccount'
-  | 'addAccount'
-  | 'addOauthAccount'
-  | 'cancelOauth'
-  | 'oauthStatus'
-  | 'setOauthClient'
->
+export type AddingAccounts = Pick<Backend, 'testAccount' | 'addAccount'>
 
 interface FirstRun {
   adding: AddingAccounts
@@ -60,13 +52,11 @@ interface FirstRun {
 }
 
 /**
- * Plays connecting an account, and the mail that follows. No server is asked, and neither passwords
- * nor client IDs are kept. `pace` is the time in milliseconds that one step takes.
+ * Plays connecting an account, and the mail that follows. No server is asked, and no password is
+ * kept. `pace` is the time in milliseconds that one step takes.
  */
 export function createFirstRun(mailbox: Mailbox, pace: number): FirstRun {
   const arriving = new Map<string, AbortController>()
-  const registered: T.OauthStatus = { google: false, microsoft: false }
-  let signIn: AbortController | null = null
 
   /** Waits for some steps. False when it was stopped meanwhile. */
   async function wait(steps: number, { signal }: AbortController) {
@@ -96,11 +86,8 @@ export function createFirstRun(mailbox: Mailbox, pace: number): FirstRun {
   }
 
   /** Adds the account and returns. Its mail arrives afterwards. */
-  function connect(
-    given: Pick<T.Account, 'provider' | 'auth' | 'imap' | 'smtp'>,
-    typed: { email: string; displayName: string; username?: string },
-  ): T.Account {
-    const email = typed.email.trim()
+  function connect(input: T.AccountInput): T.Account {
+    const email = input.email.trim()
     const others = mailbox.accounts()
     if (others.some((a) => a.email.toLowerCase() === email.toLowerCase()))
       fail(
@@ -109,13 +96,12 @@ export function createFirstRun(mailbox: Mailbox, pace: number): FirstRun {
       )
     const account: T.Account = {
       id: mailbox.newId(),
-      provider: given.provider,
+      provider: input.provider,
       email,
-      displayName: typed.displayName.trim(),
-      username: typed.username?.trim() || email,
-      auth: given.auth,
-      imap: clone(given.imap),
-      smtp: clone(given.smtp),
+      displayName: input.displayName.trim(),
+      username: input.username.trim() || email,
+      imap: clone(input.imap),
+      smtp: clone(input.smtp),
       signature: '',
       aiAutoSort: false,
       aiAutoSortProvider: null,
@@ -128,7 +114,8 @@ export function createFirstRun(mailbox: Mailbox, pace: number): FirstRun {
   }
 
   const adding: AddingAccounts = {
-    testAccount: async ({ password, imap, smtp }) => {
+    testAccount: async ({ email, password, imap, smtp }) => {
+      refuseMicrosoft(email, [imap.host, smtp.host])
       await wait(1, new AbortController())
       const check = (host: string, purpose: string): T.CheckResult =>
         password === REFUSED
@@ -137,32 +124,9 @@ export function createFirstRun(mailbox: Mailbox, pace: number): FirstRun {
       return { imap: check(imap.host, 'receive'), smtp: check(smtp.host, 'send') }
     },
     addAccount: async (input) => {
+      refuseMicrosoft(input.email, [input.imap.host, input.smtp.host])
       if (input.password === REFUSED) fail('sign_in_failed', refusal(input.imap.host))
-      return connect({ ...input, auth: 'password' }, input)
-    },
-    addOauthAccount: async (provider, email, displayName) => {
-      if (!registered[provider])
-        fail(
-          'oauth_not_set_up',
-          'This copy of Sortwren is not registered with that provider yet. Add a client ID, or use an app password.',
-        )
-      // A second attempt replaces a first one left open in the browser.
-      signIn?.abort()
-      const attempt = (signIn = new AbortController())
-      if (!(await wait(4, attempt)))
-        fail('oauth_cancelled', 'Sign-in was cancelled. Nothing was changed.')
-      const preset = presetFor(email, provider === 'google' ? 'gmail' : 'outlook')
-      const { imap, smtp } = preset as { imap: T.ServerConfig; smtp: T.ServerConfig }
-      return connect(
-        { provider: preset.provider, auth: 'oauth', imap, smtp },
-        { email, displayName },
-      )
-    },
-    cancelOauth: async () => signIn?.abort(),
-    oauthStatus: async () => ({ ...registered }),
-    setOauthClient: async (provider, clientId) => {
-      registered[provider] = !!clientId?.trim()
-      return { ...registered }
+      return connect(input)
     },
   }
 

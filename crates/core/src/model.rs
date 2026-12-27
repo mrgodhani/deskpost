@@ -11,7 +11,7 @@ pub type ThreadId = i64;
 pub type MessageId = i64;
 pub type Millis = i64;
 
-/// A password, token or API key held in memory. Deliberately not `Serialize`.
+/// A password or API key held in memory. Deliberately not `Serialize`.
 #[derive(Clone, Deserialize)]
 #[serde(transparent)]
 pub struct Secret(pub String);
@@ -28,7 +28,6 @@ impl std::fmt::Debug for Secret {
 #[serde(rename_all = "lowercase")]
 pub enum MailProvider {
     Gmail,
-    Outlook,
     Icloud,
     Yahoo,
     Aol,
@@ -59,15 +58,6 @@ pub struct ServerConfig {
     pub tls: TlsMode,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum AuthKind {
-    /// Account password or app password.
-    Password,
-    /// XOAUTH2 with tokens obtained in the system browser.
-    Oauth,
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Account {
@@ -76,7 +66,6 @@ pub struct Account {
     pub email: String,
     pub display_name: String,
     pub username: String,
-    pub auth: AuthKind,
     pub imap: ServerConfig,
     pub smtp: ServerConfig,
     pub signature: String,
@@ -117,15 +106,6 @@ pub struct ProviderPreset {
     pub name: String,
     pub imap: Option<ServerConfig>,
     pub smtp: Option<ServerConfig>,
-    /// In order of preference.
-    pub sign_in: Vec<SignInMethod>,
-}
-
-/// One way to sign in to a provider, and what it takes.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SignInMethod {
-    pub auth: AuthKind,
     /// A few plain sentences: what the user needs before connecting.
     pub instructions: String,
     /// Where the password for this app is made, if the provider has a page for it.
@@ -139,20 +119,6 @@ pub struct PasswordPage {
     /// What the provider calls it, as in "Open Apple Account".
     pub name: String,
     pub url: String,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum OauthProvider {
-    Google,
-    Microsoft,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct OauthStatus {
-    pub google: bool,
-    pub microsoft: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]

@@ -1,11 +1,4 @@
-import type { MailProvider, OauthProvider } from '@/lib/types'
-
-/** Who signs people in in the browser, for the providers that offer it. */
-export const BROWSER: Partial<Record<MailProvider, OauthProvider>> = {
-  gmail: 'google',
-  outlook: 'microsoft',
-}
-export const BRAND: Record<OauthProvider, string> = { google: 'Google', microsoft: 'Microsoft' }
+import type { MailProvider } from '@/lib/types'
 
 /** What the provider calls the password that a mail app needs. */
 const PASSWORDS: Partial<Record<MailProvider, string>> = {

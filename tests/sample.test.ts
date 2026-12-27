@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Backend } from '@/lib/api'
 import { createSampleBackend } from '@/lib/sample/backend'
 import { FACTS, SAMPLE_THREADS } from '@/lib/sample/mail'
+import microsoft from '@/lib/sample/microsoft.json'
 import type { AccountInput, View } from '@/lib/types'
 import { start, text } from './helpers'
 
@@ -128,6 +129,29 @@ describe('the first run on sample mail', () => {
     expect(await api.accounts()).toEqual([])
   })
 
+  it.each(microsoft.domains)('has no servers for an address at %s', async (domain) => {
+    for (const api of [firstRun(0), createSampleBackend()])
+      for (const provider of [null, 'custom'] as const)
+        await expect(api.accountPresetFor(` Ada@${domain.toUpperCase()} `, provider)).rejects.toBe(
+          microsoft.address,
+        )
+  })
+
+  it.each([
+    ['address', { email: ' Ada@Outlook.com ' }],
+    ...microsoft.servers.flatMap((host) => [
+      ['server', { imap: { ...INPUT.imap, host } }] as const,
+      ['server', { smtp: { ...INPUT.smtp, host: ` ${host.toUpperCase()} ` } }] as const,
+    ]),
+  ] as const)('refuses a Microsoft %s before all else: %o', async (what, change) => {
+    const api = firstRun()
+    // Neither the password nor the time a server takes comes into it.
+    const input = { ...INPUT, password: 'refused', ...change }
+    await expect(api.testAccount(input)).rejects.toBe(microsoft[what])
+    await expect(api.addAccount(input)).rejects.toBe(microsoft[what])
+    expect(await api.accounts()).toEqual([])
+  })
+
   it('adds the account at once, as typed but for the password', async () => {
     const api = firstRun()
     const account = await api.addAccount(INPUT)
@@ -137,7 +161,6 @@ describe('the first run on sample mail', () => {
       email: 'ada@quill.example',
       displayName: 'Ada Quill',
       username: 'ada@quill.example',
-      auth: 'password',
       imap: INPUT.imap,
       smtp: INPUT.smtp,
       signature: '',
@@ -269,69 +292,6 @@ describe('the first run on sample mail', () => {
     expect(await list(api)).toHaveLength(subjects('inbox').length)
   })
 
-  it('signs in with the browser once the provider is registered', async () => {
-    const api = firstRun()
-    const signIn = () => api.addOauthAccount('google', ' ada@quill.example ', 'Ada Quill')
-    await expect(signIn()).rejects.toMatchObject({ code: 'oauth_not_set_up' })
-    const registered = await api.setOauthClient('google', 'made-up id', 'made-up secret')
-    expect(registered).toEqual({ google: true, microsoft: false })
-    expect(await api.oauthStatus()).toEqual(registered)
-
-    const waiting = signIn()
-    await turns(3)
-    expect(await api.accounts()).toEqual([])
-    await turns(1)
-    const account = await waiting
-    expect(account).toMatchObject({
-      provider: 'gmail',
-      email: 'ada@quill.example',
-      username: 'ada@quill.example',
-      auth: 'oauth',
-      imap: { host: 'imap.gmail.com' },
-      smtp: { host: 'smtp.gmail.com' },
-    })
-    await turns(9)
-    expect(await list(api)).toHaveLength(subjects('inbox').length)
-    expect(await states(api)).toEqual([['idle', true]])
-
-    const again = expect(signIn()).rejects.toMatchObject({ code: 'account_exists' })
-    await turns(4)
-    await again
-    expect(await api.setOauthClient('google', null, null)).toEqual({
-      google: false,
-      microsoft: false,
-    })
-  })
-
-  describe('giving up browser sign-in', () => {
-    const cancelled = {
-      code: 'oauth_cancelled',
-      message: 'Sign-in was cancelled. Nothing was changed.',
-      retryable: false,
-    }
-    const microsoft = async (pace?: number) => {
-      const api = firstRun(pace)
-      await api.setOauthClient('microsoft', 'made-up id', null)
-      return { api, signIn: () => api.addOauthAccount('microsoft', 'ada@outlook.com', 'Ada') }
-    }
-    it.each([PACE, 0])('ends the wait at once, at pace %i', async (pace) => {
-      const { api, signIn } = await microsoft(pace)
-      const refused = expect(signIn()).rejects.toEqual(cancelled)
-      await api.cancelOauth()
-      await refused
-      expect(vi.getTimerCount()).toBe(0)
-      expect(await api.accounts()).toEqual([])
-    })
-    it('happens to a first attempt when a second one starts', async () => {
-      const { api, signIn } = await microsoft()
-      const first = expect(signIn()).rejects.toEqual(cancelled)
-      const second = signIn()
-      await first
-      await turns(4)
-      expect(await api.accounts()).toEqual([await second])
-    })
-  })
-
   it('fills the inbox of the app while a person looks on', async () => {
     const api = firstRun()
     await api.addAccount(INPUT)
@@ -347,14 +307,8 @@ describe('the first run on sample mail', () => {
 
   it('is for a new person only: the full mailbox connects to nothing', async () => {
     const api = createSampleBackend()
-    for (const call of [
-      api.testAccount(INPUT),
-      api.addAccount(INPUT),
-      api.addOauthAccount('google', 'ada@quill.example', 'Ada'),
-      api.setOauthClient('google', 'made-up id', null),
-    ])
+    for (const call of [api.testAccount(INPUT), api.addAccount(INPUT)])
       await expect(call).rejects.toMatchObject({ code: 'sample' })
     expect(await api.accounts()).toHaveLength(2)
-    expect(await api.oauthStatus()).toEqual({ google: false, microsoft: false })
   })
 })

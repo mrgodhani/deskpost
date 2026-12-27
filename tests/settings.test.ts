@@ -325,7 +325,6 @@ describe('accounts', () => {
     email: 'ada@lovelace.example',
     displayName: 'Ada',
     username: 'ada@lovelace.example',
-    auth: 'password',
     imap: { host: 'imap.lovelace.example', port: 993, tls: 'implicit' },
     smtp: { host: 'smtp.lovelace.example', port: 465, tls: 'implicit' },
     signature: '',
@@ -357,29 +356,24 @@ describe('accounts', () => {
       expect.objectContaining({ email: account.email, password: 'app-password' }),
     )
   })
-  it('lists the providers even when saved sign-ins cannot be read', async () => {
-    await start({ oauthStatus: () => Promise.reject({ ...refused, message: 'Locked.' }) })
+  it('takes an address even when the providers cannot be listed', async () => {
+    await start({ presets: () => Promise.reject({ ...refused, message: 'Locked.' }) })
     await show('accounts')
     await click('Add account')
     expect(text()).toContain('Locked.')
-    await click('Choose a provider')
-    await click(/^.?Fastmail/)
+    await fill('Email address', 'sam@fastmail.com')
+    await click('Continue')
     expect(text()).not.toContain('Locked.')
-    expect(control('Email address')).toBeTruthy()
+    expect(control('App password')).toBeTruthy()
   })
-  it('explains only the way to sign in that is chosen', async () => {
+  it('explains how to sign in, and opens the page of the provider', async () => {
     const openExternal = vi.fn(async () => {})
-    await start({ oauthStatus: async () => ({ google: true, microsoft: true }), openExternal })
+    await start({ openExternal })
     await show('accounts')
     await click('Add account')
     await click('Choose a provider')
     await click(/Gmail or Google Workspace/)
-    expect(text()).toContain('Sign in with Google in your browser')
-    expect(text()).not.toContain('2-Step Verification')
-    expect(() => control('Open Google Account')).toThrow()
-    await click('Use an app password instead')
     expect(text()).toContain('2-Step Verification must be on')
-    expect(text()).not.toContain('in your browser')
     await click('Open Google Account')
     expect(openExternal).toHaveBeenCalledWith('https://myaccount.google.com/apppasswords')
   })
@@ -487,67 +481,42 @@ describe('accounts', () => {
       expect(testAccount).not.toHaveBeenCalled()
     })
   })
-  it('asks for a client ID when browser sign-in is not registered', async () => {
-    const setOauthClient = vi.fn(async () => ({ google: false, microsoft: true }))
-    await start({ setOauthClient })
+  it('asks for an address before it connects, and passes it on', async () => {
+    const ok = { ok: true, message: 'Connected' }
+    const testAccount = vi.fn(async () => ({ imap: ok, smtp: ok }))
+    const addAccount = vi.fn(async () => account)
+    await start({ testAccount, addAccount })
     await show('accounts')
     await click('Add account')
     await click('Choose a provider')
-    await click(/Outlook or Microsoft 365/)
-    await click('Use your own registration')
-    await fill('Microsoft OAuth client ID', 'client-1')
-    await click('Save registration')
-    expect(setOauthClient).toHaveBeenCalledWith('microsoft', 'client-1', null)
-    expect(text()).toContain('Sign in with Microsoft')
-  })
-  it('saves the secret that Google needs together with the client ID', async () => {
-    const setOauthClient = vi.fn(async () => ({ google: true, microsoft: false }))
-    await start({ setOauthClient })
-    await show('accounts')
-    await click('Add account')
-    await click('Choose a provider')
-    await click(/Gmail/)
-    await click('Use your own registration')
-    await fill('Google OAuth client ID', 'client-2')
-    expect(control('Save registration').attributes('disabled')).toBeDefined()
-    await fill('Google client secret', 'shh')
-    await click('Save registration')
-    expect(setOauthClient).toHaveBeenCalledWith('google', 'client-2', 'shh')
-  })
-  it('asks for an address before browser sign-in and passes it on', async () => {
-    const addOauthAccount = vi.fn(async () => account)
-    await start({ oauthStatus: async () => ({ google: true, microsoft: true }), addOauthAccount })
-    await show('accounts')
-    await click('Add account')
-    await click('Choose a provider')
-    await click(/Outlook or Microsoft 365/)
-    await click('Sign in with Microsoft')
-    expect(addOauthAccount).not.toHaveBeenCalled()
+    await click(/Gmail or Google Workspace/)
+    await fill('App password', 'app-password')
+    await click('Connect')
+    expect(testAccount).not.toHaveBeenCalled()
     expect(text()).toContain('Enter a full address')
     await fill('Email address', 'sam@contoso.example')
-    await click('Sign in with Microsoft')
-    expect(addOauthAccount).toHaveBeenCalledWith('microsoft', 'sam@contoso.example', 'sam')
-  })
-  it('stays quiet when the person cancels browser sign-in', async () => {
-    let cancel: (e: unknown) => void = () => {}
-    const cancelOauth = vi.fn(async () =>
-      cancel({ code: 'oauth_cancelled', message: 'Cancelled.', retryable: true }),
+    await click('Connect')
+    expect(addAccount).toHaveBeenCalledWith(
+      expect.objectContaining({
+        provider: 'gmail',
+        email: 'sam@contoso.example',
+        displayName: 'sam',
+      }),
     )
-    await start({
-      oauthStatus: async () => ({ google: true, microsoft: true }),
-      addOauthAccount: () => new Promise((_, reject) => (cancel = reject)),
-      cancelOauth,
-    })
+  })
+  it('says where the password of an account is', async () => {
+    await start()
     await show('accounts')
-    await click('Add account')
-    await click('Choose a provider')
-    await click(/Outlook or Microsoft 365/)
-    await fill('Email address', 'sam@contoso.example')
-    await click('Sign in with Microsoft')
-    await click('Cancel')
-    expect(cancelOauth).toHaveBeenCalledOnce()
-    expect(text()).not.toContain('Cancelled.')
-    expect(text()).toContain('Sign in with Microsoft')
+    await click(/sam@okafor\.example/)
+    expect(text()).toContain('Password in your credential store')
+  })
+  it('promises only what can be connected when there is no account yet', async () => {
+    await start()
+    useMail().accounts = []
+    await show('accounts')
+    expect(text()).toContain('No accounts yet')
+    expect(text()).toContain('others that accept a password over IMAP')
+    expect(text()).not.toMatch(/outlook|any IMAP|every provider/i)
   })
   it('edits a signature and removes an account after confirmation', async () => {
     const { api } = await start()

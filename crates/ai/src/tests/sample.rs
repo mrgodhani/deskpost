@@ -12,9 +12,8 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use sortwren_core::Store;
 use sortwren_core::model::{
-    Account, Address, AiProvider, AiTask, Attachment, AuthKind, Category, FolderRole,
-    IncomingAttachment, IncomingMessage, MailProvider, Message, Rule, ServerConfig, ThreadAction,
-    ThreadId, TlsMode,
+    Account, Address, AiProvider, AiTask, Attachment, Category, FolderRole, IncomingAttachment,
+    IncomingMessage, MailProvider, Message, Rule, ServerConfig, ThreadAction, ThreadId, TlsMode,
 };
 
 use super::{HOUR, NOW, PROVIDERS, TASKS, settings, thread};
@@ -139,7 +138,6 @@ fn mailbox_store(mailbox: &Mailbox) -> Store {
                 username: me.email.clone(),
                 email: me.email,
                 display_name: OWNER.into(),
-                auth: AuthKind::Password,
                 imap: server(993),
                 smtp: server(465),
                 signature: String::new(),

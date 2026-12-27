@@ -31,12 +31,6 @@ const REFUSES_ACCOUNTS: AddingAccounts = {
     fail('sample', 'This is the sample mailbox, so it cannot connect to a server.'),
   addAccount: async () =>
     fail('sample', 'This is the sample mailbox, so it cannot add an account.'),
-  addOauthAccount: async () =>
-    fail('sample', 'This is the sample mailbox, so it cannot add an account.'),
-  cancelOauth: async () => {},
-  oauthStatus: async () => ({ google: false, microsoft: false }),
-  setOauthClient: async () =>
-    fail('sample', 'This is the sample mailbox, so sign-in settings are not saved.'),
 }
 
 /** An in-memory mailbox. It makes no network requests and keeps nothing. */
@@ -51,7 +45,6 @@ export function createSampleBackend(now = Date.now(), options: Options = {}): Ba
     email,
     displayName: 'Sam Okafor',
     username: email,
-    auth: 'password',
     imap: { host: 'imap.example.com', port: 993, tls: 'implicit' },
     smtp: { host: 'smtp.example.com', port: 465, tls: 'implicit' },
     signature: id === 'work' ? 'Sam Okafor\nOkafor Design' : 'Sam',
