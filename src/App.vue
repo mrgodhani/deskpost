@@ -16,7 +16,7 @@ import Splitter from './components/ui/Splitter.vue'
 import Toasts from './components/ui/Toasts.vue'
 import Tooltip from './components/ui/Tooltip.vue'
 import Welcome from './components/Welcome.vue'
-import { isDesktop, setBackend, toAppError, useBackend } from './lib/api'
+import { isDesktop, toAppError, useBackend } from './lib/api'
 import { createKeyReader, isMac, type CommandId } from './lib/commands'
 import { readMailto } from './lib/format'
 import { useActions } from './stores/actions'
@@ -92,12 +92,6 @@ function follow(url: string) {
   const letter = readMailto(url)
   if (!letter) ui.pendingLink = url
   else void compose.write(letter.to, letter.subject, letter.body, mail.detail?.summary.accountId)
-}
-
-async function look() {
-  const { createSampleBackend } = await import('./lib/sample/backend')
-  setBackend(createSampleBackend())
-  await boot()
 }
 
 /** Reloading drops the in-memory sample mailbox and returns to the real one. */
@@ -222,7 +216,7 @@ onBeforeUnmount(() => {
         <Btn variant="primary" class="mt-4" @click="boot">Try again</Btn>
       </div>
     </div>
-    <Welcome v-else-if="phase === 'welcome'" @sample="look" @done="boot" />
+    <Welcome v-else-if="phase === 'welcome'" @done="boot" />
     <template v-else-if="phase === 'ready'">
       <div
         v-if="sample"
