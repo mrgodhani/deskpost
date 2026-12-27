@@ -1,0 +1,339 @@
+<script setup lang="ts">
+import { Check, ChevronDown, ExternalLink, Info } from '@lucide/vue'
+import { computed, onMounted, reactive, ref } from 'vue'
+import { toAppError, useBackend } from '@/lib/api'
+import type { AiProvider, AiProviderState, AiProviderSettings } from '@/lib/types'
+import { useAi } from '@/stores/ai'
+import { useMail } from '@/stores/mail'
+import { useSettings } from '@/stores/settings'
+import { useUi } from '@/stores/ui'
+import Btn from '../ui/Btn.vue'
+import Modal from '../ui/Modal.vue'
+import Switch from '../ui/Switch.vue'
+import Row from './Row.vue'
+import Section from './Section.vue'
+
+const ai = useAi()
+const mail = useMail()
+const settings = useSettings()
+const ui = useUi()
+const open = ref<AiProvider | null>(null)
+const keys = reactive<Partial<Record<AiProvider, string>>>({})
+const models = reactive<Partial<Record<AiProvider, string[]>>>({})
+const busy = ref<AiProvider | null>(null)
+const problem = reactive<Partial<Record<AiProvider, string>>>({})
+/** What the person is asked to agree to: this account, and this provider only. */
+const optIn = ref<{ id: string; email: string; provider: AiProvider; name: string } | null>(null)
+
+onMounted(() => ai.load().catch(ui.reportError))
+
+const label = (p: AiProviderState) =>
+  p.ready
+    ? `Ready, key ends in ${p.keyHint}`
+    : p.hasKey
+      ? (p.blockedReason ?? 'Not ready')
+      : 'No key'
+const usable = computed(() => ai.active !== null)
+/** Known without the credential store, so that who gets the mail is always named. */
+const NAMES: Record<AiProvider, string> = {
+  openai: 'OpenAI',
+  anthropic: 'Anthropic',
+  gemini: 'Google Gemini',
+  openrouter: 'OpenRouter',
+}
+/** The saved default stays visible when it is not ready, so it can be replaced. */
+const chosen = computed(
+  () => settings.values.defaultAiProvider ?? ai.active?.settings.provider ?? '',
+)
+const choices = computed(() =>
+  ai.providers.filter((p) => p.ready || p.settings.provider === settings.values.defaultAiProvider),
+)
+
+/** Losing a provider also ends its use as the default and for automatic sorting. */
+const reload = () => Promise.all([ai.load(), settings.load(), mail.loadBasics()])
+
+async function toggle(p: AiProvider, hasKey: boolean) {
+  open.value = open.value === p ? null : p
+  if (open.value === p && hasKey && !models[p]) {
+    try {
+      models[p] = await useBackend().aiModels(p)
+    } catch {
+      models[p] = [] // The saved model names stay usable without the list.
+    }
+  }
+}
+
+async function saveKey(p: AiProvider) {
+  const key = keys[p]?.trim()
+  if (!key) return
+  busy.value = p
+  problem[p] = ''
+  try {
+    const result = await useBackend().setAiKey(p, key)
+    if (!result.ok) return void (problem[p] = result.message)
+    keys[p] = ''
+    await reload()
+    ui.toast(result.message)
+  } catch (error) {
+    problem[p] = toAppError(error).message
+  } finally {
+    busy.value = null
+  }
+}
+
+async function removeKey(p: AiProviderState) {
+  try {
+    await useBackend().clearAiKey(p.settings.provider)
+    await reload()
+    ui.toast(`${p.name} key removed from this computer`)
+  } catch (error) {
+    ui.reportError(error)
+  }
+}
+
+async function change(p: AiProviderState, patch: Partial<AiProviderSettings>) {
+  try {
+    await useBackend().saveAiSettings({ ...p.settings, ...patch })
+    await reload()
+  } catch (error) {
+    ui.reportError(error)
+  }
+}
+
+function ask(account: { id: string; email: string }) {
+  if (!ai.active) return
+  const { settings: chosen, name } = ai.active
+  optIn.value = { id: account.id, email: account.email, provider: chosen.provider, name }
+}
+
+/** On only for the provider that was agreed to. Null switches it off. */
+async function autoSort(id: string, provider: AiProvider | null) {
+  try {
+    const next = await useBackend().updateAccount(id, {
+      aiAutoSort: provider !== null,
+      aiAutoSortProvider: provider,
+    })
+    mail.accounts = mail.accounts.map((a) => (a.id === id ? next : a))
+    optIn.value = null
+  } catch (error) {
+    ui.reportError(error)
+  }
+}
+const visit = (url: string) => void useBackend().openExternal(url).catch(ui.reportError)
+</script>
+
+<template>
+  <Section
+    title="Your keys"
+    note="AI is off until you add a key. Requests go straight from this computer to the provider, on your own account. Sortwren never trains on your mail."
+  >
+    <ul class="border-t border-line">
+      <li v-for="p in ai.providers" :key="p.settings.provider" class="border-b border-line">
+        <button
+          type="button"
+          class="flex w-full items-center gap-3 px-1 py-3 text-left"
+          :aria-expanded="open === p.settings.provider"
+          @click="toggle(p.settings.provider, p.hasKey)"
+        >
+          <span class="min-w-0 flex-1"
+            ><span class="block font-medium">{{ p.name }}</span
+            ><span
+              class="block"
+              :class="p.blockedReason ? 'text-warn' : p.ready ? 'text-ok' : 'text-ink-3'"
+              >{{ label(p) }}</span
+            ></span
+          >
+          <span
+            v-if="p.ready && ai.active?.settings.provider === p.settings.provider"
+            class="text-sm text-ink-3"
+            >Used by default</span
+          >
+          <ChevronDown
+            class="size-4 text-ink-3 transition-transform"
+            :class="open === p.settings.provider && 'rotate-180'"
+            aria-hidden="true"
+          />
+        </button>
+
+        <div v-if="open === p.settings.provider" class="max-w-2xl px-1 pb-6">
+          <form class="flex items-end gap-2" @submit.prevent="saveKey(p.settings.provider)">
+            <div class="flex-1">
+              <label :for="`key-${p.settings.provider}`" class="mb-1 block font-medium">{{
+                p.hasKey ? 'Replace API key' : 'API key'
+              }}</label>
+              <input
+                :id="`key-${p.settings.provider}`"
+                v-model="keys[p.settings.provider]"
+                type="password"
+                class="field"
+                autocomplete="off"
+                spellcheck="false"
+                :aria-invalid="!!problem[p.settings.provider]"
+                :placeholder="p.hasKey ? `Saved, ends in ${p.keyHint}` : 'Paste your key'"
+              />
+            </div>
+            <Btn
+              type="submit"
+              :variant="p.hasKey ? 'secondary' : 'primary'"
+              :loading="busy === p.settings.provider"
+              :disabled="!keys[p.settings.provider]?.trim()"
+              >Check and save</Btn
+            >
+            <Btn v-if="p.hasKey" variant="danger" @click="removeKey(p)">Remove</Btn>
+          </form>
+          <p v-if="problem[p.settings.provider]" class="mt-2 text-danger" role="alert">
+            {{ problem[p.settings.provider] }}
+          </p>
+          <p class="mt-1.5 text-ink-3">
+            Kept in your computer's credential store.
+            <button type="button" class="link" @click="visit(p.keysUrl)">
+              Get a key from {{ p.name }}
+            </button>
+          </p>
+
+          <label
+            v-if="p.settings.provider === 'gemini'"
+            class="mt-4 flex items-start gap-2.5 rounded-md bg-warn-soft px-3 py-2.5 text-warn"
+          >
+            <input
+              type="checkbox"
+              class="mt-0.75 size-4 shrink-0"
+              :checked="p.settings.billingConfirmed"
+              @change="change(p, { billingConfirmed: ($event.target as HTMLInputElement).checked })"
+            />
+            <span
+              >This key belongs to a Google Cloud project with billing turned on. Without billing,
+              Google uses what you send to improve its products and people may read it, so Sortwren
+              will not send mail to Gemini until you confirm.</span
+            >
+          </label>
+
+          <div class="mt-5 grid grid-cols-2 gap-x-8 gap-y-4 max-lg:grid-cols-1">
+            <div>
+              <h3 class="font-medium">What Sortwren sets on every request</h3>
+              <ul class="mt-1.5 space-y-1.5 text-ink-2">
+                <li v-for="e in p.enforced" :key="e" class="flex gap-2">
+                  <Check class="mt-0.75 size-4 shrink-0 text-ok" aria-hidden="true" />{{ e }}
+                </li>
+              </ul>
+            </div>
+            <div>
+              <h3 class="font-medium">What depends on {{ p.name }}</h3>
+              <ul class="mt-1.5 space-y-1.5 text-ink-2">
+                <li v-for="l in p.limits" :key="l" class="flex gap-2">
+                  <Info class="mt-0.75 size-4 shrink-0 text-ink-3" aria-hidden="true" />{{ l }}
+                </li>
+              </ul>
+              <button
+                type="button"
+                class="link mt-2 inline-flex items-center gap-1"
+                @click="visit(p.policyUrl)"
+              >
+                Read their data policy<ExternalLink class="size-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+
+          <div v-if="p.hasKey" class="mt-5 grid max-w-xl grid-cols-2 gap-4">
+            <div
+              v-for="m in [
+                ['fastModel', 'Model for sorting'],
+                ['writingModel', 'Model for writing'],
+              ] as const"
+              :key="m[0]"
+            >
+              <label :for="`${m[0]}-${p.settings.provider}`" class="mb-1 block font-medium">{{
+                m[1]
+              }}</label>
+              <input
+                :id="`${m[0]}-${p.settings.provider}`"
+                class="field"
+                :list="`models-${p.settings.provider}`"
+                spellcheck="false"
+                :value="p.settings[m[0]]"
+                @change="
+                  change(p, {
+                    [m[0]]: ($event.target as HTMLInputElement).value.trim() || p.settings[m[0]],
+                  })
+                "
+              />
+            </div>
+            <datalist :id="`models-${p.settings.provider}`">
+              <option v-for="name in models[p.settings.provider]" :key="name" :value="name" />
+            </datalist>
+          </div>
+        </div>
+      </li>
+    </ul>
+  </Section>
+
+  <Section title="How AI is used">
+    <Row label="Default provider" note="Used when you choose Ask AI.">
+      <select
+        class="field w-52!"
+        aria-label="Default provider"
+        :disabled="!ai.ready.length"
+        :value="chosen"
+        @change="
+          settings.update({
+            defaultAiProvider: ($event.target as HTMLSelectElement).value as AiProvider,
+          })
+        "
+      >
+        <option v-if="!choices.length" value="">Add a key first</option>
+        <option v-for="p in choices" :key="p.settings.provider" :value="p.settings.provider">
+          {{ p.name }}{{ p.ready ? '' : ' (not ready)' }}
+        </option>
+      </select>
+    </Row>
+    <Row
+      label="Remove contact details first"
+      note="Email addresses and phone numbers are replaced on this computer before a request is sent. Names and everything else in the message stay."
+    >
+      <Switch
+        label="Remove contact details first"
+        :model-value="settings.values.redactBeforeAi"
+        @update:model-value="settings.update({ redactBeforeAi: $event })"
+      />
+    </Row>
+  </Section>
+
+  <Section
+    title="Automatic AI sorting"
+    note="Off by default. When on, new mail that your rules leave unsorted is sent to the provider you agree to, without asking each time. Every request is listed under Privacy."
+  >
+    <Row
+      v-for="a in mail.accounts"
+      :key="a.id"
+      :label="a.email"
+      :note="
+        a.aiAutoSort && a.aiAutoSortProvider
+          ? `New mail goes to ${NAMES[a.aiAutoSortProvider]}.`
+          : undefined
+      "
+    >
+      <Switch
+        :label="`Automatic AI sorting for ${a.email}`"
+        :disabled="!usable && !a.aiAutoSort"
+        :model-value="a.aiAutoSort"
+        @update:model-value="$event ? ask(a) : autoSort(a.id, null)"
+      />
+    </Row>
+    <p v-if="!mail.accounts.length" class="border-y border-line py-3 text-ink-3">
+      Add an email account to choose where this applies.
+    </p>
+  </Section>
+
+  <Modal v-if="optIn" title="Send new mail to AI automatically?" @close="optIn = null">
+    <p class="px-5 pt-2 text-ink-2">
+      New unsorted messages in {{ optIn.email }} will go to {{ optIn.name }} without a review step.
+      This may include confidential mail from other people. You can turn it off here at any time.
+    </p>
+    <div class="flex justify-end gap-2 p-5">
+      <Btn @click="optIn = null">Keep it off</Btn
+      ><Btn variant="primary" @click="autoSort(optIn.id, optIn.provider)"
+        >Turn on for this account</Btn
+      >
+    </div>
+  </Modal>
+</template>

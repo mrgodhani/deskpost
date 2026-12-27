@@ -1,0 +1,349 @@
+// Mirrors crates/core/src/model.rs. Times are Unix milliseconds.
+
+export type MailProvider =
+  | 'gmail'
+  | 'outlook'
+  | 'icloud'
+  | 'yahoo'
+  | 'aol'
+  | 'fastmail'
+  | 'proton'
+  | 'zoho'
+  | 'gmx'
+  | 'custom'
+export type TlsMode = 'implicit' | 'starttls' | 'loopback'
+export type AuthKind = 'password' | 'oauth'
+export type OauthProvider = 'google' | 'microsoft'
+
+export interface ServerConfig {
+  host: string
+  port: number
+  tls: TlsMode
+}
+
+export interface Account {
+  id: string
+  provider: MailProvider
+  email: string
+  displayName: string
+  username: string
+  auth: AuthKind
+  imap: ServerConfig
+  smtp: ServerConfig
+  signature: string
+  aiAutoSort: boolean
+  /** The provider the person agreed to for automatic sorting. */
+  aiAutoSortProvider: AiProvider | null
+  createdAt: number
+}
+
+export interface AccountInput {
+  provider: MailProvider
+  email: string
+  displayName: string
+  username: string
+  password: string
+  imap: ServerConfig
+  smtp: ServerConfig
+}
+
+export type AccountPatch = Partial<
+  Pick<Account, 'displayName' | 'signature' | 'aiAutoSort' | 'aiAutoSortProvider'>
+>
+
+export interface ProviderPreset {
+  provider: MailProvider
+  name: string
+  imap: ServerConfig | null
+  smtp: ServerConfig | null
+  auth: AuthKind[]
+  instructions: string
+  helpUrl: string | null
+}
+
+export interface OauthStatus {
+  google: boolean
+  microsoft: boolean
+}
+
+export interface CheckResult {
+  ok: boolean
+  message: string
+}
+
+export interface ConnectionReport {
+  imap: CheckResult
+  smtp: CheckResult
+}
+
+export interface SyncState {
+  accountId: string
+  phase: 'idle' | 'syncing' | 'offline' | 'error'
+  lastSuccess: number | null
+  message: string | null
+}
+
+export interface Address {
+  name: string | null
+  email: string
+}
+
+export interface Attachment {
+  id: number
+  filename: string
+  mimeType: string
+  size: number
+  inline: boolean
+}
+
+export interface SortReason {
+  source: 'you' | 'rule' | 'builtin' | 'ai'
+  text: string
+  ruleId: number | null
+}
+
+export interface ThreadSummary {
+  id: number
+  accountId: string
+  subject: string
+  participants: Address[]
+  snippet: string
+  lastDate: number
+  messageCount: number
+  unread: boolean
+  favourite: boolean
+  hasAttachments: boolean
+  categoryId: string | null
+  reason: SortReason | null
+  snoozedUntil: number | null
+}
+
+export interface Message {
+  id: number
+  threadId: number
+  from: Address
+  /** Where answers should go. Empty means to `from`. */
+  replyTo: Address[]
+  to: Address[]
+  cc: Address[]
+  date: number
+  subject: string
+  text: string
+  hasHtml: boolean
+  unread: boolean
+  attachments: Attachment[]
+  canUnsubscribe: boolean
+}
+
+export interface ThreadDetail {
+  summary: ThreadSummary
+  messages: Message[]
+}
+
+export interface MessageFrame {
+  /** Address on the mailview protocol, or null when `html` is used. */
+  url: string | null
+  /** Sample mail only. */
+  html: string | null
+  blockedRemote: number
+}
+
+export type View = 'inbox' | 'favourites' | 'snoozed' | 'sent' | 'archive' | 'trash' | 'junk'
+
+export interface ThreadQuery {
+  view: View
+  accountId: string | null
+  categoryId: string | null
+  search: string | null
+  unreadOnly: boolean
+  cursor: string | null
+  limit: number
+}
+
+export interface ThreadPage {
+  items: ThreadSummary[]
+  nextCursor: string | null
+}
+
+export interface Counts {
+  inboxUnread: number
+  favourites: number
+  snoozed: number
+  drafts: number
+  categories: Record<string, number>
+}
+
+export type ThreadAction =
+  | { type: 'markRead' }
+  | { type: 'markUnread' }
+  | { type: 'favourite' }
+  | { type: 'unfavourite' }
+  | { type: 'archive' }
+  | { type: 'delete' }
+  | { type: 'deleteForever' }
+  | { type: 'junk' }
+  | { type: 'moveToInbox' }
+  | { type: 'snooze'; until: number }
+  | { type: 'unsnooze' }
+  | { type: 'categorize'; categoryId: string | null; learn: boolean }
+
+export interface Applied {
+  undoToken: string | null
+  affected: number
+}
+
+export interface Category {
+  id: string
+  name: string
+  color: CategoryColor
+  description: string
+  position: number
+}
+
+export const CATEGORY_COLORS = [
+  'violet',
+  'blue',
+  'teal',
+  'green',
+  'amber',
+  'orange',
+  'rose',
+  'slate',
+] as const
+export type CategoryColor = (typeof CATEGORY_COLORS)[number]
+
+export type RuleField = 'sender' | 'senderDomain' | 'recipient' | 'subject' | 'body' | 'listId'
+export type RuleOp = 'is' | 'contains' | 'startsWith' | 'endsWith'
+
+export interface Rule {
+  id: number
+  field: RuleField
+  op: RuleOp
+  value: string
+  categoryId: string
+  enabled: boolean
+  position: number
+}
+
+export type DraftKind = 'new' | 'reply' | 'replyAll' | 'forward'
+
+export interface DraftAttachment {
+  path: string
+  filename: string
+  size: number
+}
+
+export interface Draft {
+  id: number
+  accountId: string
+  to: Address[]
+  cc: Address[]
+  bcc: Address[]
+  subject: string
+  body: string
+  sourceMessageId: number | null
+  kind: DraftKind
+  attachments: DraftAttachment[]
+  updatedAt: number
+}
+
+export interface OutboxItem {
+  id: number
+  draft: Draft
+  sendAt: number
+  status: 'waiting' | 'sending' | 'failed'
+  error: string | null
+}
+
+export type AiProvider = 'openai' | 'anthropic' | 'gemini' | 'openrouter'
+export type AiTask = 'summarize' | 'draftReply' | 'categorize'
+
+export interface AiProviderSettings {
+  provider: AiProvider
+  fastModel: string
+  writingModel: string
+  billingConfirmed: boolean
+}
+
+export interface AiProviderState {
+  settings: AiProviderSettings
+  name: string
+  hasKey: boolean
+  keyHint: string | null
+  ready: boolean
+  blockedReason: string | null
+  enforced: string[]
+  limits: string[]
+  policyUrl: string
+  keysUrl: string
+}
+
+export interface AiAsk {
+  task: AiTask
+  threadId: number
+  instruction: string | null
+  provider: AiProvider | null
+}
+
+export interface AiPreview {
+  token: string
+  task: AiTask
+  provider: AiProvider
+  providerName: string
+  host: string
+  model: string
+  messageCount: number
+  wordCount: number
+  redactedEmails: number
+  redactedPhones: number
+  payload: string
+  estimatedInputTokens: number
+  estimatedCostUsd: number | null
+  retention: string
+  expiresAt: number
+}
+
+export type AiResult =
+  { type: 'text'; text: string } | { type: 'category'; categoryId: string | null; reason: string }
+
+export interface AiLogEntry {
+  id: number
+  at: number
+  provider: AiProvider
+  model: string
+  task: AiTask
+  threadSubject: string
+  automatic: boolean
+  payload: string
+  inputTokens: number | null
+  outputTokens: number | null
+  ok: boolean
+  error: string | null
+}
+
+export interface Settings {
+  theme: 'system' | 'light' | 'dark'
+  density: 'comfortable' | 'compact'
+  undoSendSeconds: number
+  loadRemoteImages: boolean
+  confirmLinks: boolean
+  notifications: boolean
+  redactBeforeAi: boolean
+  defaultAiProvider: AiProvider | null
+  syncDays: number
+}
+
+export interface DataInfo {
+  path: string
+  bytes: number
+  version: string
+}
+
+export interface AppError {
+  code: string
+  message: string
+  retryable: boolean
+}
+
+/** `draft`: the sender wants an email, which opened in the composer. */
+export type UnsubscribeOutcome = 'done' | 'opened' | 'draft'

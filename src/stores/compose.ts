@@ -1,0 +1,270 @@
+import { defineStore } from 'pinia'
+import { computed, ref } from 'vue'
+import { useBackend } from '@/lib/api'
+import type { Address, Draft, DraftKind, Message, OutboxItem } from '@/lib/types'
+import { useMail } from './mail'
+import { useUi } from './ui'
+
+const prefix = (subject: string, tag: 'Re' | 'Fwd') =>
+  new RegExp(`^\\s*${tag === 'Re' ? 're' : 'fwd?'}\\s*:`, 'i').test(subject)
+    ? subject
+    : `${tag}: ${subject}`
+
+const unique = (list: Address[], except: Set<string>) => {
+  const seen = new Set(except)
+  return list.filter((a) => {
+    const key = a.email.toLowerCase()
+    return seen.has(key) ? false : seen.add(key)
+  })
+}
+
+export const useCompose = defineStore('compose', () => {
+  const ui = useUi()
+  const mail = useMail()
+  const draft = ref<Draft | null>(null)
+  const drafts = ref<Draft[]>([])
+  const outbox = ref<OutboxItem[]>([])
+  const saved = ref<'idle' | 'saving' | 'saved' | 'failed'>('idle')
+  const sending = ref(false)
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let chain: Promise<unknown> = Promise.resolve()
+
+  const scheduled = computed(() => outbox.value.filter((o) => o.status !== 'sending'))
+  const failed = computed(() => outbox.value.filter((o) => o.status === 'failed'))
+
+  /** A reply sits under the conversation it answers, so that stays readable. */
+  const docked = computed(
+    () =>
+      draft.value !== null &&
+      draft.value.sourceMessageId !== null &&
+      ui.screen === 'mail' &&
+      mail.listPlace &&
+      mail.checked.size === 0 &&
+      !!mail.detail?.messages.some((m) => m.id === draft.value?.sourceMessageId),
+  )
+
+  const blank = (accountId: string): Draft => ({
+    id: 0,
+    accountId,
+    to: [],
+    cc: [],
+    bcc: [],
+    subject: '',
+    body: '',
+    sourceMessageId: null,
+    kind: 'new',
+    attachments: [],
+    updatedAt: Date.now(),
+  })
+
+  const signature = (accountId: string) => {
+    const text = mail.accounts.find((a) => a.id === accountId)?.signature.trim()
+    return text ? `\n\n${text}` : ''
+  }
+
+  /** AI drafts sign off with the person's name. The signature replaces that, not repeats it. */
+  const withSignature = (body: string, accountId: string) => {
+    const sign = signature(accountId)
+    if (!sign || !body) return body + sign
+    const lines = body.trimEnd().split('\n')
+    const last = lines.at(-1)!.trim().toLowerCase()
+    const name = sign.trim().split('\n')[0]!.trim().toLowerCase()
+    if (last && (last === name || last === name.split(/\s+/)[0])) lines.pop()
+    return lines.join('\n').trimEnd() + sign
+  }
+
+  /**
+   * Opens a message in the composer. False when the one already there could not
+   * be saved: it stays, because nothing else has its text.
+   */
+  async function start(next: Draft): Promise<boolean> {
+    // The composer is ahead of the copy that a list holds.
+    if (next.id && next.id === draft.value?.id) return true
+    if (draft.value && !(await close())) return false
+    draft.value = next
+    saved.value = 'idle'
+    return true
+  }
+
+  async function create() {
+    const accountId = mail.accountId ?? mail.accounts[0]?.id
+    if (!accountId) return ui.openSettings('accounts')
+    await start({ ...blank(accountId), body: signature(accountId) })
+  }
+
+  /** A message with its content given, such as from a clicked email address. */
+  async function write(to: Address[], subject: string, body: string, from?: string) {
+    const accountId = from ?? mail.accountId ?? mail.accounts[0]?.id
+    return !!accountId && start({ ...blank(accountId), to, subject, body })
+  }
+
+  const isMe = (address: Address) => {
+    const mine = mail.accounts.find((a) => a.id === mail.detail?.summary.accountId)
+    return mine?.email.toLowerCase() === address.email.toLowerCase()
+  }
+  const isMine = (message: Message) => isMe(message.from)
+
+  /**
+   * Who a reply goes to. Answering your own message writes to the same people
+   * again. A form on your website also writes from your address, but only to
+   * you, and names the visitor as the one to answer.
+   */
+  const replyTo = (message: Message) => {
+    const form = message.to.every(isMe) && message.replyTo.some((a) => !isMe(a))
+    if (isMine(message) && !form) return message.to
+    return message.replyTo.length ? message.replyTo : [message.from]
+  }
+
+  /** False when the message being written could not make room for it. */
+  async function respond(kind: Exclude<DraftKind, 'new'>, message?: Message, body = '') {
+    const source = message ?? mail.detail?.messages.at(-1)
+    const accountId = mail.detail?.summary.accountId
+    if (!source || !accountId) return false
+    const mine = new Set([mail.accounts.find((a) => a.id === accountId)?.email.toLowerCase() ?? ''])
+    const own = isMine(source)
+    const to = kind === 'forward' ? [] : replyTo(source)
+    const taken = new Set([...mine, ...to.map((a) => a.email.toLowerCase())])
+    return start({
+      ...blank(accountId),
+      kind,
+      to: unique(to, new Set()),
+      cc: kind === 'replyAll' ? unique([...(own ? [] : source.to), ...source.cc], taken) : [],
+      subject: prefix(source.subject, kind === 'forward' ? 'Fwd' : 'Re'),
+      body: withSignature(body, accountId),
+      sourceMessageId: source.id,
+    })
+  }
+
+  const isEmpty = (d: Draft) =>
+    !d.to.length &&
+    !d.cc.length &&
+    !d.bcc.length &&
+    !d.subject.trim() &&
+    !d.attachments.length &&
+    (!d.body.trim() || d.body.trim() === signature(d.accountId).trim())
+
+  /** Saves run one after another so a slow first save cannot create two drafts. */
+  function save(): Promise<void> {
+    clearTimeout(timer)
+    const current = draft.value
+    if (!current || isEmpty(current)) return Promise.resolve()
+    saved.value = 'saving'
+    const job = chain.then(async () => {
+      try {
+        const result = await useBackend().saveDraft({ ...current, id: current.id })
+        current.id = result.id
+        // So that the list never opens an older copy than the one just saved.
+        drafts.value = drafts.value.map((d) => (d.id === result.id ? result : d))
+        saved.value = 'saved'
+      } catch (error) {
+        saved.value = 'failed'
+        ui.reportError(error)
+      }
+    })
+    chain = job
+    return job
+  }
+
+  function touch() {
+    saved.value = 'idle'
+    clearTimeout(timer)
+    timer = setTimeout(() => void save(), 900)
+  }
+
+  /** False when the message could not be saved, and so stays open. */
+  async function close(): Promise<boolean> {
+    await save()
+    if (saved.value === 'failed') return false
+    draft.value = null
+    await load()
+    return true
+  }
+
+  /** Offered again when the message now open cannot make room for it. */
+  function offerBack(discarded: Draft) {
+    const run = async () => {
+      if (!(await start({ ...discarded, id: 0 }))) offerBack(discarded)
+    }
+    ui.toast('Draft discarded', { action: { label: 'Undo', run } })
+  }
+
+  async function discard() {
+    clearTimeout(timer)
+    const current = draft.value
+    draft.value = null
+    await chain
+    if (!current?.id) return
+    try {
+      await useBackend().deleteDraft(current.id)
+      await load()
+      offerBack(current)
+    } catch (error) {
+      ui.reportError(error)
+    }
+  }
+
+  async function send(sendAt: number | null = null) {
+    const current = draft.value
+    if (!current || sending.value) return
+    sending.value = true
+    try {
+      await save()
+      const item = await useBackend().send(current, sendAt)
+      draft.value = null
+      const wait = Math.max(0, item.sendAt - Date.now())
+      // It is only queued here. If it cannot go out, the outbox says so.
+      ui.toast(sendAt ? 'Message scheduled' : 'Sending', {
+        ms: sendAt ? 8000 : Math.max(wait, 3000),
+        action: wait > 0 ? { label: 'Undo', run: () => cancel(item.id) } : undefined,
+      })
+      await load()
+    } catch (error) {
+      ui.reportError(error)
+    } finally {
+      sending.value = false
+    }
+  }
+
+  async function cancel(id: number) {
+    try {
+      const opened = await start(await useBackend().cancelSend(id))
+      await load()
+      if (!opened) ui.toast('The message you called back is in Drafts')
+    } catch (error) {
+      ui.reportError(error)
+    }
+  }
+
+  async function load() {
+    try {
+      const api = useBackend()
+      ;[drafts.value, outbox.value] = await Promise.all([api.drafts(), api.outbox()])
+      await mail.loadCounts()
+    } catch (error) {
+      ui.reportError(error)
+    }
+  }
+
+  return {
+    draft,
+    docked,
+    drafts,
+    outbox,
+    scheduled,
+    failed,
+    saved,
+    sending,
+    create,
+    write,
+    replyTo,
+    respond,
+    start,
+    touch,
+    save,
+    close,
+    discard,
+    send,
+    cancel,
+    load,
+  }
+})

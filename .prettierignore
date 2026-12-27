@@ -1,0 +1,12 @@
+dist
+coverage
+target
+src-tauri
+crates
+pnpm-lock.yaml
+.impeccable
+.claude
+brand
+.github
+packaging
+*.md

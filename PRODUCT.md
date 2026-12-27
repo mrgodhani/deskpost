@@ -1,0 +1,77 @@
+# Product
+
+<!-- impeccable:product-schema 1 -->
+
+## Platform
+
+web
+
+(A Tauri desktop app: the interface is a web view inside a native shell on macOS, Windows and Linux.)
+
+## Stack
+
+Set by the user: Tauri 2 (Rust), SQLite, Vue 3, Tailwind CSS. Node 26 is required for all tooling.
+
+## Users
+
+Solo professionals (founders, freelancers, consultants) and privacy-first individuals who receive a high volume of email. They run several accounts across different providers, handle confidential mail, and return to the app many times a day to clear what has arrived. Their job: work out what needs them, deal with it, and get the rest out of the way without handing their mail to another company.
+
+## Product Purpose
+
+Sortwren is a desktop mail app that sorts, reads and answers mail from every account on the user's own machine. It succeeds when a heavy inbox can be cleared quickly and the user can always say where their mail has been.
+
+## Positioning
+
+Private sorting. Sortwren works with any IMAP/SMTP account, keeps mail in a database on the user's computer, explains why each message was sorted where it was, and sends AI requests straight from that computer to the provider the user chose, under the user's own key. There is no Sortwren server in the path.
+
+The combination is the claim. Its parts are not unique, so never write "the only local-first" or "the only BYOK" mail app (checked 26 December 2026):
+
+- Hyperbox (hyperbox.email) is free, open source, local-first and supports IMAP. Its documentation describes AI through signed-in command-line tools, not pasted keys, and no AI categorisation was found.
+- Inbox Zero (getinboxzero.com) offers BYOK for all four of the same AI providers, but supports Gmail and Outlook only and processes mail on its servers.
+- Superhuman has AI labels, but no AI bring-your-own-key was found on its pages. It says its AI providers are contractually barred from training on user data, so never imply that it trains on mail.
+
+## Operating Context
+
+- Long sessions at a desk plus frequent short check-ins, by day and by night. Light and dark are both everyday conditions.
+- Several accounts at once, mixing personal and client mail.
+- Heavy keyboard use alongside the mouse.
+- Offline reading and searching of mail that has already synced.
+
+## Capabilities and Constraints
+
+- Mail: every major provider plus any standard IMAP/SMTP server.
+- Core actions: read, categorize, favourite, reply, reply all, forward, compose, archive, delete, mark read/unread, search.
+- Storage: SQLite on the user's machine. Credentials and API keys live in the operating system's credential store, never in the database or in files.
+- AI providers: OpenAI, Anthropic Claude, Google Gemini, OpenRouter. Bring your own key only.
+- AI consent: AI reads an email only when the user asks. Automatic AI sorting is a separate per-account opt-in and is off by default.
+- Training on email data is off by default. Sortwren never trains on mail. It sets every request-level privacy control a provider offers (OpenAI and Gemini `store: false`; OpenRouter `data_collection: deny` and `zdr: true`), and these cannot be switched off by accident.
+- Sortwren cannot see or change a user's account settings with a provider, and must say so. Gemini's unpaid tier uses content for training and human review with no way to opt out, so Gemini stays blocked until the user confirms the key belongs to a project with billing.
+- Automatic sorting without AI runs on local rules.
+- Appearance: light, dark and follow-system.
+- Platforms: macOS, Windows and Linux. The Windows build must be suitable for Microsoft Store submission.
+
+Deferred, and to be stated plainly: calendar, mobile. Snoozed and scheduled mail is handled only while the app is running, or when it next opens.
+
+Undecided: pricing, licence, distribution outside the Microsoft Store, OAuth app registrations with Google and Microsoft (the user must own these).
+
+## Brand Commitments
+
+- Name: Sortwren. The brand identity is to be created as part of the first build.
+- The user chose the category standard look (clean neutral three-column mail layout, one violet accent) and wants it to look as professional as Linear and Notion. Convention is the commitment: execute it at full quality, without quirks.
+- Required by the user: a robust action toolbar when viewing a message, full dark mode, and a settings page for email accounts by provider and AI by provider.
+
+## Evidence on Hand
+
+None yet. No customers, testimonials, benchmarks, press or real screenshots exist. Do not invent them. Any mail shown in demos must be synthetic and labelled as sample data.
+
+## Product Principles
+
+1. Nothing leaves the machine unless the user can see what and where.
+2. Sorting must be explainable: every category can say why a message is in it.
+3. AI drafts and suggests; the user decides and sends.
+4. The common action is one key away and can be undone.
+5. When something fails, say what failed, what is safe, and what to do next.
+
+## Accessibility & Inclusion
+
+Target WCAG 2.2 AA: full keyboard operation, visible focus, readable contrast in both themes, reduced-motion support.

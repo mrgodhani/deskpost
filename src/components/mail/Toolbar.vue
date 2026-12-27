@@ -1,0 +1,246 @@
+<script setup lang="ts">
+import {
+  Archive,
+  ArchiveRestore,
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  Ellipsis,
+  Forward,
+  Inbox,
+  MailOpen,
+  MailWarning,
+  MailX,
+  OctagonAlert,
+  Reply,
+  ReplyAll,
+  Sparkles,
+  Star,
+  Tag,
+  Trash2,
+  Undo2,
+} from '@lucide/vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useAi } from '@/stores/ai'
+import { useCompose } from '@/stores/compose'
+import { useMail } from '@/stores/mail'
+import IconBtn from '../ui/IconBtn.vue'
+import Menu from '../ui/Menu.vue'
+import MenuItem from '../ui/MenuItem.vue'
+import CategoryMenu from './CategoryMenu.vue'
+import TimeMenu from './TimeMenu.vue'
+
+/** Acts on the open conversation, or on every selected one. */
+const mail = useMail()
+const compose = useCompose()
+const ai = useAi()
+const emit = defineEmits<{ unsubscribe: []; deleteForever: [] }>()
+const snoozing = ref(false)
+const sorting = ref(false)
+
+const bulk = computed(() => mail.checked.size > 0)
+const rows = computed(() => {
+  const ids = new Set(mail.targets)
+  const listed = mail.threads.filter((t) => ids.has(t.id))
+  return listed.length ? listed : mail.detail ? [mail.detail.summary] : []
+})
+const favourite = computed(() => rows.value.length > 0 && rows.value.every((t) => t.favourite))
+const unread = computed(() => rows.value.some((t) => t.unread))
+const snoozed = computed(() => rows.value.some((t) => t.snoozedUntil !== null))
+const category = computed(() => (bulk.value ? null : (mail.detail?.summary.categoryId ?? null)))
+const binned = computed(() => mail.place === 'trash' || mail.place === 'junk')
+const canUnsubscribe = computed(
+  () => !bulk.value && mail.detail?.messages.some((m) => m.canUnsubscribe),
+)
+const more = computed(() => !bulk.value && (tight.value || !!canUnsubscribe.value))
+
+/** Below this width the less common actions move into the More menu. */
+const TIGHT = 480
+const bar = ref<HTMLElement>()
+const tight = ref(false)
+let observer: ResizeObserver | undefined
+onMounted(() => {
+  if (typeof ResizeObserver === 'undefined' || !bar.value) return
+  observer = new ResizeObserver(([entry]) => (tight.value = entry!.contentRect.width < TIGHT))
+  observer.observe(bar.value)
+})
+onBeforeUnmount(() => observer?.disconnect())
+
+const divider = 'mx-1 h-5 w-px shrink-0 bg-line-strong'
+
+defineExpose({
+  snooze: () => (snoozing.value = true),
+  categorize: () => (sorting.value = true),
+})
+</script>
+
+<template>
+  <div
+    ref="bar"
+    class="toolbar @container flex h-12 shrink-0 items-center border-b border-line px-3"
+    role="toolbar"
+    :aria-label="bulk ? 'Actions for selected conversations' : 'Conversation actions'"
+    data-tauri-drag-region
+  >
+    <template v-if="!bulk">
+      <IconBtn :icon="Reply" command="reply" text="Reply" @click="compose.respond('reply')" />
+      <template v-if="!tight">
+        <IconBtn :icon="ReplyAll" command="replyAll" @click="compose.respond('replyAll')" />
+        <IconBtn :icon="Forward" command="forward" @click="compose.respond('forward')" />
+      </template>
+      <span :class="divider" />
+    </template>
+
+    <IconBtn
+      v-if="binned || mail.place === 'archive'"
+      :icon="mail.place === 'archive' ? ArchiveRestore : Inbox"
+      label="Move to Inbox"
+      text="Move to Inbox"
+      @click="mail.apply({ type: 'moveToInbox' })"
+    />
+    <IconBtn
+      v-else
+      :icon="Archive"
+      command="archive"
+      text="Archive"
+      @click="mail.apply({ type: 'archive' })"
+    />
+    <IconBtn
+      v-if="binned"
+      :icon="Trash2"
+      label="Delete for good"
+      class="text-danger"
+      @click="emit('deleteForever')"
+    />
+    <IconBtn v-else :icon="Trash2" command="delete" @click="mail.apply({ type: 'delete' })" />
+    <IconBtn
+      v-if="!binned && (bulk || !tight)"
+      :icon="OctagonAlert"
+      command="junk"
+      @click="mail.apply({ type: 'junk' })"
+    />
+    <IconBtn
+      v-if="snoozed"
+      :icon="Undo2"
+      label="Bring back now"
+      @click="mail.apply({ type: 'unsnooze' })"
+    />
+    <TimeMenu
+      v-else-if="!binned"
+      v-slot="{ toggle, attrs }"
+      v-model:open="snoozing"
+      label="Snooze until"
+      action="Snooze"
+      note="Returns while Sortwren is open, or the next time you open it."
+      @pick="mail.apply({ type: 'snooze', until: $event })"
+    >
+      <IconBtn :icon="Clock" command="snooze" v-bind="attrs" @click="toggle" />
+    </TimeMenu>
+    <span :class="divider" />
+
+    <IconBtn
+      :icon="Star"
+      command="favourite"
+      :label="favourite ? 'Remove from Favourites' : 'Favourite'"
+      :pressed="favourite"
+      :class="favourite && '[&_svg]:fill-star [&_svg]:text-star'"
+      @click="mail.apply({ type: favourite ? 'unfavourite' : 'favourite' })"
+    />
+    <IconBtn
+      v-if="bulk || !tight"
+      :icon="unread ? MailOpen : MailWarning"
+      command="unread"
+      :label="unread ? 'Mark as read' : 'Mark as unread'"
+      @click="mail.apply({ type: unread ? 'markRead' : 'markUnread' })"
+    />
+    <CategoryMenu
+      v-slot="{ toggle, attrs }"
+      v-model:open="sorting"
+      :current="category"
+      :bulk="bulk"
+    >
+      <IconBtn
+        :icon="Tag"
+        command="categorize"
+        text="Category"
+        text-class="toolbar-extra"
+        v-bind="attrs"
+        @click="toggle"
+      />
+    </CategoryMenu>
+
+    <template v-if="!bulk">
+      <span :class="divider" />
+      <IconBtn
+        :icon="Sparkles"
+        command="askAi"
+        text="Ask AI"
+        :pressed="ai.isOpen"
+        :disabled="compose.docked"
+        class="aria-pressed:bg-accent-soft aria-pressed:text-accent-ink"
+        @click="ai.isOpen ? ai.close() : mail.openId !== null && ai.open(mail.openId)"
+      />
+      <Menu v-if="more" label="More actions">
+        <template #trigger="{ toggle, attrs }"
+          ><IconBtn :icon="Ellipsis" label="More actions" v-bind="attrs" @click="toggle"
+        /></template>
+        <template v-if="tight">
+          <MenuItem :icon="ReplyAll" keys="A" @click="compose.respond('replyAll')"
+            >Reply all</MenuItem
+          >
+          <MenuItem :icon="Forward" keys="F" @click="compose.respond('forward')">Forward</MenuItem>
+          <MenuItem
+            :icon="unread ? MailOpen : MailWarning"
+            keys="U"
+            @click="mail.apply({ type: unread ? 'markRead' : 'markUnread' })"
+            >{{ unread ? 'Mark as read' : 'Mark as unread' }}</MenuItem
+          >
+          <MenuItem
+            v-if="!binned"
+            :icon="OctagonAlert"
+            keys="!"
+            @click="mail.apply({ type: 'junk' })"
+            >Mark as junk</MenuItem
+          >
+        </template>
+        <MenuItem v-if="canUnsubscribe" :icon="MailX" @click="emit('unsubscribe')"
+          >Unsubscribe from this list</MenuItem
+        >
+      </Menu>
+      <span class="ml-auto flex items-center pl-2">
+        <span class="tabular toolbar-extra mr-1 text-sm whitespace-nowrap text-ink-3">{{
+          mail.openIndex >= 0
+            ? `${mail.openIndex + 1} of ${mail.threads.length}${mail.cursor ? '+' : ''}`
+            : ''
+        }}</span>
+        <IconBtn
+          :icon="ChevronUp"
+          command="previous"
+          :disabled="mail.openIndex <= 0"
+          @click="mail.step(-1)"
+        />
+        <IconBtn
+          :icon="ChevronDown"
+          command="next"
+          :disabled="mail.openIndex < 0 || mail.openIndex >= mail.threads.length - 1"
+          @click="mail.step(1)"
+        />
+      </span>
+    </template>
+  </div>
+</template>
+
+<style>
+/* Labels go before buttons do, so every action stays reachable in a narrow window. */
+@container (max-width: 760px) {
+  .toolbar-extra {
+    display: none;
+  }
+}
+
+@container (max-width: 600px) {
+  .toolbar-text {
+    display: none;
+  }
+}
+</style>

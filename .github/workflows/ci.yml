@@ -1,0 +1,137 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    # New advisories can appear without a change here.
+    - cron: '17 6 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_VERSION: 1.100.1
+  # aws-lc-sys needs NASM on Windows x64, which the runner does not have.
+  AWS_LC_SYS_PREBUILT_NASM: 1
+
+jobs:
+  frontend:
+    name: Frontend (${{ matrix.script }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        script: [lint, typecheck, 'test:coverage', build]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/frontend
+      - run: pnpm run "$SCRIPT"
+        env:
+          SCRIPT: ${{ matrix.script }}
+
+  rustfmt:
+    name: Rust format
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+          components: rustfmt
+      - run: cargo fmt --all --check
+
+  rust:
+    name: Rust (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2025, ubuntu-24.04]
+    steps:
+      - name: Keep line endings as committed
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Linux libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+          components: clippy
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Provide a placeholder interface
+        # Tauri embeds dist at compile time. The frontend job builds the real one.
+        shell: bash
+        run: mkdir -p dist && echo '<!doctype html>' > dist/index.html
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+      - name: Test the MSIX script
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Invoke-Pester packaging/windows -CI
+      - name: Pack a test MSIX with the real MakeAppx
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          cargo build -p sortwren --locked
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./packaging/windows/pack-msix.ps1 `
+            -IdentityName 12345Example.Sortwren `
+            -Publisher 'CN=00000000-0000-0000-0000-000000000000' `
+            -PublisherDisplayName 'Example Ltd' `
+            -Version 1.0.0 `
+            -Executable target/debug/sortwren.exe
+
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@fa9a24974447b01f323a039fb99616ba813a2037 # v2.91.10
+        with:
+          tool: cargo-audit@0.23.0
+      - run: cargo audit
+      - uses: ./.github/actions/frontend
+        if: ${{ !cancelled() }}
+      - name: Audit packages that ship in the app
+        if: ${{ !cancelled() }}
+        run: pnpm audit --prod
+      - name: Audit development packages
+        if: ${{ !cancelled() }}
+        run: pnpm audit --audit-level=high
+
+  release-check:
+    name: Release script
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: node --test .github/scripts/check-release.test.mjs

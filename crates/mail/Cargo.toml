@@ -1,0 +1,38 @@
+[package]
+name = "sortwren-mail"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[features]
+# The scripted mail servers this crate is tested with, for the app's own tests.
+testing = ["dep:rcgen"]
+
+[dependencies]
+sortwren-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio = { workspace = true, features = ["fs"] }
+async-imap = { version = "0.12.0", default-features = false, features = ["runtime-tokio"] }
+base64 = "0.22"
+getrandom = "0.3"
+imap-proto = "0.17.0"
+lettre = { version = "0.11.26", default-features = false, features = ["smtp-transport", "tokio1", "tokio1-rustls", "aws-lc-rs", "rustls-platform-verifier"] }
+# async-imap logs every command, passwords included, at trace level. This
+# compiles trace logging out of the whole build, whatever logger the app sets.
+log = { version = "0.4", features = ["max_level_debug", "release_max_level_debug"] }
+mail-builder = "2.1.0"
+mail-parser = { version = "1.1.2", features = ["full_encoding"] }
+rcgen = { version = "0.14", optional = true }
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "http2", "form", "system-proxy"] }
+rustls = { version = "0.23.49", default-features = false, features = ["aws-lc-rs", "std", "tls12"] }
+rustls-platform-verifier = "0.7.1"
+sha2 = "0.10"
+subtle = "2"
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["aws-lc-rs", "tls12"] }
+url = "2"
+
+[dev-dependencies]
+rcgen = "0.14"
+tempfile = "3"

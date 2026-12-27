@@ -1,0 +1,53 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build output
+dist/
+coverage/
+target/
+src-tauri/gen/schemas/
+*.tsbuildinfo
+
+# Local environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+signing.conf.json
+
+# Local mail data (never commit a mailbox)
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.eml
+*.mbox
+!tests/fixtures/**/*.eml
+!src-tauri/tests/fixtures/**/*.eml
+
+# Impeccable: ignore working files, keep the durable design records
+.impeccable/*
+!.impeccable/config.json
+!.impeccable/design.json
+!.impeccable/surfaces/
+!.impeccable/live/
+.impeccable/live/*
+!.impeccable/live/config.json
+!.impeccable/critique/
+.impeccable/critique/*
+!.impeccable/critique/ignore.md
+
+# Editors and systems
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.log
+.claude/settings.local.json
+.playwright-mcp/

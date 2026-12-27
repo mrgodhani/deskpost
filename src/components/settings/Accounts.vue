@@ -1,0 +1,147 @@
+<script setup lang="ts">
+import { ChevronDown, Plus } from '@lucide/vue'
+import { ref } from 'vue'
+import { useBackend } from '@/lib/api'
+import { relative } from '@/lib/format'
+import type { Account, AccountPatch } from '@/lib/types'
+import { useMail } from '@/stores/mail'
+import { useUi } from '@/stores/ui'
+import Btn from '../ui/Btn.vue'
+import Modal from '../ui/Modal.vue'
+import AddAccount from './AddAccount.vue'
+import Section from './Section.vue'
+
+const mail = useMail()
+const ui = useUi()
+const adding = ref(false)
+const open = ref<string | null>(null)
+const removing = ref<Account | null>(null)
+const busy = ref(false)
+
+function status(id: string) {
+  const s = mail.sync[id]
+  if (!s) return { text: 'Not checked yet', bad: false }
+  if (s.phase === 'error') return { text: s.message ?? 'Could not connect', bad: true }
+  if (s.phase === 'syncing') return { text: 'Checking for mail', bad: false }
+  if (s.phase === 'offline') return { text: 'Offline', bad: false }
+  return {
+    text: s.lastSuccess ? `Checked ${relative(s.lastSuccess)}` : 'Not checked yet',
+    bad: false,
+  }
+}
+
+async function patch(account: Account, change: AccountPatch) {
+  try {
+    const next = await useBackend().updateAccount(account.id, change)
+    mail.accounts = mail.accounts.map((a) => (a.id === next.id ? next : a))
+    ui.toast('Saved', { ms: 2000 })
+  } catch (error) {
+    ui.reportError(error)
+  }
+}
+
+async function remove() {
+  if (!removing.value) return
+  busy.value = true
+  try {
+    await useBackend().removeAccount(removing.value.id)
+    await mail.loadBasics()
+    await mail.refresh()
+    ui.toast(`${removing.value.email} removed`)
+    removing.value = null
+  } catch (error) {
+    ui.reportError(error)
+  } finally {
+    busy.value = false
+  }
+}
+</script>
+
+<template>
+  <AddAccount v-if="adding" @done="adding = false" @cancel="adding = false" />
+  <template v-else>
+    <Section
+      title="Email accounts"
+      note="Mail is copied to this computer and stays in sync with your provider."
+    >
+      <template #action
+        ><Btn variant="primary" @click="adding = true"
+          ><Plus aria-hidden="true" />Add account</Btn
+        ></template
+      >
+      <ul v-if="mail.accounts.length" class="border-t border-line">
+        <li v-for="a in mail.accounts" :key="a.id" class="border-b border-line">
+          <button
+            type="button"
+            class="flex w-full items-center gap-3 px-1 py-3 text-left"
+            :aria-expanded="open === a.id"
+            @click="open = open === a.id ? null : a.id"
+          >
+            <span
+              class="grid size-8 place-items-center rounded-md bg-active font-semibold text-ink-2"
+              aria-hidden="true"
+              >{{ a.email[0]!.toUpperCase() }}</span
+            >
+            <span class="min-w-0 flex-1"
+              ><span class="block truncate font-medium">{{ a.email }}</span
+              ><span
+                class="block truncate"
+                :class="status(a.id).bad ? 'text-danger' : 'text-ink-3'"
+                >{{ status(a.id).text }}</span
+              ></span
+            >
+            <ChevronDown
+              class="size-4 text-ink-3 transition-transform"
+              :class="open === a.id && 'rotate-180'"
+              aria-hidden="true"
+            />
+          </button>
+          <div v-if="open === a.id" class="max-w-lg pt-1 pb-5 pl-12">
+            <label :for="`name-${a.id}`" class="mb-1 block font-medium">Your name</label>
+            <input
+              :id="`name-${a.id}`"
+              class="field"
+              :value="a.displayName"
+              @change="patch(a, { displayName: ($event.target as HTMLInputElement).value.trim() })"
+            />
+            <label :for="`sig-${a.id}`" class="mt-4 mb-1 block font-medium">Signature</label>
+            <textarea
+              :id="`sig-${a.id}`"
+              class="field"
+              rows="3"
+              :value="a.signature"
+              @change="patch(a, { signature: ($event.target as HTMLTextAreaElement).value })"
+            />
+            <dl class="selectable mt-4 grid grid-cols-[6rem_1fr] gap-y-1 text-ink-2">
+              <dt class="text-ink-3">Incoming</dt>
+              <dd>{{ a.imap.host }}, port {{ a.imap.port }}</dd>
+              <dt class="text-ink-3">Outgoing</dt>
+              <dd>{{ a.smtp.host }}, port {{ a.smtp.port }}</dd>
+              <dt class="text-ink-3">Sign-in</dt>
+              <dd>
+                {{ a.auth === 'oauth' ? 'Browser sign-in' : 'Password in your credential store' }}
+              </dd>
+            </dl>
+            <Btn variant="danger" class="mt-5" @click="removing = a">Remove account</Btn>
+          </div>
+        </li>
+      </ul>
+      <div v-else class="border-y border-line py-12 text-center">
+        <p class="font-medium">No accounts yet</p>
+        <p class="mt-1 text-ink-3">
+          Gmail, Outlook, iCloud, Yahoo, Fastmail, Proton and any IMAP provider.
+        </p>
+      </div>
+    </Section>
+  </template>
+  <Modal v-if="removing" title="Remove this account?" @close="removing = null">
+    <p class="px-5 pt-2 text-ink-2">
+      Mail from {{ removing.email }} and its saved sign-in will be erased from this computer. Drafts
+      and messages waiting to send are erased too. Nothing changes at your provider.
+    </p>
+    <div class="flex justify-end gap-2 p-5">
+      <Btn @click="removing = null">Keep account</Btn
+      ><Btn variant="danger" :loading="busy" @click="remove">Remove account</Btn>
+    </div>
+  </Modal>
+</template>

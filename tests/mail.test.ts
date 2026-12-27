@@ -1,0 +1,634 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { Backend } from '@/lib/api'
+import { createSampleBackend } from '@/lib/sample/backend'
+import type { Draft, ThreadSummary } from '@/lib/types'
+import { useCompose } from '@/stores/compose'
+import { useMail } from '@/stores/mail'
+import { useSettings } from '@/stores/settings'
+import { body, click, control, fill, press, region, settle, start, text } from './helpers'
+
+const offline = { code: 'offline', message: 'You are offline.', retryable: true }
+
+describe('reading', () => {
+  it('opens a conversation, says why it was sorted and marks it read', async () => {
+    await start()
+    const mail = useMail()
+    const unread = mail.counts.inboxUnread
+    await press('j')
+    expect(region('Reading pane').textContent).toContain('Contract redline, clause 7')
+    expect(text()).toContain('because you have replied to this sender 14 times')
+    expect(mail.counts.inboxUnread).toBe(unread - 1)
+  })
+  it('shows email HTML only inside a sandbox without scripts or same-origin access', async () => {
+    await start()
+    const mail = useMail()
+    let frame: Element | null = null
+    for (let i = 0; i < mail.threads.length && !frame; i++) {
+      await press('j')
+      frame = document.querySelector('iframe')
+    }
+    expect(frame).not.toBeNull()
+    expect(frame!.getAttribute('sandbox')).toBe('allow-popups')
+    expect(frame!.getAttribute('referrerpolicy')).toBe('no-referrer')
+  })
+  it('asks before loading remote images', async () => {
+    const messageFrame = vi.fn(async (_id: number, remote: boolean) => ({
+      url: null,
+      html: '<p>Hi</p>',
+      blockedRemote: remote ? 0 : 3,
+    }))
+    await start({ messageFrame })
+    while (!document.querySelector('iframe')) await press('j')
+    expect(messageFrame.mock.calls.every(([, remote]) => remote === false)).toBe(true)
+    await click('Load images')
+    expect(messageFrame.mock.lastCall![1]).toBe(true)
+    expect(text()).not.toContain('Images are blocked')
+  })
+  it('falls back to plain text when the formatted message cannot be shown', async () => {
+    await start({ messageFrame: () => Promise.reject(offline) })
+    while (!text().includes('You are offline.')) await press('j')
+    expect(document.querySelector('iframe')).toBeNull()
+  })
+  it('explains a conversation that cannot be opened and offers a retry', async () => {
+    const { api } = await start()
+    const thread = api.thread
+    api.thread = () => Promise.reject(offline)
+    await press('j')
+    expect(region('Reading pane').textContent).toContain('You are offline.')
+    api.thread = thread
+    await click('Try again')
+    expect(region('Reading pane').textContent).toContain('Contract redline')
+  })
+})
+
+describe('acting on mail', () => {
+  it('archives, moves to the next conversation and undoes', async () => {
+    await start()
+    const mail = useMail()
+    await press('j')
+    const first = mail.openId
+    await press('e')
+    expect(mail.threads.some((t) => t.id === first)).toBe(false)
+    expect(mail.openId).not.toBe(first)
+    await press('z')
+    expect(mail.threads.some((t) => t.id === first)).toBe(true)
+  })
+  it.each([
+    ['Delete', 'trash'],
+    ['Mark as junk', 'junk'],
+  ] as const)('%s moves the conversation to %s', async (name, place) => {
+    await start()
+    const mail = useMail()
+    await press('j')
+    const id = mail.openId
+    await click(name, region('Conversation actions'))
+    mail.go(place)
+    await settle()
+    expect(mail.threads.map((t) => t.id)).toContain(id)
+  })
+  it('deletes for good only after confirmation', async () => {
+    const { api } = await start()
+    const apply = vi.spyOn(api, 'apply')
+    await press('j')
+    await press('#')
+    useMail().go('trash')
+    await settle()
+    await press('j')
+    await click('Delete for good', region('Conversation actions'))
+    expect(text()).toContain('This cannot be undone.')
+    expect(apply.mock.calls.some(([, a]) => a.type === 'deleteForever')).toBe(false)
+    await click('Delete for good', document.querySelector('dialog')!)
+    expect(apply.mock.lastCall![1].type).toBe('deleteForever')
+  })
+  it('favourites, marks unread, snoozes and brings back', async () => {
+    await start()
+    const mail = useMail()
+    await press('j')
+    await press('j')
+    const id = mail.openId!
+    await press('s')
+    expect(mail.threads.find((t) => t.id === id)!.favourite).toBe(true)
+    await press('u')
+    expect(mail.threads.find((t) => t.id === id)!.unread).toBe(true)
+    await press('h')
+    await click(/^Tomorrow morning/)
+    expect(mail.threads.some((t) => t.id === id)).toBe(false)
+    mail.go('snoozed')
+    await settle()
+    await press('j')
+    await click('Bring back now')
+    mail.go('inbox')
+    await settle()
+    expect(mail.threads.some((t) => t.id === id)).toBe(true)
+  })
+  it('sorts a conversation and can learn a rule from it', async () => {
+    const { api } = await start()
+    const mail = useMail()
+    await press('j')
+    await press('l')
+    await control('Sort future mail from this sender the same way').setValue(true)
+    await click('Travel', region('Category'))
+    expect(mail.detail!.summary.categoryId).toBe('travel')
+    expect((await api.rules()).some((r) => r.categoryId === 'travel')).toBe(true)
+  })
+  it('acts on every selected conversation', async () => {
+    await start()
+    const mail = useMail()
+    await press('j')
+    await press('x')
+    await press('j')
+    await press('x')
+    const ids = [...mail.checked]
+    expect(ids).toHaveLength(2)
+    await click('Archive', region('Actions for selected conversations'))
+    expect(mail.threads.some((t) => ids.includes(t.id))).toBe(false)
+    expect(mail.checked.size).toBe(0)
+    expect(text()).toContain('2 conversations archived')
+  })
+  it('keeps the conversation and says why when an action fails', async () => {
+    await start({ apply: () => Promise.reject(offline) })
+    const mail = useMail()
+    await press('j')
+    const id = mail.openId
+    await press('e')
+    expect(mail.threads.some((t) => t.id === id)).toBe(true)
+    expect(text()).toContain('You are offline.')
+  })
+})
+
+describe('finding mail', () => {
+  it('searches, filters unread and says when nothing matches', async () => {
+    await start()
+    const mail = useMail()
+    mail.filter({ search: 'from:priya' })
+    await settle()
+    expect(mail.threads.every((t) => t.participants[0]!.name === 'Priya Nair')).toBe(true)
+    mail.filter({ search: 'zzzz' })
+    await settle()
+    expect(mail.threads).toHaveLength(0)
+    mail.filter({ search: '', unread: true })
+    await settle()
+    expect(mail.threads.length).toBeGreaterThan(0)
+    expect(mail.threads.every((t) => t.unread)).toBe(true)
+  })
+  it('keeps the place in the unread list while a conversation is open', async () => {
+    await start()
+    const mail = useMail()
+    mail.filter({ unread: true })
+    await settle()
+    const order = mail.threads.map((t) => t.id)
+    expect(order.length).toBeGreaterThan(3)
+    await mail.open(order[2]!)
+    await settle()
+    expect(mail.threads.map((t) => t.id)).toEqual(order)
+    expect(mail.threads[2]!.unread).toBe(false)
+    await press('s')
+    expect(mail.threads[2]!.favourite).toBe(true)
+    await press('j')
+    expect(mail.openId).toBe(order[3])
+    expect(mail.threads.map((t) => t.id)).not.toContain(order[2])
+    mail.close()
+    expect(mail.threads.map((t) => t.id)).not.toContain(order[3])
+  })
+  it('keeps a selected conversation selected while it holds its place', async () => {
+    const { api } = await start()
+    const mail = useMail()
+    mail.filter({ unread: true })
+    await settle()
+    const order = mail.threads.map((t) => t.id)
+    await mail.open(order[2]!)
+    await settle()
+    mail.toggleAll()
+    const threads = vi.spyOn(api, 'threads')
+    await mail.refresh()
+    expect(threads).toHaveBeenCalledOnce()
+    expect([...mail.checked]).toEqual(order)
+    await press('e')
+    expect(mail.threads).toHaveLength(0)
+  })
+  it('takes a deleted conversation out of an unread search at once', async () => {
+    await start()
+    const mail = useMail()
+    mail.filter({ unread: true, search: 'sam' })
+    await settle()
+    const first = mail.threads[0]!.id
+    await mail.open(first)
+    await settle()
+    expect(mail.threads[0]!.id).toBe(first)
+    await press('#')
+    expect(mail.threads.map((t) => t.id)).not.toContain(first)
+  })
+  it('leaves no gap when more is loaded during a refresh', async () => {
+    const [sample] = (await createSampleBackend().threads(QUERY)).items
+    let rows: ThreadSummary[] = Array.from({ length: 200 }, (_, i) => ({ ...sample!, id: i + 1 }))
+    await start({
+      // The cursor is the last row seen, as in the store.
+      threads: async ({ cursor, limit }) => {
+        await new Promise((done) => setTimeout(done, cursor ? 20 : 5))
+        const from = cursor ? rows.findIndex((t) => String(t.id) === cursor) + 1 : 0
+        const items = rows.slice(from, from + limit)
+        const last = items.at(-1)
+        return { items, nextCursor: last && last !== rows.at(-1) ? String(last.id) : null }
+      },
+    })
+    const mail = useMail()
+    await vi.waitFor(() => expect(mail.threads.length).toBeGreaterThan(0))
+    rows = [{ ...sample!, id: 9000 }, ...rows]
+    const refreshed = mail.loadThreads(true)
+    await Promise.all([refreshed, mail.loadMore()])
+    await mail.loadMore()
+    const ids = mail.threads.map((t) => t.id)
+    expect(ids).toEqual(rows.slice(0, ids.length).map((t) => t.id))
+  })
+  it('refreshes a long list without cutting it or the selection', async () => {
+    const [sample] = (await createSampleBackend().threads(QUERY)).items
+    let rows: ThreadSummary[] = Array.from({ length: 330 }, (_, i) => ({ ...sample!, id: i + 1 }))
+    // Like the store, it never returns more than 200 at once.
+    await start({
+      threads: async ({ cursor, limit }) => {
+        const from = Number(cursor ?? 0)
+        const to = from + Math.min(limit, 200)
+        return { items: rows.slice(from, to), nextCursor: to < rows.length ? String(to) : null }
+      },
+    })
+    const mail = useMail()
+    while (mail.threads.length < 300) await mail.loadMore()
+    mail.toggleAll()
+    const selected = mail.checked.size
+    expect(selected).toBe(mail.threads.length)
+    // One arrives, which pushes the last selected row a place down.
+    rows = [{ ...sample!, id: 9000 }, ...rows]
+    await mail.refresh()
+    expect(mail.threads.length).toBeGreaterThanOrEqual(selected)
+    expect(mail.checked.size).toBe(selected)
+    // One is gone, so it cannot stay selected.
+    rows = rows.filter((t) => t.id !== 5)
+    await mail.refresh()
+    expect(mail.checked.has(5)).toBe(false)
+    expect(mail.checked.size).toBe(selected - 1)
+  })
+  it('runs commands and searches from the palette', async () => {
+    await start()
+    const mail = useMail()
+    await press('k', { ctrlKey: true })
+    expect(text()).not.toContain('Undo')
+    const input = control('Type an action or search your mail')
+    await input.setValue('go to sent')
+    await input.trigger('keydown', { key: 'Enter' })
+    await settle()
+    expect(mail.place).toBe('sent')
+    await press('k', { ctrlKey: true })
+    const again = control('Type an action or search your mail')
+    await again.setValue('redline')
+    await again.trigger('keydown', { key: 'ArrowUp' })
+    await again.trigger('keydown', { key: 'ArrowDown' })
+    await again.trigger('keydown', { key: 'Enter' })
+    await settle()
+    expect(mail.search).toBe('redline')
+  })
+  it('moves between mailboxes, categories and accounts', async () => {
+    await start()
+    const mail = useMail()
+    await click(/^Money/, region('Mailboxes'))
+    expect(mail.threads.every((t) => t.categoryId === 'money')).toBe(true)
+    await click('All accounts', region('Mailboxes'))
+    await click('sam.okafor@postbox.example')
+    expect(mail.threads.every((t) => t.accountId === 'home')).toBe(true)
+    for (const [keys, place] of [
+      ['gs', 'favourites'],
+      ['gt', 'sent'],
+      ['ge', 'archive'],
+      ['gd', 'drafts'],
+      ['gi', 'inbox'],
+    ] as const) {
+      for (const key of keys) await press(key)
+      expect(mail.place).toBe(place)
+    }
+  })
+})
+
+describe('writing', () => {
+  it('replies under the conversation, to the sender, with the signature', async () => {
+    await start()
+    await press('j')
+    await press('r')
+    const compose = useCompose()
+    expect(compose.docked).toBe(true)
+    expect(region('Reading pane').contains(region('Reply'))).toBe(true)
+    expect(compose.draft).toMatchObject({
+      to: [{ email: 'priya@nairlegal.example' }],
+      subject: 'Re: Contract redline, clause 7',
+    })
+    expect(compose.draft!.body).toContain('Okafor Design')
+  })
+  it('answers where the sender asked, and shows that address', async () => {
+    const sample = createSampleBackend()
+    const list = [{ name: 'Studio list', email: 'list@studio.example' }]
+    await start({
+      ...sample,
+      thread: async (id) => {
+        const detail = await sample.thread(id)
+        detail.messages.forEach((m) => (m.replyTo = list))
+        return detail
+      },
+    })
+    await press('j')
+    expect(control('Reply to Studio list').element.tagName).toBe('BUTTON')
+    await click(/^to /, region('Reading pane'))
+    expect(region('Reading pane').textContent).toContain('list@studio.example')
+    await press('a')
+    expect(useCompose().draft!.to).toEqual(list)
+    expect(useCompose().draft!.cc).toEqual([])
+  })
+  it('answers the visitor when a form on your own website wrote to you', async () => {
+    const sample = createSampleBackend()
+    const visitor = [{ name: null, email: 'customer@shop.example' }]
+    await start({
+      ...sample,
+      thread: async (id) => {
+        const detail = await sample.thread(id)
+        const me = { name: 'Site', email: 'sam@okafor.example' }
+        detail.messages.forEach((m) => Object.assign(m, { from: me, to: [me], replyTo: visitor }))
+        return detail
+      },
+    })
+    await press('j')
+    await press('r')
+    expect(useCompose().draft!.to).toEqual(visitor)
+  })
+  it('writes to the same people again after your own message', async () => {
+    const { api } = await start()
+    const mail = useMail()
+    mail.go('sent')
+    await settle()
+    await press('j')
+    const last = (await api.thread(mail.openId!)).messages.at(-1)!
+    await press('r')
+    expect(useCompose().draft!.to).toEqual(last.to)
+  })
+  it('keeps the reply when moving to another conversation', async () => {
+    await start()
+    await press('j')
+    await press('r')
+    await fill('Message', 'On my way')
+    await useMail().step(1)
+    await settle()
+    const compose = useCompose()
+    expect(compose.docked).toBe(false)
+    expect((region('Message') as HTMLTextAreaElement).value).toBe('On my way')
+  })
+  it('sends after the undo delay and can be called back', async () => {
+    const { api } = await start()
+    await press('c')
+    await fill('To', 'ada@lovelace.example')
+    await control('To').trigger('keydown', { key: 'Enter' })
+    await fill('Subject', 'Lunch')
+    await fill('Message', 'Thursday?')
+    await click('Send')
+    expect((await api.outbox())[0]!.draft.subject).toBe('Lunch')
+    await click('Undo')
+    expect(await api.outbox()).toHaveLength(0)
+    expect(useCompose().draft!.body).toBe('Thursday?')
+  })
+  it('will not send without a valid recipient', async () => {
+    const { api } = await start()
+    const send = vi.spyOn(api, 'send')
+    await press('c')
+    await click('Send')
+    expect(text()).toContain('Add at least one recipient.')
+    await fill('To', 'nobody')
+    await click('Send')
+    expect(text()).toContain('"nobody" is not an email address')
+    expect(send).not.toHaveBeenCalled()
+  })
+  it('warns once about a missing subject or a forgotten attachment', async () => {
+    const { api } = await start()
+    const send = vi.spyOn(api, 'send')
+    await press('c')
+    await fill('To', 'ada@lovelace.example')
+    await fill('Message', 'The plan is attached.')
+    await click('Send')
+    expect(text()).toContain('has no subject and mentions an attachment, but none is added')
+    expect(send).not.toHaveBeenCalled()
+    await click('Send')
+    expect(send).toHaveBeenCalledOnce()
+  })
+  it('keeps the message open when sending fails', async () => {
+    await start({ send: () => Promise.reject(offline) })
+    await press('c')
+    await fill('To', 'ada@lovelace.example')
+    await fill('Subject', 'Hi')
+    await click('Send')
+    expect(useCompose().draft!.subject).toBe('Hi')
+    expect(text()).toContain('You are offline.')
+  })
+  it('saves a draft on close, reopens it and discards it', async () => {
+    const { api } = await start()
+    const before = (await api.drafts()).length
+    await press('c')
+    await fill('Subject', 'Half an idea')
+    await click('Save and close')
+    expect(await api.drafts()).toHaveLength(before + 1)
+    useMail().go('drafts')
+    await settle()
+    await click(/Half an idea/)
+    await click('Discard draft')
+    expect(await api.drafts()).toHaveLength(before)
+  })
+  it('keeps newer text when the row of the open draft is clicked again', async () => {
+    const { api } = await start()
+    useMail().go('drafts')
+    await settle()
+    await click(/Phase two/)
+    await fill('Message', 'Newer text')
+    await useCompose().save()
+    await click(/Phase two/)
+    expect(useCompose().draft!.body).toBe('Newer text')
+    await click('Save and close')
+    expect((await api.drafts())[0]!.body).toBe('Newer text')
+  })
+  it('never opens an older copy while the list is still loading', async () => {
+    const { api } = await start()
+    useMail().go('drafts')
+    await settle()
+    await click(/Phase two/)
+    await fill('Message', 'Newer text')
+    const drafts = api.drafts
+    api.drafts = async () => {
+      await new Promise((done) => setTimeout(done, 250))
+      return drafts()
+    }
+    const closed = useCompose().close()
+    await vi.waitFor(() => expect(useCompose().draft).toBeNull())
+    await control(/Phase two/).trigger('click')
+    await closed
+    await settle()
+    expect(useCompose().draft!.body).toBe('Newer text')
+  })
+  it('offers a discarded draft again when it could not be opened', async () => {
+    const { api } = await start()
+    await press('c')
+    await fill('Message', 'First')
+    await useCompose().save()
+    await click('Discard draft')
+    await press('c')
+    await fill('Message', 'Second')
+    const save = api.saveDraft
+    api.saveDraft = () => Promise.reject(offline)
+    await click('Undo')
+    expect(useCompose().draft!.body).toBe('Second')
+    api.saveDraft = save
+    await click('Undo')
+    expect(useCompose().draft!.body).toBe('First')
+  })
+  it('never replaces a message that could not be saved', async () => {
+    const { api } = await start({ saveDraft: () => Promise.reject(offline) })
+    await press('c')
+    await fill('Message', 'Important')
+    await press('j')
+    await press('r')
+    const compose = useCompose()
+    expect(compose.draft!.body).toBe('Important')
+    expect(text()).toContain('You are offline.')
+    // Nor does a message called back from the outbox, which is safe in Drafts.
+    const waiting = await api.send({ ...compose.draft!, id: 0, body: 'Sent before' }, null)
+    await compose.cancel(waiting.id)
+    expect(compose.draft!.body).toBe('Important')
+    expect(compose.drafts.map((d: Draft) => d.body)).toContain('Sent before')
+    expect(text()).toContain('The message you called back is in Drafts')
+  })
+  it('does not claim a queued message was sent', async () => {
+    await start()
+    await useSettings().update({ undoSendSeconds: 0 })
+    await press('c')
+    await fill('To', 'ada@lovelace.example')
+    await fill('Subject', 'Hi')
+    await click('Send')
+    expect(text()).toContain('Sending')
+    expect(text()).not.toContain('Message sent')
+  })
+  it('schedules a message and shows it in the outbox', async () => {
+    await start()
+    await press('c')
+    await fill('To', 'ada@lovelace.example')
+    await fill('Subject', 'Later')
+    await click('Send later')
+    await click(/^Tomorrow morning/)
+    useMail().go('scheduled')
+    await settle()
+    expect(region('Outbox').textContent).toContain('Later')
+    await click('Cancel and edit')
+    expect(useCompose().draft!.subject).toBe('Later')
+  })
+  it('suggests known people and removes the last one with Backspace', async () => {
+    await start()
+    await press('c')
+    await fill('To', 'pri')
+    await control('To').trigger('keydown', { key: 'Enter' })
+    expect(useCompose().draft!.to).toMatchObject([{ email: 'priya@nairlegal.example' }])
+    await control('To').trigger('keydown', { key: 'Backspace' })
+    expect(useCompose().draft!.to).toHaveLength(0)
+  })
+  it('answers everyone, and forwards without choosing a recipient', async () => {
+    await start()
+    await press('j')
+    await press('a')
+    expect(useCompose().draft!.kind).toBe('replyAll')
+    await press('f')
+    await settle()
+    expect(useCompose().draft).toMatchObject({ kind: 'forward', to: [] })
+    expect(useCompose().draft!.subject).toMatch(/^Fwd: /)
+  })
+})
+
+describe('starting', () => {
+  it('welcomes a new person and lets them look around first', async () => {
+    await start({}, { empty: true })
+    expect(text()).toContain('All your email, sorted on your own computer')
+    await click('Look around with sample mail')
+    await vi.waitFor(() => expect(text()).toContain('Sample mailbox.'))
+  })
+  it('explains a mailbox that will not open, then retries', async () => {
+    const { api } = await start({ accounts: () => Promise.reject(offline) })
+    expect(text()).toContain('Sortwren could not open your mail')
+    api.accounts = async () => []
+    await click('Try again')
+    expect(text()).toContain('Add your first account')
+  })
+  it('shows the real address before opening a link', async () => {
+    const openExternal = vi.fn(async () => {})
+    const events = await listen({ openExternal })
+    events['link-clicked']!('https://login.evil.example/bank')
+    await settle()
+    expect(text()).toContain('login.evil.example')
+    expect(openExternal).not.toHaveBeenCalled()
+    await click('Open in browser')
+    expect(openExternal).toHaveBeenCalledWith('https://login.evil.example/bank')
+  })
+  it('opens the composer for an email address, never another program', async () => {
+    const openExternal = vi.fn(async () => {})
+    const events = await listen({ openExternal })
+    events['link-clicked']!('mailto:leave@list.example?subject=Unsubscribe%20me&body=a+b')
+    await settle()
+    expect(useCompose().draft).toMatchObject({
+      to: [{ name: null, email: 'leave@list.example' }],
+      subject: 'Unsubscribe me',
+      body: 'a+b',
+    })
+    expect(openExternal).not.toHaveBeenCalled()
+  })
+  it('writes from the account that got the message with the link', async () => {
+    const events = await listen()
+    const mail = useMail()
+    const home = mail.threads.find((t) => t.accountId === 'home')!
+    await mail.open(home.id)
+    events['link-clicked']!('mailto:leave@list.example')
+    await settle()
+    expect(useCompose().draft!.accountId).toBe('home')
+  })
+  it('shows mail even when the credential store does not answer', async () => {
+    const locked = { code: 'credential_store', message: 'The keychain is locked.', retryable: true }
+    await start({ aiProviders: () => Promise.reject(locked) })
+    expect(useMail().threads.length).toBeGreaterThan(0)
+    expect(region('Conversations')).toBeTruthy()
+    expect(text()).not.toContain('could not open your mail')
+    expect(text()).toContain('The keychain is locked.')
+  })
+  it('shows a failure that happened in the background', async () => {
+    const events = await listen()
+    events.notice!('"Invoice" was not sent. The server refused it.')
+    await settle()
+    expect(text()).toContain('"Invoice" was not sent.')
+  })
+  it('puts a setting back when it cannot be saved', async () => {
+    await start({ saveSettings: () => Promise.reject(offline) })
+    const settings = useSettings()
+    await settings.update({ theme: 'dark' })
+    expect(settings.values.theme).toBe('system')
+    expect(document.documentElement.dataset.theme).toBe('light')
+    expect(body().text()).toContain('You are offline.')
+  })
+})
+
+const QUERY = {
+  view: 'inbox',
+  accountId: null,
+  categoryId: null,
+  search: null,
+  unreadOnly: false,
+  cursor: null,
+  limit: 1,
+} as const
+
+/** Starts the app and hands back what it listens for, by event name. */
+async function listen(replace: Partial<Backend> = {}) {
+  const handlers: Record<string, (payload: unknown) => void> = {}
+  await start({
+    ...replace,
+    on: async (event, handler) => {
+      handlers[event] = handler as (payload: unknown) => void
+      return () => {}
+    },
+  })
+  return handlers
+}

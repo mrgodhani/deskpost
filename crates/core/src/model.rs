@@ -1,0 +1,753 @@
+//! The contract shared by the store, the mail engine, the AI adapters and the
+//! interface. JSON is camelCase; `src/lib/types.ts` mirrors this file.
+//! Times are Unix milliseconds in UTC. Secrets never appear in these types,
+//! except in `Secret`, which cannot be serialised and hides itself in logs.
+
+use serde::{Deserialize, Serialize};
+
+pub type AccountId = String;
+pub type CategoryId = String;
+pub type ThreadId = i64;
+pub type MessageId = i64;
+pub type Millis = i64;
+
+/// A password, token or API key held in memory. Deliberately not `Serialize`.
+#[derive(Clone, Deserialize)]
+#[serde(transparent)]
+pub struct Secret(pub String);
+
+impl std::fmt::Debug for Secret {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Secret(***)")
+    }
+}
+
+// ---------- Accounts ----------
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MailProvider {
+    Gmail,
+    Outlook,
+    Icloud,
+    Yahoo,
+    Aol,
+    Fastmail,
+    Proton,
+    Zoho,
+    Gmx,
+    Custom,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TlsMode {
+    /// TLS from the first byte (993, 465).
+    Implicit,
+    /// Upgrade required; never falls back to plain text (587, 143).
+    Starttls,
+    /// STARTTLS to a loopback bridge with a self-signed certificate. Only
+    /// accepted for 127.0.0.1, ::1 and localhost.
+    Loopback,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerConfig {
+    pub host: String,
+    pub port: u16,
+    pub tls: TlsMode,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AuthKind {
+    /// Account password or app password.
+    Password,
+    /// XOAUTH2 with tokens obtained in the system browser.
+    Oauth,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Account {
+    pub id: AccountId,
+    pub provider: MailProvider,
+    pub email: String,
+    pub display_name: String,
+    pub username: String,
+    pub auth: AuthKind,
+    pub imap: ServerConfig,
+    pub smtp: ServerConfig,
+    pub signature: String,
+    /// Off by default. When on, new mail in this account may be sent to
+    /// `ai_auto_sort_provider` for sorting without a per-message prompt.
+    pub ai_auto_sort: bool,
+    /// The provider the user agreed to. No other one ever takes its place.
+    pub ai_auto_sort_provider: Option<AiProvider>,
+    pub created_at: Millis,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountInput {
+    pub provider: MailProvider,
+    pub email: String,
+    pub display_name: String,
+    pub username: String,
+    pub password: Secret,
+    pub imap: ServerConfig,
+    pub smtp: ServerConfig,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AccountPatch {
+    pub display_name: Option<String>,
+    pub signature: Option<String>,
+    pub ai_auto_sort: Option<bool>,
+    /// Required when `ai_auto_sort` is switched on.
+    pub ai_auto_sort_provider: Option<AiProvider>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderPreset {
+    pub provider: MailProvider,
+    pub name: String,
+    pub imap: Option<ServerConfig>,
+    pub smtp: Option<ServerConfig>,
+    /// Sign-in methods in order of preference.
+    pub auth: Vec<AuthKind>,
+    /// One or two plain sentences: what the user needs before connecting.
+    pub instructions: String,
+    pub help_url: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum OauthProvider {
+    Google,
+    Microsoft,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OauthStatus {
+    pub google: bool,
+    pub microsoft: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConnectionReport {
+    pub imap: CheckResult,
+    pub smtp: CheckResult,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CheckResult {
+    pub ok: bool,
+    /// What happened and what to do next. Never contains a secret.
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SyncPhase {
+    Idle,
+    Syncing,
+    Offline,
+    Error,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncState {
+    pub account_id: AccountId,
+    pub phase: SyncPhase,
+    pub last_success: Option<Millis>,
+    pub message: Option<String>,
+}
+
+// ---------- Mail ----------
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FolderRole {
+    Inbox,
+    Archive,
+    Sent,
+    Drafts,
+    Trash,
+    Junk,
+    Other,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Address {
+    pub name: Option<String>,
+    pub email: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Attachment {
+    pub id: i64,
+    pub filename: String,
+    pub mime_type: String,
+    pub size: i64,
+    pub inline: bool,
+}
+
+/// Why a thread is in its category, in a form a person can read.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SortReason {
+    pub source: SortSource,
+    /// Reads after "In Clients because ...", for example
+    /// "you have replied to this sender 14 times".
+    pub text: String,
+    pub rule_id: Option<i64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SortSource {
+    /// Set by the user. Never overridden by a rule or by AI.
+    You,
+    Rule,
+    Builtin,
+    Ai,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThreadSummary {
+    pub id: ThreadId,
+    pub account_id: AccountId,
+    pub subject: String,
+    pub participants: Vec<Address>,
+    pub snippet: String,
+    pub last_date: Millis,
+    pub message_count: u32,
+    pub unread: bool,
+    pub favourite: bool,
+    pub has_attachments: bool,
+    pub category_id: Option<CategoryId>,
+    pub reason: Option<SortReason>,
+    pub snoozed_until: Option<Millis>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Message {
+    pub id: MessageId,
+    pub thread_id: ThreadId,
+    pub from: Address,
+    /// Where answers should go. Empty when the sender did not say.
+    pub reply_to: Vec<Address>,
+    pub to: Vec<Address>,
+    pub cc: Vec<Address>,
+    pub date: Millis,
+    pub subject: String,
+    pub text: String,
+    pub has_html: bool,
+    pub unread: bool,
+    pub attachments: Vec<Attachment>,
+    pub can_unsubscribe: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThreadDetail {
+    pub summary: ThreadSummary,
+    pub messages: Vec<Message>,
+}
+
+/// Sanitised HTML for a sandboxed, script-free frame.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SafeHtml {
+    pub html: String,
+    pub blocked_remote: u32,
+}
+
+/// Where the interface finds a message's formatted content.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MessageFrame {
+    pub url: Option<String>,
+    /// Used by the sample mailbox only.
+    pub html: Option<String>,
+    pub blocked_remote: u32,
+}
+
+/// The database file, for the user to find and judge.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DataInfo {
+    pub path: String,
+    pub bytes: u64,
+    pub version: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum UnsubscribeOutcome {
+    /// The sender accepted the request.
+    Done,
+    /// A web page was opened, where the user finishes.
+    Opened,
+    /// A message to the sender was prepared, for the user to send.
+    Draft,
+}
+
+/// A message as the mail engine hands it to the store.
+#[derive(Debug, Clone)]
+pub struct IncomingMessage {
+    pub account_id: AccountId,
+    pub folder: String,
+    pub uid: u32,
+    pub message_id: Option<String>,
+    pub in_reply_to: Option<String>,
+    pub references: Vec<String>,
+    pub from: Address,
+    pub reply_to: Vec<Address>,
+    pub to: Vec<Address>,
+    pub cc: Vec<Address>,
+    pub subject: String,
+    pub date: Millis,
+    pub text: String,
+    /// Raw, unsanitised HTML. Sanitise on every read, never before storage.
+    pub html: Option<String>,
+    pub seen: bool,
+    pub flagged: bool,
+    pub list_id: Option<String>,
+    pub list_unsubscribe: Option<String>,
+    pub list_unsubscribe_post: bool,
+    pub attachments: Vec<IncomingAttachment>,
+}
+
+#[derive(Debug, Clone)]
+pub struct IncomingAttachment {
+    pub filename: String,
+    pub mime_type: String,
+    pub content_id: Option<String>,
+    pub inline: bool,
+    pub data: Vec<u8>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum View {
+    Inbox,
+    Favourites,
+    Snoozed,
+    Sent,
+    Archive,
+    Trash,
+    Junk,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThreadQuery {
+    pub view: View,
+    pub account_id: Option<AccountId>,
+    pub category_id: Option<CategoryId>,
+    pub search: Option<String>,
+    pub unread_only: bool,
+    pub cursor: Option<String>,
+    pub limit: u32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThreadPage {
+    pub items: Vec<ThreadSummary>,
+    pub next_cursor: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Counts {
+    pub inbox_unread: u32,
+    pub favourites: u32,
+    pub snoozed: u32,
+    pub drafts: u32,
+    /// Unread inbox threads per category id.
+    pub categories: std::collections::BTreeMap<CategoryId, u32>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum ThreadAction {
+    MarkRead,
+    MarkUnread,
+    Favourite,
+    Unfavourite,
+    Archive,
+    /// Moves to Trash. Permanent deletion is `DeleteForever`, from Trash only.
+    Delete,
+    DeleteForever,
+    Junk,
+    MoveToInbox,
+    Snooze {
+        until: Millis,
+    },
+    Unsnooze,
+    /// `learn` also sorts future mail from the same sender this way.
+    Categorize {
+        category_id: Option<CategoryId>,
+        learn: bool,
+    },
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Applied {
+    /// Absent when the action cannot be undone.
+    pub undo_token: Option<String>,
+    pub affected: u32,
+}
+
+// ---------- Sorting ----------
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Category {
+    pub id: CategoryId,
+    pub name: String,
+    /// Key into the interface palette: violet, blue, teal, green, amber,
+    /// orange, rose or slate.
+    pub color: String,
+    /// Plain-language description, also given to the AI when it sorts.
+    pub description: String,
+    pub position: i32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RuleField {
+    Sender,
+    SenderDomain,
+    Recipient,
+    Subject,
+    Body,
+    ListId,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RuleOp {
+    Is,
+    Contains,
+    StartsWith,
+    EndsWith,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Rule {
+    /// 0 when creating.
+    pub id: i64,
+    pub field: RuleField,
+    pub op: RuleOp,
+    pub value: String,
+    pub category_id: CategoryId,
+    pub enabled: bool,
+    pub position: i32,
+}
+
+// ---------- Writing ----------
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Draft {
+    /// 0 when creating.
+    pub id: i64,
+    pub account_id: AccountId,
+    pub to: Vec<Address>,
+    pub cc: Vec<Address>,
+    pub bcc: Vec<Address>,
+    pub subject: String,
+    pub body: String,
+    /// The message being answered or forwarded.
+    pub source_message_id: Option<MessageId>,
+    pub kind: DraftKind,
+    pub attachments: Vec<DraftAttachment>,
+    pub updated_at: Millis,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DraftKind {
+    New,
+    Reply,
+    ReplyAll,
+    Forward,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DraftAttachment {
+    pub path: String,
+    pub filename: String,
+    pub size: i64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum OutboxStatus {
+    Waiting,
+    Sending,
+    Failed,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OutboxItem {
+    pub id: i64,
+    pub draft: Draft,
+    pub send_at: Millis,
+    pub status: OutboxStatus,
+    pub error: Option<String>,
+}
+
+// ---------- AI ----------
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AiProvider {
+    Openai,
+    Anthropic,
+    Gemini,
+    Openrouter,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AiTask {
+    Summarize,
+    DraftReply,
+    Categorize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiProviderSettings {
+    pub provider: AiProvider,
+    pub fast_model: String,
+    pub writing_model: String,
+    /// Gemini only: the user confirmed the key's project has billing. Gemini
+    /// requests are refused until this is true.
+    pub billing_confirmed: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiProviderState {
+    pub settings: AiProviderSettings,
+    pub name: String,
+    pub has_key: bool,
+    /// Last four characters only.
+    pub key_hint: Option<String>,
+    pub ready: bool,
+    pub blocked_reason: Option<String>,
+    /// Privacy controls Sortwren sets on every request, in plain words.
+    pub enforced: Vec<String>,
+    /// What Sortwren cannot control or see, in plain words.
+    pub limits: Vec<String>,
+    pub policy_url: String,
+    pub keys_url: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiAsk {
+    pub task: AiTask,
+    pub thread_id: ThreadId,
+    /// The user's own instruction for a draft.
+    pub instruction: Option<String>,
+    pub provider: Option<AiProvider>,
+}
+
+/// Exactly what will be sent. Nothing is sent until `ai_run` receives the
+/// token, and the bytes sent are the bytes described here.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiPreview {
+    pub token: String,
+    pub task: AiTask,
+    pub provider: AiProvider,
+    pub provider_name: String,
+    pub host: String,
+    pub model: String,
+    pub message_count: u32,
+    pub word_count: u32,
+    pub redacted_emails: u32,
+    pub redacted_phones: u32,
+    /// The complete text of the request, for the user to read.
+    pub payload: String,
+    pub estimated_input_tokens: u32,
+    /// None when the price of the chosen model is not known.
+    pub estimated_cost_usd: Option<f64>,
+    pub retention: String,
+    pub expires_at: Millis,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum AiResult {
+    Text {
+        text: String,
+    },
+    Category {
+        category_id: Option<CategoryId>,
+        reason: String,
+    },
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiLogEntry {
+    pub id: i64,
+    pub at: Millis,
+    pub provider: AiProvider,
+    pub model: String,
+    pub task: AiTask,
+    pub thread_subject: String,
+    pub automatic: bool,
+    pub payload: String,
+    pub input_tokens: Option<u32>,
+    pub output_tokens: Option<u32>,
+    pub ok: bool,
+    pub error: Option<String>,
+}
+
+// ---------- Settings ----------
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Theme {
+    System,
+    Light,
+    Dark,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Density {
+    Comfortable,
+    Compact,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Settings {
+    pub theme: Theme,
+    pub density: Density,
+    pub undo_send_seconds: u32,
+    pub load_remote_images: bool,
+    /// Show the real address before opening a link from an email.
+    pub confirm_links: bool,
+    pub notifications: bool,
+    pub redact_before_ai: bool,
+    pub default_ai_provider: Option<AiProvider>,
+    pub sync_days: u32,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            theme: Theme::System,
+            density: Density::Comfortable,
+            undo_send_seconds: 10,
+            load_remote_images: false,
+            confirm_links: true,
+            notifications: true,
+            redact_before_ai: true,
+            default_ai_provider: None,
+            sync_days: 90,
+        }
+    }
+}
+
+/// Every command fails with this shape, so the interface can always say what
+/// went wrong and what to do about it.
+#[derive(Debug, Clone, Serialize, thiserror::Error)]
+#[serde(rename_all = "camelCase")]
+#[error("{message}")]
+pub struct AppError {
+    pub code: String,
+    pub message: String,
+    pub retryable: bool,
+}
+
+impl AppError {
+    pub fn new(code: &str, message: impl Into<String>) -> Self {
+        Self {
+            code: code.into(),
+            message: message.into(),
+            retryable: false,
+        }
+    }
+
+    pub fn retryable(code: &str, message: impl Into<String>) -> Self {
+        Self {
+            code: code.into(),
+            message: message.into(),
+            retryable: true,
+        }
+    }
+}
+
+// ---------- Changes waiting to reach the mail server ----------
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum RemoteChange {
+    SetSeen { value: bool },
+    SetFlagged { value: bool },
+    MoveTo { role: FolderRole },
+    Expunge,
+}
+
+#[derive(Debug, Clone)]
+pub struct RemoteOp {
+    pub id: i64,
+    pub account_id: AccountId,
+    pub folder: String,
+    /// The numbering `uid` belongs to. Under any other, it names another message.
+    pub uid_validity: u32,
+    pub uid: u32,
+    pub change: RemoteChange,
+    pub attempts: u32,
+}
+
+/// What the store remembers about a server folder between syncs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FolderState {
+    pub name: String,
+    pub role: FolderRole,
+    pub uid_validity: u32,
+    pub last_uid: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FlagState {
+    pub uid: u32,
+    pub seen: bool,
+    pub flagged: bool,
+}

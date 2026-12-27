@@ -1,0 +1,379 @@
+import { defineStore } from 'pinia'
+import { computed, ref, shallowRef } from 'vue'
+import { useBackend } from '@/lib/api'
+import { plural } from '@/lib/format'
+import type {
+  Account,
+  Category,
+  Counts,
+  SyncState,
+  ThreadAction,
+  ThreadDetail,
+  ThreadSummary,
+  View,
+} from '@/lib/types'
+import { useUi } from './ui'
+
+const PAGE = 60
+/** The most the store returns at once. */
+const MAX_PAGE = 200
+const NO_COUNTS: Counts = { inboxUnread: 0, favourites: 0, snoozed: 0, drafts: 0, categories: {} }
+
+export type Place = View | 'drafts' | 'scheduled'
+
+/** Actions after which a conversation no longer belongs in the current list. */
+const LEAVES = new Set<ThreadAction['type']>([
+  'archive',
+  'delete',
+  'deleteForever',
+  'junk',
+  'moveToInbox',
+  'snooze',
+  'unsnooze',
+])
+
+export const useMail = defineStore('mail', () => {
+  const ui = useUi()
+  const accounts = ref<Account[]>([])
+  const categories = ref<Category[]>([])
+  const counts = ref<Counts>(NO_COUNTS)
+  const sync = ref<Record<string, SyncState>>({})
+
+  const place = ref<Place>('inbox')
+  const accountId = ref<string | null>(null)
+  const categoryId = ref<string | null>(null)
+  const search = ref('')
+  const unreadOnly = ref(false)
+
+  const threads = shallowRef<ThreadSummary[]>([])
+  const cursor = ref<string | null>(null)
+  const loading = ref(false)
+  const listError = ref<string | null>(null)
+  const openId = ref<number | null>(null)
+  const detail = shallowRef<ThreadDetail | null>(null)
+  const detailError = ref<string | null>(null)
+  const checked = ref<Set<number>>(new Set())
+  let listRun = 0
+  let detailRun = 0
+  /** The open conversation, once an action took it out of the current list. */
+  let taken: number | null = null
+
+  const categoryById = computed(() => new Map(categories.value.map((c) => [c.id, c])))
+  const openIndex = computed(() => threads.value.findIndex((t) => t.id === openId.value))
+  const targets = computed(() =>
+    checked.value.size ? [...checked.value] : openId.value !== null ? [openId.value] : [],
+  )
+  const listPlace = computed(() => place.value !== 'drafts' && place.value !== 'scheduled')
+
+  const query = (from: string | null, limit = PAGE) => ({
+    view: place.value as View,
+    accountId: accountId.value,
+    categoryId: categoryId.value,
+    search: search.value.trim() || null,
+    unreadOnly: unreadOnly.value,
+    cursor: from,
+    limit,
+  })
+
+  async function loadBasics() {
+    const api = useBackend()
+    const [a, c, s] = await Promise.all([api.accounts(), api.categories(), api.syncStates()])
+    accounts.value = a
+    categories.value = [...c].sort((x, y) => x.position - y.position)
+    sync.value = Object.fromEntries(s.map((state) => [state.accountId, state]))
+    if (accountId.value && !a.some((x) => x.id === accountId.value)) accountId.value = null
+  }
+
+  async function loadCounts() {
+    counts.value = await useBackend().counts(accountId.value)
+  }
+
+  /**
+   * Opening a conversation marks it as read. In the Unread list it keeps its
+   * place until the person leaves it, so that next and previous still work.
+   */
+  function withOpen(items: ThreadSummary[]) {
+    const at = openIndex.value
+    const row = threads.value[at]
+    if (!unreadOnly.value || !row || row.id === taken || items.some((t) => t.id === row.id))
+      return items
+    const following = new Set(threads.value.slice(at + 1).map((t) => t.id))
+    const before = items.findIndex((t) => following.has(t.id))
+    return items.toSpliced(before < 0 ? items.length : before, 0, { ...row, unread: false })
+  }
+
+  /** `keep` refreshes in place without a loading state or losing the scroll position. */
+  async function loadThreads(keep = false) {
+    if (!listPlace.value) return
+    const run = ++listRun
+    if (!keep) {
+      loading.value = true
+      threads.value = []
+    }
+    listError.value = null
+    try {
+      // Read each time: more rows can be loaded while this waits.
+      const wanted = () => Math.max(PAGE, keep ? threads.value.length : 0)
+      const missing = (id: number) => !found.has(id) && !(unreadOnly.value && id === openId.value)
+      const found = new Map<number, ThreadSummary>()
+      let next: string | null = null
+      // New mail pushes the last rows down, so a selected one can be a page further.
+      let further = 1
+      do {
+        const limit = Math.min(MAX_PAGE, Math.max(PAGE, wanted() - found.size))
+        const page = await useBackend().threads(query(next, limit))
+        if (run !== listRun) return
+        for (const t of page.items) found.set(t.id, t)
+        next = page.nextCursor
+      } while (
+        next &&
+        (found.size < wanted() || ([...checked.value].some(missing) && further-- > 0))
+      )
+      const items = keep ? withOpen([...found.values()]) : [...found.values()]
+      const shown = new Set(items.map((t) => t.id))
+      threads.value = items
+      cursor.value = next
+      checked.value = new Set([...checked.value].filter((id) => shown.has(id)))
+    } catch (error) {
+      if (run === listRun)
+        listError.value = (error as { message?: string }).message ?? 'The list could not be loaded.'
+    } finally {
+      if (run === listRun) loading.value = false
+    }
+  }
+
+  async function loadMore() {
+    if (!cursor.value || loading.value) return
+    const run = listRun
+    const from = cursor.value
+    loading.value = true
+    try {
+      const page = await useBackend().threads(query(from))
+      // After a refresh the list ends elsewhere, and this page would leave a gap.
+      if (run !== listRun || cursor.value !== from) return
+      const known = new Set(threads.value.map((t) => t.id))
+      threads.value = [...threads.value, ...page.items.filter((t) => !known.has(t.id))]
+      cursor.value = page.nextCursor
+    } catch (error) {
+      ui.reportError(error)
+    } finally {
+      if (run === listRun) loading.value = false
+    }
+  }
+
+  async function refresh() {
+    try {
+      await Promise.all([loadThreads(true), loadCounts()])
+      if (openId.value !== null) await loadDetail(openId.value)
+    } catch (error) {
+      ui.reportError(error)
+    }
+  }
+
+  function go(to: Place, options: { category?: string | null; account?: string | null } = {}) {
+    place.value = to
+    categoryId.value = options.category ?? null
+    if (options.account !== undefined) accountId.value = options.account
+    search.value = ''
+    close()
+    checked.value = new Set()
+    ui.screen = 'mail'
+    void loadThreads()
+    void loadCounts().catch(ui.reportError)
+  }
+
+  function filter(patch: { category?: string | null; unread?: boolean; search?: string }) {
+    if (patch.category !== undefined) categoryId.value = patch.category
+    if (patch.unread !== undefined) unreadOnly.value = patch.unread
+    if (patch.search !== undefined) search.value = patch.search
+    checked.value = new Set()
+    void loadThreads()
+  }
+
+  async function loadDetail(id: number) {
+    const run = ++detailRun
+    detailError.value = null
+    try {
+      const next = await useBackend().thread(id)
+      if (run !== detailRun || openId.value !== id) return
+      detail.value = next
+      // The list does not return a row that is only kept in place.
+      if (unreadOnly.value)
+        threads.value = threads.value.map((t) => (t.id === id ? next.summary : t))
+    } catch (error) {
+      if (run !== detailRun) return
+      detail.value = null
+      detailError.value =
+        (error as { message?: string }).message ?? 'This conversation could not be opened.'
+    }
+  }
+
+  async function open(id: number) {
+    if (openId.value !== id) detail.value = null
+    taken = null
+    openId.value = id
+    await loadDetail(id)
+    const summary = threads.value.find((t) => t.id === id)
+    if (summary?.unread && openId.value === id)
+      await apply({ type: 'markRead' }, { ids: [id], quiet: true })
+  }
+
+  function close() {
+    if (unreadOnly.value) threads.value = threads.value.filter((t) => t.unread)
+    openId.value = null
+    detail.value = null
+    detailError.value = null
+    detailRun++
+  }
+
+  function step(by: 1 | -1) {
+    if (!threads.value.length) return
+    const at = openIndex.value
+    const next = at < 0 ? 0 : Math.min(threads.value.length - 1, Math.max(0, at + by))
+    const thread = threads.value[next]
+    if (thread && thread.id !== openId.value) void open(thread.id)
+    if (next > threads.value.length - 8) void loadMore()
+  }
+
+  function toggle(id: number) {
+    const next = new Set(checked.value)
+    if (!next.delete(id)) next.add(id)
+    checked.value = next
+  }
+
+  function toggleAll() {
+    checked.value =
+      checked.value.size === threads.value.length
+        ? new Set()
+        : new Set(threads.value.map((t) => t.id))
+  }
+
+  function describe(action: ThreadAction, n: number): string {
+    const what = n === 1 ? 'Conversation' : plural(n, 'conversation')
+    const name =
+      action.type === 'categorize' && action.categoryId
+        ? categoryById.value.get(action.categoryId)?.name
+        : null
+    const text: Record<ThreadAction['type'], string> = {
+      markRead: 'marked as read',
+      markUnread: 'marked as unread',
+      favourite: 'added to Favourites',
+      unfavourite: 'removed from Favourites',
+      archive: 'archived',
+      delete: 'moved to Trash',
+      deleteForever: 'deleted for good',
+      junk: 'moved to Junk',
+      moveToInbox: 'moved to Inbox',
+      snooze: 'snoozed',
+      unsnooze: 'back in Inbox',
+      categorize: name ? `sorted into ${name}` : 'removed from its category',
+    }
+    return `${what} ${text[action.type]}`
+  }
+
+  async function apply(action: ThreadAction, options: { ids?: number[]; quiet?: boolean } = {}) {
+    const ids = options.ids ?? targets.value
+    if (!ids.length) return
+    const leaving = LEAVES.has(action.type) && place.value !== 'favourites' && !search.value
+    const wasOpen = openId.value !== null && ids.includes(openId.value)
+    const removes =
+      LEAVES.has(action.type) || (action.type === 'unfavourite' && place.value === 'favourites')
+    if (wasOpen && removes) taken = openId.value
+    // Move on to the next conversation, as people clearing an inbox expect.
+    const rest = threads.value.filter((t) => !ids.includes(t.id))
+    const after =
+      threads.value.slice(openIndex.value + 1).find((t) => !ids.includes(t.id)) ?? rest.at(-1)
+    try {
+      const result = await useBackend().apply(ids, action)
+      if (leaving) {
+        threads.value = rest
+        if (wasOpen) {
+          if (after && !checked.value.size) void open(after.id)
+          else close()
+        }
+      }
+      if (!options.quiet) checked.value = new Set()
+      if (!options.quiet || leaving) {
+        ui.toast(describe(action, result.affected), {
+          action: result.undoToken
+            ? { label: 'Undo', run: () => undo(result.undoToken!) }
+            : undefined,
+        })
+        if (result.undoToken) lastUndo.value = result.undoToken
+      }
+      await refresh()
+    } catch (error) {
+      taken = null
+      ui.reportError(error)
+      await refresh()
+    }
+  }
+
+  const lastUndo = ref<string | null>(null)
+
+  async function undo(token = lastUndo.value) {
+    if (!token) return
+    lastUndo.value = null
+    try {
+      await useBackend().undo(token)
+      taken = null
+      ui.toast('Undone', { ms: 2500 })
+      await refresh()
+    } catch (error) {
+      ui.reportError(error)
+    }
+  }
+
+  async function syncNow() {
+    try {
+      await useBackend().syncNow(accountId.value)
+    } catch (error) {
+      ui.reportError(error)
+    }
+  }
+
+  const setSync = (state: SyncState) => {
+    sync.value = { ...sync.value, [state.accountId]: state }
+  }
+
+  return {
+    accounts,
+    categories,
+    counts,
+    sync,
+    place,
+    accountId,
+    categoryId,
+    search,
+    unreadOnly,
+    threads,
+    cursor,
+    loading,
+    listError,
+    openId,
+    detail,
+    detailError,
+    checked,
+    categoryById,
+    openIndex,
+    targets,
+    listPlace,
+    loadBasics,
+    loadCounts,
+    loadThreads,
+    loadMore,
+    refresh,
+    go,
+    filter,
+    open,
+    close,
+    step,
+    toggle,
+    toggleAll,
+    apply,
+    lastUndo,
+    undo,
+    syncNow,
+    setSync,
+  }
+})

@@ -1,0 +1,16 @@
+[package]
+name = "sortwren-ai"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+sortwren-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+getrandom = "0.4"
+httpdate = "1"
+regex = "1.13"
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "http2", "json", "system-proxy"] }
