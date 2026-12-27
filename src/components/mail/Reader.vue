@@ -2,7 +2,8 @@
 import { ArrowLeft, Forward, Reply, ReplyAll } from '@lucide/vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useBackend } from '@/lib/api'
-import { participants, plural } from '@/lib/format'
+import { restoreFocus, onFocusLost } from '@/lib/focus'
+import { participants } from '@/lib/format'
 import { useAi } from '@/stores/ai'
 import { useCompose } from '@/stores/compose'
 import { useMail } from '@/stores/mail'
@@ -13,13 +14,12 @@ import Dot from '../ui/Dot.vue'
 import Keys from '../ui/Keys.vue'
 import Modal from '../ui/Modal.vue'
 import AiPanel from './AiPanel.vue'
+import CategoryMenu from './CategoryMenu.vue'
 import Composer from './Composer.vue'
 import MessageCard from './MessageCard.vue'
 import Toolbar from './Toolbar.vue'
 
 defineProps<{
-  /** Only the toolbar, above a list that is being selected from. */
-  barOnly?: boolean
   /** The list is not on screen, so this pane leads back to it. */
   back?: boolean
 }>()
@@ -98,6 +98,13 @@ async function unsubscribe() {
   }
 }
 
+// Later than the reply and the AI panel, which know a better place when they close.
+const pane = ref<HTMLElement>()
+onFocusLost(
+  () => !!pane.value?.contains(document.activeElement),
+  () => void nextTick(() => restoreFocus()),
+)
+
 defineExpose({
   snooze: () => toolbar.value?.snooze(),
   categorize: () => toolbar.value?.categorize(),
@@ -107,8 +114,8 @@ defineExpose({
 <template>
   <!-- Takes the focus when what had it is gone. -->
   <main
-    class="flex min-w-0 flex-col bg-surface outline-none"
-    :class="barOnly ? 'order-first shrink-0' : 'min-h-0 flex-1'"
+    ref="pane"
+    class="flex min-h-0 min-w-0 flex-1 flex-col bg-surface outline-none"
     aria-label="Reading pane"
     tabindex="-1"
   >
@@ -120,24 +127,14 @@ defineExpose({
       <Btn variant="ghost" @click="mail.close()"><ArrowLeft aria-hidden="true" />Back to list</Btn>
     </div>
     <Toolbar
-      v-if="mail.checked.size || mail.openId !== null"
+      v-if="mail.openId !== null"
       ref="toolbar"
       :class="compose.docked && 'short:hidden'"
       @unsubscribe="confirming = true"
     />
     <div v-else class="h-12 shrink-0" data-tauri-drag-region />
 
-    <template v-if="barOnly" />
-    <div v-else-if="mail.checked.size" class="grid flex-1 place-items-center p-10 text-center">
-      <div>
-        <p class="text-lg font-semibold">
-          {{ plural(mail.checked.size, 'conversation') }} selected
-        </p>
-        <p class="mt-1 text-ink-3">The toolbar above acts on all of them.</p>
-      </div>
-    </div>
-
-    <div v-else-if="mail.detailError" class="grid flex-1 place-items-center p-10 text-center">
+    <div v-if="mail.detailError" class="grid flex-1 place-items-center p-10 text-center">
       <div>
         <p class="font-medium">This conversation could not be opened</p>
         <p class="mt-1 max-w-80 text-ink-3">{{ mail.detailError }}</p>
@@ -156,26 +153,25 @@ defineExpose({
           </h1>
           <p class="mt-1.5 flex items-baseline gap-2 text-ink-2">
             <Dot :color="category?.color ?? null" class="translate-y-px" />
-            <span v-if="category"
-              >In
-              <button
-                type="button"
-                class="font-medium text-ink hover:underline"
-                @click="toolbar?.categorize()"
+            <span
+              >{{ category ? 'In' : 'Not sorted yet.' }}
+              <CategoryMenu
+                v-slot="{ toggle: choose, attrs }"
+                :current="category?.id ?? null"
+                :of="[detail.summary.id]"
               >
-                {{ category.name }}</button><template v-if="detail.summary.reason?.text">
+                <button
+                  type="button"
+                  class="font-medium hover:underline"
+                  :class="category ? 'text-ink' : 'text-accent-ink'"
+                  v-bind="attrs"
+                  @click="choose"
+                >
+                  {{ category?.name ?? 'Choose a category' }}
+                </button></CategoryMenu
+              ><template v-if="category && detail.summary.reason?.text">
                 because {{ detail.summary.reason.text }}</template
               ></span
-            >
-            <span v-else
-              >Not sorted yet.
-              <button
-                type="button"
-                class="font-medium text-accent-ink hover:underline"
-                @click="toolbar?.categorize()"
-              >
-                Choose a category
-              </button></span
             >
           </p>
         </header>

@@ -1,22 +1,28 @@
 <script setup lang="ts">
 import { useVirtualizer } from '@tanstack/vue-virtual'
 import { Search, X } from '@lucide/vue'
-import { computed, nextTick, ref, watch } from 'vue'
-import { restoreFocus } from '@/lib/focus'
+import { computed, nextTick, onBeforeUnmount, onUpdated, ref, watch } from 'vue'
+import { isFocusFree, onFocusLost, restoreFocus } from '@/lib/focus'
 import { useMail, type Place } from '@/stores/mail'
 import { usePanes } from '@/stores/panes'
 import { useSettings } from '@/stores/settings'
 import { useUi } from '@/stores/ui'
 import Btn from '../ui/Btn.vue'
 import MailboxesButton from './MailboxesButton.vue'
+import SelectionBar from './SelectionBar.vue'
 import ThreadRow from './ThreadRow.vue'
 
+const props = defineProps<{
+  /** The open conversation has the one column, and the list is off screen. */
+  covered?: boolean
+}>()
 const mail = useMail()
 const settings = useSettings()
 const panes = usePanes()
 const ui = useUi()
 const scroller = ref<HTMLElement>()
 const searchBox = ref<HTMLInputElement>()
+const bar = ref<InstanceType<typeof SelectionBar>>()
 const text = ref(mail.search)
 let timer: ReturnType<typeof setTimeout> | undefined
 
@@ -37,11 +43,12 @@ const title = computed(() => {
 })
 
 const compact = computed(() => settings.values.density === 'compact')
+const rowHeight = computed(() => (compact.value ? 56 : 83))
 const list = useVirtualizer(
   computed(() => ({
     count: mail.threads.length,
     getScrollElement: () => scroller.value ?? null,
-    estimateSize: () => (compact.value ? 56 : 83),
+    estimateSize: () => rowHeight.value,
     getItemKey: (i: number) => mail.threads[i]?.id ?? i,
     overscan: 8,
   })),
@@ -53,9 +60,16 @@ watch(rows, (now) => {
   const last = now.at(-1)
   if (last && last.index > mail.threads.length - 12) void mail.loadMore()
 })
+/** Where the open conversation is in the list, or was before it left. */
+let place = 0
 watch(
   () => mail.openIndex,
-  (i) => i >= 0 && list.value.scrollToIndex(i, { align: 'auto' }),
+  (i) => {
+    if (i < 0) return
+    place = i
+    // In one column the list is about to leave the screen, and cannot be measured.
+    if (panes.layout !== 'one') list.value.scrollToIndex(i, { align: 'auto' })
+  },
 )
 watch(
   () => [mail.place, mail.categoryId, mail.accountId],
@@ -76,6 +90,20 @@ function clear() {
   text.value = ''
   mail.filter({ search: '' })
 }
+
+/** What a screen reader hears about the selection. */
+const said = ref('')
+let quiet: ReturnType<typeof setTimeout> | undefined
+watch(
+  () => mail.checked.size,
+  (n) => {
+    clearTimeout(quiet)
+    said.value = n ? `${n.toLocaleString()} selected` : 'Selection cleared'
+    // Long enough to be read out, and gone before anyone comes across it.
+    if (!n) quiet = setTimeout(() => (said.value = ''), 2000)
+  },
+)
+onBeforeUnmount(() => clearTimeout(quiet))
 
 /** The row that Tab stops on: the open one, or the first one in view. */
 const tabStop = computed(() => {
@@ -102,11 +130,116 @@ watch(
   },
 )
 
+const rowButton = (id: number) =>
+  scroller.value?.querySelector<HTMLElement>(`[data-id="${id}"] [data-row] > button`)
+const focusedId = () => {
+  const item = document.activeElement?.closest<HTMLElement>('#conversations [data-id]')
+  return item ? Number(item.dataset.id) : null
+}
+
+/** Scrolls no further than it takes to show the whole row, and gives it the focus. */
+async function focusRow(at: number, free: () => boolean = () => true) {
+  const id = mail.threads[at]?.id
+  const box = scroller.value
+  if (id === undefined || !box) return
+  const top = at * rowHeight.value
+  const least = top + rowHeight.value - box.clientHeight
+  if (top < box.scrollTop) box.scrollTop = top
+  else if (least > box.scrollTop) box.scrollTop = least
+  // A row far away is drawn only after the list has scrolled to it.
+  for (let frame = 0; !rowButton(id) && frame < 5; frame++) await new Promise(requestAnimationFrame)
+  if (free()) rowButton(id)?.focus({ preventScroll: true })
+}
+
+/**
+ * In one column, the list and the message take turns, and the focus goes along.
+ * The list is back where it was, with the row of the message in view.
+ */
+let scrolled = 0
+watch(
+  () => props.covered,
+  async (covered) => {
+    if (covered) scrolled = scroller.value?.scrollTop ?? 0
+    await nextTick()
+    const pane = document.querySelector<HTMLElement>('main')
+    const left = covered ? scroller.value?.parentElement : pane
+    const free = () => isFocusFree() || !!left?.contains(document.activeElement)
+    if (covered) return void (free() && pane?.focus())
+    if (scroller.value) scroller.value.scrollTop = scrolled
+    const at = mail.openIndex >= 0 ? mail.openIndex : Math.min(place, mail.threads.length - 1)
+    await focusRow(at, free)
+  },
+)
+
+/** In one column there is no pane beside the list to open a row into. */
+const ticking = computed(() => panes.layout === 'one' && mail.checked.size > 0)
+const pick = (id: number) => (ticking.value ? mail.toggle(id) : void mail.open(id))
+
+/** Moves the focus and opens nothing. */
+function move(by: 1 | -1) {
+  const from = mail.threads.findIndex((t) => t.id === focusedId())
+  const at = from < 0 ? place : Math.min(mail.threads.length - 1, Math.max(0, from + by))
+  if (at > mail.threads.length - 8) void mail.loadMore()
+  void focusRow(at)
+}
+
+/** The row that takes the place of the first one that left, or the last row. */
+let successor: number | null = null
+watch(
+  () => mail.threads,
+  (now, before) => {
+    const still = new Set(now.map((t) => t.id))
+    const gap = before.findIndex((t) => !still.has(t.id))
+    if (gap < 0) return
+    const id = before.slice(gap).find((t) => still.has(t.id))?.id
+    const at = id === undefined ? now.length - 1 : now.findIndex((t) => t.id === id)
+    successor = at < 0 ? null : at
+  },
+)
+
+/** For when the control that had the focus is gone: a row, the header or the bar. */
+function refocus() {
+  // It may have to scroll first, and takes the focus once the row is drawn.
+  if (successor !== null && !mail.listError) return void focusRow(successor, isFocusFree)
+  if (mail.listError) scroller.value?.querySelector('button')?.focus()
+  else {
+    const top = scroller.value?.scrollTop ?? 0
+    const first = rows.value.find((r) => r.end > top)
+    const last = mail.lastToggled === null ? null : rowButton(mail.lastToggled)
+    const row = last ?? (first && rowButton(Number(first.key)))
+    row?.focus({ preventScroll: true })
+  }
+  restoreFocus()
+}
+const section = ref<HTMLElement>()
+let wasInBar = false
+onFocusLost(
+  () => {
+    const inBar = !!bar.value?.hasFocus()
+    wasInBar ||= inBar
+    return inBar || !!section.value?.contains(document.activeElement)
+  },
+  // A bar that is still there sees to its own buttons.
+  () => props.covered || (wasInBar && bar.value) || refocus(),
+)
+onUpdated(() => {
+  successor = null
+  wasInBar = false
+})
+
+async function retry() {
+  await mail.retry()
+  await nextTick()
+  // The button cannot hold the focus while it loads.
+  if (isFocusFree()) refocus()
+}
+
 function arrows(event: KeyboardEvent) {
-  const by = ({ ArrowDown: 1, ArrowUp: -1 } as Record<string, number>)[event.key]
+  const by = ({ ArrowDown: 1, ArrowUp: -1 } as Record<string, 1 | -1>)[event.key]
   const item = (event.target as Element).closest('li')
   if (!by || !item || event.metaKey || event.ctrlKey || event.altKey) return
   event.preventDefault()
+  if (ticking.value) return move(by)
   const at = Number(item.getAttribute('aria-posinset')) - 1 + by
   const next = mail.threads[at]
   if (next) void mail.open(next.id)
@@ -147,17 +280,26 @@ function focusSearch() {
   searchBox.value?.focus()
   searchBox.value?.select()
 }
-defineExpose({ focusSearch })
+defineExpose({
+  focusSearch,
+  focusedId,
+  move,
+  snooze: () => bar.value?.snooze(),
+  categorize: () => bar.value?.categorize(),
+})
 </script>
 
 <template>
   <section
     id="conversations"
-    class="flex w-(--list-width) flex-col border-r border-line bg-surface"
+    ref="section"
+    tabindex="-1"
+    class="flex outline-none w-(--list-width) flex-col border-r border-line bg-surface"
     :class="panes.layout === 'one' ? 'min-h-0 flex-1' : 'shrink-0'"
     aria-label="Conversations"
   >
-    <header class="border-b border-line px-3 pt-3 pb-2.5">
+    <SelectionBar v-if="mail.checked.size" ref="bar" />
+    <header v-else class="border-b border-line px-3 pt-3 pb-2.5">
       <div class="flex h-9 items-center gap-2 pl-1" data-tauri-drag-region>
         <MailboxesButton />
         <h1 class="truncate text-lg font-semibold tracking-tight">{{ title }}</h1>
@@ -204,38 +346,14 @@ defineExpose({ focusSearch })
       </div>
     </header>
 
-    <div
-      v-if="mail.checked.size"
-      class="@container flex items-center gap-1 border-b border-line bg-accent-soft py-1 pr-2 pl-4 text-sm whitespace-nowrap"
-    >
-      <span class="font-medium text-accent-ink"
-        >{{ mail.checked.size.toLocaleString() }}
-        <span class="@max-[21rem]:hidden">{{
-          mail.checked.size === 1 ? 'conversation' : 'conversations'
-        }}</span>
-        selected</span
-      >
-      <button
-        type="button"
-        class="ml-auto h-7 rounded-md px-2 font-medium text-accent-ink hover:bg-hover"
-        @click="mail.toggleAll()"
-      >
-        {{ mail.checked.size === mail.threads.length ? 'Select none' : 'Select all shown' }}
-      </button>
-      <button
-        type="button"
-        class="h-7 rounded-md px-2 font-medium text-accent-ink hover:bg-hover"
-        @click="mail.checked = new Set()"
-      >
-        Clear
-      </button>
-    </div>
+    <!-- Outside the bar, because a region that arrives already filled is often not read out. -->
+    <p class="sr-only" role="status">{{ said }}</p>
 
     <div ref="scroller" class="min-h-0 flex-1 overflow-y-auto" :aria-busy="mail.loading">
       <div v-if="mail.listError" class="px-6 py-14 text-center">
         <p class="font-medium">The list could not be loaded</p>
         <p class="mt-1 text-ink-3">{{ mail.listError }}</p>
-        <Btn class="mt-4" @click="mail.loadThreads()">Try again</Btn>
+        <Btn class="mt-4" :loading="mail.loading" @click="retry">Try again</Btn>
       </div>
       <div v-else-if="mail.loading && !mail.threads.length" aria-hidden="true">
         <div v-for="i in 8" :key="i" class="flex flex-col gap-2 border-b border-line px-9 py-3.5">
@@ -260,6 +378,7 @@ defineExpose({ focusSearch })
         <li
           v-for="r in rows"
           :key="String(r.key)"
+          :data-id="r.key"
           class="absolute inset-x-0 top-0"
           :style="{ height: `${r.size}px`, transform: `translateY(${r.start}px)` }"
           :aria-setsize="mail.cursor ? -1 : mail.threads.length"
@@ -274,7 +393,7 @@ defineExpose({ focusSearch })
             :selecting="mail.checked.size > 0"
             :compact="compact"
             :tab-stop="r.index === tabStop"
-            @open="mail.open(mail.threads[r.index]!.id)"
+            @open="pick(mail.threads[r.index]!.id)"
             @toggle="mail.toggle(mail.threads[r.index]!.id)"
           />
         </li>

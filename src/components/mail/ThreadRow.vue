@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { Check, Paperclip, Star } from '@lucide/vue'
+import { Paperclip, Star } from '@lucide/vue'
 import { computed } from 'vue'
 import { listDate, participants } from '@/lib/format'
 import type { Category, ThreadSummary } from '@/lib/types'
 import Dot from '../ui/Dot.vue'
+import Tick from '../ui/Tick.vue'
 
 const props = defineProps<{
   thread: ThreadSummary
@@ -16,6 +17,12 @@ const props = defineProps<{
   tabStop: boolean
 }>()
 const emit = defineEmits<{ open: []; toggle: [] }>()
+
+/** While selecting, violet means selected, and the open row is neutral. */
+const violet = computed(() => props.checked || (props.open && !props.selecting))
+
+/** WebKit does not give the focus to a button that is clicked. */
+const take = (event: MouseEvent) => (event.currentTarget as HTMLElement).focus()
 
 const who = computed(() => participants(props.thread.participants))
 const subject = computed(() => props.thread.subject.trim() || 'No subject')
@@ -37,9 +44,13 @@ const spoken = computed(() =>
 <template>
   <div
     data-row
-    :data-selected="checked || open || undefined"
+    :data-selected="violet || undefined"
+    :data-open="(open && !violet) || undefined"
     class="group relative h-full border-b border-line pr-3 pl-9 transition-colors"
-    :class="[checked || open ? 'bg-selected' : 'hover:bg-hover', compact ? 'py-1.5' : 'py-2.5']"
+    :class="[
+      violet ? 'bg-selected' : open ? 'bg-active' : 'hover:bg-hover',
+      compact ? 'py-1.5' : 'py-2.5',
+    ]"
   >
     <button
       type="button"
@@ -47,7 +58,7 @@ const spoken = computed(() =>
       :tabindex="tabStop ? 0 : -1"
       :aria-label="spoken"
       :aria-current="open || undefined"
-      @click="$event.metaKey || $event.ctrlKey ? emit('toggle') : emit('open')"
+      @click="(take($event), $event.metaKey || $event.ctrlKey ? emit('toggle') : emit('open'))"
     />
 
     <!-- The dot turns into a checkbox on hover, focus, or while selecting. -->
@@ -65,14 +76,9 @@ const spoken = computed(() =>
       :aria-label="`Select ${subject}`"
       class="absolute left-1.75 grid size-6 place-items-center rounded opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
       :class="[compact ? 'top-1.25' : 'top-2.25', selecting && 'opacity-100']"
-      @click="emit('toggle')"
+      @click="(take($event), emit('toggle'))"
     >
-      <span
-        class="grid size-4.5 place-items-center rounded border"
-        :class="checked ? 'border-accent bg-accent text-on-accent' : 'border-field-line bg-surface'"
-      >
-        <Check v-if="checked" class="size-3" :stroke-width="3" aria-hidden="true" />
-      </span>
+      <Tick :state="checked" />
     </button>
 
     <div class="pointer-events-none relative flex items-baseline gap-2" aria-hidden="true">

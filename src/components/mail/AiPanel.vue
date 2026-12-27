@@ -56,7 +56,9 @@ async function useDraft(text: string) {
   if (await compose.respond('reply', undefined, text)) ai.close()
 }
 async function accept(categoryId: string) {
-  await mail.apply({ type: 'categorize', categoryId, learn: false })
+  if (ai.threadId === null) return
+  // The one the request was made for, whatever is selected by now.
+  await mail.apply({ type: 'categorize', categoryId, learn: false }, { ids: [ai.threadId] })
   ai.close()
 }
 </script>

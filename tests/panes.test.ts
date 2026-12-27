@@ -153,9 +153,12 @@ describe('resizing a column', () => {
   })
 })
 
-describe('midnight', () => {
+describe.each([
+  ['light', ':root {'],
+  ['midnight', "[data-theme='dark'] {"],
+])('contrast in %s', (theme, start) => {
   const css = readFileSync('src/styles.css', 'utf8')
-  const block = css.slice(css.indexOf("[data-theme='dark'] {")).split('}')[0]!
+  const block = css.slice(css.indexOf(start)).split('}')[0]!
   const color = (name: string) => block.match(new RegExp(`--${name}: (#[0-9a-f]{6});`))![1]!
   const light = (hex: string) => {
     const [r, g, b] = [1, 3, 5].map((i) => {
@@ -169,15 +172,61 @@ describe('midnight', () => {
     return (high + 0.05) / (low + 0.05)
   }
   const grounds = ['app', 'surface', 'raised', 'sunken', 'hover', 'active', 'selected']
-
-  it.each([
-    [4.5, ['text', 'text-2', 'text-3', 'accent-text', 'danger', 'warn', 'ok']],
-    [3, ['field-line', 'star', 'violet', 'blue', 'teal', 'green', 'amber', 'orange', 'rose']],
-    [3, ['slate']],
-  ])('keeps %s:1 on every background', (least, names) => {
+  const expectAll = (least: number, names: string[], on = grounds) => {
     for (const name of names)
-      for (const ground of grounds)
+      for (const ground of on)
         expect(contrast(name, ground), `${name} on ${ground}`).toBeGreaterThanOrEqual(least)
+  }
+
+  it('keeps text at 4.5:1 on every background', () => {
+    expectAll(4.5, ['text', 'text-2', 'text-3', 'accent-text', 'danger', 'warn', 'ok'])
+    expectAll(4.5, ['on-accent'], ['accent'])
+  })
+  it('keeps the star and the edge of a ticked checkbox at 3:1 on every background', () => {
+    expectAll(3, ['star', 'accent-text'])
+  })
+  it('keeps the dots and the lines of fields at 3:1', () => {
+    const dots = ['violet', 'blue', 'teal', 'green', 'orange', 'rose', 'slate']
+    // In light, amber on the current sidebar item is the one near miss.
+    const near = theme === 'light' ? grounds.filter((g) => g !== 'active') : grounds
+    expectAll(3, dots)
+    expectAll(3, ['amber'], near)
+    // An empty checkbox has the surface inside its line, whatever row it is on.
+    expectAll(3, ['field-line'], theme === 'light' ? ['app', 'surface', 'raised'] : grounds)
+  })
+})
+
+describe('a row', () => {
+  const rows = () =>
+    [...document.querySelectorAll<HTMLElement>('[data-row]')].slice(0, 3).map((r) => ({
+      ticked: r.className.includes('bg-selected'),
+      open: r.className.includes('bg-active'),
+      marks: [r.dataset.selected !== undefined, r.dataset.open !== undefined],
+    }))
+  it('that is open is violet, and neutral while others are selected', async () => {
+    await start()
+    const mail = useMail()
+    await mail.open(mail.threads[0]!.id)
+    await settle()
+    const plain = { ticked: false, open: false, marks: [false, false] }
+    const violet = { ticked: true, open: false, marks: [true, false] }
+    expect(rows()).toEqual([violet, plain, plain])
+    mail.toggle(mail.threads[1]!.id)
+    await settle()
+    expect(rows()).toEqual([{ ticked: false, open: true, marks: [false, true] }, violet, plain])
+    mail.toggle(mail.threads[0]!.id)
+    await settle()
+    expect(rows()).toEqual([violet, violet, plain])
+  })
+  it('draws a ticked checkbox with an edge, as its fill alone is too faint in dark', async () => {
+    await start()
+    const mail = useMail()
+    mail.toggle(mail.threads[0]!.id)
+    await settle()
+    const boxes = ['Select all shown', `Select ${mail.threads[0]!.subject}`].map((name) =>
+      document.querySelector(`[aria-label="${name}"] > span`),
+    )
+    expect(boxes.map((box) => box?.classList.contains('border-accent-ink'))).toEqual([true, true])
   })
 })
 
@@ -240,6 +289,120 @@ describe('a window with fewer pixels, as when zoomed in', () => {
     ).not.toBeNull()
     await press(',', { ctrlKey: true, metaKey: true })
     expect(control('Back to mail')).toBeTruthy()
+    vi.unstubAllGlobals()
+  })
+  /** One column with a conversation open, reached with J. */
+  async function reading(steps = 1) {
+    const { api } = await start()
+    await size(640)
+    for (let i = 0; i < steps; i++) await press('j')
+    return { api, mail: useMail() }
+  }
+  const row = (id: number) =>
+    document.querySelector<HTMLElement>(`[data-id="${id}"] [data-row] > button`)!
+  const focused = (el: Element | null) => vi.waitFor(() => expect(document.activeElement).toBe(el))
+
+  it('selects a row that is clicked while selecting, and reads nothing', async () => {
+    const { api, mail } = await reading(0)
+    const [a, b] = mail.threads.filter((t) => t.unread).map((t) => t.id) as [number, number]
+    mail.toggle(a)
+    await settle()
+    const apply = vi.spyOn(api, 'apply')
+    row(b).click()
+    await settle()
+    expect([...mail.checked]).toEqual([a, b])
+    expect(mail.openId).toBeNull()
+    expect(apply).not.toHaveBeenCalled()
+    vi.unstubAllGlobals()
+  })
+  it('only moves the focus with J, K and the arrows while selecting', async () => {
+    const { api, mail } = await reading(0)
+    const ids = mail.threads.map((t) => t.id)
+    mail.toggle(ids[0]!)
+    await settle()
+    row(ids[0]!).focus()
+    const apply = vi.spyOn(api, 'apply')
+    await press('j')
+    await focused(row(ids[1]!))
+    row(ids[1]!).dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+    await focused(row(ids[2]!))
+    await press('x')
+    expect([...mail.checked]).toEqual([ids[0], ids[2]])
+    await press('k')
+    await focused(row(ids[1]!))
+    expect(mail.openId).toBeNull()
+    expect(apply).not.toHaveBeenCalled()
+    vi.unstubAllGlobals()
+  })
+  it('goes to the row with X, and back to the message after Clear', async () => {
+    const { mail } = await reading()
+    const open = mail.openId!
+    expect(document.activeElement).toBe(region('Reading pane'))
+    await press('x')
+    expect(shown('Conversations')).toBe(true)
+    expect(shown('Reading pane')).toBe(false)
+    await focused(row(open))
+    await click('Clear')
+    expect(mail.openId).toBe(open)
+    expect(shown('Reading pane')).toBe(true)
+    await focused(region('Reading pane'))
+    vi.unstubAllGlobals()
+  })
+  it.each(['x', 'Back to list'])('keeps the place in the list (%s)', async (way) => {
+    const { mail } = await reading(14)
+    const open = mail.openId!
+    expect(mail.openIndex).toBe(13)
+    if (way === 'x') await press('x')
+    else await click(way)
+    await focused(row(open))
+    // The 14th row of 83px just fits at the end of the 900px that every element has here.
+    const scroller = region('Conversations').querySelector('.overflow-y-auto')!
+    expect(scroller.scrollTop).toBe(14 * 83 - 900)
+    vi.unstubAllGlobals()
+  })
+  it('puts the list back where it was after a row in view was opened', async () => {
+    const { mail } = await reading(0)
+    const scroller = region('Conversations').querySelector('.overflow-y-auto')!
+    scroller.scrollTop = 200
+    row(mail.threads[4]!.id).click()
+    await settle()
+    expect(shown('Conversations')).toBe(false)
+    // A browser forgets this for what is off screen. There is no layout here to do so.
+    scroller.scrollTop = 0
+    await click('Back to list')
+    await focused(row(mail.threads[4]!.id))
+    expect(scroller.scrollTop).toBe(200)
+    vi.unstubAllGlobals()
+  })
+  it('leaves the focus in a new message when the selection ends', async () => {
+    const { mail } = await reading()
+    await press('x')
+    await press('c')
+    const to = control('To').element as HTMLElement
+    to.focus()
+    mail.checked = new Set()
+    await settle()
+    expect(shown('Reading pane')).toBe(true)
+    expect(document.activeElement).toBe(to)
+    vi.unstubAllGlobals()
+  })
+  it('stays near the place when the row has left the list', async () => {
+    const { api } = await start()
+    await size(640)
+    const mail = useMail()
+    await api.apply([mail.threads[0]!.id], { type: 'markUnread' })
+    mail.filter({ unread: true })
+    await settle()
+    const next = mail.threads[2]!.id
+    await press('j')
+    await press('j')
+    await click('Back to list')
+    // Both have been read, so the first one still unread takes their place.
+    await vi.waitFor(() =>
+      expect(document.activeElement!.closest('[data-id]')?.getAttribute('data-id')).toBe(
+        String(next),
+      ),
+    )
     vi.unstubAllGlobals()
   })
 })

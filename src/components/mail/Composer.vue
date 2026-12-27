@@ -19,12 +19,20 @@ const mail = useMail()
 const ui = useUi()
 /** Read before the composer takes the focus. */
 const opener = document.activeElement
-onBeforeUnmount(() => void nextTick(() => compose.draft || restoreFocus(opener)))
+const root = ref<HTMLElement>()
+onBeforeUnmount(() => {
+  // It only moves, between the reading pane and its own window.
+  if (compose.draft && root.value?.contains(document.activeElement)) compose.recalled = true
+  void nextTick(() => compose.draft || restoreFocus(opener))
+})
 const to = ref<InstanceType<typeof AddressField>>()
 const cc = ref<InstanceType<typeof AddressField>>()
 const bcc = ref<InstanceType<typeof AddressField>>()
 const body = ref<HTMLTextAreaElement>()
-const more = ref(!!(compose.draft?.cc.length || compose.draft?.bcc.length))
+const more = ref(
+  !!(compose.draft?.cc.length || compose.draft?.bcc.length) ||
+    !!(compose.typed.cc || compose.typed.bcc),
+)
 const warning = ref('')
 const writing = ref(false)
 /** A docked reply keeps sender and subject folded away so the original stays in view. */
@@ -58,13 +66,15 @@ watch(
   { immediate: true },
 )
 watch(
-  () => compose.draft?.id === 0 && compose.draft,
-  async (fresh) => {
-    if (!fresh) return
-    more.value = !!(fresh.cc.length || fresh.bcc.length)
+  () => compose.fresh,
+  async (now) => {
+    if (!now) return
+    compose.fresh = false
+    const { cc, bcc, to: known } = draft.value
+    more.value = !!(cc.length || bcc.length)
     warning.value = ''
     await nextTick()
-    if (fresh.to.length) {
+    if (known.length) {
       body.value?.focus()
       body.value?.setSelectionRange(0, 0)
       if (body.value) body.value.scrollTop = 0
@@ -132,6 +142,7 @@ function keys(e: KeyboardEvent) {
 
 <template>
   <section
+    ref="root"
     class="flex flex-col"
     :class="
       docked
@@ -170,7 +181,13 @@ function keys(e: KeyboardEvent) {
           </option>
         </select>
       </div>
-      <AddressField ref="to" v-model="draft.to" label="To">
+      <AddressField
+        ref="to"
+        v-model="draft.to"
+        :typed="compose.typed.to"
+        @typed="compose.typed.to = $event"
+        label="To"
+      >
         <button
           v-if="docked && !full"
           type="button"
@@ -189,8 +206,20 @@ function keys(e: KeyboardEvent) {
         </button>
       </AddressField>
       <template v-if="more">
-        <AddressField ref="cc" v-model="draft.cc" label="Cc" />
-        <AddressField ref="bcc" v-model="draft.bcc" label="Bcc" />
+        <AddressField
+          ref="cc"
+          v-model="draft.cc"
+          :typed="compose.typed.cc"
+          @typed="compose.typed.cc = $event"
+          label="Cc"
+        />
+        <AddressField
+          ref="bcc"
+          v-model="draft.bcc"
+          :typed="compose.typed.bcc"
+          @typed="compose.typed.bcc = $event"
+          label="Bcc"
+        />
       </template>
       <div
         v-if="!docked || full"

@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import type { CommandId } from '@/lib/commands'
 import { useCompose } from './compose'
 import { useMail } from './mail'
+import { usePanes } from './panes'
 import { useUi } from './ui'
 
 /**
@@ -12,9 +13,14 @@ import { useUi } from './ui'
 export const useActions = defineStore('actions', () => {
   const mail = useMail()
   const compose = useCompose()
+  const panes = usePanes()
   const ui = useUi()
 
   const bulk = computed(() => mail.checked.size > 0)
+  /** Nothing is done to a selection that cannot be seen, such as after a failed refresh. */
+  const ready = computed(
+    () => !bulk.value || (!mail.listError && !(mail.loading && !mail.threads.length)),
+  )
 
   /** What these conversations are, taken together, and so what to offer for them. */
   function offer(ids: number[]) {
@@ -41,8 +47,9 @@ export const useActions = defineStore('actions', () => {
 
   /** False when a command would do nothing here, or not what it says. */
   function can(id: CommandId): boolean {
-    const any = mail.targets.length > 0
-    const one = mail.openId !== null && !bulk.value
+    const any = mail.targets.length > 0 && ready.value
+    // In one column, the list has the screen while selecting.
+    const one = mail.openId !== null && !(bulk.value && panes.layout === 'one')
     switch (id) {
       case 'reply':
       case 'replyAll':
@@ -62,7 +69,7 @@ export const useActions = defineStore('actions', () => {
       case 'categorize':
         return any
       case 'select':
-        return mail.openId !== null
+        return mail.openId !== null || (bulk.value && panes.layout === 'one')
       case 'undo':
         return ui.lastUndo !== null
       default:
@@ -70,5 +77,16 @@ export const useActions = defineStore('actions', () => {
     }
   }
 
-  return { bulk, offer, favourite, unread, snoozed, binned, flipFavourite, flipUnread, can }
+  return {
+    bulk,
+    ready,
+    offer,
+    favourite,
+    unread,
+    snoozed,
+    binned,
+    flipFavourite,
+    flipUnread,
+    can,
+  }
 })

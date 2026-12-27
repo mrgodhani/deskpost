@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, useSlots, watch } from 'vue'
+import { restoreFocus } from '@/lib/focus'
 
 /** A button-triggered menu. Rendered at the end of the body so no container can clip it. */
 const props = withDefaults(
@@ -74,7 +75,8 @@ function keys(event: KeyboardEvent) {
     return close()
   }
   // In a field, the arrows belong to the field.
-  if (i < 0 && framed.value) return event.stopPropagation()
+  if (i < 0 && document.activeElement !== panel.value && framed.value)
+    return event.stopPropagation()
   const move: Record<string, number> = {
     ArrowDown: (i + 1) % list.length,
     ArrowUp: (i - 1 + list.length) % list.length,
@@ -108,7 +110,11 @@ function stop() {
   document.removeEventListener('pointerdown', outside, true)
   removeEventListener('resize', place)
 }
-onBeforeUnmount(stop)
+onBeforeUnmount(() => {
+  stop()
+  // The button goes with the menu, so the focus cannot go back to it.
+  if (panel.value?.contains(document.activeElement)) void nextTick(() => restoreFocus())
+})
 </script>
 
 <template>
@@ -128,7 +134,8 @@ onBeforeUnmount(stop)
         ref="panel"
         :role="framed ? 'dialog' : 'menu'"
         :aria-label="label"
-        class="pop-in fixed z-50 overflow-y-auto rounded-lg border border-line bg-raised p-1 shadow-pop"
+        tabindex="-1"
+        class="pop-in outline-none fixed z-50 overflow-y-auto rounded-lg border border-line bg-raised p-1 shadow-pop"
         :style="{
           left: `${at.left}px`,
           top: `${at.top}px`,

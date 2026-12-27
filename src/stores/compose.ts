@@ -26,7 +26,11 @@ export const useCompose = defineStore('compose', () => {
   const outbox = ref<OutboxItem[]>([])
   const saved = ref<'idle' | 'saving' | 'saved' | 'failed'>('idle')
   const sending = ref(false)
-  /** Set when a message is called back, so that typing can carry on in it. */
+  /** Recipients that are not addresses yet. They move with the message, and are not saved. */
+  const typed = ref({ to: '', cc: '', bcc: '' })
+  /** Set when a new message is opened, which then takes the focus. */
+  const fresh = ref(false)
+  /** Set when a message is called back or moves, so that typing can carry on in it. */
   const recalled = ref(false)
   let timer: ReturnType<typeof setTimeout> | undefined
   let chain: Promise<unknown> = Promise.resolve()
@@ -41,7 +45,6 @@ export const useCompose = defineStore('compose', () => {
       draft.value.sourceMessageId !== null &&
       ui.screen === 'mail' &&
       mail.listPlace &&
-      mail.checked.size === 0 &&
       !!mail.detail?.messages.some((m) => m.id === draft.value?.sourceMessageId),
   )
 
@@ -84,6 +87,8 @@ export const useCompose = defineStore('compose', () => {
     if (next.id && next.id === draft.value?.id) return true
     if (draft.value && !(await close())) return false
     draft.value = next
+    fresh.value = !next.id
+    typed.value = { to: '', cc: '', bcc: '' }
     saved.value = 'idle'
     return true
   }
@@ -263,6 +268,8 @@ export const useCompose = defineStore('compose', () => {
     failed,
     saved,
     sending,
+    typed,
+    fresh,
     recalled,
     create,
     write,

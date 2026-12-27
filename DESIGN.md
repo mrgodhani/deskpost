@@ -26,7 +26,7 @@ colors:
   warn-soft: "#fdf3e0"
   ok: "#1a7346"
   ok-soft: "#e9f6ee"
-  star: "#b87a00"
+  star: "#b47700"
   violet: "#6a5fd0"
   blue: "#2f73d6"
   teal: "#12848a"
@@ -208,6 +208,12 @@ components:
     height: "56px"
   thread-row-selected:
     backgroundColor: "{colors.selected}"
+  thread-row-open-while-selecting:
+    backgroundColor: "{colors.active}"
+  selection-bar:
+    backgroundColor: "{colors.accent-soft}"
+    textColor: "{colors.accent-ink}"
+    padding: "12px 12px 10px"
   menu:
     backgroundColor: "{colors.raised}"
     textColor: "{colors.ink}"
@@ -264,10 +270,10 @@ Cool greys with a slight blue cast carry the light theme, and midnight blue carr
 
 ### Primary
 
-- **Wren Violet** (`accent`, #5b5fc7 light, #6266d4 dark): the fill of the main action, a switch that is on, a ticked checkbox, and the outline of a focused field. The brand mark in the sidebar uses it in light and `accent-ink` in dark.
+- **Wren Violet** (`accent`, #5b5fc7 light, #6266d4 dark): the fill of the main action, a switch that is on, a ticked checkbox (with an `accent-ink` edge, which keeps 3:1 on Violet Wash in dark), and the outline of a focused field. The brand mark in the sidebar uses it in light and `accent-ink` in dark.
 - **Wren Violet, pressed darker** (`accent-hover`, #4d51b6 light, #575bc8 dark): hover on a violet fill. It goes darker in both themes so the white label stays readable.
 - **Wren Violet Ink** (`accent-ink`, #4a4eb8 light, #b1b4f8 dark): violet as text. Inline actions such as "Load images" and "Undo", links, the tick in a menu, and the global focus ring.
-- **Violet Wash** (`selected` and `accent-soft`, #ececfa light, #262959 dark): the background of the open or ticked conversation, the focused menu item, the selection bar, the active Ask AI button and the sample-mailbox banner.
+- **Violet Wash** (`selected` and `accent-soft`, #ececfa light, #262959 dark): the background of a selected conversation, of the open one while nothing is selected, the focused menu item, the selection bar, the active Ask AI button and the sample-mailbox banner.
 
 ### Neutral
 
@@ -275,7 +281,7 @@ Cool greys with a slight blue cast carry the light theme, and midnight blue carr
 - **Paper** (`surface`, #ffffff light, #0a0f1e dark): the list, the reading pane, settings and fields.
 - **Lifted Paper** (`raised`, #ffffff light, #131a2f dark): menus, dialogs, toasts, tooltips, the floating composer and the pressed half of a segmented control.
 - **Tray** (`sunken`, #f3f3f5 light, #070b18 dark): segmented control tracks, key caps, address chips, quoted request text, the blocked-images notice and disabled fields.
-- **Hover** (`hover`, #f0f0f3 light, #121930 dark) and **Pressed** (`active`, #e7e7ec light, #1c2541 dark): the two interaction steps. Pressed is also the resting fill of the current sidebar item, avatars and provider initials.
+- **Hover** (`hover`, #f0f0f3 light, #121930 dark) and **Pressed** (`active`, #e7e7ec light, #1c2541 dark): the two interaction steps. Pressed is also the resting fill of the current sidebar item, avatars, provider initials, and the open conversation while others are selected.
 - **Hairline** (`line`, #e4e4e9 light, #1a2239 dark): dividers between rows, columns and sections, and the border of menus, dialogs, toasts and the HTML mail frame.
 - **Firm Line** (`line-strong`, #cfcfd7 light, #313b5a dark): borders of buttons, attachments, key caps and the floating composer, toolbar dividers, and the top edge of a docked panel.
 - **Field Line** (`field-line`, #8a8c98 light, #6f799d dark): the borders of boxed inputs, the list checkbox and switches that are off. It keeps at least 3:1 against `surface`, which the two lighter lines do not.
@@ -288,7 +294,7 @@ Cool greys with a slight blue cast carry the light theme, and midnight blue carr
 - **Danger** (`danger`, #b4232c light, #ff8d8f dark): errors and destructive labels. `danger-soft` is its hover fill.
 - **Warning** (`warn`, #8a5300 light, #f0bb62 dark): text that needs a second look. Notices put it on `warn-soft`, such as the billing check for Gemini or a forgotten attachment.
 - **Good** (`ok`, #1a7346 light, #6fcf97 dark): a passed connection check, a ready key, an enforced privacy control. `ok-soft` is defined and not yet used.
-- **Favourite** (`star`, #b87a00 light, #f0b83f dark): the filled star, and nothing else.
+- **Favourite** (`star`, #b47700 light, #f0b83f dark): the filled star, and nothing else.
 
 ### Category dots
 
@@ -340,7 +346,7 @@ The first two columns can be resized, and the widths are kept with the other set
 
 Settings shares the width of the sidebar and centres its content in a 768px column with 40px side padding. Drafts and Outbox take the full width beside the sidebar.
 
-**Fewer pixels.** Zooming in (Ctrl or ⌘ with + or −) leaves less room than the window's minimum size. Below 880px the sidebar moves behind a Mailboxes button and opens over the mail. Below 680px the list and the open conversation take turns, with Back to list above the toolbar, and settings names its sections by icon. Below 480px of height a reply takes the whole reading pane.
+**Fewer pixels.** Zooming in (Ctrl or ⌘ with + or −) leaves less room than the window's minimum size. Below 880px the sidebar moves behind a Mailboxes button and opens over the mail. Below 680px the list and the open conversation take turns, with Back to list above the toolbar. The focus goes along, and the list comes back where it was. While selecting, the list keeps the one column: a click or Enter selects a row instead of opening it, J, K and the arrows only move, and a message or reply that was open waits until the selection ends. Settings names its sections by icon. Below 480px of height a reply takes the whole reading pane.
 
 **Shared edges.** The sidebar has a 12px gutter. List rows leave 36px on the left for the dot or checkbox and 12px on the right. The reading pane has 32px sides, and plain message text, attachments and the reply row all start at 76px, in line with the sender's name beside the 32px avatar. HTML mail needs the width, so its frame and the blocked-images notice sit 16px from the edges. The docked composer has 20px sides.
 
@@ -348,7 +354,7 @@ Settings shares the width of the sidebar and centres its content in a 768px colu
 
 **Heights.** Buttons, icon buttons and fields are 32px. Inline action buttons and settings segments are 28px, and the All and Unread segments above the list are 24px. The account switcher, Back to mail and the first-run buttons are 36px. The toolbar is 48px, a panel header 44px, the composer footer 52px, a sidebar item 30px. List rows are fixed at 83px, or 56px in compact density, because the list is virtualised: content must fit the row, not stretch it.
 
-**The Labels First Rule.** When the reading pane narrows, words go before buttons. The toolbar hides the Category label and the position counter at 760px, all labels at 600px, and only below 480px moves the less common actions into More. These are inner widths of the toolbar, 24px less than the pane. Every action stays reachable at every width.
+**The Labels First Rule.** When the reading pane narrows, words go before buttons. The toolbar hides the Category label and the position counter at 760px, all labels at 600px, and only below 480px moves the less common actions into More. These are inner widths of the toolbar, 24px less than the pane. Every action stays reachable at every width. The selection bar has its own widths, measured inside its padding: no labels below 340px, the first action from there, and from 530px also Delete, Snooze and Category. Its seven buttons need 233px, and the narrowest list has 255px.
 
 ## Elevation & Depth
 
@@ -394,19 +400,30 @@ Plain, compact and predictable: 32px tall with 6px corners, 12px sides, a 14px l
 - **Secondary:** Paper with a firm line and full ink. Hover and press step through `hover` and `active`. This is the default.
 - **Ghost:** no fill or border, second ink. For the quieter choice beside another button.
 - **Danger:** looks like a secondary button with a red label. The border turns red and the fill turns `danger-soft` on hover. It is never solid red; the dialog's words carry the warning.
-- **Inline action:** a smaller button for notices, toasts and the selection bar, such as "Load images". 28px tall, 6px corners, 8px sides, violet ink at weight 500, and a `hover` fill.
+- **Inline action:** a smaller button for notices, toasts and Clear in the selection bar, such as "Load images". 28px tall, 6px corners, 8px sides, violet ink at weight 500, and a `hover` fill.
 - **Loading:** a spinning icon joins the label and the button stops taking input. Where the wait is long, the label also says what is happening ("Checking the connection").
 - **Disabled:** 55% opacity, no pointer events.
 - **Focus:** a 2px `accent-ink` outline, 1px away. This is the default for everything focusable. Fields, list rows and menu items adjust it as noted below. The borderless inputs in the composer and command palette show the caret, and the ruled line under them turns `accent-ink`.
-- **High contrast:** in the system's forced colours mode, backgrounds that carry state (selected row, current item, pressed segment, switch) are redrawn in `Highlight`. Give any new state the same, in `src/styles.css`.
+- **High contrast:** in the system's forced colours mode, backgrounds that carry state (selected row, current item, pressed segment, switch) are redrawn in `Highlight`. The open row while others are selected has a `Highlight` bar at its left edge instead, so that the two differ. Give any new state the same, in `src/styles.css`.
 
 ### Icon buttons and the action toolbar
 
-The toolbar is the signature of the reading pane: 48px tall, always present while a message is open, and grouped by purpose with short vertical dividers. The order is respond, then clear away, then mark, then Ask AI, then previous and next. Selecting several conversations keeps the same toolbar and drops only the actions that make no sense for a group.
+The toolbar is the signature of the reading pane: 48px tall, always present while a message is open, and grouped by purpose with short vertical dividers. The order is respond, then clear away, then mark, then Ask AI, then previous and next. While others are selected, it keeps only what is for the open conversation (reply, forward, Ask AI, unsubscribe, previous and next); the rest is in the selection bar, so each action is on screen once.
 
 - **Shape:** 32px tall and at least 32px wide, 6px corners, 16px icon. The common actions also carry a word.
 - **States:** second ink at rest; hover adds a fill and full ink; an open menu holds the `active` fill. Ask AI turns Violet Wash while its panel is open. Disabled is 40% opacity.
 - **Names:** a button tied to a command takes its key, and by default its name and tooltip, from `src/lib/commands.ts`, the same list that feeds the command palette and the shortcut sheet. Toggles change the name to match their state ("Mark as read"). Buttons that depend on the folder, such as Move to Inbox, bring their own.
+
+### Selection bar
+
+While at least one conversation is selected, this takes the place of the list header (title, All and Unread, search). It is the same 97px tall, so no row moves when the first is selected or the last let go. Violet Wash, 12px sides.
+
+- **First row:** a checkbox in line with those of the rows, the count in line with the senders, and Clear in line with the times. The checkbox is mixed while some rows are selected and ticked when all are. It selects all that is loaded, or nothing.
+- **Second row:** Archive, Delete, Mark as junk, Snooze, a divider, Favourite, Mark as read, Change category. The folder decides, as in the toolbar. When zoomed so far in that they do not fit, they scroll sideways.
+- **Keyboard:** the actions are one tab stop, with Left, Right, Home and End inside. H and L open the menus here, R, A, F and I stay with the open message. Search gives the selection up.
+- **Read out:** the count is announced as it changes, and so is the end of the selection.
+- **List not loaded:** the count stays, the actions are disabled and Clear works.
+- **Focus:** when the control with the focus goes, the focus goes to the row that took the place of the first one that left, else to the row last selected, else to the reading pane or the list. Focus in the message or a reply stays there.
 
 ### Tooltips and key caps
 
@@ -448,7 +465,8 @@ Three lines in a fixed 83px: sender and time, subject, then preview and category
 - **Dot to checkbox:** a checkbox takes the place of the category dot when the pointer is over the row, when the checkbox itself has keyboard focus, and in every row while selecting. The text does not shift.
 - **Selection:** it stays while its mail stays in the list, so several actions can follow each other, such as Mark as read and then Archive. A row that leaves the list leaves the selection, and Undo selects it again.
 - **Unread:** weight, as in the Weight First Rule. There is no extra badge, because the dot already means category.
-- **Open or ticked:** Violet Wash across the full width of the row.
+- **Open:** Violet Wash across the full width of the row. While others are selected it is the neutral `active` fill, so that violet means selected and nothing else.
+- **Selected:** Violet Wash and a ticked checkbox.
 - **Focus:** the ring is drawn 2px inside the row so its neighbours do not hide it.
 
 ### Reason line

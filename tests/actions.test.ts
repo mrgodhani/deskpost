@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { useAi } from '@/stores/ai'
 import { useCompose } from '@/stores/compose'
 import { useMail } from '@/stores/mail'
 import { useUi } from '@/stores/ui'
@@ -40,15 +41,35 @@ describe('shortcuts agree with the toolbar', () => {
     expect(text()).toContain('Tomorrow morning')
   })
 
-  it('does not answer the open conversation while others are selected', async () => {
+  it.each([
+    ['r', 'reply'],
+    ['a', 'replyAll'],
+    ['f', 'forward'],
+  ])('answers the open conversation while others are selected (%s)', async (key, kind) => {
     await start()
     const mail = useMail()
     const [first, second] = mail.threads
     await mail.open(first!.id)
     mail.toggle(second!.id)
     await settle()
-    for (const key of ['r', 'a', 'f']) await press(key)
+    await press(key)
+    const { draft } = useCompose()
+    expect(draft!.kind).toBe(kind)
+    expect(mail.detail!.messages.map((m) => m.id)).toContain(draft!.sourceMessageId)
+    expect([...mail.checked]).toEqual([second!.id])
+  })
+  it('answers nothing in one column, where the message is off screen', async () => {
+    vi.stubGlobal('innerWidth', 640)
+    await start()
+    const mail = useMail()
+    const [first, second] = mail.threads
+    await mail.open(first!.id)
+    mail.toggle(second!.id)
+    await settle()
+    for (const key of ['r', 'a', 'f', 'i']) await press(key)
     expect(useCompose().draft).toBeNull()
+    expect(useAi().isOpen).toBe(false)
+    vi.unstubAllGlobals()
   })
 })
 
