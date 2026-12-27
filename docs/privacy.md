@@ -9,7 +9,7 @@ Sortwren is a desktop mail app published by Meet Godhani ("we"). Contact: the pr
 ## In short
 
 - Your mail is kept in a database on your computer. We do not run a server that receives it.
-- We do not receive your mail, passwords, sign-in tokens, AI keys or usage data.
+- We do not receive your mail, passwords, AI keys or usage data.
 - Sortwren connects to your mail provider. It connects to other services only for the reasons listed below.
 - AI is optional. It reads an email only when you ask, unless you turn on automatic AI sorting for an account.
 - We do not train AI models on your mail, sell your data or show adverts.
@@ -17,7 +17,7 @@ Sortwren is a desktop mail app published by Meet Godhani ("we"). Contact: the pr
 ## What is stored on your computer
 
 - **In a database file:** messages and attachments that have synced, contact names and addresses found in them, drafts, the outbox, categories, rules, settings, account and server names, and the AI log.
-- **In your operating system's credential store:** mail passwords, sign-in tokens and AI keys. They are never written to the database or to logs.
+- **In your operating system's credential store:** mail passwords and AI keys. They are never written to the database or to logs.
 
 **Sortwren does not encrypt the database itself.** Anyone who can read your files can read it. We recommend turning on your computer's disk encryption. Backup software may copy the database, and some systems can copy stored credentials between your devices or a work network, depending on how they are set up.
 
@@ -29,7 +29,6 @@ Notifications are passed to your operating system, which may display them on the
 | ----------------------------------------- | -------------------------------------------- | --------------------------------------------------------------------------------------- |
 | Mail syncs or you act on it               | Your mail provider                           | Your sign-in details, and changes such as read, archived or deleted                     |
 | You send mail                             | Your mail provider, then the recipients      | The message and its attachments. Bcc recipients are not shown to the others             |
-| You sign in with Google or Microsoft      | Google or Microsoft, in your browser         | What you enter on their page. Sortwren receives a token, not your password              |
 | You use an AI feature                     | The AI provider you chose                    | The text shown in the preview, under your own key                                       |
 | Automatic AI sorting is on for an account | The AI provider you agreed to for it         | The content of new mail needed to sort it, without a preview each time                  |
 | You check an AI key or list models        | That AI provider                             | The key                                                                                 |
@@ -64,18 +63,11 @@ Your use of a provider is between you and that provider. On every request Sortwr
 
 Read the provider's current policy before you use it.
 
-## Google user data
-
-If you connect a Google account, Sortwren uses access to Gmail only to read, organise, send and delete your mail when you ask, and to provide the features described here. Gmail data stays on your computer unless you use an AI feature or another action listed above.
-
-Sortwren's use and transfer of information received from Google APIs will adhere to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements. Google user data is not used to train or improve general AI models. [Lawyer: confirm this against the AI features and each provider's terms.]
-
 ## Your choices
 
 - **Remove an account** in Settings to delete its local mail, its entries in the AI log and its stored sign-in details. Mail on the server is not affected.
 - **Erase all local data** in Settings.
 - **Remove an AI key**, turn off automatic sorting or clear the AI log at any time.
-- **Withdraw Google or Microsoft access** in your account's security settings with them.
 
 Before you uninstall, remove your accounts in Sortwren. Uninstalling may leave the database or stored credentials behind, depending on your system.
 

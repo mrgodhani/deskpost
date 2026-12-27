@@ -59,11 +59,7 @@ async fn removing_an_account_removes_its_password_first() {
 #[tokio::test]
 async fn erasing_removes_mail_and_every_secret() {
     let app = app();
-    for name in [
-        mail_key("a"),
-        ai_key(AiProvider::Openai),
-        "oauth:google".to_owned(),
-    ] {
+    for name in [mail_key("a"), ai_key(AiProvider::Openai)] {
         app.core.vault.set(name, Secret("s".into())).await.unwrap();
     }
     super::receive(&app.core, 1, "Hello", None);
@@ -81,38 +77,4 @@ async fn erasing_says_when_a_secret_could_not_be_removed() {
         app.core.store.accounts().unwrap().is_empty(),
         "mail is gone"
     );
-}
-
-#[tokio::test]
-async fn a_registration_replaces_the_built_in_one_and_can_be_cleared() {
-    let app = app();
-    let status = app
-        .core
-        .set_oauth_client(
-            OauthProvider::Google,
-            Some(" id ".into()),
-            Some(Secret("secret".into())),
-        )
-        .await
-        .unwrap();
-    assert!(status.google);
-    let client = app
-        .core
-        .oauth_client(OauthProvider::Google)
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(client.client_id, "id");
-    assert_eq!(client.client_secret.unwrap().0, "secret");
-    let error = app
-        .core
-        .set_oauth_client(OauthProvider::Google, Some("two words".into()), None)
-        .await
-        .unwrap_err();
-    assert_eq!(error.code, "invalid_client_id");
-    app.core
-        .set_oauth_client(OauthProvider::Google, None, None)
-        .await
-        .unwrap();
-    assert!(app.secrets.names().is_empty());
 }

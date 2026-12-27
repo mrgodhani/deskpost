@@ -12,17 +12,18 @@ use imap_proto::{
     AttributeValue, Capability, MailboxDatum, NameAttribute, Response, ResponseCode, Status,
 };
 use sortwren_core::model::{
-    AppError, FlagState, FolderRole, IncomingMessage, Millis, RemoteChange, RemoteOp, TlsMode,
+    AppError, FlagState, FolderRole, IncomingMessage, Millis, RemoteChange, RemoteOp, Secret,
+    TlsMode,
 };
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
 use tokio::time::{Instant, sleep, timeout, timeout_at};
 
+use crate::Endpoint;
 use crate::authres::Verifier;
-use crate::errors::{self, Service, SignIn};
+use crate::errors::{self, Service};
 use crate::folders::{Listed, RemoteFolder, SpecialUse, assign_roles, name_for_new};
 use crate::parse::{ParsedMessage, now_ms, parse_from};
 use crate::tls::{self, MailStream, Trust};
-use crate::{Credential, Endpoint};
 
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(60);
 /// For one message body, which may be large and arrive over a slow line.
@@ -76,13 +77,13 @@ enum Fault {
 }
 
 impl ImapSession {
-    pub async fn connect(endpoint: &Endpoint, credential: &Credential) -> Result<Self, AppError> {
-        Self::connect_with(endpoint, credential, &Trust::default()).await
+    pub async fn connect(endpoint: &Endpoint, password: &Secret) -> Result<Self, AppError> {
+        Self::connect_with(endpoint, password, &Trust::default()).await
     }
 
     pub(crate) async fn connect_with(
         endpoint: &Endpoint,
-        credential: &Credential,
+        password: &Secret,
         trust: &Trust,
     ) -> Result<Self, AppError> {
         let server = &endpoint.imap;
@@ -110,7 +111,7 @@ impl ImapSession {
         let client = async_imap::Client::new(stream);
         let session = timeout(
             COMMAND_TIMEOUT,
-            sign_in(client, endpoint, credential, &offered),
+            sign_in(client, endpoint, password, &offered),
         )
         .await
         .map_err(|_| errors::timed_out(&host))??;
@@ -931,8 +932,7 @@ async fn plain_command<S: AsyncRead + AsyncWrite + Unpin>(
 }
 
 /// Answers the first challenge with the credentials and any later one with an
-/// empty line. With XOAUTH2 a second challenge carries the reason for a
-/// refusal, and the server waits for that empty line before it says NO.
+/// empty line, so that a server that asks again gets to say NO.
 struct OneAnswer(Option<String>);
 
 impl async_imap::Authenticator for OneAnswer {
@@ -946,23 +946,11 @@ impl async_imap::Authenticator for OneAnswer {
 async fn sign_in(
     mut client: async_imap::Client<MailStream>,
     endpoint: &Endpoint,
-    credential: &Credential,
+    password: &Secret,
     offered: &HashSet<String>,
 ) -> Result<async_imap::Session<MailStream>, AppError> {
     let host = endpoint.imap.host.trim();
-    let password = match credential {
-        Credential::Bearer(token) => {
-            let answer = format!(
-                "user={}\x01auth=Bearer {}\x01\x01",
-                endpoint.username, token.0
-            );
-            return client
-                .authenticate("XOAUTH2", OneAnswer(Some(answer)))
-                .await
-                .map_err(|(error, _)| sign_in_error(host, SignIn::Oauth, &error));
-        }
-        Credential::Password(password) => &password.0,
-    };
+    let password = &password.0;
     let sasl_plain = offered.contains("AUTH=PLAIN");
     if !sasl_plain && offered.contains("LOGINDISABLED") {
         return Err(errors::unsupported_sign_in(host));
@@ -979,7 +967,7 @@ async fn sign_in(
         match result {
             Ok(session) => return Ok(session),
             Err((async_imap::error::Error::No(_), unused)) if index < last => client = unused,
-            Err((error, _)) => return Err(sign_in_error(host, SignIn::Password, &error)),
+            Err((error, _)) => return Err(sign_in_error(host, &error)),
         }
     }
     Err(errors::unsupported_sign_in(host))
@@ -998,11 +986,11 @@ fn login_names(host: &str, username: &str) -> Vec<String> {
     names
 }
 
-fn sign_in_error(host: &str, sign_in: SignIn, error: &async_imap::error::Error) -> AppError {
+fn sign_in_error(host: &str, error: &async_imap::error::Error) -> AppError {
     use async_imap::error::Error;
     match error {
         Error::No(detail) | Error::Bad(detail) => {
-            errors::sign_in_refused(host, Service::Imap, sign_in, detail)
+            errors::sign_in_refused(host, Service::Imap, detail)
         }
         Error::Validate(_) => AppError::new(
             "bad_credentials",
@@ -1016,9 +1004,7 @@ fn sign_in_error(host: &str, sign_in: SignIn, error: &async_imap::error::Error) 
 mod tests {
     use super::*;
     use crate::Consequence;
-    use crate::testing::{
-        Script, Step, TestCert, bearer, endpoint, password, serve, signed_in, step,
-    };
+    use crate::testing::{Script, Step, TestCert, endpoint, password, serve, signed_in, step};
     use base64::Engine as _;
     use base64::engine::general_purpose::STANDARD;
 
@@ -1195,12 +1181,12 @@ mod tests {
         }
     }
 
-    async fn failed_sign_in(credential: Credential, steps: Vec<Step>) -> (AppError, Vec<String>) {
+    async fn failed_sign_in(steps: Vec<Step>) -> (AppError, Vec<String>) {
         let cert = TestCert::trusted("localhost");
         let script = serve(&cert, TlsMode::Implicit, GREETING, steps).await;
         let result = ImapSession::connect_with(
             &endpoint(script.port, TlsMode::Implicit),
-            &credential,
+            &password(),
             &cert.trust(),
         )
         .await;
@@ -1208,54 +1194,44 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn xoauth2_answers_the_failure_challenge_with_an_empty_line() {
-        let challenge = STANDARD.encode(r#"{"status":"400","schemes":"Bearer"}"#);
-        let (error, said) = failed_sign_in(
-            bearer(),
-            vec![
-                step(
-                    "CAPABILITY",
-                    "* CAPABILITY IMAP4rev1 AUTH=XOAUTH2\r\n{tag} OK done\r\n",
-                ),
-                step("AUTHENTICATE XOAUTH2", "+ \r\n"),
-                step("~", format!("+ {challenge}\r\n")),
-                step("~", "{tag} NO [AUTHENTICATIONFAILED] synthetic-token\r\n"),
-            ],
-        )
+    async fn a_second_challenge_is_answered_with_an_empty_line() {
+        let (error, said) = failed_sign_in(vec![
+            step(
+                "CAPABILITY",
+                "* CAPABILITY IMAP4rev1 AUTH=PLAIN\r\n{tag} OK done\r\n",
+            ),
+            step("AUTHENTICATE PLAIN", "+ \r\n"),
+            step("~", "+ \r\n"),
+            step("~", "{tag} NO [AUTHENTICATIONFAILED] correct horse\r\n"),
+        ])
         .await;
-        assert_eq!(error.code, "sign_in_expired");
-        assert_eq!(Consequence::of(&error), Consequence::SignInRefused);
-        assert!(!error.message.contains("synthetic-token"));
+        assert_eq!(error.code, "sign_in_failed");
+        assert_eq!(Consequence::of(&error), Consequence::Refused);
+        assert!(!error.message.contains("correct horse"));
         assert_eq!(
             STANDARD.decode(&said[2]).unwrap(),
-            b"user=ada@example.com\x01auth=Bearer synthetic-token\x01\x01"
+            b"\0ada@example.com\0correct horse"
         );
-        assert_eq!(said[3], "");
+        assert_eq!(said[3], "", "the password must not be sent twice");
     }
 
     #[tokio::test]
     async fn refused_and_impossible_passwords_differ() {
-        let (refused, _) = failed_sign_in(
-            password(),
-            vec![
-                step("CAPABILITY", "* CAPABILITY IMAP4rev1\r\n{tag} OK done\r\n"),
-                step(
-                    "LOGIN \"ada@example.com\" \"correct horse\"",
-                    "{tag} NO nope\r\n",
-                ),
-            ],
-        )
+        let (refused, _) = failed_sign_in(vec![
+            step("CAPABILITY", "* CAPABILITY IMAP4rev1\r\n{tag} OK done\r\n"),
+            step(
+                "LOGIN \"ada@example.com\" \"correct horse\"",
+                "{tag} NO nope\r\n",
+            ),
+        ])
         .await;
         assert_eq!(refused.code, "sign_in_failed");
-        assert_eq!(Consequence::of(&refused), Consequence::SignInRefused);
+        assert_eq!(Consequence::of(&refused), Consequence::Refused);
 
-        let (impossible, said) = failed_sign_in(
-            password(),
-            vec![step(
-                "CAPABILITY",
-                "* CAPABILITY IMAP4rev1 LOGINDISABLED AUTH=XOAUTH2\r\n{tag} OK done\r\n",
-            )],
-        )
+        let (impossible, said) = failed_sign_in(vec![step(
+            "CAPABILITY",
+            "* CAPABILITY IMAP4rev1 LOGINDISABLED AUTH=EXTERNAL\r\n{tag} OK done\r\n",
+        )])
         .await;
         assert_eq!(impossible.code, "sign_in_unsupported");
         assert_eq!(said.len(), 1, "the password must not be sent");

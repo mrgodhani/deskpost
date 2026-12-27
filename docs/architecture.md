@@ -5,7 +5,7 @@ Sortwren is a Tauri 2 desktop app. Mail stays in a SQLite file on the user's com
 | Part | Responsibility | May use the network |
 |---|---|---|
 | `crates/core` | Data model, SQLite store, search, local sorting rules, undo, HTML sanitising | No |
-| `crates/mail` | Provider presets, IMAP, SMTP, OAuth, message parsing and building, one-click unsubscribe | Mail servers and Google/Microsoft sign-in only |
+| `crates/mail` | Provider presets, IMAP, SMTP, message parsing and building, one-click unsubscribe, remote images | Mail servers, and the addresses in a message for one-click unsubscribe and remote images |
 | `crates/ai` | Request building, redaction, cost estimates, OpenAI, Anthropic, Gemini and OpenRouter | The chosen AI provider only |
 | `src-tauri` | Commands, credential store, background sync, outbox, AI consent gate | Through the crates above |
 | `src` | Vue interface | No |
@@ -34,6 +34,7 @@ Sortwren is a Tauri 2 desktop app. Mail stays in a SQLite file on the user's com
 | `notice` | text | Background work failed. Shown as an error |
 | `link-clicked` | address | A link in an email. Pages wait for confirmation; `mailto:` opens the composer |
 
+- **Sign-in** (`auth.rs`): each account has one password or app password, used for both IMAP and SMTP and kept in the credential store. The `accounts` table has no column for a kind of sign-in (migration `006.sql`). Microsoft lets no mail app sign in with a password, so `crates/mail/src/presets.rs` refuses its addresses and servers. An address is refused when its provider is looked up, which the address step does before a password is asked for. Addresses and servers are checked again before a connection is tested or an account is added, so before a password is sent.
 - **Sync** (`sync.rs`): one task and one IMAP connection per account. It waits with IDLE, checks every folder each 5 minutes, and checks in every 8 seconds for 2 minutes after it connects or the user changes something. A change the server refuses is tried again with growing pauses and reported after the third refusal. Only folders with a known role are read. The first reading of a folder covers the days the user chose, resumes where it was cut off, and lets changes out between batches. After that every new UID is read, whatever the message's age, because a moved message keeps its old date. When more days are asked for, new mail is read first and between the batches. The lowest UID read only ever goes down while the numbering stays, because everything stored above it is followed. A renamed folder keeps its mail; a folder that is gone is dropped once the server has not listed it for a week.
 - **Outbox** (`outbox.rs`): a message goes back in the queue only when no server was reached. After a timeout or a lost connection it may have been sent, so the user decides. The first message that has to wait is announced, the following ones are not until something was sent.
 - **Attachments** (`downloads.rs`) are saved with the system's mark for downloads, so that macOS and Windows check them before they open.
@@ -71,18 +72,18 @@ Sortwren is a Tauri 2 desktop app. Mail stays in a SQLite file on the user's com
 - `contacts(prefix: &str, limit) -> Vec<Address>`
 - `settings()`, `save_settings(&Settings)`, `ai_settings(AiProvider) -> Option<AiProviderSettings>`, `save_ai_settings(&AiProviderSettings)`, `forget_ai_provider(AiProvider)`, which ends its use as the default and for automatic sorting
 - `log_ai(account_id: &str, AiLogEntry) -> i64` before a request, `finish_ai_log(i64, tokens, error: Option<&str>)` after it, `ai_log(before: Option<i64>, limit) -> Vec<AiLogEntry>`, `clear_ai_log()`
-- `kv_get(&str) -> Option<String>`, `kv_set(&str, &str)` for non-secret values such as OAuth client IDs
+- `kv_get(&str) -> Option<String>`, `kv_set(&str, &str)` for values that are not secret
 
 ### `sortwren-mail`
 
 - `presets() -> Vec<ProviderPreset>`, `provider_for_email(&str) -> MailProvider`, `preset_for(MailProvider, &str) -> ProviderPreset` with the servers for that address. None of them uses the network: a company domain comes back as `Custom`.
-- `enum Credential { Password(Secret), Bearer(Secret) }`, `struct Endpoint { username, imap, smtp }`, `Endpoint::from(&Account)`
-- `test_connection(&Endpoint, &Credential) -> ConnectionReport`
-- `ImapSession::connect(&Endpoint, &Credential)`, then `folders() -> Vec<RemoteFolder { name, role }>`, `select(&str) -> FolderStatus { uid_validity, uid_next, exists }`, `new_messages(account_id, folder, after_uid, since_days, limit) -> Vec<IncomingMessage>` oldest first and without drafts, `flags(folder, from_uid) -> Vec<FlagState>`, `apply(&RemoteOp, &[RemoteFolder])`, which refuses with `RENUMBERED` when the folder's `uid_validity` is not the one the change was made under, `find_message(folder, message_id) -> Option<u32>`, `append_sent(&str, &[u8])`, `wait_for_changes(folder, Duration) -> bool` with IDLE or a sleep, `logout()`
-- `Consequence::of(&AppError)` says what a failure means: `NotReached`, `NoBridge`, `NoAnswer`, `Busy`, `SignInRefused` or `Refused`. It is the only place that reads this crate's codes for their meaning. The app asks it whether an account is offline, whether a message surely never left, and whether to drop an access token.
+- `refuse_microsoft_address(&str)`, `refuse_microsoft_server(&str)`: fail with `microsoft_unsupported` for the domains of Outlook.com, Hotmail, Live and MSN, and for servers under `outlook.com` and `office365.com`
+- `struct Endpoint { username, imap, smtp }`, `Endpoint::from(&Account)`
+- `test_connection(&Endpoint, &Secret) -> ConnectionReport`. Here and below, the `Secret` is the account's password.
+- `ImapSession::connect(&Endpoint, &Secret)`, then `folders() -> Vec<RemoteFolder { name, role }>`, `select(&str) -> FolderStatus { uid_validity, uid_next, exists }`, `new_messages(account_id, folder, after_uid, since_days, limit) -> Vec<IncomingMessage>` oldest first and without drafts, `flags(folder, from_uid) -> Vec<FlagState>`, `apply(&RemoteOp, &[RemoteFolder])`, which refuses with `RENUMBERED` when the folder's `uid_validity` is not the one the change was made under, `find_message(folder, message_id) -> Option<u32>`, `append_sent(&str, &[u8])`, `wait_for_changes(folder, Duration) -> bool` with IDLE or a sleep, `logout()`
+- `Consequence::of(&AppError)` says what a failure means: `NotReached`, `NoBridge`, `NoAnswer`, `Busy` or `Refused`. It is the only place that reads this crate's codes for their meaning. The app asks it whether an account is offline and whether a message surely never left.
 - `parse_message(&[u8]) -> ParsedMessage`
-- `compose(&ComposeInput) -> Vec<u8>` with threading headers, plain text body, attachments and a Message-ID that does not reveal the computer's name; `send(&Endpoint, &Credential, &Draft, &[u8])`, with Bcc in the envelope only
-- `oauth::begin(OauthProvider, &OauthClient) -> OauthFlow { authorize_url }`, `flow.finish() -> OauthTokens { access, refresh, expires_at, email }`, `oauth::refresh(OauthProvider, &OauthClient, &Secret, now)`. System browser, PKCE S256, loopback redirect, random state.
+- `compose(&ComposeInput) -> Vec<u8>` with threading headers, plain text body, attachments and a Message-ID that does not reveal the computer's name; `send(&Endpoint, &Secret, &Draft, &[u8])`, with Bcc in the envelope only
 - `unsubscribe_one_click(&str)` following RFC 8058: HTTPS POST, no cookies, any redirect is a failure. `parse_message` sets `list_unsubscribe_post` only when both headers are present and covered by a passing DKIM signature.
 - `fetch_remote_image(&str) -> (String, Vec<u8>)`: http(s) only, image types only (no SVG), 10 MB and 10 s limits, private and loopback addresses refused after DNS resolution and on every redirect
 

@@ -2,7 +2,7 @@
 
 use sortwren_core::model::*;
 use sortwren_mail::testing::{Script, Step, TestCert, serve, signed_in, step};
-use sortwren_mail::{Credential, Endpoint, ImapSession, RemoteFolder};
+use sortwren_mail::{Endpoint, ImapSession, RemoteFolder};
 
 use super::{App, account, app, open_inbox, receive};
 use crate::state::{Event, lock, now};
@@ -18,7 +18,7 @@ async fn connect(steps: Vec<Step>) -> (ImapSession, Script) {
     let script = serve(&cert, TlsMode::Loopback, "* OK ready\r\n", all).await;
     let mut endpoint = Endpoint::from(&account("a"));
     endpoint.imap.port = script.port;
-    let password = Credential::Password(Secret("p".into()));
+    let password = Secret("p".into());
     let session = ImapSession::connect(&endpoint, &password).await.unwrap();
     (session, script)
 }

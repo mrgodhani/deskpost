@@ -36,6 +36,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("003.sql"),
     include_str!("004.sql"),
     include_str!("005.sql"),
+    include_str!("006.sql"),
 ];
 
 /// How long something that cannot be found on the server is kept.
@@ -261,6 +262,7 @@ fn role_from_bit(bit: i64) -> FolderRole {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::{AiProvider, MailProvider};
 
     #[test]
     fn store_is_shareable() {
@@ -363,7 +365,7 @@ mod tests {
                 })
             })
             .unwrap();
-        assert_eq!(left, ["oauth_client:google"]);
+        assert!(left.is_empty(), "{left:?}");
     }
 
     #[test]
@@ -388,5 +390,92 @@ mod tests {
         assert!(store.threads(&query, 1).unwrap().items.is_empty());
         store.remove_account("a").unwrap();
         assert!(store.ai_log(None, 10).unwrap().is_empty());
+    }
+
+    /// A database from version 5, with one account for each way to sign in that
+    /// there was, and a message in both.
+    fn fifth_version() -> Connection {
+        let connection = Connection::open_in_memory().unwrap();
+        for migration in &MIGRATIONS[..5] {
+            connection.execute_batch(migration).unwrap();
+        }
+        connection
+            .execute_batch("PRAGMA user_version = 5; PRAGMA foreign_keys = ON;")
+            .unwrap();
+        for (id, provider, auth) in [
+            ("kept", "gmail", "password"),
+            ("odd", "outlook", "password"),
+            ("browser", "outlook", "oauth"),
+        ] {
+            connection
+                .execute_batch(&format!(
+                    "INSERT INTO accounts (id, provider, email, display_name, username, auth, imap, smtp, signature, ai_auto_sort, created_at, ai_auto_sort_provider)
+                       VALUES ('{id}', '{provider}', '{id}@x.example', 'Me', 'name-{id}', '{auth}',
+                         '{{\"host\":\"in\",\"port\":993,\"tls\":\"implicit\"}}', '{{\"host\":\"out\",\"port\":465,\"tls\":\"implicit\"}}',
+                         'Bye', 1, 7, 'openai');
+                     INSERT INTO folders (account_id, name, role, uid_validity, last_uid) VALUES ('{id}', 'INBOX', 1, 7, 40);
+                     INSERT INTO threads (account_id) VALUES ('{id}');
+                     INSERT INTO messages (account_id, thread_id, match_key, refs, from_email, from_key, from_self, recipients_to,
+                         recipients_cc, subject, date, snippet, seen, flagged, has_html, has_attachments, list_unsubscribe_post)
+                       SELECT '{id}', id, 'key', '', 'a@x.example', 'a@x.example', 0, '[]', '[]', 'Hello', 1, '', 0, 0, 0, 0, 0
+                       FROM threads WHERE account_id = '{id}';
+                     INSERT INTO bodies (message_id, sender, recipients, text)
+                       SELECT id, 'a', 'b', 'words-{id}' FROM messages WHERE account_id = '{id}';
+                     INSERT INTO message_fts (rowid, subject, sender, recipients, body)
+                       SELECT m.id, m.subject, b.sender, b.recipients, b.text FROM messages m
+                       JOIN bodies b ON b.message_id = m.id WHERE m.account_id = '{id}';"
+                ))
+                .unwrap();
+        }
+        connection
+            .execute_batch(
+                "INSERT INTO kv VALUES ('oauth_client:google', 'id'), ('oauth_client:microsoft', ''), ('other', '1');",
+            )
+            .unwrap();
+        connection
+    }
+
+    #[test]
+    fn an_upgrade_keeps_accounts_with_a_password_and_drops_browser_sign_in() {
+        let store = Store::prepare(fifth_version()).unwrap();
+        let accounts = store.accounts().unwrap();
+        let ids: Vec<_> = accounts.iter().map(|account| account.id.as_str()).collect();
+        assert_eq!(ids, ["kept", "odd"]);
+
+        let kept = &accounts[0];
+        assert_eq!(kept.provider, MailProvider::Gmail);
+        assert_eq!(kept.email, "kept@x.example");
+        assert_eq!(kept.username, "name-kept");
+        assert_eq!((kept.imap.host.as_str(), kept.smtp.port), ("in", 465));
+        assert_eq!((kept.signature.as_str(), kept.created_at), ("Bye", 7));
+        assert!(kept.ai_auto_sort);
+        assert_eq!(kept.ai_auto_sort_provider, Some(AiProvider::Openai));
+        // The provider is gone, but the account has a password and stays.
+        assert_eq!(accounts[1].provider, MailProvider::Custom);
+
+        let texts = |sql: &str| {
+            store
+                .read(|c| collect(c, sql, [], |row| Ok(row.get::<_, String>(0)?)))
+                .unwrap()
+        };
+        for table in ["folders", "threads", "messages"] {
+            let owners = texts(&format!("SELECT account_id FROM {table} ORDER BY id"));
+            assert_eq!(owners, ["kept", "odd"], "{table}");
+        }
+        assert_eq!(
+            texts("SELECT text FROM bodies"),
+            ["words-kept", "words-odd"]
+        );
+        let found = |word: &str| {
+            texts(&format!(
+                "SELECT CAST(rowid AS TEXT) FROM message_fts WHERE message_fts MATCH '\"{word}\"'"
+            ))
+            .len()
+        };
+        assert_eq!((found("words-kept"), found("words-browser")), (1, 0));
+        assert_eq!(texts("SELECT key FROM kv"), ["other"]);
+        assert!(texts("SELECT \"table\" FROM pragma_foreign_key_check").is_empty());
+        let columns = texts("SELECT name FROM pragma_table_info('accounts')");
+        assert!(!columns.contains(&"auth".to_owned()));
     }
 }

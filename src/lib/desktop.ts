@@ -10,14 +10,8 @@ export const desktopBackend: Backend = {
   accountPresetFor: (email, provider) => invoke('account_preset_for', { email, provider }),
   testAccount: (input) => invoke('account_test', { input }),
   addAccount: (input) => invoke('account_add', { input }),
-  addOauthAccount: (provider, email, displayName) =>
-    invoke('account_add_oauth', { provider, email, displayName }),
-  cancelOauth: () => invoke('account_oauth_cancel'),
   updateAccount: (id, patch) => invoke('account_update', { id, patch }),
   removeAccount: (id) => invoke('account_remove', { id }),
-  oauthStatus: () => invoke('oauth_status'),
-  setOauthClient: (provider, clientId, clientSecret) =>
-    invoke('oauth_client_set', { provider, clientId, clientSecret }),
   syncNow: (accountId) => invoke('sync_now', { accountId }),
   syncStates: () => invoke('sync_states'),
 

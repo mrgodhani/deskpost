@@ -18,11 +18,11 @@ Solo professionals (founders, freelancers, consultants) and privacy-first indivi
 
 ## Product Purpose
 
-Sortwren is a desktop mail app that sorts, reads and answers mail from every account on the user's own machine. It succeeds when a heavy inbox can be cleared quickly and the user can always say where their mail has been.
+Sortwren is a desktop mail app that sorts, reads and answers mail from every connected account on the user's own machine. It succeeds when a heavy inbox can be cleared quickly and the user can always say where their mail has been.
 
 ## Positioning
 
-Private sorting. Sortwren works with any IMAP/SMTP account, keeps mail in a database on the user's computer, explains why each message was sorted where it was, and sends AI requests straight from that computer to the provider the user chose, under the user's own key. There is no Sortwren server in the path.
+Private sorting. Sortwren works with Gmail, iCloud, Yahoo, AOL, Fastmail, Proton, Zoho, GMX and other providers that let mail apps sign in with a password over IMAP and SMTP. It keeps mail in a database on the user's computer, explains why each message was sorted where it was, and sends AI requests straight from that computer to the provider the user chose, under the user's own key. There is no Sortwren server in the path. Outlook.com and Microsoft 365 mailboxes cannot be connected.
 
 The combination is the claim. Its parts are not unique, so never write "the only local-first" or "the only BYOK" mail app (checked 26 December 2026):
 
@@ -39,7 +39,8 @@ The combination is the claim. Its parts are not unique, so never write "the only
 
 ## Capabilities and Constraints
 
-- Mail: every major provider plus any standard IMAP/SMTP server.
+- Mail: Gmail, iCloud, Yahoo, AOL, Fastmail, Proton, Zoho, GMX and other providers that let mail apps sign in with a password over IMAP and SMTP. Every account signs in with a password or an app password.
+- Outlook.com, Hotmail, Live, MSN and Microsoft 365 mailboxes cannot be connected, because Microsoft does not let mail apps sign in with a password.
 - Core actions: read, categorize, favourite, reply, reply all, forward, compose, archive, delete, mark read/unread, search.
 - Storage: SQLite on the user's machine. Credentials and API keys live in the operating system's credential store, never in the database or in files.
 - AI providers: OpenAI, Anthropic Claude, Google Gemini, OpenRouter. Bring your own key only.
@@ -54,7 +55,7 @@ Deferred, and to be stated plainly: calendar, mobile. Snoozed and scheduled mail
 
 Decided on 27 December 2026: free and open source under the MIT licence, published by Meet Godhani, with GitHub issues as the public contact.
 
-Undecided: distribution outside the Microsoft Store, OAuth app registrations with Google and Microsoft (the user must own these).
+Undecided: distribution outside the Microsoft Store.
 
 ## Brand Commitments
 

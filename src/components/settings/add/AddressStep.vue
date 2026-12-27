@@ -12,6 +12,11 @@ function next() {
   const address = field.value?.check()
   if (address) emit('next', address)
 }
+function refuse(address: string, message: string) {
+  field.value?.refuse(address, message)
+  field.value?.focus()
+}
+defineExpose({ refuse })
 </script>
 
 <template>

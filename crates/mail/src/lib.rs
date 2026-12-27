@@ -1,16 +1,15 @@
-//! Everything that talks to mail servers: provider presets, IMAP, SMTP, OAuth
-//! sign-in, message parsing and building, one-click unsubscribe and remote
-//! images. See docs/architecture.md for how it fits with the other crates.
+//! Everything that talks to mail servers: provider presets, IMAP, SMTP, message
+//! parsing and building, one-click unsubscribe and remote images. See
+//! docs/architecture.md for how it fits with the other crates.
 //!
 //! Errors are `AppError` with a stable `code`. They never repeat what a server
-//! said, because that text can contain addresses, tokens or message content.
+//! said, because that text can contain addresses or message content.
 
 mod authres;
 mod compose;
 mod errors;
 mod folders;
 mod imap;
-pub mod oauth;
 mod parse;
 mod presets;
 mod smtp;
@@ -27,7 +26,9 @@ pub use errors::Consequence;
 pub use folders::{RemoteFolder, server_saves_sent_copy, vanished_uid_means_deleted};
 pub use imap::{FolderStatus, ImapSession, RENUMBERED};
 pub use parse::{ParsedMessage, parse_message};
-pub use presets::{preset_for, presets, provider_for_email};
+pub use presets::{
+    preset_for, presets, provider_for_email, refuse_microsoft_address, refuse_microsoft_server,
+};
 pub use smtp::send;
 pub use web::{fetch_remote_image, unsubscribe_one_click};
 
@@ -35,15 +36,6 @@ use log as _;
 use sortwren_core::model::{
     Account, CheckResult, ConnectionReport, MailProvider, Secret, ServerConfig,
 };
-
-/// How to sign in to a mail server.
-#[derive(Debug, Clone)]
-pub enum Credential {
-    /// An account password or app password.
-    Password(Secret),
-    /// An OAuth access token, sent with XOAUTH2.
-    Bearer(Secret),
-}
 
 /// Where and as whom to connect.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -72,17 +64,17 @@ impl From<&Account> for Endpoint {
 }
 
 /// Signs in to both servers and reports on each. Nothing is changed or sent.
-pub async fn test_connection(endpoint: &Endpoint, credential: &Credential) -> ConnectionReport {
-    test_connection_with(endpoint, credential, &tls::Trust::default()).await
+pub async fn test_connection(endpoint: &Endpoint, password: &Secret) -> ConnectionReport {
+    test_connection_with(endpoint, password, &tls::Trust::default()).await
 }
 
 async fn test_connection_with(
     endpoint: &Endpoint,
-    credential: &Credential,
+    password: &Secret,
     trust: &tls::Trust,
 ) -> ConnectionReport {
     let imap = async {
-        let session = ImapSession::connect_with(endpoint, credential, trust).await?;
+        let session = ImapSession::connect_with(endpoint, password, trust).await?;
         session.logout().await;
         Ok(format!(
             "Signed in to {} to receive mail.",
@@ -90,7 +82,7 @@ async fn test_connection_with(
         ))
     };
     let smtp = async {
-        smtp::check(endpoint, credential, trust).await?;
+        smtp::check(endpoint, password, trust).await?;
         Ok(format!("Signed in to {} to send mail.", endpoint.smtp.host))
     };
     let (imap, smtp) = tokio::join!(imap, smtp);

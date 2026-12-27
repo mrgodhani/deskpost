@@ -9,7 +9,6 @@ import type {
   ConnectionReport,
   ProviderPreset,
   ServerConfig,
-  SignInMethod,
 } from '@/lib/types'
 import Btn from '../../ui/Btn.vue'
 import EmailField from './EmailField.vue'
@@ -21,7 +20,6 @@ import Step from './Step.vue'
 
 const props = defineProps<{
   preset: ProviderPreset
-  way: SignInMethod
   /** The address is known, so it is not asked for here. */
   settled: boolean
   finish: (email: string) => void
@@ -68,10 +66,19 @@ onBeforeUnmount(() => {
   password.value = ''
 })
 
-/** Some providers have several servers, and only the address tells which. */
+/**
+ * Some providers have several servers, and only the address tells which. False for an address that
+ * cannot be connected, and its field then says why.
+ */
 async function useServersOf(address: string) {
-  const next = await useBackend().accountPresetFor(address, provider)
-  if (addressIn(email.value) !== address) return
+  let next: ProviderPreset
+  try {
+    next = await useBackend().accountPresetFor(address, provider)
+  } catch (e) {
+    emailField.value?.refuse(address, toAppError(e).message)
+    return false
+  }
+  if (addressIn(email.value) !== address) return true
   for (const kind of ['imap', 'smtp'] as const) {
     const before = suggested.value[kind]
     const now = servers.value[kind]
@@ -80,11 +87,11 @@ async function useServersOf(address: string) {
     if (untouched && next[kind]) servers.value[kind] = { ...next[kind] }
   }
   suggested.value = next
+  return true
 }
 const showServers = () => {
   const address = addressIn(email.value)
-  if (address)
-    useServersOf(address).catch((e: unknown) => void (error.value = toAppError(e).message))
+  if (address) void useServersOf(address)
 }
 
 /** Google shows it in groups of four letters, and the spaces are not part of it. */
@@ -101,7 +108,10 @@ async function connect() {
   report.value = null
   error.value = ''
   try {
-    if (!props.settled) await useServersOf(address)
+    if (!props.settled && !(await useServersOf(address))) {
+      busy.value = false
+      return emailField.value?.focus()
+    }
     const input: AccountInput = {
       provider,
       email: address,
@@ -131,7 +141,7 @@ async function connect() {
   <form class="max-w-lg" novalidate @submit.prevent="connect">
     <ol class="space-y-5">
       <Step :n="1">
-        <Instructions :way="way" />
+        <Instructions :preset="preset" />
         <ServerFields
           v-if="custom"
           v-model:username="username"

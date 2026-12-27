@@ -16,9 +16,9 @@ use tokio::task::JoinHandle;
 use tokio_rustls::TlsAcceptor;
 use tokio_rustls::server::TlsStream;
 
+use crate::Endpoint;
 #[cfg(test)]
 use crate::tls::Trust;
-use crate::{Credential, Endpoint};
 
 pub struct TestCert {
     chain: Vec<CertificateDer<'static>>,
@@ -302,10 +302,6 @@ pub fn endpoint(port: u16, tls: TlsMode) -> Endpoint {
     }
 }
 
-pub fn password() -> Credential {
-    Credential::Password(Secret("correct horse".into()))
-}
-
-pub fn bearer() -> Credential {
-    Credential::Bearer(Secret("synthetic-token".into()))
+pub fn password() -> Secret {
+    Secret("correct horse".into())
 }

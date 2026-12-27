@@ -9,9 +9,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use sortwren_ai::Prepared;
 use sortwren_core::Store;
 use sortwren_core::model::{
-    AccountId, AppError, MessageId, Millis, Secret, SyncPhase, SyncState, ThreadId,
+    AccountId, AppError, MessageId, Millis, SyncPhase, SyncState, ThreadId,
 };
-use sortwren_mail::oauth::OauthCancel;
 use tokio::sync::Notify;
 
 use crate::sync::Worker;
@@ -41,14 +40,10 @@ pub struct Core {
     pub store: Store,
     pub vault: Vault,
     emit: Box<dyn Fn(Event) + Send + Sync>,
-    /// Access tokens and when they expire. Held during a refresh, so two
-    /// connections never spend the same refresh token.
-    pub(crate) tokens: tokio::sync::Mutex<HashMap<AccountId, (Secret, Millis)>>,
     pub(crate) states: Mutex<BTreeMap<AccountId, SyncState>>,
     pub(crate) workers: Mutex<HashMap<AccountId, Worker>>,
     /// Requests waiting for the user's answer, by token.
     pub(crate) previews: Mutex<HashMap<String, Request>>,
-    pub(crate) sign_in: Mutex<Option<OauthCancel>>,
     /// Messages whose remote images the user chose to load since start-up.
     pub(crate) remote_allowed: Mutex<HashSet<MessageId>>,
     pub(crate) outbox: Notify,
@@ -69,11 +64,9 @@ impl Core {
             store,
             vault,
             emit: Box::new(emit),
-            tokens: tokio::sync::Mutex::default(),
             states: Mutex::default(),
             workers: Mutex::default(),
             previews: Mutex::default(),
-            sign_in: Mutex::default(),
             remote_allowed: Mutex::default(),
             outbox: Notify::new(),
             sending: tokio::sync::Mutex::default(),

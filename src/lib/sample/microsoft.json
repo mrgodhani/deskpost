@@ -1,0 +1,28 @@
+{
+  "address": {
+    "code": "microsoft_unsupported",
+    "message": "Sortwren cannot connect Outlook.com, Hotmail, Live or MSN addresses. Microsoft does not let mail apps sign in with a password.",
+    "retryable": false
+  },
+  "domains": [
+    "hotmail.co.uk",
+    "hotmail.com",
+    "live.com.au",
+    "msn.com",
+    "outlook.com",
+    "outlook.fr",
+    "passport.com"
+  ],
+  "server": {
+    "code": "microsoft_unsupported",
+    "message": "Sortwren cannot connect mailboxes at Outlook.com or Microsoft 365. Microsoft does not let mail apps sign in with a password.",
+    "retryable": false
+  },
+  "servers": [
+    "imap-mail.outlook.com",
+    "office365.com",
+    "outlook.office365.com",
+    "smtp-mail.outlook.com",
+    "smtp.office365.com"
+  ]
+}
