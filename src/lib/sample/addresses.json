@@ -1,0 +1,132 @@
+{
+  "aol.com": {
+    "imap": {
+      "host": "imap.aol.com",
+      "port": 993,
+      "tls": "implicit"
+    },
+    "provider": "aol",
+    "smtp": {
+      "host": "smtp.aol.com",
+      "port": 465,
+      "tls": "implicit"
+    }
+  },
+  "fastmail.com": {
+    "imap": {
+      "host": "imap.fastmail.com",
+      "port": 993,
+      "tls": "implicit"
+    },
+    "provider": "fastmail",
+    "smtp": {
+      "host": "smtp.fastmail.com",
+      "port": 465,
+      "tls": "implicit"
+    }
+  },
+  "gmail.com": {
+    "imap": {
+      "host": "imap.gmail.com",
+      "port": 993,
+      "tls": "implicit"
+    },
+    "provider": "gmail",
+    "smtp": {
+      "host": "smtp.gmail.com",
+      "port": 465,
+      "tls": "implicit"
+    }
+  },
+  "gmx.com": {
+    "imap": {
+      "host": "imap.gmx.com",
+      "port": 993,
+      "tls": "implicit"
+    },
+    "provider": "gmx",
+    "smtp": {
+      "host": "mail.gmx.com",
+      "port": 465,
+      "tls": "implicit"
+    }
+  },
+  "gmx.de": {
+    "imap": {
+      "host": "imap.gmx.net",
+      "port": 993,
+      "tls": "implicit"
+    },
+    "provider": "gmx",
+    "smtp": {
+      "host": "mail.gmx.net",
+      "port": 465,
+      "tls": "implicit"
+    }
+  },
+  "icloud.com": {
+    "imap": {
+      "host": "imap.mail.me.com",
+      "port": 993,
+      "tls": "implicit"
+    },
+    "provider": "icloud",
+    "smtp": {
+      "host": "smtp.mail.me.com",
+      "port": 587,
+      "tls": "starttls"
+    }
+  },
+  "outlook.com": {
+    "imap": {
+      "host": "outlook.office365.com",
+      "port": 993,
+      "tls": "implicit"
+    },
+    "provider": "outlook",
+    "smtp": {
+      "host": "smtp-mail.outlook.com",
+      "port": 587,
+      "tls": "starttls"
+    }
+  },
+  "proton.me": {
+    "imap": {
+      "host": "127.0.0.1",
+      "port": 1143,
+      "tls": "loopback"
+    },
+    "provider": "proton",
+    "smtp": {
+      "host": "127.0.0.1",
+      "port": 1025,
+      "tls": "loopback"
+    }
+  },
+  "yahoo.com": {
+    "imap": {
+      "host": "imap.mail.yahoo.com",
+      "port": 993,
+      "tls": "implicit"
+    },
+    "provider": "yahoo",
+    "smtp": {
+      "host": "smtp.mail.yahoo.com",
+      "port": 465,
+      "tls": "implicit"
+    }
+  },
+  "zoho.com": {
+    "imap": {
+      "host": "imap.zoho.com",
+      "port": 993,
+      "tls": "implicit"
+    },
+    "provider": "zoho",
+    "smtp": {
+      "host": "smtp.zoho.com",
+      "port": 465,
+      "tls": "implicit"
+    }
+  }
+}

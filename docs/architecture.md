@@ -75,7 +75,7 @@ Sortwren is a Tauri 2 desktop app. Mail stays in a SQLite file on the user's com
 
 ### `sortwren-mail`
 
-- `presets() -> Vec<ProviderPreset>`, `provider_for_email(&str) -> MailProvider`
+- `presets() -> Vec<ProviderPreset>`, `provider_for_email(&str) -> MailProvider`, `preset_for(MailProvider, &str) -> ProviderPreset` with the servers for that address. None of them uses the network: a company domain comes back as `Custom`.
 - `enum Credential { Password(Secret), Bearer(Secret) }`, `struct Endpoint { username, imap, smtp }`, `Endpoint::from(&Account)`
 - `test_connection(&Endpoint, &Credential) -> ConnectionReport`
 - `ImapSession::connect(&Endpoint, &Credential)`, then `folders() -> Vec<RemoteFolder { name, role }>`, `select(&str) -> FolderStatus { uid_validity, uid_next, exists }`, `new_messages(account_id, folder, after_uid, since_days, limit) -> Vec<IncomingMessage>` oldest first and without drafts, `flags(folder, from_uid) -> Vec<FlagState>`, `apply(&RemoteOp, &[RemoteFolder])`, which refuses with `RENUMBERED` when the folder's `uid_validity` is not the one the change was made under, `find_message(folder, message_id) -> Option<u32>`, `append_sent(&str, &[u8])`, `wait_for_changes(folder, Duration) -> bool` with IDLE or a sleep, `logout()`

@@ -7,6 +7,7 @@ export const desktopBackend: Backend = {
   sample: false,
   accounts: () => invoke('accounts_list'),
   presets: () => invoke('account_presets'),
+  accountPresetFor: (email, provider) => invoke('account_preset_for', { email, provider }),
   testAccount: (input) => invoke('account_test', { input }),
   addAccount: (input) => invoke('account_add', { input }),
   addOauthAccount: (provider, email, displayName) =>

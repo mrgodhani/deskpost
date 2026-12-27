@@ -13,6 +13,7 @@
     "core:webview:allow-set-webview-zoom",
     "allow-accounts-list",
     "allow-account-presets",
+    "allow-account-preset-for",
     "allow-account-test",
     "allow-account-add",
     "allow-account-add-oauth",
