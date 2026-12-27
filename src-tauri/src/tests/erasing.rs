@@ -219,7 +219,7 @@ async fn mail_is_erased_without_the_credential_store_and_the_rest_follows() {
     let kept = ai_key(AiProvider::Openai);
     let new = Secret("new".into());
     here.core
-        .keep_ai_key(AiProvider::Openai, new)
+        .keep_ai_key(AiProvider::Openai, new, here.core.erasures())
         .await
         .unwrap();
     let OnDisk {
@@ -305,6 +305,49 @@ async fn erasing_leaves_other_folders_alone() {
     here.core.erase_all().await.unwrap();
     let store = open(&real, &vault).await.unwrap();
     assert_eq!(store.accounts().unwrap()[0].id, "real");
+}
+
+/// The file can be lost to the app right after the mail was erased, for example
+/// when it cannot be opened again under its new key.
+#[tokio::test]
+async fn erasing_never_sounds_as_if_the_mail_were_still_there() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("mail.db");
+    let secrets = Memory::default();
+    let mailbox = Mailbox::new(path.clone(), Vault::new(secrets.clone()));
+    let core = mailbox.open(|_| {}).await.unwrap();
+    core.store.insert_account(&account("a")).unwrap();
+    let password = Secret("s".into());
+    core.vault.set(mail_key("a"), password).await.unwrap();
+    let old = key_name(&path);
+    let store = core.store.clone();
+    *lock(&secrets.before_each) = Some(Box::new(move || store.close().unwrap()));
+    let error = core.erase_all().await.unwrap_err();
+    assert_eq!(error.code, "erase_incomplete");
+    *lock(&secrets.before_each) = None;
+
+    // The window is loaded again after that message.
+    let same = mailbox.open(|_| {}).await.unwrap();
+    assert!(Arc::ptr_eq(&core, &same));
+    assert!(core.store.accounts().unwrap().is_empty());
+    assert_ne!(key_name(&path), old);
+    assert_eq!(secrets.names(), [key_name(&path)]);
+}
+
+/// The provider can take long to answer whether the key is right.
+#[tokio::test]
+async fn a_key_that_was_entered_before_erasing_is_not_saved_after_it() {
+    let here = on_disk().await;
+    let asked = here.core.erasures();
+    here.core.erase_all().await.unwrap();
+    let key = || Secret("k".into());
+    let late = here.core.keep_ai_key(AiProvider::Openai, key(), asked);
+    assert_eq!(late.await.unwrap_err().code, "erased_meanwhile");
+    assert_eq!(here.secrets.names(), [key_name(&here.path)]);
+    let asked = here.core.erasures();
+    let entered_again = here.core.keep_ai_key(AiProvider::Openai, key(), asked);
+    entered_again.await.unwrap();
+    assert_eq!(here.secrets.names().len(), 2);
 }
 
 #[tokio::test]
