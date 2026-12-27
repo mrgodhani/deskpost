@@ -182,7 +182,7 @@ export function createSampleBackend(now = Date.now(), options: Options = {}): Ba
     FACTS.providers.map(
       ({ provider, fastModel, writingModel }): [T.AiProvider, T.AiProviderSettings] => [
         provider,
-        { provider, fastModel, writingModel, billingConfirmed: false },
+        { provider, fastModel, writingModel, conditionsConfirmed: false },
       ],
     ),
   )
@@ -198,8 +198,7 @@ export function createSampleBackend(now = Date.now(), options: Options = {}): Ba
   }
 
   const withdraw = (provider: T.AiProvider) => {
-    if (provider !== 'gemini') return
-    aiSettings.get(provider)!.billingConfirmed = false
+    aiSettings.get(provider)!.conditionsConfirmed = false
     forget(provider)
   }
 
@@ -295,14 +294,12 @@ export function createSampleBackend(now = Date.now(), options: Options = {}): Ba
   const providerState = (provider: T.AiProvider): T.AiProviderState => {
     const key = keys.get(provider)
     const current = aiSettings.get(provider)!
-    const blocked = !key
-      ? null
-      : provider === 'gemini' && !current.billingConfirmed
-        ? 'Confirm that this key belongs to a project with billing.'
-        : null
-    const { name, enforced, limits, policyUrl, keysUrl } = PROVIDERS[provider]
+    const { name, conditions, conditionsUrl, enforced, limits, policyUrl, keysUrl } =
+      PROVIDERS[provider]
+    const blocked =
+      key && !current.conditionsConfirmed ? `Confirm ${name}'s conditions for this key.` : null
     return {
-      ...clone({ name, enforced, limits, policyUrl, keysUrl }),
+      ...clone({ name, conditions, conditionsUrl, enforced, limits, policyUrl, keysUrl }),
       settings: clone(current),
       hasKey: !!key,
       ready: !!key && !blocked,
@@ -504,8 +501,8 @@ export function createSampleBackend(now = Date.now(), options: Options = {}): Ba
 
     aiProviders: async () => (Object.keys(PROVIDERS) as T.AiProvider[]).map(providerState),
     setAiKey: async (provider, key) => {
-      // Billing was confirmed for the old key only.
-      if (keys.has(provider) && keys.get(provider) !== key) withdraw(provider)
+      // The conditions were confirmed for the old key only.
+      if (keys.get(provider) !== key) withdraw(provider)
       keys.set(provider, key)
       return {
         ok: true,
@@ -515,18 +512,26 @@ export function createSampleBackend(now = Date.now(), options: Options = {}): Ba
     },
     clearAiKey: async (provider) => {
       keys.delete(provider)
-      forget(provider)
       withdraw(provider)
     },
     saveAiSettings: async (next) => {
       aiSettings.set(next.provider, clone(next))
-      if (next.provider === 'gemini' && !next.billingConfirmed) forget('gemini')
+      if (!next.conditionsConfirmed) forget(next.provider)
     },
     aiModels: async (provider) => [PROVIDERS[provider].fastModel, PROVIDERS[provider].writingModel],
     prepareAi: async (ask) => {
-      const provider = ask.provider ?? settings.defaultAiProvider ?? [...keys.keys()][0]
-      if (!provider || !providerState(provider).ready)
-        return fail('ai_not_ready', 'Add an AI provider in Settings first.')
+      const states = (Object.keys(PROVIDERS) as T.AiProvider[]).map(providerState)
+      const ready = (id: T.AiProvider | null) =>
+        states.find((s) => s.ready && s.settings.provider === id)
+      const chosen = ask.provider
+        ? ready(ask.provider)
+        : (ready(settings.defaultAiProvider) ?? states.find((s) => s.ready))
+      if (!chosen) {
+        const asked = states.filter((s) => !ask.provider || s.settings.provider === ask.provider)
+        const reason = asked.find((s) => s.blockedReason)?.blockedReason
+        return fail('ai_not_ready', reason ?? 'Add an AI provider in Settings first.')
+      }
+      const { provider } = chosen.settings
       const { detail } = get(ask.threadId)
       const facts = PROVIDERS[provider]
       const { fastModel, writingModel } = aiSettings.get(provider)!

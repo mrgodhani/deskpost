@@ -5,6 +5,7 @@ import App from '@/App.vue'
 // Loaded here already, as the app loads them only when they are needed.
 import '@/components/Welcome.vue'
 import '@/components/settings/AddAccount.vue'
+import '@/components/settings/AiProviders.vue'
 import { setBackend, type Backend } from '@/lib/api'
 import { createSampleBackend } from '@/lib/sample/backend'
 

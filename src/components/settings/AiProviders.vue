@@ -187,22 +187,42 @@ const visit = (url: string) => void useBackend().openExternal(url).catch(ui.repo
             </button>
           </p>
 
-          <label
-            v-if="p.settings.provider === 'gemini'"
-            class="mt-4 flex items-start gap-2.5 rounded-md bg-warn-soft px-3 py-2.5 text-warn"
+          <div
+            class="mt-4 rounded-md px-3 py-2.5"
+            :class="p.blockedReason ? 'bg-warn-soft text-warn' : 'bg-sunken text-ink-2'"
           >
-            <input
-              type="checkbox"
-              class="mt-0.75 size-4 shrink-0"
-              :checked="p.settings.billingConfirmed"
-              @change="change(p, { billingConfirmed: ($event.target as HTMLInputElement).checked })"
-            />
-            <span
-              >This key belongs to a Google Cloud project with billing turned on. Without billing,
-              Google uses what you send to improve its products and people may read it, so Sortwren
-              will not send mail to Gemini until you confirm.</span
+            <div :id="`conditions-${p.settings.provider}`">
+              <p>
+                Sortwren sends no mail to {{ p.name }} until you confirm this. It cannot check your
+                account, so it relies on your answer.
+              </p>
+              <ul class="mt-2 list-disc space-y-1 pl-5">
+                <li v-for="c in p.conditions" :key="c">{{ c }}</li>
+              </ul>
+            </div>
+            <label v-if="p.hasKey" class="mt-3 flex items-start gap-2.5 font-medium">
+              <input
+                type="checkbox"
+                class="mt-0.75 size-4 shrink-0"
+                :aria-describedby="`conditions-${p.settings.provider}`"
+                :checked="p.settings.conditionsConfirmed"
+                @change="
+                  change(p, { conditionsConfirmed: ($event.target as HTMLInputElement).checked })
+                "
+              />
+              I confirm this for this key
+            </label>
+            <button
+              type="button"
+              class="link mt-2.5 inline-flex items-center gap-1"
+              @click="visit(p.conditionsUrl)"
             >
-          </label>
+              Read what {{ p.name }} says about this<ExternalLink
+                class="size-3.5"
+                aria-hidden="true"
+              />
+            </button>
+          </div>
 
           <div class="mt-5 grid grid-cols-2 gap-x-8 gap-y-4 max-lg:grid-cols-1">
             <div>
@@ -296,7 +316,7 @@ const visit = (url: string) => void useBackend().openExternal(url).catch(ui.repo
 
   <Section
     title="Automatic AI sorting"
-    note="Off by default. When on, new mail that your rules leave unsorted is sent to the provider you agree to, without asking each time. Every request is listed under Privacy."
+    note="Off by default. When on, mail that arrives and that your rules leave unsorted is sent to the provider you agree to, without asking each time. Earlier messages in the same conversation can go with it. Each request is listed under Privacy."
   >
     <Row
       v-for="a in mail.accounts"
@@ -321,10 +341,17 @@ const visit = (url: string) => void useBackend().openExternal(url).catch(ui.repo
   </Section>
 
   <Modal v-if="optIn" title="Send new mail to AI automatically?" @close="optIn = null">
-    <p class="px-5 pt-2 text-ink-2">
-      New unsorted messages in {{ optIn.email }} will go to {{ optIn.name }} without a review step.
-      This may include confidential mail from other people. You can turn it off here at any time.
-    </p>
+    <div class="space-y-3 px-5 pt-2 text-ink-2">
+      <p>
+        When mail arrives in {{ optIn.email }} and your rules do not sort it, Sortwren sends it to
+        {{ optIn.name }} without showing you the request first. Earlier messages in the same
+        conversation can go with it.
+      </p>
+      <p>
+        This may include confidential mail and other people's information. Turn it on only if you
+        are allowed to share that with {{ optIn.name }}. You can turn it off here at any time.
+      </p>
+    </div>
     <div class="flex justify-end gap-2 p-5">
       <Btn @click="optIn = null">Keep it off</Btn
       ><Btn variant="primary" @click="autoSort(optIn.id, optIn.provider)"

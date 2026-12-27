@@ -106,9 +106,9 @@ impl Store {
                     "SELECT 1 FROM accounts WHERE id = ?1 AND ai_auto_sort = 1 AND ai_auto_sort_provider = ?2",
                     [account_id, &provider],
                 )?;
-            let billed = entry.provider != AiProvider::Gemini
-                || load_ai(tx, entry.provider)?.is_some_and(|settings| settings.billing_confirmed);
-            if !agreed || !billed {
+            let confirmed = load_ai(tx, entry.provider)?
+                .is_some_and(|settings| settings.conditions_confirmed);
+            if !agreed || !confirmed {
                 return Err(AppError::new(
                     "ai_withdrawn",
                     "Nothing was sent, because the AI settings changed in the meantime.",

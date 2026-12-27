@@ -677,6 +677,8 @@ describe('the message, while others are selected', () => {
   it('is the only one that an AI suggestion sorts', async () => {
     const { api } = await start()
     await api.setAiKey('anthropic', 'sk-ant-synthetic')
+    const { settings } = (await api.aiProviders()).find((p) => p.hasKey)!
+    await api.saveAiSettings({ ...settings, conditionsConfirmed: true })
     await useAi().load()
     const mail = useMail()
     const [open, ...others] = mail.threads.slice(0, 4).map((t) => t.id)

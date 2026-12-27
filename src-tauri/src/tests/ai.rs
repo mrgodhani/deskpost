@@ -16,7 +16,31 @@ fn ask(thread_id: ThreadId, provider: Option<AiProvider>) -> AiAsk {
     }
 }
 
+const PROVIDERS: [AiProvider; 4] = [
+    AiProvider::Openai,
+    AiProvider::Anthropic,
+    AiProvider::Gemini,
+    AiProvider::Openrouter,
+];
+
+/// A provider that is ready: it has a key, and its conditions are confirmed.
 async fn with_key(provider: AiProvider) -> (App, ThreadId) {
+    let (app, thread) = with_unconfirmed_key(provider).await;
+    confirm(&app, provider, true).await;
+    (app, thread)
+}
+
+async fn confirm(app: &App, provider: AiProvider, confirmed: bool) {
+    let state = app.core.ai_state(provider).await.unwrap();
+    app.core
+        .save_ai_settings(&AiProviderSettings {
+            conditions_confirmed: confirmed,
+            ..state.settings
+        })
+        .unwrap();
+}
+
+async fn with_unconfirmed_key(provider: AiProvider) -> (App, ThreadId) {
     let app = app();
     let key = Secret("sk-0123456789abcdef".into());
     app.core.vault.set(ai_key(provider), key).await.unwrap();
@@ -107,23 +131,33 @@ async fn removing_the_key_stops_a_request_already_shown() {
 }
 
 #[tokio::test]
-async fn gemini_waits_until_billing_is_confirmed() {
-    let (app, thread) = with_key(AiProvider::Gemini).await;
-    let gemini = Some(AiProvider::Gemini);
-    let state = app.core.ai_state(AiProvider::Gemini).await.unwrap();
-    assert!(state.has_key && !state.ready && state.blocked_reason.is_some());
-    for provider in [None, gemini] {
-        let error = app.core.prepare_ai(ask(thread, provider)).await;
-        assert_eq!(error.unwrap_err().code, "ai_not_ready");
+async fn every_provider_waits_until_its_conditions_are_confirmed() {
+    for provider in PROVIDERS {
+        let (app, thread) = with_unconfirmed_key(provider).await;
+        let state = app.core.ai_state(provider).await.unwrap();
+        assert!(state.has_key && !state.ready && !state.conditions.is_empty());
+        let reason = state.blocked_reason.unwrap();
+        assert!(reason.contains(&state.name), "{reason}");
+        for asked in [None, Some(provider)] {
+            let error = app.core.prepare_ai(ask(thread, asked)).await.unwrap_err();
+            assert_eq!(error.code, "ai_not_ready");
+            assert_eq!(error.message, reason, "says what is missing");
+        }
+        // An opt-in alone is not enough either.
+        agree(&app, provider);
+        let error = app.core.auto_sort("a", &[thread]).await.unwrap_err();
+        assert_eq!(error.code, "ai_not_ready");
+        assert_eq!(requests(&app), 0);
+
+        confirm(&app, provider, true).await;
+        assert!(app.core.ai_state(provider).await.unwrap().ready);
+        assert!(
+            app.core
+                .prepare_ai(ask(thread, Some(provider)))
+                .await
+                .is_ok()
+        );
     }
-    app.core
-        .store
-        .save_ai_settings(&AiProviderSettings {
-            billing_confirmed: true,
-            ..state.settings
-        })
-        .unwrap();
-    assert!(app.core.prepare_ai(ask(thread, gemini)).await.is_ok());
 }
 
 #[tokio::test]
@@ -184,43 +218,32 @@ async fn removing_a_key_ends_the_automatic_sorting_that_used_it() {
 }
 
 #[tokio::test]
-async fn withdrawing_the_billing_confirmation_ends_automatic_sorting() {
-    let app = app();
-    let mut settings = app
-        .core
-        .ai_state(AiProvider::Gemini)
-        .await
-        .unwrap()
-        .settings;
-    settings.billing_confirmed = true;
-    app.core.save_ai_settings(&settings).unwrap();
-    agree(&app, AiProvider::Gemini);
-    app.core.save_ai_settings(&settings).unwrap();
-    assert!(app.core.store.account("a").unwrap().ai_auto_sort);
-    settings.billing_confirmed = false;
-    app.core.save_ai_settings(&settings).unwrap();
-    assert!(!app.core.store.account("a").unwrap().ai_auto_sort);
+async fn taking_the_confirmation_back_ends_what_relied_on_it() {
+    for provider in PROVIDERS {
+        let (app, _) = with_key(provider).await;
+        let default = Settings {
+            default_ai_provider: Some(provider),
+            ..Settings::default()
+        };
+        app.core.store.save_settings(&default).unwrap();
+        agree(&app, provider);
+        confirm(&app, provider, true).await;
+        assert!(app.core.store.account("a").unwrap().ai_auto_sort);
+        confirm(&app, provider, false).await;
+        assert!(!app.core.store.account("a").unwrap().ai_auto_sort);
+        assert_eq!(app.core.store.settings().unwrap().default_ai_provider, None);
+    }
 }
 
-async fn confirm_billing(app: &App, confirmed: bool) {
-    let state = app.core.ai_state(AiProvider::Gemini).await.unwrap();
-    app.core
-        .save_ai_settings(&AiProviderSettings {
-            billing_confirmed: confirmed,
-            ..state.settings
-        })
-        .unwrap();
-}
-
-/// Makes `change` while the credential store hands out the key for a request
-/// to Gemini, and returns why the request was refused. It must not be sent.
+/// Makes `change` while the credential store hands out the key for a request,
+/// and returns why the request was refused. It must not be sent.
 async fn refused_after(
+    provider: AiProvider,
     automatic: bool,
     change: impl FnOnce(&crate::state::Core) + Send + 'static,
 ) -> String {
-    let (app, thread) = with_key(AiProvider::Gemini).await;
-    confirm_billing(&app, true).await;
-    agree(&app, AiProvider::Gemini);
+    let (app, thread) = with_key(provider).await;
+    agree(&app, provider);
     let preview = app.core.prepare_ai(ask(thread, None)).await.unwrap();
     let request = lock(&app.core.previews).remove(&preview.token).unwrap();
     let core = app.core.clone();
@@ -240,20 +263,22 @@ async fn refused_after(
 
 #[tokio::test]
 async fn agreement_withdrawn_at_the_last_moment_counts() {
-    let switched_off = refused_after(true, |core| {
-        let patch = AccountPatch {
-            ai_auto_sort: Some(false),
-            ..AccountPatch::default()
-        };
-        core.store.patch_account("a", &patch).unwrap();
-    });
-    assert_eq!(switched_off.await, "ai_withdrawn");
-    let no_billing = refused_after(false, |core| {
-        let mut settings = core.store.ai_settings(AiProvider::Gemini).unwrap().unwrap();
-        settings.billing_confirmed = false;
-        core.save_ai_settings(&settings).unwrap();
-    });
-    assert_eq!(no_billing.await, "ai_withdrawn");
+    for provider in PROVIDERS {
+        let switched_off = refused_after(provider, true, |core| {
+            let patch = AccountPatch {
+                ai_auto_sort: Some(false),
+                ..AccountPatch::default()
+            };
+            core.store.patch_account("a", &patch).unwrap();
+        });
+        assert_eq!(switched_off.await, "ai_withdrawn");
+        let unconfirmed = refused_after(provider, false, move |core| {
+            let mut settings = core.store.ai_settings(provider).unwrap().unwrap();
+            settings.conditions_confirmed = false;
+            core.save_ai_settings(&settings).unwrap();
+        });
+        assert_eq!(unconfirmed.await, "ai_withdrawn");
+    }
 }
 
 #[tokio::test]
@@ -302,43 +327,35 @@ async fn settings_changed_during_a_round_count_for_the_rest() {
 }
 
 #[tokio::test]
-async fn billing_is_confirmed_for_one_key_only() {
-    let key = |text: &str| Secret(text.into());
-    let (app, _) = with_key(AiProvider::Gemini).await;
-    let gemini = AiProvider::Gemini;
-    let ready = async || app.core.ai_state(gemini).await.unwrap().ready;
-    confirm_billing(&app, true).await;
-    agree(&app, gemini);
-    app.core
-        .keep_ai_key(gemini, key("sk-0123456789abcdef"))
-        .await
-        .unwrap();
-    assert!(ready().await, "the same key again");
-    assert!(app.core.store.account("a").unwrap().ai_auto_sort);
+async fn the_conditions_are_confirmed_for_one_key_only() {
+    for provider in PROVIDERS {
+        let (app, _) = with_key(provider).await;
+        let ready = async || app.core.ai_state(provider).await.unwrap().ready;
+        let keep = async |text: &str| {
+            let key = Secret(text.into());
+            app.core.keep_ai_key(provider, key).await.unwrap();
+        };
+        agree(&app, provider);
+        keep("sk-0123456789abcdef").await;
+        assert!(ready().await, "the same key again");
+        assert!(app.core.store.account("a").unwrap().ai_auto_sort);
 
-    app.core
-        .keep_ai_key(gemini, key("another-key-123456"))
-        .await
-        .unwrap();
-    assert!(!ready().await, "replaced");
-    assert!(!app.core.store.account("a").unwrap().ai_auto_sort);
+        keep("another-key-123456").await;
+        assert!(!ready().await, "replaced");
+        assert!(!app.core.store.account("a").unwrap().ai_auto_sort);
 
-    confirm_billing(&app, true).await;
-    app.core.clear_ai_key(gemini).await.unwrap();
-    app.core
-        .keep_ai_key(gemini, key("a-third-key-123456"))
-        .await
-        .unwrap();
-    assert!(!ready().await, "removed and added");
+        confirm(&app, provider, true).await;
+        app.core.clear_ai_key(provider).await.unwrap();
+        keep("a-third-key-123456").await;
+        assert!(!ready().await, "removed and added");
 
-    // Ticked before there was any key: that is about the key to come.
-    app.core.clear_ai_key(gemini).await.unwrap();
-    confirm_billing(&app, true).await;
-    app.core
-        .keep_ai_key(gemini, key("a-third-key-123456"))
-        .await
-        .unwrap();
-    assert!(ready().await);
+        // Gone without the app knowing. The new key may be from an account
+        // that nobody was asked about.
+        confirm(&app, provider, true).await;
+        app.core.vault.delete(ai_key(provider)).await.unwrap();
+        keep("a-fourth-key-123456").await;
+        assert!(!ready().await, "the old key had vanished");
+    }
 }
 
 #[tokio::test]
