@@ -6,6 +6,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use sortwren_core::model::{AppError, ThreadQuery, View};
 use sortwren_core::{DatabaseFile, FileKey, Store};
@@ -20,17 +21,12 @@ use crate::vault::{Vault, advice, database_key};
 pub struct Mailbox {
     pub path: PathBuf,
     vault: Vault,
-    opened: Mutex<Opened>,
-}
-
-#[derive(Default)]
-struct Opened {
     /// The same one until the app ends. If its file has to be opened again, or
     /// another one takes its place, everyone who has this goes on with that.
-    core: Option<Arc<Core>>,
-    /// The last answer was that the file is damaged. Whoever asks again wants
-    /// what can still be read.
-    told: bool,
+    core: Mutex<Option<Arc<Core>>>,
+    /// The last answer was that the file is damaged. Whoever asks again after it
+    /// wants what can still be read.
+    told: AtomicBool,
 }
 
 impl Mailbox {
@@ -38,7 +34,8 @@ impl Mailbox {
         Self {
             path,
             vault,
-            opened: Mutex::default(),
+            core: Mutex::default(),
+            told: AtomicBool::new(false),
         }
     }
 
@@ -66,8 +63,11 @@ impl Mailbox {
         fresh: bool,
         emit: impl Fn(Event) + Send + Sync + 'static,
     ) -> Result<Arc<Core>, AppError> {
-        let mut opened = self.opened.lock().await;
-        if let Some(core) = &opened.core {
+        // Before waiting: a window that was loaded again during a long check has
+        // not been told anything.
+        let all = fresh || !self.told.load(Ordering::SeqCst);
+        let mut opened = self.core.lock().await;
+        if let Some(core) = &*opened {
             if is_sound(core).await {
                 return Ok(core.clone());
             }
@@ -76,7 +76,7 @@ impl Mailbox {
                 eprintln!("The mail database was not closed: {}", error.message);
             }
         }
-        let store = match self.read(fresh || !opened.told).await {
+        let store = match self.read(all).await {
             Err(error) if fresh && is_lost(&error) => {
                 let path = self.path.clone();
                 on_disk(move || Store::set_aside(&path, now())).await?;
@@ -84,14 +84,15 @@ impl Mailbox {
             }
             other => other,
         };
-        opened.told = matches!(&store, Err(error) if error.code == "database_corrupt");
+        let damaged = matches!(&store, Err(error) if error.code == "database_corrupt");
+        self.told.store(damaged, Ordering::SeqCst);
         let store = store?;
-        if let Some(core) = &opened.core {
+        if let Some(core) = &*opened {
             core.store.take_over(store);
             return Ok(core.clone());
         }
         let core = Core::new(store, self.vault.clone(), emit);
-        opened.core = Some(core.clone());
+        *opened = Some(core.clone());
         Ok(core)
     }
 

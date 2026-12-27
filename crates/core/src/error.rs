@@ -2,6 +2,7 @@
 //! is left out because it can quote stored content.
 
 use rusqlite::ErrorCode;
+use rusqlite::ffi::{SQLITE_IOERR_CORRUPTFS, SQLITE_IOERR_READ};
 
 use crate::model::AppError;
 
@@ -28,6 +29,18 @@ impl From<rusqlite::Error> for AppError {
                 )
             }
             ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase => damaged(),
+            // The disk does not give back what was written, as with a bad
+            // sector. For the user that is the same.
+            ErrorCode::SystemIoFailure
+                if error.sqlite_error().is_some_and(|error| {
+                    matches!(
+                        error.extended_code,
+                        SQLITE_IOERR_READ | SQLITE_IOERR_CORRUPTFS
+                    )
+                }) =>
+            {
+                damaged()
+            }
             _ => AppError::new(
                 "database",
                 format!(
@@ -67,4 +80,22 @@ pub(crate) fn not_found(what: &str) -> AppError {
         "not_found",
         format!("That {what} no longer exists. Refresh the list and try again."),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use rusqlite::ffi::{Error, SQLITE_IOERR_WRITE};
+
+    use super::*;
+
+    #[test]
+    fn what_the_disk_cannot_read_is_damaged_and_what_it_cannot_write_is_not() {
+        let code = |extended| {
+            let error = rusqlite::Error::SqliteFailure(Error::new(extended), None);
+            AppError::from(error).code
+        };
+        assert_eq!(code(SQLITE_IOERR_READ), "database_corrupt");
+        assert_eq!(code(SQLITE_IOERR_CORRUPTFS), "database_corrupt");
+        assert_eq!(code(SQLITE_IOERR_WRITE), "database");
+    }
 }

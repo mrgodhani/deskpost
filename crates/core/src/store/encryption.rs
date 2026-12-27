@@ -15,7 +15,7 @@ use rusqlite::{Connection, OpenFlags};
 
 use super::{Database, Store};
 use crate::error::{Result, damaged, disk_full};
-use crate::model::{AppError, Millis, Secret};
+use crate::model::{AccountId, AppError, Millis, Secret};
 
 /// What every unencrypted SQLite file begins with.
 const UNENCRYPTED: &[u8; 16] = b"SQLite format 3\0";
@@ -97,7 +97,11 @@ impl DatabaseFile {
     pub fn at(path: &Path) -> Result<Self> {
         let mut start = Vec::with_capacity(16);
         match File::open(path) {
-            Ok(file) => file.take(16).read_to_end(&mut start).map_err(file_error)?,
+            // The file is there, but the disk does not give back its start.
+            Ok(file) => file
+                .take(16)
+                .read_to_end(&mut start)
+                .map_err(|_| damaged())?,
             Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Self::Missing),
             Err(error) => return Err(file_error(error)),
         };
@@ -179,12 +183,7 @@ impl Store {
         if !damage_noted(&path) {
             return Ok(());
         }
-        let connection = &database.connection;
-        let found = connection.query_row("PRAGMA integrity_check(1)", [], |row| row.get(0));
-        let found: String = database.noting(found.map_err(AppError::from))?;
-        if found != "ok" {
-            return Err(damaged());
-        }
+        database.noting(sound(&database.connection, "PRAGMA integrity_check(1)"))?;
         remove_file(&with_suffix(&path, DAMAGED))
     }
 }
@@ -348,6 +347,42 @@ impl Store {
     }
 }
 
+/// What a database that is not in use knows about saved secrets.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Remains {
+    pub accounts: Vec<AccountId>,
+    /// The names that an erasure of it had noted and not deleted.
+    pub secrets: Vec<String>,
+    /// Part of this could not be read, so there may be more.
+    pub damaged: bool,
+}
+
+impl Store {
+    /// Reads this from a file that was set aside. One that is not encrypted has
+    /// no key.
+    pub fn remains(path: &Path, key: Option<&FileKey>) -> Result<Remains> {
+        let mut found = Remains::default();
+        let read = connect(path).and_then(|connection| {
+            if let Some(key) = key {
+                connection.pragma_update(None, "key", key.for_sqlcipher())?;
+            }
+            // Then SQLite needs no index of the log beside the file.
+            connection.execute_batch("PRAGMA locking_mode = EXCLUSIVE")?;
+            // From any version, so only what has always been there.
+            found.accounts = super::collect(&connection, "SELECT id FROM accounts", [], |row| {
+                Ok(row.get(0)?)
+            })?;
+            found.secrets = super::settings::noted_secrets(&connection)?;
+            Ok(())
+        });
+        match read {
+            Err(error) if error.code == "database_corrupt" => found.damaged = true,
+            other => other?,
+        }
+        Ok(found)
+    }
+}
+
 /// Whether this is what `set_aside` adds to a name. A copy that the user made
 /// and named is not.
 fn is_time(text: &str) -> bool {
@@ -495,9 +530,24 @@ fn copy(original: &Connection) -> Result<()> {
         } else if text.contains("malformed") || text.contains("not a database") {
             damaged()
         } else {
-            error.into()
+            // Either file can be the reason. The original is worse, and says so
+            // when it is read again.
+            match sound(original, "PRAGMA main.quick_check(1)") {
+                Err(unreadable) if unreadable.code == "database_corrupt" => unreadable,
+                _ => error.into(),
+            }
         }
     })
+}
+
+/// Runs a check that answers "ok" when it finds nothing.
+fn sound(connection: &Connection, check: &str) -> Result<()> {
+    let found: String = connection.query_row(check, [], |row| row.get(0))?;
+    if found == "ok" {
+        Ok(())
+    } else {
+        Err(damaged())
+    }
 }
 
 /// Everything that is defined, and how many rows each table has.
