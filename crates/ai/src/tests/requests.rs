@@ -226,6 +226,28 @@ fn sensitive_details_never_leave_whatever_the_setting() {
     }
 }
 
+/// A huge text is cut before details are hidden. Links that get shorter bring
+/// the place of that cut into the request.
+#[test]
+fn a_cut_through_a_detail_does_not_send_it() {
+    let link = |length: usize| format!("https://x.example/?{}\n", "k".repeat(length - 20));
+    for back in 0..40 {
+        let mut context = sample(AiTask::Categorize);
+        context.thread.messages.truncate(1);
+        context.thread.messages[0].text = format!(
+            "{}{}481920 is your verification code\n{}",
+            link(500).repeat(budget(AiTask::Categorize) * 8 / 500 - 1),
+            link(500 - back),
+            "word ".repeat(1_000)
+        );
+        let settings = settings(AiProvider::Openai);
+        let input = input(&prepare(&context, &settings, true, NOW).unwrap());
+        assert!(!input.contains("481920"), "{back}");
+        assert!(input.matches("[link details hidden]").count() > 80);
+        assert!(input.contains("Note: message 1 is long, so the end of it was left out."));
+    }
+}
+
 #[test]
 fn preview_describes_the_request() {
     let preview = prepared(AiProvider::Anthropic, AiTask::DraftReply, true).preview;
