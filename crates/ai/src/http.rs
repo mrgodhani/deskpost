@@ -205,6 +205,16 @@ impl Transport {
         }
     }
 
+    /// As long as the app waits for a connection. Windows tries a refused one
+    /// again for longer than the short time that `local` allows.
+    #[cfg(test)]
+    pub fn patient(self) -> Self {
+        Self {
+            timeout: CONNECT_TIMEOUT,
+            ..self
+        }
+    }
+
     #[cfg(test)]
     pub fn base(&self) -> &str {
         &self.base

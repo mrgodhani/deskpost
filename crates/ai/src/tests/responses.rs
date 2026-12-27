@@ -619,7 +619,7 @@ async fn a_closed_port_reads_as_offline() {
     drop(listener);
     let context = sample(AiTask::Summarize);
     let prepared = prepare(&context, &settings(AiProvider::Openai), true, NOW).unwrap();
-    let error = run_through(&Transport::local(&base), &prepared, &key())
+    let error = run_through(&Transport::local(&base).patient(), &prepared, &key())
         .await
         .unwrap_err();
     assert_eq!(error.code, "ai_offline");
