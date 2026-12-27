@@ -1,5 +1,6 @@
 //! What Sortwren can promise about each provider, and what it cannot.
-//! Facts come from the providers' own pages, checked on 26 December 2026.
+//! Facts come from the providers' own pages, checked on 26 December 2026, and
+//! what they say about training on 27 December 2026.
 
 use serde::Serialize;
 use sortwren_core::model::AiProvider;
@@ -9,6 +10,11 @@ use sortwren_core::model::AiProvider;
 pub struct ProviderInfo {
     pub name: String,
     pub host: String,
+    /// What has to be true of the user's account so that, by its own terms, the
+    /// provider may be used and does not train on mail. Sortwren cannot see any
+    /// of it, so the user confirms it before mail is sent.
+    pub conditions: Vec<String>,
+    pub conditions_url: String,
     /// Controls that are part of every request, in plain words.
     pub enforced: Vec<String>,
     /// What Sortwren cannot control or see, in plain words.
@@ -43,7 +49,40 @@ pub(crate) fn host(provider: AiProvider) -> &'static str {
     }
 }
 
+/// The conditions, and the page they come from.
+fn conditions(provider: AiProvider) -> (&'static [&'static str], &'static str) {
+    match provider {
+        AiProvider::Openai => (
+            &[
+                "Sharing inputs and outputs with OpenAI is off for this key's organisation.",
+                "The organisation has Zero Data Retention or Modified Abuse Monitoring. Without one of them, OpenAI may use what you send to train its safety systems.",
+            ],
+            "https://help.openai.com/en/articles/5722486-how-your-data-is-used-to-improve-model-performance",
+        ),
+        AiProvider::Anthropic => (
+            &["You have not allowed Anthropic to use this account's data for training."],
+            "https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training",
+        ),
+        AiProvider::Gemini => (
+            &[
+                "This key belongs to a Google Cloud project with active billing. Without it, Google uses what you send to improve its products, and people may read it.",
+                "The project is not in the Gemini API Contributor Tier, which allows Google the same.",
+                "You are 18 or older.",
+                "You use it for work or business, not for private mail. Google's terms say \"not for consumer use\".",
+            ],
+            "https://aistudio.google.com/docs/terms",
+        ),
+        AiProvider::Openrouter => (
+            &[
+                "In your OpenRouter privacy settings, the use of your inputs and outputs by OpenRouter is off.",
+            ],
+            "https://openrouter.ai/docs/guides/privacy/data-collection",
+        ),
+    }
+}
+
 pub fn describe(provider: AiProvider) -> ProviderInfo {
+    let (conditions, conditions_url) = conditions(provider);
     let (enforced, limits, retention, policy_url, keys_url, fast, writing): (
         &[&str],
         &[&str],
@@ -58,7 +97,7 @@ pub fn describe(provider: AiProvider) -> ProviderInfo {
             &[
                 "OpenAI may still keep requests and answers for up to 30 days to check for abuse. Sortwren cannot switch that off.",
                 "OpenAI says it does not train its models on this data unless the owner of the OpenAI account has agreed to share it. Sortwren cannot see or change that setting.",
-                "OpenAI says it may use data from a limited group of customers to train and test its safety systems.",
+                "OpenAI says it may use what a limited group of customers sends to train and test its safety systems, and that this needs no opt-in. It leaves out organisations with modified retention.",
             ],
             "OpenAI may keep this for up to 30 days to check for abuse.",
             "https://developers.openai.com/api/docs/guides/your-data",
@@ -80,15 +119,13 @@ pub fn describe(provider: AiProvider) -> ProviderInfo {
             "claude-sonnet-5-6",
         ),
         AiProvider::Gemini => (
-            &[
-                "Every request tells Google not to save it, or the answer, as conversation history.",
-                "None of your mail is sent to Gemini until you confirm that your key belongs to a project with billing.",
-            ],
+            &["Every request tells Google not to save it, or the answer, as conversation history."],
             &[
                 "Without billing, Google may use your mail to improve its products, and people at Google may read it. No request setting turns that off.",
-                "Sortwren cannot see whether your project has billing, so it relies on your answer.",
+                "The same goes for projects in the Gemini API Contributor Tier, also with billing.",
+                "Sortwren cannot see your project's billing or tier, so it relies on your answer.",
                 "With billing, Google says it does not use this data to improve its products. It still keeps it for 55 days to check for abuse, and Sortwren cannot switch that off.",
-                "Google's terms describe this service as for developers and not for consumer use, and rule out apps likely to be used by under-18s. Check that they suit you.",
+                "Google's terms say you must be 18 or older, and that this service is for professional or business purposes, \"not for consumer use\".",
             ],
             "With billing, Google keeps this for 55 days to check for abuse.",
             "https://aistudio.google.com/docs/terms",
@@ -119,6 +156,8 @@ pub fn describe(provider: AiProvider) -> ProviderInfo {
     ProviderInfo {
         name: name(provider).into(),
         host: host(provider).into(),
+        conditions: conditions.iter().map(ToString::to_string).collect(),
+        conditions_url: conditions_url.into(),
         enforced: enforced
             .iter()
             .chain(&[DIRECT, NO_TOOLS])
@@ -159,6 +198,30 @@ mod tests {
         ]
         .map(|(a, b)| (a.to_string(), b.to_string()));
         assert_eq!(models, expected);
+    }
+
+    #[test]
+    fn every_provider_has_conditions_that_name_their_source() {
+        for provider in ALL {
+            let info = describe(provider);
+            assert!(!info.conditions.is_empty(), "{}", info.name);
+            assert!(info.conditions_url.starts_with("https://"));
+        }
+        let all = |provider| describe(provider).conditions.join(" ");
+        let gemini = all(AiProvider::Gemini);
+        for needed in ["active billing", "Contributor Tier", "18 or older", "work"] {
+            assert!(gemini.contains(needed), "{needed}");
+        }
+        let openai = all(AiProvider::Openai);
+        for needed in ["Sharing", "Zero Data Retention", "safety systems"] {
+            assert!(openai.contains(needed), "{needed}");
+        }
+        assert!(
+            describe(AiProvider::Openai)
+                .limits
+                .iter()
+                .any(|l| l.contains("safety systems") && l.contains("no opt-in"))
+        );
     }
 
     #[test]

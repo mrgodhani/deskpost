@@ -30,7 +30,7 @@ Notifications are passed to your operating system, which may display them on the
 | Mail syncs or you act on it               | Your mail provider                           | Your sign-in details, and changes such as read, archived or deleted                     |
 | You send mail                             | Your mail provider, then the recipients      | The message and its attachments. Bcc recipients are not shown to the others             |
 | You use an AI feature                     | The AI provider you chose                    | The text shown in the preview, under your own key                                       |
-| Automatic AI sorting is on for an account | The AI provider you agreed to for it         | The content of new mail needed to sort it, without a preview each time                  |
+| Automatic AI sorting is on for an account | The AI provider you agreed to for it         | Text of the conversation that got new mail, without a preview each time                 |
 | You check an AI key or list models        | That AI provider                             | The key                                                                                 |
 | You load remote images                    | The servers hosting them, often the sender's | Your IP address, and that the message was opened. No cookies or referring page are sent |
 | You use one-click unsubscribe             | The address the sender gave                  | The unsubscribe request and your IP address                                             |
@@ -42,23 +42,23 @@ On Windows, the interface uses Microsoft's WebView2 component, and the website i
 
 ## AI features
 
-AI stays unavailable until you add your own key for OpenAI, Anthropic, Google Gemini or OpenRouter.
+AI stays unavailable until you add your own key for OpenAI, Anthropic, Google Gemini or OpenRouter and confirm that provider's conditions. They are about your account with the provider, which Sortwren cannot check, and it asks again for each new key.
 
 - **You see it first.** Before a request, Sortwren shows the provider, the model and the full text to be sent. Nothing is sent until you confirm.
-- **Automatic sorting is the exception.** It is off by default and set for each account. You agree to one provider, and mail never goes to another one instead. While it is on, new mail in that account may be sent without a preview. It ends if you remove that provider's key. Each request is recorded in the AI log. You can turn it off at any time.
+- **Automatic sorting is the exception.** It is off by default and set for each account. You agree to one provider, and mail never goes to another one instead. While it is on, mail that arrives in that account and that your rules do not sort is sent without a preview. Earlier messages in the same conversation can go with it. It ends if you remove that provider's key. Each request is recorded in the AI log. You can turn it off at any time.
 - **Hiding details.** By default, Sortwren hides email addresses and phone numbers it recognises. It can miss some, and names and other content are still sent.
 - **The AI log** keeps a copy of what was sent, on your computer only. You can clear it.
-- **AI only suggests.** It never sends, deletes or moves mail.
+- **AI never sends, deletes or moves mail.** It suggests. With automatic sorting on, it also puts a conversation in a category without asking, which you can change.
 
 The message you send may contain other people's information. Make sure you are allowed to share it.
 
 Your use of a provider is between you and that provider. On every request Sortwren sets the privacy controls that the provider offers: OpenAI and Gemini are told not to store the request, and OpenRouter is told to use only services that do not collect data and that offer zero retention. Anthropic offers no such control for a single request.
 
-**These controls have limits.** Sortwren cannot see or change your account settings with a provider, which may allow it to use your data. Providers may also keep data for a time to detect abuse, even when told not to store it. When we last checked, on 26 December 2026:
+**These controls have limits.** Sortwren cannot see or change your account settings with a provider, which may allow it to use your data. Providers may also keep data for a time to detect abuse, even when told not to store it. When we last checked, on 26 and 27 December 2026:
 
-- **OpenAI** kept abuse-monitoring logs for up to 30 days. It did not train on API data unless the account had opted in, but said it may use some customers' content to train safety classifiers.
+- **OpenAI** kept abuse-monitoring logs for up to 30 days. It did not train on API data unless the account had opted in, but said it may use some customers' content to train safety classifiers, without an opt-in. Sortwren therefore asks you to confirm that your organisation has Zero Data Retention or Modified Abuse Monitoring.
 - **Anthropic** deleted API data within 30 days, or kept flagged content for up to 2 years. It did not train on it by default.
-- **Google Gemini** kept abuse logs for 55 days on paid projects. On its unpaid tier, content is used to improve its products and may be read by people, so Sortwren refuses to use Gemini until you confirm that your key belongs to a project with billing, and asks again when you change the key. Sortwren cannot check this itself.
+- **Google Gemini** kept abuse logs for 55 days on paid projects. On its unpaid tier, and in its Contributor Tier, content is used to improve its products and may be read by people. Its terms ask users to be 18 or older and rule out consumer use. Sortwren therefore asks you to confirm active billing outside that tier, your age and use for work, and stores only that you confirmed.
 - **OpenRouter** passes requests to other companies, whose policies differ. Some may keep data to prevent abuse unless you choose "ZDR only" in your OpenRouter account.
 
 Read the provider's current policy before you use it.

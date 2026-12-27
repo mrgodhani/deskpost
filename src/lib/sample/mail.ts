@@ -34,6 +34,8 @@ export interface ProviderFacts {
   provider: AiProvider
   name: string
   host: string
+  conditions: string[]
+  conditionsUrl: string
   enforced: string[]
   limits: string[]
   retention: string

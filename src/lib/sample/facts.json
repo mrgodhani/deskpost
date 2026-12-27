@@ -15,6 +15,11 @@
   },
   "providers": [
     {
+      "conditions": [
+        "Sharing inputs and outputs with OpenAI is off for this key's organisation.",
+        "The organisation has Zero Data Retention or Modified Abuse Monitoring. Without one of them, OpenAI may use what you send to train its safety systems."
+      ],
+      "conditionsUrl": "https://help.openai.com/en/articles/5722486-how-your-data-is-used-to-improve-model-performance",
       "cost": {
         "categorize": {
           "fixed": 0.0001,
@@ -40,7 +45,7 @@
       "limits": [
         "OpenAI may still keep requests and answers for up to 30 days to check for abuse. Sortwren cannot switch that off.",
         "OpenAI says it does not train its models on this data unless the owner of the OpenAI account has agreed to share it. Sortwren cannot see or change that setting.",
-        "OpenAI says it may use data from a limited group of customers to train and test its safety systems."
+        "OpenAI says it may use what a limited group of customers sends to train and test its safety systems, and that this needs no opt-in. It leaves out organisations with modified retention."
       ],
       "name": "OpenAI",
       "policyUrl": "https://developers.openai.com/api/docs/guides/your-data",
@@ -54,6 +59,8 @@
       "writingModel": "gpt-6.1-terra"
     },
     {
+      "conditions": ["You have not allowed Anthropic to use this account's data for training."],
+      "conditionsUrl": "https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training",
       "cost": {
         "categorize": {
           "fixed": 0.0001,
@@ -92,6 +99,13 @@
       "writingModel": "claude-sonnet-5-6"
     },
     {
+      "conditions": [
+        "This key belongs to a Google Cloud project with active billing. Without it, Google uses what you send to improve its products, and people may read it.",
+        "The project is not in the Gemini API Contributor Tier, which allows Google the same.",
+        "You are 18 or older.",
+        "You use it for work or business, not for private mail. Google's terms say \"not for consumer use\"."
+      ],
+      "conditionsUrl": "https://aistudio.google.com/docs/terms",
       "cost": {
         "categorize": {
           "fixed": 0.0005,
@@ -108,7 +122,6 @@
       },
       "enforced": [
         "Every request tells Google not to save it, or the answer, as conversation history.",
-        "None of your mail is sent to Gemini until you confirm that your key belongs to a project with billing.",
         "Requests go straight from this computer to the provider, under your own key.",
         "The AI gets no tools, so it cannot open links, send mail or change your mailbox."
       ],
@@ -117,9 +130,10 @@
       "keysUrl": "https://aistudio.google.com/api-keys",
       "limits": [
         "Without billing, Google may use your mail to improve its products, and people at Google may read it. No request setting turns that off.",
-        "Sortwren cannot see whether your project has billing, so it relies on your answer.",
+        "The same goes for projects in the Gemini API Contributor Tier, also with billing.",
+        "Sortwren cannot see your project's billing or tier, so it relies on your answer.",
         "With billing, Google says it does not use this data to improve its products. It still keeps it for 55 days to check for abuse, and Sortwren cannot switch that off.",
-        "Google's terms describe this service as for developers and not for consumer use, and rule out apps likely to be used by under-18s. Check that they suit you."
+        "Google's terms say you must be 18 or older, and that this service is for professional or business purposes, \"not for consumer use\"."
       ],
       "name": "Google Gemini",
       "policyUrl": "https://aistudio.google.com/docs/terms",
@@ -133,6 +147,10 @@
       "writingModel": "gemini-helium"
     },
     {
+      "conditions": [
+        "In your OpenRouter privacy settings, the use of your inputs and outputs by OpenRouter is off."
+      ],
+      "conditionsUrl": "https://openrouter.ai/docs/guides/privacy/data-collection",
       "cost": {
         "categorize": {
           "fixed": 0.0001,

@@ -5,8 +5,8 @@ import Logo from './ui/Logo.vue'
 const emit = defineEmits<{ done: [] }>()
 const facts = [
   [
-    'Your mail stays here',
-    'It is copied from your provider to this computer. There is no Sortwren server.',
+    'Kept on your computer',
+    'Your mail is copied from your provider to this computer. There is no Sortwren server.',
   ],
   [
     'Sorted with a reason',
@@ -14,7 +14,7 @@ const facts = [
   ],
   [
     'AI only if you want it',
-    'Off until you add your own key. You see each request before it is sent.',
+    'Off until you add your own key. You see each request before it is sent, unless you turn on automatic sorting.',
   ],
 ]
 </script>

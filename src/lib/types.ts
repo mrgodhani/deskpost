@@ -247,7 +247,8 @@ export interface AiProviderSettings {
   provider: AiProvider
   fastModel: string
   writingModel: string
-  billingConfirmed: boolean
+  /** The person confirmed this provider's conditions for the present key. */
+  conditionsConfirmed: boolean
 }
 
 export interface AiProviderState {
@@ -256,6 +257,8 @@ export interface AiProviderState {
   hasKey: boolean
   ready: boolean
   blockedReason: string | null
+  conditions: string[]
+  conditionsUrl: string
   enforced: string[]
   limits: string[]
   policyUrl: string

@@ -204,7 +204,7 @@ const newRule = () =>
         maxlength="300"
       />
       <p class="mt-1.5 text-ink-3">
-        A plain sentence. AI also reads this when you ask it to suggest a category.
+        A plain sentence. AI reads it too when it sorts mail or suggests a category.
       </p>
       <div class="mt-5 flex gap-2">
         <Btn v-if="editing.id" variant="danger" @click="((removing = editing), (editing = null))"

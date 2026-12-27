@@ -85,10 +85,13 @@ pub fn prepare(
     now: Millis,
 ) -> Result<Prepared, AppError> {
     let provider = settings.provider;
-    if provider == AiProvider::Gemini && !settings.billing_confirmed {
+    if !settings.conditions_confirmed {
         return Err(AppError::new(
-            "ai_billing_unconfirmed",
-            "Nothing was sent. Without billing, Google may use your mail to improve its products, and people at Google may read it. In Settings, under AI, confirm that your Gemini key belongs to a project with billing, or choose another provider.",
+            "ai_unconfirmed",
+            format!(
+                "Nothing was sent. In Settings, under AI, confirm {}'s conditions, or choose another provider.",
+                describe::name(provider)
+            ),
         ));
     }
     if context.thread.messages.is_empty() {

@@ -19,7 +19,8 @@ macOS 13.3 is the minimum because it is the first version whose built-in WebKit 
 - [ ] **Apple.** Join the Apple Developer Program (US$99 a year). The Account Holder must create the Developer ID Application certificate.
 - [ ] **Partner Center.** Open an account at <https://storedeveloper.microsoft.com>. There is no registration fee. An individual account cannot be changed to a company account later. Microsoft directs freelancers and developers distributing in the course of a trade to a company account. Reserve the name "Sortwren".
 - [ ] **Windows signing.** Needed for the website installer and the Store EXE, not for the Store MSIX. The workflow supports Azure Artifact Signing. Public certificates are limited to organisations in listed countries and to individuals in the United States or Canada. Identity checks take 1 to 30 business days or longer. Certificates issued by other authorities since June 2023 keep the key on hardware, so they need a different `signCommand`.
-- [ ] **Legal reading of the Gemini terms.** They allow only paid services for users in the EEA, Switzerland and the UK, describe the API as "not for consumer use", and bar apps likely to be used by under-18s. Whether that covers an app where each user brings a key is not stated.
+- [ ] **Legal reading of the Gemini terms.** They allow only paid services for users in the EEA, Switzerland and the UK, describe the API as "not for consumer use", and bar apps likely to be used by under-18s. Whether that covers an app where each user brings a key is not stated. The app asks each user to confirm billing, their age and use for work, and treats private mail as consumer use. Ask whether that reading is right.
+- [ ] **The providers' training terms.** Read them again before each release, as they change: the pages linked in `crates/ai/src/describe.rs`. If a condition changes, a migration has to ask everyone again.
 - [ ] **Download site.** Still undecided in `PRODUCT.md`. The app is free and under the MIT licence (`LICENSE`).
 
 ## Set up GitHub
@@ -129,8 +130,8 @@ Check that a password survives a restart, notifications appear, attachments open
 Policy numbers refer to [Microsoft Store Policies](https://learn.microsoft.com/en-us/windows/apps/publish/store-policies) 7.20, effective 22 October 2026.
 
 - [ ] **10.5.1** Privacy policy address entered. Win32 products "must always have privacy policies". Answer Yes to accessing personal information.
-- [ ] **10.5.2** Consent is opt-in before personal information goes to a third party, and can be withdrawn. Check the AI preview, and that automatic sorting is off by default and can be turned off.
-- [ ] **10.5.3** Mail contains other people's personal information. Ask the lawyer how the consent rule applies when a user sends a message to an AI provider.
+- [ ] **10.5.2** Consent is opt-in before personal information goes to a third party, and can be withdrawn. Check the AI preview, that no provider gets mail before its conditions are confirmed, and that automatic sorting is off by default and can be turned off.
+- [ ] **10.5.3** Mail contains other people's personal information. The app reminds the user of it above every Send button for AI and in the dialog for automatic sorting. Ask the lawyer how the consent rule applies when a user sends a message to an AI provider.
 - [ ] **10.5.4** Personal information is sent using modern cryptography. TLS is always verified. The database is not encrypted by Sortwren.
 - [ ] **11.16** Live generative AI is disclosed in the listing, and "This product incorporates generative AI features" is ticked.
 - [ ] **11.16** The app gives users "a means ... to report inappropriate content to the developer". **Do not submit until the app has this.**
@@ -153,7 +154,7 @@ Use the downloaded release file on a clean machine, with a test account that hol
 5. Send a message with an attachment to yourself. It arrives once and opens correctly. Undo send works.
 6. Archive, undo, then delete. The server shows the same state.
 7. Go offline. Synced mail still opens and search still works. Reconnect. Queued changes reach the server.
-8. Ask for a summary. The preview names the provider and shows the text, and nothing is sent before you confirm. The AI log lists the request.
+8. Add an AI key. Nothing can be sent until its conditions are confirmed. Ask for a summary. The preview names the provider and shows the text, and nothing is sent before you confirm. The AI log lists the request.
 9. Receive mail in the background. A notification appears.
 10. Install over the previous version. Accounts, mail and settings are kept.
 11. Remove the account. Its password is gone from the system's credential store.

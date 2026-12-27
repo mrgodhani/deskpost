@@ -426,7 +426,7 @@ async fn announce(core: &Core, account: &Account, threads: Vec<ThreadId>) {
     core.emit(Event::NewMail(threads.clone()));
     if let Err(error) = core.auto_sort(&account.id, &threads).await {
         core.emit(Event::Notice(format!(
-            "Automatic AI sorting stopped. {}",
+            "Automatic AI sorting is still on, but it could not sort some new mail. {}",
             error.message
         )));
     }

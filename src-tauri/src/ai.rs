@@ -27,7 +27,7 @@ impl Core {
                     provider,
                     fast_model: info.default_fast_model,
                     writing_model: info.default_writing_model,
-                    billing_confirmed: false,
+                    conditions_confirmed: false,
                 }
             }
         })
@@ -37,14 +37,15 @@ impl Core {
         let settings = self.ai_settings(provider)?;
         let key = self.vault.get(ai_key(provider)).await?;
         let info = describe(provider);
-        let blocked =
-            key.is_some() && provider == AiProvider::Gemini && !settings.billing_confirmed;
+        let blocked = key.is_some() && !settings.conditions_confirmed;
         Ok(AiProviderState {
+            blocked_reason: blocked
+                .then(|| format!("Confirm {}'s conditions for this key.", info.name)),
             name: info.name,
             has_key: key.is_some(),
             ready: key.is_some() && !blocked,
-            blocked_reason: blocked
-                .then(|| "Confirm that this key belongs to a project with billing.".to_owned()),
+            conditions: info.conditions,
+            conditions_url: info.conditions_url,
             enforced: info.enforced,
             limits: info.limits,
             policy_url: info.policy_url,
@@ -80,20 +81,22 @@ impl Core {
         provider: AiProvider,
         key: Secret,
     ) -> Result<(), AppError> {
+        // Also when no old key is found: it may have vanished from the
+        // credential store, and nobody was asked about this one.
         let old = self.vault.get(ai_key(provider)).await?;
-        if old.is_some_and(|old| old.0 != key.0) {
-            self.withdraw_billing(provider)?;
+        if old.is_none_or(|old| old.0 != key.0) {
+            self.withdraw_confirmation(provider)?;
         }
         self.vault.set(ai_key(provider), key).await
     }
 
-    /// The user confirmed billing for one key. Another may be from a project
-    /// without it, where Google uses what is sent.
-    fn withdraw_billing(&self, provider: AiProvider) -> Result<(), AppError> {
+    /// The user confirmed the conditions for one key. Another may be from an
+    /// account where the provider trains on what is sent.
+    fn withdraw_confirmation(&self, provider: AiProvider) -> Result<(), AppError> {
         let settings = self.ai_settings(provider)?;
-        if provider == AiProvider::Gemini && settings.billing_confirmed {
+        if settings.conditions_confirmed {
             self.save_ai_settings(&AiProviderSettings {
-                billing_confirmed: false,
+                conditions_confirmed: false,
                 ..settings
             })?;
         }
@@ -105,13 +108,13 @@ impl Core {
     /// the key cannot be deleted, it is at least no longer used unasked.
     pub async fn clear_ai_key(&self, provider: AiProvider) -> Result<(), AppError> {
         self.store.forget_ai_provider(provider)?;
-        self.withdraw_billing(provider)?;
+        self.withdraw_confirmation(provider)?;
         self.vault.delete(ai_key(provider)).await
     }
 
     pub fn save_ai_settings(&self, settings: &AiProviderSettings) -> Result<(), AppError> {
         self.store.save_ai_settings(settings)?;
-        if settings.provider == AiProvider::Gemini && !settings.billing_confirmed {
+        if !settings.conditions_confirmed {
             self.store.forget_ai_provider(settings.provider)?;
         }
         Ok(())
@@ -128,12 +131,13 @@ impl Core {
                 return Err(not_ready(state.blocked_reason));
             }
         }
-        for state in self.ai_states().await? {
-            if state.ready {
-                return Ok(state.settings.provider);
-            }
+        let states = self.ai_states().await?;
+        match states.iter().find(|state| state.ready) {
+            Some(state) => Ok(state.settings.provider),
+            None => Err(not_ready(
+                states.into_iter().find_map(|state| state.blocked_reason),
+            )),
         }
-        Err(not_ready(None))
     }
 
     fn context(
@@ -214,8 +218,9 @@ impl Core {
     ) -> Result<AiResult, AppError> {
         let preview = &request.prepared.preview;
         // Checked again here, as the answer may have changed since the preview.
-        if !self.ai_state(preview.provider).await?.ready {
-            return Err(not_ready(None));
+        let state = self.ai_state(preview.provider).await?;
+        if !state.ready {
+            return Err(not_ready(state.blocked_reason));
         }
         let key = self
             .vault

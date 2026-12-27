@@ -92,7 +92,7 @@ async function erase() {
 
   <Section
     title="What was sent to AI"
-    note="Every request made from this computer, with its full text. This list is stored only here."
+    note="Every request that carried mail, with its full text, until you clear this list or remove the account. The list is stored only on this computer."
   >
     <template #action><Btn v-if="log.length" @click="clear">Clear list</Btn></template>
     <ul v-if="log.length" class="border-t border-line">
@@ -121,7 +121,7 @@ async function erase() {
     </ul>
     <Btn v-if="more" class="mt-3" :loading="loading" @click="older">Show older</Btn>
     <p v-if="!log.length" class="border-y border-line py-3 text-ink-3">
-      Nothing has been sent to an AI provider.
+      Nothing is listed. Requests that send mail to AI appear here.
     </p>
   </Section>
 

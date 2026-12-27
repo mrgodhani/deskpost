@@ -16,8 +16,8 @@ Sortwren is a Tauri 2 desktop app. Mail stays in a SQLite file on the user's com
 
 1. Secrets live only in the operating system's credential store and in `Secret` values in memory. Never in SQLite, logs, errors or command results.
 2. Email HTML is stored raw, sanitised on every read, and served from the `mailview` protocol with its own strict Content-Security-Policy, inside `<iframe sandbox="allow-popups" referrerpolicy="no-referrer">`. Never add `allow-scripts` or `allow-same-origin`. Remote images are blocked by default. When the user loads them, Rust fetches them without cookies or a referrer, so the interface never contacts a sender's server.
-3. AI requests are two steps: `ai_prepare` returns an `AiPreview` with a single-use token; `ai_run` sends exactly those bytes. Automatic sorting is the only exception. It needs an opt-in per account, which names one provider and never moves to another. Every request is in the AI log before it leaves, and `log_ai` refuses it in the same transaction if the opt-in or Gemini's billing confirmation has been withdrawn.
-4. Every AI request carries the provider's privacy controls. They are constants, covered by tests, not settings. Gemini is refused until billing is confirmed, for each key anew.
+3. AI requests are two steps: `ai_prepare` returns an `AiPreview` with a single-use token; `ai_run` sends exactly those bytes. Automatic sorting is the only exception. It needs an opt-in per account, which names one provider and never moves to another. Every request is in the AI log before it leaves, and `log_ai` refuses it in the same transaction if the opt-in or the confirmation of the provider's conditions has been withdrawn.
+4. Every AI request carries the provider's privacy controls. They are constants, covered by tests, not settings. No provider gets mail before the user has confirmed its conditions, for each key anew. The conditions are in `crates/ai/src/describe.rs`. Sortwren cannot check them, so no text may say that it did, or that a provider will not train.
 5. AI output is a suggestion. It never sends, deletes or moves mail, and AI calls get no tools.
 6. Sorting precedence: the user's own choice, then rules in order, then built-in rules, then AI. Every result stores a reason.
 7. Local changes apply at once and join a queue for the server. Undo cancels queued work, or queues the reverse if it ran or may have run.
@@ -91,7 +91,7 @@ The `testing` feature adds the scripted IMAP and SMTP servers of this crate's te
 
 ### `sortwren-ai`
 
-- `describe(AiProvider) -> ProviderInfo { name, host, enforced, limits, retention, policy_url, keys_url, default_fast_model, default_writing_model }`
-- `prepare(&AskContext, &AiProviderSettings, redact: bool, now) -> Prepared { preview: AiPreview, .. }`, where `AskContext { task, instruction, thread: ThreadDetail, categories: Vec<Category>, user_name }`. No network. The payload shown is the payload sent.
+- `describe(AiProvider) -> ProviderInfo { name, host, conditions, conditions_url, enforced, limits, retention, policy_url, keys_url, default_fast_model, default_writing_model }`
+- `prepare(&AskContext, &AiProviderSettings, redact: bool, now) -> Prepared { preview: AiPreview, .. }`, where `AskContext { task, instruction, thread: ThreadDetail, categories: Vec<Category>, user_name }`. No network. The payload shown is the payload sent. Fails with `ai_unconfirmed` while the provider's conditions are not confirmed.
 - `run(&Prepared, &Secret) -> AiOutcome { result: AiResult, input_tokens, output_tokens }`
 - `validate_key(AiProvider, &Secret) -> CheckResult`, `models(AiProvider, &Secret) -> Vec<String>`

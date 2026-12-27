@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { FileText, KeyRound, ListChecks, PenLine, Tag, X } from '@lucide/vue'
-import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, useId } from 'vue'
 import { restoreFocus } from '@/lib/focus'
 import { cost, plural } from '@/lib/format'
 import { SUPPORT_EMAIL, reportBody } from '@/lib/support'
@@ -17,9 +17,12 @@ const mail = useMail()
 const compose = useCompose()
 const ui = useUi()
 const showPayload = ref(false)
+const reminder = useId()
 const opener = document.activeElement
 onBeforeUnmount(() => void nextTick(() => ai.isOpen || restoreFocus(opener)))
 
+/** A key that waits for its conditions to be confirmed. */
+const waiting = computed(() => ai.providers.find((p) => p.blockedReason))
 const preview = computed(() => ('preview' in ai.stage ? ai.stage.preview : null))
 const suggested = computed(() => {
   if (ai.stage.name !== 'done' || ai.stage.result.type !== 'category') return null
@@ -87,11 +90,17 @@ async function accept(categoryId: string) {
           aria-hidden="true"
         />
         <div>
-          <p class="max-w-[62ch]">
-            AI is off. To use it, add your own key for OpenAI, Claude, Gemini or OpenRouter. You see
-            exactly what would be sent before each request.
+          <p v-if="waiting" class="max-w-[62ch]">
+            AI is off. Your {{ waiting.name }} key is saved, but you have not confirmed its
+            conditions yet.
           </p>
-          <Btn variant="primary" class="mt-3" @click="ui.openSettings('ai')">Set up AI</Btn>
+          <p v-else class="max-w-[62ch]">
+            AI is off. To use it, add your own key for OpenAI, Claude, Gemini or OpenRouter. When
+            you ask AI about a conversation, you see the request before it is sent.
+          </p>
+          <Btn variant="primary" class="mt-3" @click="ui.openSettings('ai')">{{
+            waiting ? 'Open AI settings' : 'Set up AI'
+          }}</Btn>
         </div>
       </div>
 
@@ -111,7 +120,7 @@ async function accept(categoryId: string) {
           <Btn type="submit"><PenLine aria-hidden="true" />Draft a reply</Btn>
         </form>
         <p class="mt-3 text-sm text-ink-3">
-          Uses {{ ai.active?.name }}. Nothing is sent until you have checked it.
+          Uses {{ ai.active?.name }}. You see the request before it is sent.
         </p>
       </template>
 
@@ -154,13 +163,27 @@ async function accept(categoryId: string) {
           tabindex="0"
           class="selectable mt-2 max-h-56 max-w-3xl overflow-auto rounded-md bg-sunken p-3 font-sans text-sm leading-relaxed whitespace-pre-wrap text-ink-2 [overflow-wrap:anywhere]"
           >{{ preview.payload }}</pre>
-        <div class="sticky bottom-0 -mb-6 flex gap-2 bg-surface pt-3 pb-5">
-          <Btn variant="primary" :loading="ai.stage.name === 'running'" @click="ai.send()">{{
-            ai.stage.name === 'running' ? `Waiting for ${preview.providerName}` : verb[preview.task]
-          }}</Btn>
-          <Btn variant="ghost" @click="ai.back()">{{
-            ai.stage.name === 'running' ? 'Ignore the answer' : 'Cancel'
-          }}</Btn>
+        <div class="sticky bottom-0 -mb-6 bg-surface pt-3 pb-5">
+          <p :id="reminder" class="max-w-[72ch] text-ink-2">
+            This may contain other people's information. Send it only if you are allowed to share it
+            with {{ preview.providerName }}.
+          </p>
+          <div class="mt-3 flex gap-2">
+            <Btn
+              variant="primary"
+              :loading="ai.stage.name === 'running'"
+              :aria-describedby="reminder"
+              @click="ai.send()"
+              >{{
+                ai.stage.name === 'running'
+                  ? `Waiting for ${preview.providerName}`
+                  : verb[preview.task]
+              }}</Btn
+            >
+            <Btn variant="ghost" @click="ai.back()">{{
+              ai.stage.name === 'running' ? 'Ignore the answer' : 'Cancel'
+            }}</Btn>
+          </div>
         </div>
       </template>
 

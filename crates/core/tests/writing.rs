@@ -300,17 +300,17 @@ fn settings_and_logs_round_trip() {
         provider: AiProvider::Gemini,
         fast_model: "fast".into(),
         writing_model: "writing".into(),
-        billing_confirmed: false,
+        conditions_confirmed: false,
     };
     store.save_ai_settings(&gemini).expect("saves");
-    gemini.billing_confirmed = true;
+    gemini.conditions_confirmed = true;
     store.save_ai_settings(&gemini).expect("saves");
     assert!(
         store
             .ai_settings(AiProvider::Gemini)
             .expect("reads")
             .expect("saved")
-            .billing_confirmed
+            .conditions_confirmed
     );
 
     let entry = |payload: &str| AiLogEntry {
@@ -335,20 +335,37 @@ fn settings_and_logs_round_trip() {
         ..AccountPatch::default()
     };
     store.patch_account("a", &agree).expect("opts in");
+    assert_eq!(refused(entry("early")), "ai_withdrawn", "never confirmed");
+    let confirm = |provider, conditions_confirmed| {
+        let settings = AiProviderSettings {
+            provider,
+            conditions_confirmed,
+            ..gemini.clone()
+        };
+        store.save_ai_settings(&settings).expect("saves");
+    };
+    confirm(AiProvider::Anthropic, true);
     let other = AiLogEntry {
         provider: AiProvider::Anthropic,
         ..entry("other")
     };
     assert_eq!(refused(other), "ai_withdrawn", "agreed to another one");
-    let by_hand = AiLogEntry {
-        provider: AiProvider::Gemini,
-        automatic: false,
-        ..entry("gemini")
-    };
-    gemini.billing_confirmed = false;
-    store.save_ai_settings(&gemini).expect("saves");
-    assert_eq!(refused(by_hand), "ai_withdrawn", "billing not confirmed");
+    for provider in [
+        AiProvider::Openai,
+        AiProvider::Anthropic,
+        AiProvider::Gemini,
+        AiProvider::Openrouter,
+    ] {
+        confirm(provider, false);
+        let by_hand = AiLogEntry {
+            provider,
+            automatic: false,
+            ..entry("by hand")
+        };
+        assert_eq!(refused(by_hand), "ai_withdrawn", "not confirmed");
+    }
     assert!(store.ai_log(None, 10).expect("reads").is_empty());
+    confirm(AiProvider::Openai, true);
 
     store.log_ai("a", entry("one")).expect("logs");
     let second = store.log_ai("a", entry("two")).expect("logs");

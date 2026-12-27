@@ -340,6 +340,8 @@ fn provider(mailbox: &Mailbox, provider: AiProvider) -> Value {
         "provider": provider,
         "name": info.name,
         "host": info.host,
+        "conditions": info.conditions,
+        "conditionsUrl": info.conditions_url,
         "enforced": info.enforced,
         "limits": info.limits,
         "retention": info.retention,

@@ -37,6 +37,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("004.sql"),
     include_str!("005.sql"),
     include_str!("006.sql"),
+    include_str!("007.sql"),
 ];
 
 /// How long something that cannot be found on the server is kept.
@@ -262,7 +263,7 @@ fn role_from_bit(bit: i64) -> FolderRole {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{AiProvider, MailProvider};
+    use crate::model::{AiProvider, MailProvider, Settings};
 
     #[test]
     fn store_is_shareable() {
@@ -437,7 +438,18 @@ mod tests {
 
     #[test]
     fn an_upgrade_keeps_accounts_with_a_password_and_drops_browser_sign_in() {
-        let store = Store::prepare(fifth_version()).unwrap();
+        let connection = fifth_version();
+        // This step leaves the opt-in alone. A later one asks for it again.
+        connection.execute_batch(MIGRATIONS[5]).unwrap();
+        connection.execute_batch("PRAGMA user_version = 6").unwrap();
+        let opt_in = connection.query_row(
+            "SELECT ai_auto_sort, ai_auto_sort_provider FROM accounts WHERE id = 'kept'",
+            [],
+            |row| Ok((row.get::<_, bool>(0)?, row.get::<_, String>(1)?)),
+        );
+        assert_eq!(opt_in.unwrap(), (true, "openai".to_owned()));
+
+        let store = Store::prepare(connection).unwrap();
         let accounts = store.accounts().unwrap();
         let ids: Vec<_> = accounts.iter().map(|account| account.id.as_str()).collect();
         assert_eq!(ids, ["kept", "odd"]);
@@ -448,8 +460,6 @@ mod tests {
         assert_eq!(kept.username, "name-kept");
         assert_eq!((kept.imap.host.as_str(), kept.smtp.port), ("in", 465));
         assert_eq!((kept.signature.as_str(), kept.created_at), ("Bye", 7));
-        assert!(kept.ai_auto_sort);
-        assert_eq!(kept.ai_auto_sort_provider, Some(AiProvider::Openai));
         // The provider is gone, but the account has a password and stays.
         assert_eq!(accounts[1].provider, MailProvider::Custom);
 
@@ -477,5 +487,77 @@ mod tests {
         assert!(texts("SELECT \"table\" FROM pragma_foreign_key_check").is_empty());
         let columns = texts("SELECT name FROM pragma_table_info('accounts')");
         assert!(!columns.contains(&"auth".to_owned()));
+    }
+
+    /// Two accounts that sort automatically, a Gemini key confirmed for billing
+    /// alone, and a conversation AI has sorted.
+    fn sixth_version() -> Connection {
+        let connection = Connection::open_in_memory().unwrap();
+        for migration in &MIGRATIONS[..6] {
+            connection.execute_batch(migration).unwrap();
+        }
+        for (id, provider) in [("a", "openai"), ("b", "gemini")] {
+            connection
+                .execute_batch(&format!(
+                    "INSERT INTO accounts (id, provider, email, display_name, username, imap, smtp, signature, ai_auto_sort, created_at, ai_auto_sort_provider)
+                       VALUES ('{id}', 'gmail', '{id}@x.example', 'Me', '{id}',
+                         '{{\"host\":\"in\",\"port\":993,\"tls\":\"implicit\"}}', '{{\"host\":\"out\",\"port\":465,\"tls\":\"implicit\"}}',
+                         'Bye', 1, 7, '{provider}');
+                     INSERT INTO ai_settings (provider, content) VALUES ('{provider}',
+                       '{{\"provider\":\"{provider}\",\"fastModel\":\"fast-{id}\",\"writingModel\":\"writing\",\"billingConfirmed\":true}}');"
+                ))
+                .unwrap();
+        }
+        connection
+            .execute_batch(
+                "PRAGMA user_version = 6;
+                 INSERT INTO ai_log (at, provider, model, task, thread_subject, automatic, payload, ok, account_id)
+                   VALUES (1, 'gemini', 'm', 'categorize', 'Hello', 1, 'text', 1, 'b');
+                 INSERT INTO threads (account_id, category_id, reason_source, reason_text)
+                   VALUES ('a', (SELECT id FROM categories ORDER BY id LIMIT 1), 'ai', 'it is a bill');",
+            )
+            .unwrap();
+        connection
+    }
+
+    #[test]
+    fn an_upgrade_asks_again_before_ai_gets_any_mail() {
+        let connection = sixth_version();
+        let old = Settings {
+            default_ai_provider: Some(AiProvider::Gemini),
+            redact_before_ai: false,
+            ..Settings::default()
+        };
+        connection
+            .execute(
+                "INSERT INTO settings (id, content) VALUES (1, ?1)
+                 ON CONFLICT (id) DO UPDATE SET content = excluded.content",
+                [serde_json::to_string(&old).unwrap()],
+            )
+            .unwrap();
+        let store = Store::prepare(connection).unwrap();
+        for account in store.accounts().unwrap() {
+            assert!(!account.ai_auto_sort, "{}", account.id);
+            assert_eq!(account.ai_auto_sort_provider, None, "{}", account.id);
+            assert_eq!((account.signature.as_str(), account.created_at), ("Bye", 7));
+        }
+        for (provider, model) in [
+            (AiProvider::Openai, "fast-a"),
+            (AiProvider::Gemini, "fast-b"),
+        ] {
+            let settings = store.ai_settings(provider).unwrap().unwrap();
+            assert!(!settings.conditions_confirmed, "{model}");
+            assert_eq!(settings.fast_model, model);
+        }
+        let settings = store.settings().unwrap();
+        assert!(!settings.redact_before_ai);
+        assert_eq!(settings.default_ai_provider, Some(AiProvider::Gemini));
+        assert_eq!(store.ai_log(None, 10).unwrap().len(), 1);
+        let sorted = store.read(|c| {
+            collect(c, "SELECT reason_text FROM threads", [], |row| {
+                Ok(row.get::<_, String>(0)?)
+            })
+        });
+        assert_eq!(sorted.unwrap(), ["it is a bill"]);
     }
 }

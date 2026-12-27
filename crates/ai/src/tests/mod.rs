@@ -32,7 +32,7 @@ fn settings(provider: AiProvider) -> AiProviderSettings {
         provider,
         fast_model: String::new(),
         writing_model: String::new(),
-        billing_confirmed: true,
+        conditions_confirmed: true,
     }
 }
 
