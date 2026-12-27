@@ -20,7 +20,9 @@ import {
   Trash2,
   Undo2,
 } from '@lucide/vue'
+import { storeToRefs } from 'pinia'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useActions } from '@/stores/actions'
 import { useAi } from '@/stores/ai'
 import { useCompose } from '@/stores/compose'
 import { useMail } from '@/stores/mail'
@@ -34,21 +36,13 @@ import TimeMenu from './TimeMenu.vue'
 const mail = useMail()
 const compose = useCompose()
 const ai = useAi()
+const actions = useActions()
+const { bulk, favourite, unread, snoozed, binned } = storeToRefs(actions)
 const emit = defineEmits<{ unsubscribe: []; deleteForever: [] }>()
 const snoozing = ref(false)
 const sorting = ref(false)
 
-const bulk = computed(() => mail.checked.size > 0)
-const rows = computed(() => {
-  const ids = new Set(mail.targets)
-  const listed = mail.threads.filter((t) => ids.has(t.id))
-  return listed.length ? listed : mail.detail ? [mail.detail.summary] : []
-})
-const favourite = computed(() => rows.value.length > 0 && rows.value.every((t) => t.favourite))
-const unread = computed(() => rows.value.some((t) => t.unread))
-const snoozed = computed(() => rows.value.some((t) => t.snoozedUntil !== null))
 const category = computed(() => (bulk.value ? null : (mail.detail?.summary.categoryId ?? null)))
-const binned = computed(() => mail.place === 'trash' || mail.place === 'junk')
 const canUnsubscribe = computed(
   () => !bulk.value && mail.detail?.messages.some((m) => m.canUnsubscribe),
 )
@@ -144,14 +138,14 @@ defineExpose({
       :label="favourite ? 'Remove from Favourites' : 'Favourite'"
       :pressed="favourite"
       :class="favourite && '[&_svg]:fill-star [&_svg]:text-star'"
-      @click="mail.apply({ type: favourite ? 'unfavourite' : 'favourite' })"
+      @click="actions.flipFavourite()"
     />
     <IconBtn
       v-if="bulk || !tight"
       :icon="unread ? MailOpen : MailWarning"
       command="unread"
       :label="unread ? 'Mark as read' : 'Mark as unread'"
-      @click="mail.apply({ type: unread ? 'markRead' : 'markUnread' })"
+      @click="actions.flipUnread()"
     />
     <CategoryMenu
       v-slot="{ toggle, attrs }"
@@ -192,7 +186,7 @@ defineExpose({
           <MenuItem
             :icon="unread ? MailOpen : MailWarning"
             keys="U"
-            @click="mail.apply({ type: unread ? 'markRead' : 'markUnread' })"
+            @click="actions.flipUnread()"
             >{{ unread ? 'Mark as read' : 'Mark as unread' }}</MenuItem
           >
           <MenuItem

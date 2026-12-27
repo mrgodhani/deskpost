@@ -1,0 +1,89 @@
+import { describe, expect, it, vi } from 'vitest'
+import { useCompose } from '@/stores/compose'
+import { useMail } from '@/stores/mail'
+import { useUi } from '@/stores/ui'
+import { click, control, press, settle, start, text } from './helpers'
+
+const offered = () =>
+  [...document.querySelectorAll('[role=option]')].map((o) => o.textContent!.trim())
+
+describe('shortcuts agree with the toolbar', () => {
+  it('removes a favourite with S when a search no longer lists it', async () => {
+    const { api } = await start()
+    const mail = useMail()
+    const id = mail.threads.find((t) => !t.favourite)!.id
+    await mail.open(id)
+    await press('s')
+    mail.filter({ search: 'nothing-has-this-word' })
+    await settle()
+    expect(mail.threads).toHaveLength(0)
+    control(/^Remove from Favourites/)
+    const apply = vi.spyOn(api, 'apply')
+    await press('s')
+    expect(apply).toHaveBeenCalledWith([id], { type: 'unfavourite' })
+  })
+
+  it('does not keep a snooze menu waiting for the next conversation', async () => {
+    await start()
+    const mail = useMail()
+    const [first, second] = mail.threads
+    await mail.apply({ type: 'snooze', until: Date.now() + 86_400_000 }, { ids: [first!.id] })
+    mail.filter({ search: 'e' })
+    await settle()
+    await mail.open(first!.id)
+    await settle()
+    await press('h')
+    await mail.open(second!.id)
+    await settle()
+    expect(text()).not.toContain('Tomorrow morning')
+    await press('h')
+    expect(text()).toContain('Tomorrow morning')
+  })
+
+  it('does not answer the open conversation while others are selected', async () => {
+    await start()
+    const mail = useMail()
+    const [first, second] = mail.threads
+    await mail.open(first!.id)
+    mail.toggle(second!.id)
+    await settle()
+    for (const key of ['r', 'a', 'f']) await press(key)
+    expect(useCompose().draft).toBeNull()
+  })
+})
+
+describe('command palette', () => {
+  it('offers only what can be done here', async () => {
+    await start()
+    const mail = useMail()
+    const ui = useUi()
+    await mail.apply({ type: 'delete' }, { ids: [mail.threads[0]!.id] })
+    mail.go('trash')
+    await settle()
+    await mail.open(mail.threads[0]!.id)
+    ui.palette = true
+    await settle()
+    expect(offered()).toContain('ReplyR')
+    for (const gone of ['ArchiveE', 'Delete#', 'Mark as junk!', 'SnoozeH'])
+      expect(offered()).not.toContain(gone)
+  })
+})
+
+describe('undo after deleting a rule', () => {
+  it('brings the rule back with Z, not the mail before it', async () => {
+    const { api } = await start()
+    const mail = useMail()
+    const ui = useUi()
+    const undo = vi.spyOn(api, 'undo')
+    await mail.apply({ type: 'archive' }, { ids: [mail.threads[0]!.id] })
+    ui.openSettings('sorting')
+    await settle()
+    await click('Delete rule')
+    expect(await api.rules()).toHaveLength(0)
+    ui.screen = 'mail'
+    await settle()
+    await press('z')
+    expect(await api.rules()).toHaveLength(1)
+    expect(undo).not.toHaveBeenCalled()
+  })
+})

@@ -18,6 +18,7 @@ import Welcome from './components/Welcome.vue'
 import { isDesktop, setBackend, toAppError, useBackend } from './lib/api'
 import { createKeyReader, isMac, type CommandId } from './lib/commands'
 import { readMailto } from './lib/format'
+import { useActions } from './stores/actions'
 import { useAi } from './stores/ai'
 import { useCompose } from './stores/compose'
 import { useMail } from './stores/mail'
@@ -28,6 +29,7 @@ import { useUi } from './stores/ui'
 const mail = useMail()
 const compose = useCompose()
 const ai = useAi()
+const actions = useActions()
 const settings = useSettings()
 const ui = useUi()
 const panes = usePanes()
@@ -103,29 +105,18 @@ function openLink() {
   if (url) useBackend().openExternal(url).catch(ui.reportError)
 }
 
-const flag = (id: 'favourite' | 'unread') => {
-  const rows = mail.threads.filter((t) => mail.targets.includes(t.id))
-  if (id === 'favourite')
-    return mail.apply({
-      type: rows.length && rows.every((t) => t.favourite) ? 'unfavourite' : 'favourite',
-    })
-  return mail.apply({ type: rows.some((t) => t.unread) ? 'markRead' : 'markUnread' })
-}
-const isBinned = () => mail.place === 'trash' || mail.place === 'junk'
-
 const run: Record<CommandId, () => unknown> = {
   reply: () => compose.respond('reply'),
   replyAll: () => compose.respond('replyAll'),
   forward: () => compose.respond('forward'),
-  archive: () => !isBinned() && mail.place !== 'archive' && mail.apply({ type: 'archive' }),
-  delete: () => !isBinned() && mail.apply({ type: 'delete' }),
-  junk: () => !isBinned() && mail.apply({ type: 'junk' }),
-  snooze: () => mail.targets.length && reader.value?.snooze(),
-  favourite: () => flag('favourite'),
-  unread: () => flag('unread'),
-  categorize: () => mail.targets.length && reader.value?.categorize(),
-  askAi: () =>
-    mail.openId !== null && !mail.checked.size && !compose.docked && ai.open(mail.openId),
+  archive: () => mail.apply({ type: 'archive' }),
+  delete: () => mail.apply({ type: 'delete' }),
+  junk: () => mail.apply({ type: 'junk' }),
+  snooze: () => reader.value?.snooze(),
+  favourite: () => actions.flipFavourite(),
+  unread: () => actions.flipUnread(),
+  categorize: () => reader.value?.categorize(),
+  askAi: () => mail.openId !== null && ai.open(mail.openId),
   undo: () => ui.undo(),
   next: () => mail.step(1),
   previous: () => mail.step(-1),
@@ -149,7 +140,7 @@ const run: Record<CommandId, () => unknown> = {
     }),
   shortcuts: () => (ui.shortcuts = true),
 }
-const execute = (id: CommandId) => void run[id]()
+const execute = (id: CommandId) => void (actions.can(id) && run[id]())
 const read = createKeyReader(
   execute,
   () =>
