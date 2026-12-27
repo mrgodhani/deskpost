@@ -43,6 +43,15 @@ describe('desktop backend', () => {
       ['oauth_client_set', { provider: 'google', clientId: 'id', clientSecret: 'secret' }],
     ])
   })
+  it('asks for the servers of an address, with or without a provider', async () => {
+    invoke.mockClear()
+    await desktopBackend.accountPresetFor('a@gmx.de', null)
+    await desktopBackend.accountPresetFor('a@okafor.example', 'outlook')
+    expect(invoke.mock.calls).toEqual([
+      ['account_preset_for', { email: 'a@gmx.de', provider: null }],
+      ['account_preset_for', { email: 'a@okafor.example', provider: 'outlook' }],
+    ])
+  })
   it('lets a Rust error through and unwraps event payloads', async () => {
     invoke.mockRejectedValueOnce({ code: 'offline', message: 'No connection.', retryable: true })
     await expect(desktopBackend.accounts()).rejects.toMatchObject({ code: 'offline' })

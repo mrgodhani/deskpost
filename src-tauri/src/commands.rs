@@ -9,6 +9,7 @@ use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
+use crate::auth::preset_for_address;
 use crate::mailview::check_external;
 use crate::state::{Core, Event, lock, now};
 use crate::{downloads, sync};
@@ -26,6 +27,11 @@ pub fn accounts_list(core: Shared<'_>) -> Answer<Vec<Account>> {
 #[tauri::command(async)]
 pub fn account_presets() -> Vec<ProviderPreset> {
     sortwren_mail::presets()
+}
+
+#[tauri::command(async)]
+pub fn account_preset_for(email: String, provider: Option<MailProvider>) -> Answer<ProviderPreset> {
+    preset_for_address(&email, provider)
 }
 
 #[tauri::command]

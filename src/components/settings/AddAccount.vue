@@ -99,6 +99,33 @@ function choose(next: ProviderPreset) {
   advanced.value = next.provider === 'custom'
   report.value = null
   error.value = ''
+  void followAddress()
+}
+
+/** Some providers have several servers, and only the address tells which. */
+async function useServersOfAddress() {
+  const current = preset.value
+  const email = form.email.trim()
+  if (!current || !isEmail(email)) return
+  const next = await useBackend().accountPresetFor(email, current.provider)
+  if (preset.value !== current || form.email.trim() !== email) return
+  for (const kind of ['imap', 'smtp'] as const) {
+    const before = current[kind]
+    const now = form[kind]
+    // Whatever differs from the last suggestion was changed by hand.
+    const untouched =
+      before?.host === now.host && before.port === now.port && before.tls === now.tls
+    if (untouched && next[kind]) form[kind] = { ...next[kind] }
+  }
+  preset.value = next
+}
+
+const followAddress = () =>
+  useServersOfAddress().catch((e: unknown) => void (error.value = toAppError(e).message))
+
+function leaveEmail() {
+  touched.email = !!form.email
+  void followAddress()
 }
 
 function back() {
@@ -122,13 +149,14 @@ async function connect() {
   busy.value = 'test'
   report.value = null
   error.value = ''
-  const input: AccountInput = {
-    ...form,
-    email: form.email.trim(),
-    username: form.username.trim() || form.email.trim(),
-    displayName: form.displayName.trim() || form.email.split('@')[0]!,
-  }
   try {
+    await useServersOfAddress()
+    const input: AccountInput = {
+      ...form,
+      email: form.email.trim(),
+      username: form.username.trim() || form.email.trim(),
+      displayName: form.displayName.trim() || form.email.split('@')[0]!,
+    }
     const result = await useBackend().testAccount(input)
     report.value = result
     if (!result.imap.ok || !result.smtp.ok) return
@@ -274,7 +302,7 @@ const label = 'mb-1 block font-medium'
           spellcheck="false"
           :aria-invalid="!!emailError"
           :aria-describedby="emailError ? `${id}-email-error` : undefined"
-          @blur="touched.email = !!form.email"
+          @blur="leaveEmail"
         />
         <p v-if="emailError" :id="`${id}-email-error`" class="mt-1 text-sm text-danger">
           {{ emailError }}

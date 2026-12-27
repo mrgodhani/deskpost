@@ -427,6 +427,34 @@ mod tests {
         assert_recorded("presets.json", &presets());
     }
 
+    #[test]
+    fn the_sample_mailbox_finds_the_same_servers() {
+        let mut found = serde_json::Map::new();
+        for domain in [
+            "gmail.com",
+            "outlook.com",
+            "icloud.com",
+            "yahoo.com",
+            "aol.com",
+            "fastmail.com",
+            "proton.me",
+            "zoho.com",
+            "gmx.com",
+            "gmx.de",
+        ] {
+            let email = format!("a@{domain}");
+            let preset = preset_for(provider_for_email(&email), &email);
+            assert_ne!(preset.provider, MailProvider::Custom, "{domain}");
+            let servers = serde_json::json!({
+                "provider": preset.provider,
+                "imap": preset.imap,
+                "smtp": preset.smtp,
+            });
+            found.insert(domain.into(), servers);
+        }
+        assert_recorded("addresses.json", &found);
+    }
+
     fn assert_recorded(file: &str, value: &impl serde::Serialize) {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../src/lib/sample")
