@@ -69,7 +69,7 @@ export const useActions = defineStore('actions', () => {
       case 'categorize':
         return any
       case 'select':
-        return mail.openId !== null
+        return mail.openId !== null || (bulk.value && panes.layout === 'one')
       case 'undo':
         return ui.lastUndo !== null
       default:

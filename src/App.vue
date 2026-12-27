@@ -44,6 +44,9 @@ const overlay = isDesktop() && isMac
 const single = computed(() => panes.layout === 'one' && mail.listPlace)
 /** While selecting, the list keeps that one column. */
 const reading = computed(() => mail.openId !== null && !mail.checked.size)
+const covered = computed(() => single.value && reading.value)
+/** There the keys move through the list and select, as nothing can be opened beside it. */
+const picking = computed(() => single.value && actions.bulk)
 let stops: (() => void)[] = []
 
 const linkHost = computed(() => {
@@ -122,9 +125,12 @@ const run: Record<CommandId, () => unknown> = {
   categorize: () => shown()?.categorize(),
   askAi: () => mail.openId !== null && ai.open(mail.openId),
   undo: () => ui.undo(),
-  next: () => mail.step(1),
-  previous: () => mail.step(-1),
-  select: () => mail.openId !== null && mail.toggle(mail.openId),
+  next: () => (picking.value ? list.value?.move(1) : mail.step(1)),
+  previous: () => (picking.value ? list.value?.move(-1) : mail.step(-1)),
+  select: () => {
+    const id = (picking.value ? list.value?.focusedId() : null) ?? mail.openId
+    if (id !== null) mail.toggle(id)
+  },
   search: () => {
     if (!mail.listPlace) mail.go('inbox')
     // The field is in the header, which gives way to the selection and, in one
@@ -232,7 +238,7 @@ onBeforeUnmount(() => {
           </template>
           <DraftList v-if="!mail.listPlace" />
           <template v-else>
-            <ThreadList v-show="!single || !reading" ref="list" />
+            <ThreadList v-show="!covered" ref="list" :covered="covered" />
             <Splitter
               v-if="panes.layout === 'three'"
               pane="list"

@@ -2,7 +2,7 @@
 import { useVirtualizer } from '@tanstack/vue-virtual'
 import { Search, X } from '@lucide/vue'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { restoreFocus } from '@/lib/focus'
+import { isFocusFree, restoreFocus } from '@/lib/focus'
 import { useMail, type Place } from '@/stores/mail'
 import { usePanes } from '@/stores/panes'
 import { useSettings } from '@/stores/settings'
@@ -12,6 +12,10 @@ import MailboxesButton from './MailboxesButton.vue'
 import SelectionBar from './SelectionBar.vue'
 import ThreadRow from './ThreadRow.vue'
 
+const props = defineProps<{
+  /** The open conversation has the one column, and the list is off screen. */
+  covered?: boolean
+}>()
 const mail = useMail()
 const settings = useSettings()
 const panes = usePanes()
@@ -39,11 +43,12 @@ const title = computed(() => {
 })
 
 const compact = computed(() => settings.values.density === 'compact')
+const rowHeight = computed(() => (compact.value ? 56 : 83))
 const list = useVirtualizer(
   computed(() => ({
     count: mail.threads.length,
     getScrollElement: () => scroller.value ?? null,
-    estimateSize: () => (compact.value ? 56 : 83),
+    estimateSize: () => rowHeight.value,
     getItemKey: (i: number) => mail.threads[i]?.id ?? i,
     overscan: 8,
   })),
@@ -55,9 +60,16 @@ watch(rows, (now) => {
   const last = now.at(-1)
   if (last && last.index > mail.threads.length - 12) void mail.loadMore()
 })
+/** Where the open conversation is in the list, or was before it left. */
+let place = 0
 watch(
   () => mail.openIndex,
-  (i) => i >= 0 && list.value.scrollToIndex(i, { align: 'auto' }),
+  (i) => {
+    if (i < 0) return
+    place = i
+    // In one column the list is about to leave the screen, and cannot be measured.
+    if (panes.layout !== 'one') list.value.scrollToIndex(i, { align: 'auto' })
+  },
 )
 watch(
   () => [mail.place, mail.categoryId, mail.accountId],
@@ -118,11 +130,65 @@ watch(
   },
 )
 
+const rowButton = (id: number) =>
+  scroller.value?.querySelector<HTMLElement>(`[data-id="${id}"] [data-row] > button`)
+const focusedId = () => {
+  const item = document.activeElement?.closest<HTMLElement>('#conversations [data-id]')
+  return item ? Number(item.dataset.id) : null
+}
+
+/** Scrolls no further than it takes to show the whole row, and gives it the focus. */
+async function focusRow(at: number, free: () => boolean = () => true) {
+  const id = mail.threads[at]?.id
+  const box = scroller.value
+  if (id === undefined || !box) return
+  const top = at * rowHeight.value
+  const least = top + rowHeight.value - box.clientHeight
+  if (top < box.scrollTop) box.scrollTop = top
+  else if (least > box.scrollTop) box.scrollTop = least
+  // A row far away is drawn only after the list has scrolled to it.
+  for (let frame = 0; !rowButton(id) && frame < 5; frame++) await new Promise(requestAnimationFrame)
+  if (free()) rowButton(id)?.focus({ preventScroll: true })
+}
+
+/**
+ * In one column, the list and the message take turns, and the focus goes along.
+ * The list is back where it was, with the row of the message in view.
+ */
+let scrolled = 0
+watch(
+  () => props.covered,
+  async (covered) => {
+    if (covered) scrolled = scroller.value?.scrollTop ?? 0
+    await nextTick()
+    const pane = document.querySelector<HTMLElement>('main')
+    const left = covered ? scroller.value?.parentElement : pane
+    const free = () => isFocusFree() || !!left?.contains(document.activeElement)
+    if (covered) return void (free() && pane?.focus())
+    if (scroller.value) scroller.value.scrollTop = scrolled
+    const at = mail.openIndex >= 0 ? mail.openIndex : Math.min(place, mail.threads.length - 1)
+    await focusRow(at, free)
+  },
+)
+
+/** In one column there is no pane beside the list to open a row into. */
+const ticking = computed(() => panes.layout === 'one' && mail.checked.size > 0)
+const pick = (id: number) => (ticking.value ? mail.toggle(id) : void mail.open(id))
+
+/** Moves the focus and opens nothing. */
+function move(by: 1 | -1) {
+  const from = mail.threads.findIndex((t) => t.id === focusedId())
+  const at = from < 0 ? place : Math.min(mail.threads.length - 1, Math.max(0, from + by))
+  if (at > mail.threads.length - 8) void mail.loadMore()
+  void focusRow(at)
+}
+
 function arrows(event: KeyboardEvent) {
-  const by = ({ ArrowDown: 1, ArrowUp: -1 } as Record<string, number>)[event.key]
+  const by = ({ ArrowDown: 1, ArrowUp: -1 } as Record<string, 1 | -1>)[event.key]
   const item = (event.target as Element).closest('li')
   if (!by || !item || event.metaKey || event.ctrlKey || event.altKey) return
   event.preventDefault()
+  if (ticking.value) return move(by)
   const at = Number(item.getAttribute('aria-posinset')) - 1 + by
   const next = mail.threads[at]
   if (next) void mail.open(next.id)
@@ -165,6 +231,8 @@ function focusSearch() {
 }
 defineExpose({
   focusSearch,
+  focusedId,
+  move,
   snooze: () => bar.value?.snooze(),
   categorize: () => bar.value?.categorize(),
 })
@@ -257,6 +325,7 @@ defineExpose({
         <li
           v-for="r in rows"
           :key="String(r.key)"
+          :data-id="r.key"
           class="absolute inset-x-0 top-0"
           :style="{ height: `${r.size}px`, transform: `translateY(${r.start}px)` }"
           :aria-setsize="mail.cursor ? -1 : mail.threads.length"
@@ -271,7 +340,7 @@ defineExpose({
             :selecting="mail.checked.size > 0"
             :compact="compact"
             :tab-stop="r.index === tabStop"
-            @open="mail.open(mail.threads[r.index]!.id)"
+            @open="pick(mail.threads[r.index]!.id)"
             @toggle="mail.toggle(mail.threads[r.index]!.id)"
           />
         </li>
