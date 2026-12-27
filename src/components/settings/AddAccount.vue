@@ -44,6 +44,7 @@ const form = reactive<AccountInput>({
 })
 const touched = reactive({ email: false })
 
+const way = computed(() => preset.value?.signIn.find((w) => w.auth === method.value))
 const oauthProvider = computed<OauthProvider | null>(
   () =>
     (({ gmail: 'google', outlook: 'microsoft' }) as Partial<Record<MailProvider, OauthProvider>>)[
@@ -84,9 +85,11 @@ onBeforeUnmount(() => {
   clientSecret.value = ''
 })
 
+const openPage = (url: string) => useBackend().openExternal(url).catch(ui.reportError)
+
 function choose(next: ProviderPreset) {
   preset.value = next
-  method.value = next.auth[0]!
+  method.value = next.signIn[0]!.auth
   if (next.provider === 'gmail' && !oauth.value.google) method.value = 'password'
   Object.assign(form, {
     provider: next.provider,
@@ -96,6 +99,33 @@ function choose(next: ProviderPreset) {
   advanced.value = next.provider === 'custom'
   report.value = null
   error.value = ''
+  void followAddress()
+}
+
+/** Some providers have several servers, and only the address tells which. */
+async function useServersOfAddress() {
+  const current = preset.value
+  const email = form.email.trim()
+  if (!current || !isEmail(email)) return
+  const next = await useBackend().accountPresetFor(email, current.provider)
+  if (preset.value !== current || form.email.trim() !== email) return
+  for (const kind of ['imap', 'smtp'] as const) {
+    const before = current[kind]
+    const now = form[kind]
+    // Whatever differs from the last suggestion was changed by hand.
+    const untouched =
+      before?.host === now.host && before.port === now.port && before.tls === now.tls
+    if (untouched && next[kind]) form[kind] = { ...next[kind] }
+  }
+  preset.value = next
+}
+
+const followAddress = () =>
+  useServersOfAddress().catch((e: unknown) => void (error.value = toAppError(e).message))
+
+function leaveEmail() {
+  touched.email = !!form.email
+  void followAddress()
 }
 
 function back() {
@@ -119,13 +149,14 @@ async function connect() {
   busy.value = 'test'
   report.value = null
   error.value = ''
-  const input: AccountInput = {
-    ...form,
-    email: form.email.trim(),
-    username: form.username.trim() || form.email.trim(),
-    displayName: form.displayName.trim() || form.email.split('@')[0]!,
-  }
   try {
+    await useServersOfAddress()
+    const input: AccountInput = {
+      ...form,
+      email: form.email.trim(),
+      username: form.username.trim() || form.email.trim(),
+      displayName: form.displayName.trim() || form.email.split('@')[0]!,
+    }
     const result = await useBackend().testAccount(input)
     report.value = result
     if (!result.imap.ok || !result.smtp.ok) return
@@ -207,14 +238,14 @@ const label = 'mb-1 block font-medium'
             <span class="flex-1 font-medium">{{ p.name }}</span>
             <span class="text-ink-3"
               >{{
-                p.auth[0] === 'oauth'
+                p.signIn[0]!.auth === 'oauth'
                   ? 'Browser sign-in'
                   : p.provider === 'custom'
                     ? 'Server settings'
                     : p.provider === 'proton'
                       ? 'Needs Bridge'
                       : 'App password'
-              }}{{ p.auth.length > 1 ? ' or app password' : '' }}</span
+              }}{{ p.signIn.length > 1 ? ' or app password' : '' }}</span
             >
           </button>
         </li>
@@ -225,26 +256,14 @@ const label = 'mb-1 block font-medium'
       <h2 class="text-lg font-semibold">
         Connect {{ preset.name === 'Other (IMAP and SMTP)' ? 'another account' : preset.name }}
       </h2>
-      <p class="mt-1 max-w-[62ch] text-ink-2">
-        {{ preset.instructions }}
-        <button
-          v-if="preset.helpUrl"
-          type="button"
-          class="link inline-flex items-center gap-1"
-          @click="useBackend().openExternal(preset.helpUrl).catch(ui.reportError)"
-        >
-          Show me how<ExternalLink class="size-3.5" aria-hidden="true" />
-        </button>
-      </p>
-
       <div
-        v-if="preset.auth.length > 1"
-        class="mt-5 inline-flex rounded-md bg-sunken p-0.5"
+        v-if="preset.signIn.length > 1"
+        class="mt-3 inline-flex rounded-md bg-sunken p-0.5"
         role="group"
         aria-label="Sign-in method"
       >
         <button
-          v-for="m in preset.auth"
+          v-for="{ auth: m } in preset.signIn"
           :key="m"
           type="button"
           :aria-pressed="method === m"
@@ -254,6 +273,23 @@ const label = 'mb-1 block font-medium'
           {{ m === 'oauth' ? 'Browser sign-in' : 'App password' }}
         </button>
       </div>
+
+      <template v-if="way">
+        <p class="mt-3 max-w-[62ch] text-ink-2">
+          {{ way.instructions }}
+          <button
+            v-if="way.helpUrl"
+            type="button"
+            class="link inline-flex items-center gap-1"
+            @click="openPage(way.helpUrl)"
+          >
+            Show me how<ExternalLink class="size-3.5" aria-hidden="true" />
+          </button>
+        </p>
+        <Btn v-if="way.passwordPage" class="mt-3" @click="openPage(way.passwordPage.url)"
+          >Open {{ way.passwordPage.name }}<ExternalLink aria-hidden="true"
+        /></Btn>
+      </template>
 
       <div v-if="method === 'password' || oauthReady" class="mt-5 max-w-md">
         <label :for="`${id}-email`" :class="label">Email address</label>
@@ -266,7 +302,7 @@ const label = 'mb-1 block font-medium'
           spellcheck="false"
           :aria-invalid="!!emailError"
           :aria-describedby="emailError ? `${id}-email-error` : undefined"
-          @blur="touched.email = !!form.email"
+          @blur="leaveEmail"
         />
         <p v-if="emailError" :id="`${id}-email-error`" class="mt-1 text-sm text-danger">
           {{ emailError }}

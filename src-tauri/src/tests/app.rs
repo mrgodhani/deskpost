@@ -3,6 +3,7 @@ use tauri::Url;
 use tauri::http::{Request, StatusCode};
 
 use super::{app, draft, receive};
+use crate::auth::preset_for_address;
 use crate::state::now;
 use crate::vault::mail_key;
 use crate::{mailview, outbox};
@@ -170,4 +171,34 @@ async fn the_mail_frame_serves_clean_pages_and_holds_back_images() {
     app.core.message_frame(id, true).unwrap();
     let agreed = get(format!("message/{id}/all")).await.into_body();
     assert!(String::from_utf8(agreed).unwrap().contains("/remote/"));
+}
+
+#[test]
+fn an_address_leads_to_its_own_provider_and_servers() {
+    let found = |email, provider| {
+        let preset = preset_for_address(email, provider).unwrap();
+        (preset.provider, preset.imap.map(|server| server.host))
+    };
+    let host = |host: &str| Some(host.to_owned());
+    use MailProvider::{Custom, Gmx, Outlook};
+    assert_eq!(found("a@gmx.de", None), (Gmx, host("imap.gmx.net")));
+    assert_eq!(found(" a@gmx.com\n", None), (Gmx, host("imap.gmx.com")));
+    // Nothing tells who runs a company's mail, and nobody is asked.
+    assert_eq!(found("a@okafor.example", None), (Custom, None));
+    // Then the person chooses, also against what the address says.
+    assert_eq!(
+        found("a@okafor.example", Some(Outlook)),
+        (Outlook, host("outlook.office365.com"))
+    );
+    assert_eq!(found("a@gmx.de", Some(Custom)), (Custom, None));
+}
+
+#[test]
+fn something_that_is_not_an_address_leads_nowhere() {
+    for text in ["", "  ", "gmx.de", "@gmx.de", "a@", "a@gmx\u{0}.de"] {
+        for provider in [None, Some(MailProvider::Gmx)] {
+            let error = preset_for_address(text, provider).unwrap_err();
+            assert_eq!(error.code, "invalid_account", "{text:?}");
+        }
+    }
 }

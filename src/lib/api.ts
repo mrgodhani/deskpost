@@ -5,6 +5,8 @@ export interface Backend {
   readonly sample: boolean
   accounts(): Promise<T.Account[]>
   presets(): Promise<T.ProviderPreset[]>
+  /** The servers for this address. Asks no one. Without a provider, the address decides. */
+  accountPresetFor(email: string, provider: T.MailProvider | null): Promise<T.ProviderPreset>
   testAccount(input: T.AccountInput): Promise<T.ConnectionReport>
   addAccount(input: T.AccountInput): Promise<T.Account>
   addOauthAccount(provider: T.OauthProvider, email: string, displayName: string): Promise<T.Account>

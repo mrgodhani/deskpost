@@ -51,6 +51,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::accounts_list,
             commands::account_presets,
+            commands::account_preset_for,
             commands::account_test,
             commands::account_add,
             commands::account_add_oauth,

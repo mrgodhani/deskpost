@@ -117,11 +117,28 @@ pub struct ProviderPreset {
     pub name: String,
     pub imap: Option<ServerConfig>,
     pub smtp: Option<ServerConfig>,
-    /// Sign-in methods in order of preference.
-    pub auth: Vec<AuthKind>,
-    /// One or two plain sentences: what the user needs before connecting.
+    /// In order of preference.
+    pub sign_in: Vec<SignInMethod>,
+}
+
+/// One way to sign in to a provider, and what it takes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SignInMethod {
+    pub auth: AuthKind,
+    /// A few plain sentences: what the user needs before connecting.
     pub instructions: String,
+    /// Where the password for this app is made, if the provider has a page for it.
+    pub password_page: Option<PasswordPage>,
     pub help_url: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PasswordPage {
+    /// What the provider calls it, as in "Open Apple Account".
+    pub name: String,
+    pub url: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

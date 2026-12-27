@@ -1,6 +1,6 @@
 import { AI_LOG_PAGE, type Backend, type BackendEvents } from '../api'
 import type * as T from '../types'
-import { PRESETS } from './presets'
+import { PRESETS, presetFor } from './presets'
 import { FACTS, type ProviderFacts, SAMPLE_CATEGORIES, SAMPLE_RULES, SAMPLE_THREADS } from './mail'
 import { buildRequest } from './request'
 
@@ -278,6 +278,7 @@ export function createSampleBackend(now = Date.now(), options: { empty?: boolean
     sample: true,
     accounts: async () => clone(accounts),
     presets: async () => clone(PRESETS),
+    accountPresetFor: async (email, provider) => clone(presetFor(email, provider)),
     testAccount: async () =>
       fail('sample', 'This is the sample mailbox, so it cannot connect to a server.'),
     addAccount: async () =>

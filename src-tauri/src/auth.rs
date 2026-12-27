@@ -4,11 +4,12 @@ use std::sync::Arc;
 
 use sortwren_core::model::{
     Account, AccountInput, AiProvider, AppError, AuthKind, ConnectionReport, Draft, MailProvider,
-    OauthProvider, OauthStatus, Secret,
+    OauthProvider, OauthStatus, ProviderPreset, Secret,
 };
 use sortwren_mail::oauth::{self, OauthClient, OauthTokens};
 use sortwren_mail::{
-    Consequence, Credential, Endpoint, ImapSession, preset_for, send, test_connection,
+    Consequence, Credential, Endpoint, ImapSession, preset_for, provider_for_email, send,
+    test_connection,
 };
 
 use crate::state::{Core, lock, now, random_id};
@@ -60,13 +61,35 @@ fn invalid(message: &str) -> AppError {
     AppError::new("invalid_account", message)
 }
 
+/// The address without the space around it, if it is one.
+fn check_address(email: &str) -> Result<&str, AppError> {
+    let email = email.trim();
+    match email.rsplit_once('@') {
+        Some((name, domain))
+            if !name.is_empty() && !domain.is_empty() && !email.chars().any(char::is_control) =>
+        {
+            Ok(email)
+        }
+        _ => Err(invalid(
+            "That email address is not complete. Check it and try again.",
+        )),
+    }
+}
+
+/// The provider and servers for an address, worked out here without asking
+/// anyone. `provider` is what the person chose, as the address may not tell.
+pub fn preset_for_address(
+    email: &str,
+    provider: Option<MailProvider>,
+) -> Result<ProviderPreset, AppError> {
+    let email = check_address(email)?;
+    let provider = provider.unwrap_or_else(|| provider_for_email(email));
+    Ok(preset_for(provider, email))
+}
+
 fn check_input(input: &AccountInput) -> Result<(), AppError> {
     let whole = |text: &str| !text.trim().is_empty() && !text.chars().any(char::is_control);
-    if !whole(&input.email) || !input.email.contains('@') {
-        return Err(invalid(
-            "That email address is not complete. Check it and try again.",
-        ));
-    }
+    check_address(&input.email)?;
     if !whole(&input.imap.host)
         || !whole(&input.smtp.host)
         || input.imap.port == 0
