@@ -4,6 +4,7 @@ import { useActions } from '@/stores/actions'
 import { useAi } from '@/stores/ai'
 import { useCompose } from '@/stores/compose'
 import { useMail } from '@/stores/mail'
+import { useSettings } from '@/stores/settings'
 import { useUi } from '@/stores/ui'
 import { click, control, press, region, settle, start, text } from './helpers'
 
@@ -870,5 +871,255 @@ describe('snoozed and other mail selected together', () => {
     await click('Bring back now', bar())
     const back = mail.threads.filter((t) => ids.includes(t.id))
     expect(back.map((t) => t.snoozedUntil)).toEqual([null, null])
+  })
+})
+
+describe('a range', () => {
+  const row = (id: number) =>
+    document.querySelector<HTMLElement>(`[data-id="${id}"] [data-row] > button`)!
+  const box = (id: number) =>
+    document.querySelector<HTMLElement>(`[data-id="${id}"] [role=checkbox]`)!
+  /** As a browser does it: the focus moves when the pointer goes down, before the click. */
+  async function shiftClick(on: HTMLElement) {
+    on.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, shiftKey: true }))
+    on.focus()
+    on.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }))
+    await settle()
+  }
+  /** An inbox with these places selected one by one. */
+  async function picked(...places: number[]) {
+    const all = await select(0)
+    const ids = all.mail.threads.map((t) => t.id)
+    places.forEach((i) => all.mail.toggle(ids[i]!))
+    await settle()
+    return { ...all, ids }
+  }
+  const same = (ids: number[]) => expect(new Set(useMail().checked)).toEqual(new Set(ids))
+
+  it.each([
+    ['the row', row, 1280],
+    ['its checkbox', box, 1280],
+    ['the row in one column', row, 640],
+  ])('goes from the row last selected to %s', async (_what, part, width) => {
+    vi.stubGlobal('innerWidth', width)
+    const { mail, ids } = await picked(1)
+    const unread = mail.threads.filter((t) => t.unread).length
+    await shiftClick(part(ids[5]!))
+    same(ids.slice(1, 6))
+    expect(mail.openId).toBeNull()
+    expect(mail.threads.filter((t) => t.unread)).toHaveLength(unread)
+    expect(document.activeElement).toBe(part(ids[5]!))
+  })
+  it('goes upwards too, and only adds', async () => {
+    const { ids } = await picked(8, 5)
+    await shiftClick(row(ids[2]!))
+    same([ids[2], ids[3], ids[4], ids[5], ids[8]] as number[])
+    // From where the last one ended.
+    await shiftClick(row(ids[0]!))
+    same([...ids.slice(0, 6), ids[8]!])
+    await shiftClick(row(ids[3]!))
+    same([...ids.slice(0, 6), ids[8]!])
+  })
+  it('starts at the row last let go', async () => {
+    const { mail, ids } = await picked(0, 4)
+    mail.toggle(ids[4]!)
+    await shiftClick(row(ids[6]!))
+    same([ids[0], ids[4], ids[5], ids[6]] as number[])
+  })
+  it('starts at a row that was let go as the only one', async () => {
+    const { mail, ids } = await picked(4)
+    mail.toggle(ids[4]!)
+    await shiftClick(row(ids[6]!))
+    same(ids.slice(4, 7))
+  })
+  it('starts at the open row, else at the focused one, else is one row', async () => {
+    const { mail, ids } = await picked()
+    row(ids[7]!).focus()
+    await mail.open(ids[1]!)
+    await settle()
+    row(ids[7]!).focus()
+    await shiftClick(row(ids[3]!))
+    same(ids.slice(1, 4))
+    mail.checked = new Set()
+    mail.close()
+    await settle()
+    row(ids[7]!).focus()
+    await shiftClick(row(ids[5]!))
+    same(ids.slice(5, 8))
+    mail.checked = new Set()
+    await settle()
+    ;(document.activeElement as HTMLElement).blur()
+    await shiftClick(row(ids[9]!))
+    same([ids[9]!])
+  })
+  it.each([
+    [
+      'has left the list',
+      (ids: number[]) => useMail().apply({ type: 'archive' }, { ids: [ids[2]!] }),
+    ],
+    ['was let go with all others', () => (useMail().checked = new Set())],
+  ])('does not start at a row that %s', async (_why, change) => {
+    const { mail, ids } = await picked(0, 2)
+    await change(ids)
+    await settle()
+    const kept = [...mail.checked]
+    ;(document.activeElement as HTMLElement).blur()
+    await shiftClick(row(ids[6]!))
+    same([...kept, ids[6]!])
+  })
+  it('does not start at a row of another list, nor when the first is back', async () => {
+    const { mail, ids } = await picked(2)
+    mail.go('archive')
+    await settle()
+    mail.go('inbox')
+    await settle()
+    ;(document.activeElement as HTMLElement).blur()
+    await shiftClick(row(ids[6]!))
+    same([ids[6]!])
+  })
+  it('does not start at a row that has left and come back', async () => {
+    const { mail, ids } = await picked(0, 2)
+    await mail.apply({ type: 'archive' }, { ids: [ids[2]!] })
+    await press('z')
+    expect(mail.threads.map((t) => t.id)).toEqual(ids)
+    const kept = [...mail.checked]
+    ;(document.activeElement as HTMLElement).blur()
+    await shiftClick(row(ids[6]!))
+    same([...kept, ids[6]!])
+  })
+  it('starts at the row last selected, though another one is open', async () => {
+    const { mail, ids } = await picked()
+    await mail.open(ids[8]!)
+    mail.toggle(ids[1]!)
+    await settle()
+    await shiftClick(row(ids[3]!))
+    same(ids.slice(1, 4))
+  })
+  it('goes on from a row that Shift and an arrow reached', async () => {
+    const { ids } = await picked()
+    row(ids[1]!).focus()
+    row(ids[1]!).dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowDown', shiftKey: true, bubbles: true }),
+    )
+    await settle()
+    ;(control('Clear').element as HTMLElement).focus()
+    await shiftClick(row(ids[5]!))
+    same(ids.slice(1, 6))
+  })
+  it.each([
+    ['down', 2, 5],
+    ['up', 5, 2],
+  ])('leaves the focus where it ended once it is cleared (%s)', async (_way, from, to) => {
+    const { mail, ids } = await picked(from)
+    await shiftClick(row(ids[to]!))
+    ;(control('Clear').element as HTMLElement).focus()
+    await click('Clear')
+    expect(mail.checked.size).toBe(0)
+    expect(document.activeElement).toBe(row(ids[to]!))
+  })
+  it('goes by where the focus is now, not before an earlier click', async () => {
+    const { mail, ids } = await picked()
+    row(ids[7]!).focus()
+    row(ids[1]!).dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))
+    row(ids[1]!).click()
+    await settle()
+    mail.close()
+    await settle()
+    row(ids[4]!).focus()
+    // Shift and Space press the row without the pointer.
+    row(ids[4]!).dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }))
+    await settle()
+    same([ids[4]!])
+  })
+  it('covers what a refresh brought in between', async () => {
+    const { api, mail, ids } = await picked(1)
+    await api.apply([ids[3]!], { type: 'archive' })
+    await vi.waitFor(() => expect(mail.threads.some((t) => t.id === ids[3])).toBe(false))
+    await settle()
+    await shiftClick(row(ids[5]!))
+    same([ids[1], ids[2], ids[4], ids[5]] as number[])
+  })
+})
+
+describe('selecting all with a key', () => {
+  const all = async (on: HTMLElement, init: KeyboardEventInit = { ctrlKey: true }) => {
+    on.focus()
+    const event = new KeyboardEvent('keydown', {
+      key: 'a',
+      bubbles: true,
+      cancelable: true,
+      ...init,
+    })
+    on.dispatchEvent(event)
+    await settle()
+    return event.defaultPrevented
+  }
+  const part = (selector: string) => document.querySelector<HTMLElement>(selector)!
+
+  it.each([
+    ['a row', '[data-row] > button'],
+    ['a checkbox', '[data-row] [role=checkbox]'],
+  ])('works from %s', async (_what, selector) => {
+    const { mail } = await select(0)
+    expect(await all(part(selector))).toBe(true)
+    expect(mail.checked.size).toBe(mail.threads.length)
+    expect(mail.openId).toBeNull()
+    // Unlike the checkbox above the list, it never lets go.
+    expect(await all(part(selector))).toBe(true)
+    expect(mail.checked.size).toBe(mail.threads.length)
+  })
+  it('works from the bar', async () => {
+    const { mail } = await select(1)
+    expect(await all(control('Clear').element as HTMLElement)).toBe(true)
+    expect(mail.checked.size).toBe(mail.threads.length)
+  })
+  it('is left to the system anywhere else', async () => {
+    const { mail } = await select(0)
+    expect(await all(control('Search mail').element as HTMLElement)).toBe(false)
+    await mail.open(mail.threads[0]!.id)
+    await settle()
+    expect(await all(region('Reading pane') as HTMLElement)).toBe(false)
+    await press('r')
+    expect(await all(control('Message').element as HTMLElement)).toBe(false)
+    ;(document.activeElement as HTMLElement).blur()
+    expect(await all(document.body)).toBe(false)
+    expect(mail.checked.size).toBe(0)
+  })
+  it('works without single-key shortcuts, and not without the key held', async () => {
+    const { mail } = await select(0)
+    await useSettings().update({ singleKeyShortcuts: false })
+    await settle()
+    await all(part('[data-row] > button'), {})
+    expect(mail.checked.size).toBe(0)
+    await all(part('[data-row] > button'))
+    expect(mail.checked.size).toBe(mail.threads.length)
+  })
+  it('is in the palette and the shortcut sheet', async () => {
+    const { mail } = await select(0)
+    await press('k', { ctrlKey: true })
+    await click(/^Select all shown/)
+    expect(mail.checked.size).toBe(mail.threads.length)
+    await press('Escape')
+    await press('?')
+    expect(document.querySelector('dialog')!.textContent).toContain('Select all shown')
+  })
+  it('is not offered where there is nothing to select', async () => {
+    const { api, mail } = await select(0)
+    const offered = () => useActions().can('selectAll')
+    expect(offered()).toBe(true)
+    mail.go('drafts')
+    await settle()
+    expect(offered()).toBe(false)
+    mail.go('inbox')
+    await settle()
+    expect(offered()).toBe(true)
+    const threads = api.threads
+    api.threads = () => Promise.reject({ code: 'internal', message: 'No.', retryable: true })
+    await mail.refresh()
+    expect(offered()).toBe(false)
+    api.threads = threads
+    mail.filter({ search: 'nothing-has-this-word' })
+    await settle()
+    expect(offered()).toBe(false)
   })
 })
