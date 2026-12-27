@@ -76,7 +76,7 @@ codesign --verify --deep --strict "$app" && xcrun stapler validate "$app" && spc
 
 Tauri signs with the hardened runtime, sends the app to Apple and staples the result. The first notarisation can take hours. No entitlements are needed: the app is not sandboxed and is not built for the Mac App Store.
 
-**Windows** (PowerShell, Visual Studio C++ build tools, NASM and Strawberry Perl on the `PATH`):
+**Windows** (PowerShell, Visual Studio C++ build tools, and Strawberry Perl, which includes NASM, on the `PATH`):
 
 ```powershell
 pnpm tauri build --no-bundle

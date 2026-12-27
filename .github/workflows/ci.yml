@@ -80,8 +80,10 @@ jobs:
           toolchain: ${{ env.RUST_VERSION }}
           components: clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - uses: ./.github/actions/openssl-windows
+      - name: Pick the Perl that OpenSSL's build needs
+        # Git Bash has its own, which lacks modules. This one also brings NASM.
         if: runner.os == 'Windows'
+        run: echo 'OPENSSL_SRC_PERL=C:\Strawberry\perl\bin\perl.exe' >> "$GITHUB_ENV"
       - name: Provide a placeholder interface
         # Tauri embeds dist at compile time. The frontend job builds the real one.
         run: mkdir -p dist && echo '<!doctype html>' > dist/index.html
