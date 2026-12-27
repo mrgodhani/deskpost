@@ -5,6 +5,7 @@ import { computed, nextTick, onBeforeUnmount, onUpdated, ref, watch } from 'vue'
 import { isFocusFree, onFocusLost, restoreFocus } from '@/lib/focus'
 import { useMail, type Place } from '@/stores/mail'
 import { usePanes } from '@/stores/panes'
+import { useActions } from '@/stores/actions'
 import { useSettings } from '@/stores/settings'
 import { useUi } from '@/stores/ui'
 import Btn from '../ui/Btn.vue'
@@ -18,6 +19,7 @@ const props = defineProps<{
   covered?: boolean
 }>()
 const mail = useMail()
+const actions = useActions()
 const settings = useSettings()
 const panes = usePanes()
 const ui = useUi()
@@ -107,8 +109,16 @@ watch(
 )
 onBeforeUnmount(() => clearTimeout(quiet))
 
-/** The row that Tab stops on: the open one, or the first one in view. */
+/** The row that last had the focus, until another one is opened. */
+const lastRow = ref<number | null>(null)
+watch(
+  () => mail.openId,
+  (id) => id !== null && (lastRow.value = null),
+)
+/** The row that Tab stops on: that one, or else the open one, or the first one in view. */
 const tabStop = computed(() => {
+  const last = rows.value.find((r) => r.key === lastRow.value)
+  if (last) return last.index
   if (rows.value.some((r) => r.index === mail.openIndex)) return mail.openIndex
   const top = list.value.scrollOffset ?? 0
   return (rows.value.find((r) => r.end > top) ?? rows.value[0])?.index
@@ -177,12 +187,13 @@ watch(
 const ticking = computed(() => panes.layout === 'one' && mail.checked.size > 0)
 const pick = (id: number) => (ticking.value ? mail.toggle(id) : void mail.open(id))
 
-/** Moves the focus and opens nothing. */
+/** Moves the focus and opens nothing. Returns where it goes. */
 function move(by: 1 | -1) {
   const from = mail.threads.findIndex((t) => t.id === focusedId())
   const at = from < 0 ? place : Math.min(mail.threads.length - 1, Math.max(0, from + by))
   if (at > mail.threads.length - 8) void mail.loadMore()
   void focusRow(at)
+  return mail.threads[at]?.id
 }
 
 /** The row that takes the place of the first one that left, or the last row. */
@@ -264,19 +275,49 @@ function focusAfterMenu(id: number, at: number) {
 function keys(event: KeyboardEvent) {
   // A Mac has no key for the menu, and does not send the event for this one.
   if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) showMenu(event)
+  else if (event.key === ' ') space(event)
   else arrows(event)
+}
+
+/** While selecting, Space selects the row instead of pressing it. */
+function space(event: KeyboardEvent) {
+  const id = focusedId()
+  if (!mail.checked.size || event.shiftKey || event.metaKey || event.ctrlKey || event.altKey) return
+  if (id === null || (event.target as Element).matches('[role=checkbox]')) return
+  event.preventDefault()
+  if (!event.repeat) mail.toggle(id)
 }
 
 function arrows(event: KeyboardEvent) {
   const by = ({ ArrowDown: 1, ArrowUp: -1 } as Record<string, 1 | -1>)[event.key]
-  const item = (event.target as Element).closest('li')
-  if (!by || !item || event.metaKey || event.ctrlKey || event.altKey) return
+  const item = (event.target as Element).closest<HTMLElement>('li')
+  const mod = event.metaKey || event.ctrlKey
+  if (!by || !item || event.altKey || (mod && event.shiftKey)) return
   event.preventDefault()
-  if (ticking.value) return move(by)
+  if (event.shiftKey) {
+    const next = move(by)
+    return mail.check([Number(item.dataset.id), ...(next === undefined ? [] : [next])])
+  }
+  // While selecting, or with the key held, nothing is opened and so nothing is read.
+  if (mod || mail.checked.size) return void move(by)
   const at = Number(item.getAttribute('aria-posinset')) - 1 + by
   const next = mail.threads[at]
   if (next) void mail.open(next.id)
   if (at > mail.threads.length - 8) void mail.loadMore()
+}
+
+/** A click takes the focus before it is heard, and a range can start at the row that had it. */
+let before: number | null = null
+const pointerDown = () => void (before = focusedId())
+const clicked = () => void (before = null)
+const range = (id: number) => mail.checkTo(id, before)
+
+function focusIn() {
+  actions.focusedRow = lastRow.value = focusedId()
+}
+function focusOut(event: FocusEvent) {
+  const to = event.relatedTarget
+  if (!(to instanceof Element && to.closest('dialog'))) actions.focusedRow = null
 }
 
 const empty = computed(() => {
@@ -316,6 +357,8 @@ function focusSearch() {
 defineExpose({
   focusSearch,
   focusedId,
+  /** Whether a row or the bar has it, and not a field in the header. */
+  hasFocus: () => focusedId() !== null || !!bar.value?.hasFocus(),
   move,
   snooze: () => bar.value?.snooze(),
   categorize: () => bar.value?.categorize(),
@@ -413,6 +456,10 @@ defineExpose({
         :style="{ height: `${list.getTotalSize()}px` }"
         @keydown="keys"
         @contextmenu="showMenu"
+        @focusin="focusIn"
+        @focusout="focusOut"
+        @mousedown.capture="pointerDown"
+        @click="clicked"
       >
         <li
           v-for="r in rows"
@@ -435,6 +482,7 @@ defineExpose({
             :menu="menu?.ids.includes(mail.threads[r.index]!.id)"
             @open="pick(mail.threads[r.index]!.id)"
             @toggle="mail.toggle(mail.threads[r.index]!.id)"
+            @range="range(mail.threads[r.index]!.id)"
           />
         </li>
       </ul>
