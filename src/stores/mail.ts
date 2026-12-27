@@ -383,8 +383,8 @@ export const useMail = defineStore('mail', () => {
   }
 
   /** Opens the dialog that asks before anything is deleted for good. */
-  function askForGood() {
-    forGood.value = [...targets.value]
+  function askForGood(ids = targets.value) {
+    forGood.value = [...ids]
   }
 
   async function deleteForGood() {

@@ -1,10 +1,19 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, useSlots, watch } from 'vue'
-import { restoreFocus } from '@/lib/focus'
+import { isFocusFree, restoreFocus, type MenuPoint } from '@/lib/focus'
 
-/** A button-triggered menu. Rendered at the end of the body so no container can clip it. */
+/**
+ * A menu on a button, or at a point of the window. Rendered at the end of the
+ * body so no container can clip it.
+ */
 const props = withDefaults(
-  defineProps<{ label: string; align?: 'start' | 'end'; width?: number }>(),
+  defineProps<{
+    label: string
+    align?: 'start' | 'end'
+    width?: number
+    /** Opens here, without a button. It then closes when anything under it moves. */
+    from?: MenuPoint
+  }>(),
   {
     align: 'start',
     width: 232,
@@ -14,6 +23,7 @@ const open = defineModel<boolean>('open', { default: false })
 const slots = useSlots()
 /** A menu may hold only menu items. With a form under it, the whole thing is a small dialog. */
 const framed = computed(() => !!slots.footer)
+/** Around the button. Without one it is hidden, so it makes no gap between its neighbours. */
 const anchor = ref<HTMLElement>()
 const panel = ref<HTMLElement>()
 const at = ref({ left: 0, top: 0, max: 400 })
@@ -27,7 +37,20 @@ const fields = () => [
   ) ?? []),
 ]
 
+const holdsFocus = () => !!panel.value?.contains(document.activeElement)
+
+/** The top left corner goes to the point, and the menu to its other side where it does not fit. */
+function placeAt({ x, y }: MenuPoint) {
+  const max = innerHeight - 16
+  // The height of the content leaves out the border.
+  const height = Math.min((panel.value?.scrollHeight ?? 0) + 2, max)
+  const fit = (point: number, size: number, room: number) =>
+    Math.max(8, Math.min(room - size - 8, point + size > room - 8 ? point - size : point))
+  at.value = { left: fit(x, props.width, innerWidth), top: fit(y, height, innerHeight), max }
+}
+
 function place() {
+  if (props.from) return placeAt(props.from)
   const r = anchor.value?.getBoundingClientRect()
   if (!r) return
   const left = props.align === 'end' ? r.right - props.width : r.left
@@ -46,9 +69,21 @@ function outside(event: Event) {
   if (!panel.value?.contains(node) && !anchor.value?.contains(node)) open.value = false
 }
 
-function close(focus = true) {
+function resized() {
+  if (props.from) open.value = false
+  else place()
+}
+
+/** With no button, the focus goes back as the menu closes, whatever closed it. */
+function close() {
   open.value = false
-  if (focus) anchor.value?.querySelector<HTMLElement>('button')?.focus()
+  anchor.value?.querySelector<HTMLElement>('button')?.focus()
+}
+
+function clicked(event: MouseEvent) {
+  // The item may have closed this menu and opened another before the click gets here.
+  if (props.from && event.currentTarget !== panel.value) return
+  if ((event.target as Element).closest('[role^=menuitem]')) close()
 }
 
 function keys(event: KeyboardEvent) {
@@ -90,35 +125,55 @@ function keys(event: KeyboardEvent) {
   event.stopPropagation()
 }
 
+// A new point moves a menu that is open.
 watch(
-  open,
-  async (now) => {
-    if (now) {
-      await nextTick()
-      place()
-      await nextTick()
-      place()
-      items()[0]?.focus()
-      document.addEventListener('pointerdown', outside, true)
-      addEventListener('resize', place)
-    } else stop()
+  [open, () => props.from],
+  async ([now]) => {
+    if (!now) {
+      stop()
+      // Before the redraw, so the menu still has the focus unless it has moved on.
+      if (holdsFocus()) props.from?.focus()
+      return
+    }
+    await nextTick()
+    place()
+    await nextTick()
+    // It can have closed again meanwhile.
+    if (!panel.value) return
+    place()
+    items()[0]?.focus()
+    document.addEventListener('pointerdown', outside, true)
+    addEventListener('resize', resized)
+    if (!props.from) return
+    document.addEventListener('scroll', outside, true)
+    // A click in a message goes to its frame. Only the window losing the focus tells.
+    addEventListener('blur', leave)
   },
   { immediate: true },
 )
 
+function leave() {
+  open.value = false
+}
 function stop() {
   document.removeEventListener('pointerdown', outside, true)
-  removeEventListener('resize', place)
+  document.removeEventListener('scroll', outside, true)
+  removeEventListener('resize', resized)
+  removeEventListener('blur', leave)
 }
 onBeforeUnmount(() => {
   stop()
-  // The button goes with the menu, so the focus cannot go back to it.
-  if (panel.value?.contains(document.activeElement)) void nextTick(() => restoreFocus())
+  if (!holdsFocus()) return
+  // A button goes with the menu, so the focus cannot go back to it.
+  void nextTick(() => {
+    if (isFocusFree()) props.from?.focus()
+    restoreFocus()
+  })
 })
 </script>
 
 <template>
-  <span ref="anchor" class="contents-anchor inline-flex">
+  <span ref="anchor" class="contents-anchor" :class="$slots.trigger ? 'inline-flex' : 'hidden'">
     <slot
       name="trigger"
       :open="open"
@@ -143,7 +198,8 @@ onBeforeUnmount(() => {
           maxHeight: `${at.max}px`,
         }"
         @keydown="keys"
-        @click="($event.target as Element).closest('[role^=menuitem]') && close()"
+        @click="clicked"
+        @contextmenu.prevent.stop
       >
         <template v-if="framed">
           <div role="menu" :aria-label="label">

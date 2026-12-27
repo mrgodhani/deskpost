@@ -1,5 +1,12 @@
 import { onBeforeUpdate, onUpdated } from 'vue'
 
+/** Where a menu opens that has no button of its own, and what gives the focus back after it. */
+export interface MenuPoint {
+  x: number
+  y: number
+  focus: () => void
+}
+
 /** Whether nothing has the focus, as when the control that had it is gone. */
 export const isFocusFree = () => !document.activeElement || document.activeElement === document.body
 
