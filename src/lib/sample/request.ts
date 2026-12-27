@@ -4,7 +4,8 @@ import { FACTS, type ProviderFacts } from './mail'
 /**
  * Writes the request the app would send about a sample message, in the browser. The app does this in
  * crates/ai/src/prompt.rs; the tests hold the two to the same text. This one leaves out what the
- * sample mail never needs: shortening long conversations and unusual addresses.
+ * sample mail never needs: shortening long conversations, unusual addresses, and hiding card numbers
+ * and other details that the app never sends.
  */
 
 const OWNER = 'Sam Okafor'
@@ -104,7 +105,7 @@ export function buildRequest(asked: Asked): Request {
   }[task]
   input += `\n=== EMAIL DATA START ===\n${blocks.map((b) => b.block).join('|\n')}=== EMAIL DATA END ===\n\n${last}`
 
-  const instructions = FACTS.instructions[task][redact ? 'redacted' : 'plain']
+  const instructions = FACTS.instructions[task]
   const standard = task === 'draftReply' ? facts.writingModel : facts.fastModel
   const settings = facts.settings[task].replace(
     `"model": ${JSON.stringify(standard)}`,

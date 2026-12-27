@@ -68,8 +68,8 @@ export interface SampleFacts {
   /** One for each thread, in the same order. */
   sorted: ({ categoryId: string; reason: SortReason } | null)[]
   providers: ProviderFacts[]
-  /** The fixed instructions, with and without the note about hidden details. */
-  instructions: Record<AiTask, { redacted: string; plain: string }>
+  /** The fixed instructions. */
+  instructions: Record<AiTask, string>
   /** Complete requests, which the tests compare with what the sample mailbox shows. */
   requests: SampleRequest[]
 }

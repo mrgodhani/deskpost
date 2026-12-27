@@ -8,6 +8,7 @@ mod http;
 mod price;
 mod prompt;
 mod redact;
+mod sensitive;
 mod wire;
 
 #[cfg(test)]
@@ -144,6 +145,7 @@ pub fn prepare(
     let prompt = prompt::build(context, &mut redactor, now);
     let body = wire::body(provider, model, context.task, &prompt.system, &prompt.input)?;
     let hidden = redactor.hidden(&prompt.input);
+    redactor.finish();
     let payload = format!(
         "INSTRUCTIONS TO THE MODEL\n\n{}\n\nREQUEST AND EMAIL\n\n{}\n\nSETTINGS SENT WITH THE REQUEST\n\n{}\n\nYour {} key is sent too, in a request header.\n",
         prompt.system, prompt.input, body.settings, info.name

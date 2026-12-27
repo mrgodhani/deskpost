@@ -5,6 +5,9 @@ use super::*;
 use crate::prompt::budget;
 use crate::{Prepared, describe, prepare};
 
+/// A detail as it stands in a mail, and the parts that must not be sent.
+const SENSITIVE: [(&str, &[&str]); 1] = [("Card 4111 1111 1111 1111", &["4111", "1111"])];
+
 fn prepared(provider: AiProvider, task: AiTask, redact: bool) -> Prepared {
     prepare(&sample(task), &settings(provider), redact, NOW).unwrap()
 }
@@ -156,7 +159,48 @@ fn without_redaction_the_details_are_sent_and_shown() {
     assert!(input(&prepared).contains("Ana Reyes <ana@reyes.example>"));
     assert!(prepared.preview.payload.contains("020 7946 0958"));
     assert_eq!(prepared.preview.hidden, []);
-    assert!(!prepared.preview.payload.contains("placeholders"));
+}
+
+/// The sample with `detail` in every place that mail or the user can fill.
+fn with_detail(task: AiTask, detail: &str) -> AskContext {
+    let mut context = sample(task);
+    for message in &mut context.thread.messages {
+        message.text = format!("Hello,\n{detail}\nBye");
+        message.subject = format!("About {detail} again");
+        message.from = address(detail, "ana@reyes.example");
+        message.to = vec![address(detail, "sam@okafor.example")];
+        message.cc = message.to.clone();
+        message.attachments = vec![Attachment {
+            id: 3,
+            filename: format!("{detail} scan.pdf"),
+            mime_type: "application/pdf".into(),
+            size: 1,
+            inline: false,
+        }];
+    }
+    context.categories[0].name = detail.into();
+    context.categories[1].description = detail.into();
+    context.instruction = Some(format!("Send them {detail} please"));
+    context.user_name = detail.into();
+    context
+}
+
+#[test]
+fn sensitive_details_never_leave_whatever_the_setting() {
+    for (detail, secrets) in SENSITIVE {
+        for task in TASKS {
+            for contacts in [true, false] {
+                let context = with_detail(task, detail);
+                let settings = settings(AiProvider::Openai);
+                let prepared = prepare(&context, &settings, contacts, NOW).unwrap();
+                let sent = String::from_utf8(prepared.body.clone()).unwrap();
+                for secret in secrets {
+                    assert!(!sent.contains(secret), "{task:?} sends {secret}: {sent}");
+                    assert!(!prepared.preview.payload.contains(secret), "{secret}");
+                }
+            }
+        }
+    }
 }
 
 #[test]

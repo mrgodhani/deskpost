@@ -384,16 +384,10 @@ fn facts(mailbox: &Mailbox) -> Value {
     let instructions: BTreeMap<_, _> = TASKS
         .iter()
         .map(|&task| {
-            let text = |redact| {
-                let context = context(mailbox, 0, task, None);
-                let prepared =
-                    prepare(&context, &settings(AiProvider::Anthropic), redact, NOW).unwrap();
-                parts(&prepared.preview.payload).0.to_owned()
-            };
-            (
-                name(task),
-                json!({ "redacted": text(true), "plain": text(false) }),
-            )
+            let context = context(mailbox, 0, task, None);
+            let prepared = prepare(&context, &settings(AiProvider::Anthropic), true, NOW).unwrap();
+            let instructions = parts(&prepared.preview.payload).0.to_owned();
+            (name(task), instructions)
         })
         .collect();
     json!({
