@@ -1,10 +1,16 @@
 <script setup lang="ts">
 import { CircleAlert, X } from '@lucide/vue'
+import { ref } from 'vue'
+import { onFocusLost, restoreFocus } from '@/lib/focus'
 import { useCompose } from '@/stores/compose'
 import { useUi } from '@/stores/ui'
 
 const ui = useUi()
 const compose = useCompose()
+
+const root = ref<HTMLElement>()
+/** Its buttons go with the toast. A click on them leaves the focus where it was. */
+onFocusLost(() => !!root.value?.contains(document.activeElement), restoreFocus)
 </script>
 
 <!--
@@ -13,6 +19,7 @@ const compose = useCompose()
 -->
 <template>
   <div
+    ref="root"
     class="pointer-events-none fixed left-[calc(var(--sidebar-width)+0.75rem)] z-60 flex w-[min(calc(var(--list-width)-1.5rem),22.25rem)] flex-col gap-2"
     :class="compose.draft && !compose.docked ? 'bottom-20' : 'bottom-4'"
     role="status"
@@ -37,6 +44,7 @@ const compose = useCompose()
         v-if="toast.action"
         type="button"
         class="h-7 rounded-md px-2 font-medium text-accent-ink hover:bg-hover"
+        @mousedown.prevent
         @click="ui.runAction(toast)"
       >
         {{ toast.action.label }}
@@ -45,6 +53,7 @@ const compose = useCompose()
         type="button"
         aria-label="Dismiss"
         class="grid size-7 place-items-center rounded-md text-ink-3 hover:bg-hover hover:text-ink"
+        @mousedown.prevent
         @click="ui.dismiss(toast.id)"
       >
         <X class="size-4" aria-hidden="true" />

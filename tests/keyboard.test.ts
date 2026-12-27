@@ -379,3 +379,28 @@ describe('focus while selecting', () => {
     expect(active()).toBe(row(ids[5]!))
   })
 })
+
+describe('the focus after a message at the bottom', () => {
+  it.each(['Undo', 'Dismiss'])('has a place when %s was pressed with a key', async (name) => {
+    await start()
+    const mail = useMail()
+    await mail.apply({ type: 'archive' }, { ids: [mail.threads[0]!.id] })
+    await settle()
+    const pressed = control(name)
+    ;(pressed.element as HTMLElement).focus()
+    await pressed.trigger('click')
+    await settle()
+    expect(pressed.element.isConnected).toBe(false)
+    expect(document.activeElement).not.toBe(document.body)
+  })
+  // The browser moves the focus when the pointer goes down, unless it is told not to.
+  it.each(['Undo', 'Dismiss'])('stays where it was when %s is clicked', async (name) => {
+    await start()
+    const mail = useMail()
+    await mail.apply({ type: 'archive' }, { ids: [mail.threads[0]!.id] })
+    await settle()
+    const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+    control(name).element.dispatchEvent(down)
+    expect(down.defaultPrevented).toBe(true)
+  })
+})
