@@ -79,14 +79,20 @@ impl Store {
     }
 
     /// Deletes all mail, accounts, settings and logs, and leaves the database
-    /// as it was on first open.
-    pub fn erase_all(&self) -> Result<()> {
+    /// as it was on first open. Notes the names of the secrets that have to go
+    /// too, in the same step: afterwards nothing else here knows them.
+    pub fn erase_all(&self, secrets: &[String]) -> Result<()> {
         let mut connection = self.lock();
         connection.execute_batch("PRAGMA foreign_keys = OFF")?;
-        let erased = erase(&mut connection);
+        let erased = erase(&mut connection, secrets);
         connection.execute_batch("PRAGMA foreign_keys = ON")?;
-        erased?;
-        connection.execute_batch("VACUUM; PRAGMA wal_checkpoint(TRUNCATE);")?;
+        erased
+    }
+
+    /// Makes the file as small as its content, and empties the log.
+    pub fn compact(&self) -> Result<()> {
+        self.lock()
+            .execute_batch("VACUUM; PRAGMA wal_checkpoint(TRUNCATE);")?;
         Ok(())
     }
 
@@ -172,7 +178,7 @@ fn migrate(tx: &Transaction<'_>) -> Result<()> {
     Ok(())
 }
 
-fn erase(connection: &mut Connection) -> Result<()> {
+fn erase(connection: &mut Connection, secrets: &[String]) -> Result<()> {
     let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
     // The search table owns hidden tables, which go with it.
     tx.execute_batch("DROP TRIGGER IF EXISTS messages_unindex; DROP TABLE IF EXISTS message_fts;")?;
@@ -187,6 +193,9 @@ fn erase(connection: &mut Connection) -> Result<()> {
     }
     tx.execute_batch("PRAGMA user_version = 0")?;
     migrate(&tx)?;
+    for name in secrets {
+        settings::note_secret(&tx, name)?;
+    }
     tx.commit()?;
     Ok(())
 }

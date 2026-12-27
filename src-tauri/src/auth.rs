@@ -13,7 +13,7 @@ use sortwren_mail::{
 
 use crate::state::{Core, lock, now, random_id};
 use crate::sync;
-use crate::vault::{ai_key, mail_key};
+use crate::vault::mail_key;
 
 pub const AI_PROVIDERS: [AiProvider; 4] = [
     AiProvider::Openai,
@@ -146,37 +146,6 @@ impl Core {
         lock(&self.states).remove(id);
         lock(&self.previews).retain(|_, request| request.account_id != id);
         Ok(())
-    }
-
-    /// Everything Sortwren keeps on this computer, secrets included. The mail
-    /// goes even if a secret cannot be deleted, and that is then reported.
-    pub async fn erase_all(&self) -> Result<(), AppError> {
-        let accounts = self.store.accounts()?;
-        let mut names: Vec<String> = accounts
-            .iter()
-            .map(|account| mail_key(&account.id))
-            .collect();
-        names.extend(AI_PROVIDERS.map(ai_key));
-        for account in &accounts {
-            sync::stop(self, &account.id);
-        }
-        let mut failed = None;
-        for name in names {
-            if let Err(error) = self.vault.delete(name).await {
-                failed = Some(error);
-            }
-        }
-        self.store.erase_all()?;
-        lock(&self.states).clear();
-        lock(&self.previews).clear();
-        lock(&self.remote_allowed).clear();
-        match failed {
-            None => Ok(()),
-            Some(_) => Err(AppError::new(
-                "erase_incomplete",
-                "Your mail and settings were erased, but a saved password or key could not be removed. Delete the entries named app.sortwren.desktop in your system's credential store.",
-            )),
-        }
     }
 }
 

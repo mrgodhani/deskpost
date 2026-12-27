@@ -11,6 +11,7 @@ use sortwren_core::model::{AppError, ThreadQuery, View};
 use sortwren_core::{DatabaseFile, FileKey, Store};
 use tokio::sync::OnceCell;
 
+use crate::erasing;
 use crate::state::{Core, Event, no_randomness, now};
 use crate::vault::{Vault, advice, database_key};
 
@@ -102,14 +103,19 @@ pub async fn open(path: &Path, vault: &Vault) -> Result<Store, AppError> {
             .map_err(|error| damaged(error, "Sortwren cannot read the file."))?,
         DatabaseFile::Missing => with_new_key(path, vault, Store::create).await?,
     };
-    on_disk(move || {
+    let store = on_disk(move || {
         // A message cut off by the last exit is shown as failed, never sent twice.
         store.recover_outbox()?;
         read_first(&store)?;
         Ok(store)
     })
     .await
-    .map_err(unreadable)
+    .map_err(unreadable)?;
+    // The user was told when it happened. The mailbox can be used meanwhile.
+    if let Err(error) = erasing::finish(&store, vault).await {
+        eprintln!("{}", error.message);
+    }
+    Ok(store)
 }
 
 /// Reads what the window shows first. If that part of the file is damaged, the
@@ -139,7 +145,11 @@ pub fn first_page() -> ThreadQuery {
 
 /// Makes a file with a new key. If that fails, the key goes again, unless the
 /// file at `path` already needs it.
-async fn with_new_key(path: &Path, vault: &Vault, make: MakeStore) -> Result<Store, AppError> {
+pub async fn with_new_key<T: Send + 'static>(
+    path: &Path,
+    vault: &Vault,
+    make: impl FnOnce(&Path, &FileKey) -> Result<T, AppError> + Send + 'static,
+) -> Result<T, AppError> {
     let key = new_key(vault).await?;
     let made = on_disk_with(path, key.clone(), make).await;
     if made.is_err() {
@@ -153,6 +163,8 @@ async fn with_new_key(path: &Path, vault: &Vault, make: MakeStore) -> Result<Sto
     made
 }
 
+/// A cut-off right after this leaves a key that opens nothing. The other order
+/// could leave a file that nothing opens.
 async fn new_key(vault: &Vault) -> Result<FileKey, AppError> {
     let (mut id, mut bytes) = ([0; 16], [0; 32]);
     getrandom::fill(&mut id).map_err(no_randomness)?;
@@ -186,15 +198,17 @@ async fn clear_leftovers(path: &Path, vault: &Vault) {
     }
 }
 
-type MakeStore = fn(&Path, &FileKey) -> Result<Store, AppError>;
-
-async fn on_disk_with(path: &Path, key: FileKey, work: MakeStore) -> Result<Store, AppError> {
+async fn on_disk_with<T: Send + 'static>(
+    path: &Path,
+    key: FileKey,
+    work: impl FnOnce(&Path, &FileKey) -> Result<T, AppError> + Send + 'static,
+) -> Result<T, AppError> {
     let path: PathBuf = path.to_owned();
     on_disk(move || work(&path, &key)).await
 }
 
 /// Encrypting can take a while, so it runs on a thread made for that.
-async fn on_disk<T: Send + 'static>(
+pub async fn on_disk<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, AppError> + Send + 'static,
 ) -> Result<T, AppError> {
     tauri::async_runtime::spawn_blocking(work)

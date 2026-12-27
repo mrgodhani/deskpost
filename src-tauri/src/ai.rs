@@ -89,7 +89,9 @@ impl Core {
         if old.is_none_or(|old| old.0 != key.0) {
             self.withdraw_confirmation(provider)?;
         }
-        self.vault.set(ai_key(provider), key).await
+        self.vault.set(ai_key(provider), key).await?;
+        // An erasure that is not complete would otherwise delete this one.
+        self.store.secret_done(&ai_key(provider))
     }
 
     /// The user confirmed the conditions for one key. Another may be from an

@@ -259,3 +259,67 @@ fn a_copy_that_lacks_a_row_is_noticed() {
         .unwrap();
     assert!(!same());
 }
+
+#[test]
+fn another_key_takes_over_while_the_database_is_open() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("mail.db");
+    drop(fill(&path));
+    let store = Store::encrypt(&path, &file_key(3)).unwrap();
+    ingest_one(&store, mail(3, "anna@client.example", "Only in the log"));
+    let before = store.read(|c| Ok(everything(c))).unwrap();
+    let old = freeze(folder.path());
+    let frozen = RefCell::new(Vec::new());
+    let sharer = store.clone();
+    store
+        .move_to(&file_key(4), &|step| {
+            frozen.borrow_mut().push((step, freeze(folder.path())));
+        })
+        .unwrap();
+
+    // Whoever had the database before goes on with the new file.
+    assert_eq!(sharer.read(|c| Ok(everything(c))).unwrap(), before);
+    ingest_one(&sharer, mail(4, "anna@client.example", "Written after it"));
+    assert_eq!(search(&store, "written").len(), 1);
+    assert_eq!(sharer.path().unwrap().file_name(), path.file_name());
+    drop((store, sharer));
+    assert_eq!(names(folder.path()), ["mail.db"]);
+    assert!(Store::open(&path, &file_key(3)).is_err());
+    Store::open(&path, &file_key(4)).unwrap();
+    // The old key still opens an old copy, so it has to be deleted.
+    Store::open(&old.path().join("mail.db"), &file_key(3)).unwrap();
+
+    let frozen = frozen.into_inner();
+    assert_eq!(frozen.len(), 5);
+    for (step, folder) in frozen {
+        let path = folder.path().join("mail.db");
+        let id = match DatabaseFile::at(&path).unwrap() {
+            DatabaseFile::Encrypted(id) => id,
+            other => panic!("{step:?}: {other:?}"),
+        };
+        let key = if step < Step::InPlace { 3 } else { 4 };
+        assert_eq!(id, file_key(key).id(), "{step:?}");
+        let store = Store::open(&path, &file_key(key)).unwrap();
+        assert_eq!(store.read(|c| Ok(everything(c))).unwrap(), before);
+    }
+}
+
+#[test]
+fn a_change_of_keys_that_fails_changes_nothing() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("mail.db");
+    let store = Store::create(&path, &file_key(3)).unwrap();
+    add_account(&store, "a", ME, MailProvider::Custom);
+    // Something is in the way of the new file.
+    let new = Store::unfinished(&path);
+    std::fs::create_dir_all(new.join("full")).unwrap();
+    assert!(store.change_key(&file_key(4)).is_err());
+    assert_eq!(store.accounts().unwrap().len(), 1);
+    add_account(&store, "b", "b@x.example", MailProvider::Custom);
+    std::fs::remove_dir_all(new).unwrap();
+    store.change_key(&file_key(4)).unwrap();
+    assert_eq!(store.accounts().unwrap().len(), 2);
+
+    let nowhere = Store::open_in_memory().unwrap();
+    assert!(nowhere.path().is_none() && nowhere.change_key(&file_key(4)).is_err());
+}
