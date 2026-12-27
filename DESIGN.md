@@ -521,7 +521,7 @@ Sections are a heading, a short note and rows divided by hairlines. A row has it
 
 Empty and failed areas show a centred line at weight 500, one sentence in third ink, and usually a secondary button 16px below that offers the next step. Loading areas show still grey bars in `active` and `hover` with 4px corners, shaped like the content to come.
 
-If the mail cannot be opened, one screen fills the window. Its text is longer, so it is a left-aligned column of at most 448px in the middle: a title, what happened in second ink, the path of a damaged file on Tray, and the buttons. "Start over" stands next to "Try again" only when trying again cannot help, and asks first. Opening itself shows nothing for the first second, and then "Opening your mail".
+If the mail cannot be opened, one screen fills the window. Its text is longer, so it is a left-aligned column of at most 448px in the middle: a title, what happened in second ink, the path of a damaged file on Tray, and the buttons. "Start over" stands next to "Try again" only when the key is missing or the file is damaged, and asks first. Opening itself shows nothing for the first second, and then "Opening your mail".
 
 ### Request review
 
