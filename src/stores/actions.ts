@@ -18,7 +18,9 @@ export const useActions = defineStore('actions', () => {
 
   const bulk = computed(() => mail.checked.size > 0)
   /** Nothing is done to a selection that cannot be seen, such as after a failed refresh. */
-  const ready = computed(() => !bulk.value || (!mail.listError && mail.threads.length > 0))
+  const ready = computed(
+    () => !bulk.value || (!mail.listError && !(mail.loading && !mail.threads.length)),
+  )
 
   /** What these conversations are, taken together, and so what to offer for them. */
   function offer(ids: number[]) {

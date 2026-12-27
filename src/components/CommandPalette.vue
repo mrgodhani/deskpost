@@ -58,6 +58,11 @@ const entries = computed<Entry[]>(() => {
   return hits
 })
 watch(text, () => (at.value = 0))
+// What it offered was for the selection. It must not go to the open conversation instead.
+watch(
+  () => actions.bulk,
+  (now) => now || (ui.palette = false),
+)
 watch(at, async () => {
   await nextTick()
   list.value?.querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' })

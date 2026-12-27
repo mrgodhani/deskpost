@@ -60,6 +60,8 @@ export const useMail = defineStore('mail', () => {
   const forGood = shallowRef<number[]>([])
   let listRun = 0
   let detailRun = 0
+  /** What was read by opening it in the Unread list. */
+  const opened = new Set<number>()
   /** The open conversation, once an action took it out of the current list. */
   let taken: number | null = null
   /** Rows that a refresh has to load at least, so that Undo finds all it selects. */
@@ -69,6 +71,10 @@ export const useMail = defineStore('mail', () => {
   const openIndex = computed(() => threads.value.findIndex((t) => t.id === openId.value))
   const targets = computed(() =>
     checked.value.size ? [...checked.value] : openId.value !== null ? [openId.value] : [],
+  )
+  /** Whether all that is shown is selected. */
+  const allChecked = computed(
+    () => threads.value.length > 0 && threads.value.every((t) => checked.value.has(t.id)),
   )
   const listPlace = computed(() => place.value !== 'drafts' && place.value !== 'scheduled')
 
@@ -98,18 +104,23 @@ export const useMail = defineStore('mail', () => {
     counts.value = await useBackend().counts(accountId.value)
   }
 
+  /** Rows that stay in the Unread list though they have been read. */
+  const stays = (id: number) => id === openId.value || (opened.has(id) && checked.value.has(id))
+
   /**
    * Opening a conversation marks it as read. In the Unread list it keeps its
-   * place until the person leaves it, so that next and previous still work.
+   * place until the person leaves it, so that next and previous still work, and
+   * a selected one until it is let go, so that reading does not undo selecting.
    */
-  function withOpen(items: ThreadSummary[]) {
-    const at = openIndex.value
-    const row = threads.value[at]
-    if (!unreadOnly.value || !row || row.id === taken || items.some((t) => t.id === row.id))
-      return items
-    const following = new Set(threads.value.slice(at + 1).map((t) => t.id))
-    const before = items.findIndex((t) => following.has(t.id))
-    return items.toSpliced(before < 0 ? items.length : before, 0, { ...row, unread: false })
+  function withRead(items: ThreadSummary[]) {
+    if (!unreadOnly.value) return items
+    const shown = new Set(items.map((t) => t.id))
+    return threads.value.reduce((all, row, at) => {
+      if (shown.has(row.id) || row.id === taken || !stays(row.id)) return all
+      const following = new Set(threads.value.slice(at + 1).map((t) => t.id))
+      const before = all.findIndex((t) => following.has(t.id))
+      return all.toSpliced(before < 0 ? all.length : before, 0, { ...row, unread: false })
+    }, items)
   }
 
   /** `keep` refreshes in place without a loading state or losing the scroll position. */
@@ -119,12 +130,12 @@ export const useMail = defineStore('mail', () => {
     if (!keep) {
       loading.value = true
       threads.value = []
+      listError.value = null
     }
-    listError.value = null
     try {
       // Read each time: more rows can be loaded while this waits.
       const wanted = () => Math.max(PAGE, keep ? Math.max(threads.value.length, least) : 0)
-      const missing = (id: number) => !found.has(id) && !(unreadOnly.value && id === openId.value)
+      const missing = (id: number) => !found.has(id) && !(unreadOnly.value && stays(id))
       const found = new Map<number, ThreadSummary>()
       let next: string | null = null
       // New mail pushes the last rows down, so a selected one can be a page further.
@@ -139,9 +150,10 @@ export const useMail = defineStore('mail', () => {
         next &&
         (found.size < wanted() || ([...checked.value].some(missing) && further-- > 0))
       )
-      const items = keep ? withOpen([...found.values()]) : [...found.values()]
+      const items = keep ? withRead([...found.values()]) : [...found.values()]
       const shown = new Set(items.map((t) => t.id))
       threads.value = items
+      listError.value = null
       cursor.value = next
       checked.value = new Set([...checked.value].filter((id) => shown.has(id)))
       least = 0
@@ -151,6 +163,12 @@ export const useMail = defineStore('mail', () => {
     } finally {
       if (run === listRun) loading.value = false
     }
+  }
+
+  /** Loads a list that failed again. What is selected in it stays, however far down. */
+  function retry() {
+    loading.value = true
+    return loadThreads(true)
   }
 
   async function loadMore() {
@@ -209,6 +227,7 @@ export const useMail = defineStore('mail', () => {
     search.value = ''
     close()
     checked.value = new Set()
+    opened.clear()
     ui.screen = 'mail'
     void loadThreads()
     void loadCounts().catch(ui.reportError)
@@ -219,6 +238,7 @@ export const useMail = defineStore('mail', () => {
     if (patch.unread !== undefined) unreadOnly.value = patch.unread
     if (patch.search !== undefined) search.value = patch.search
     checked.value = new Set()
+    opened.clear()
     void loadThreads()
   }
 
@@ -246,12 +266,16 @@ export const useMail = defineStore('mail', () => {
     openId.value = id
     await loadDetail(id)
     const summary = threads.value.find((t) => t.id === id)
-    if (summary?.unread && openId.value === id)
-      await apply({ type: 'markRead' }, { ids: [id], quiet: true })
+    if (!summary?.unread || openId.value !== id) return
+    if (unreadOnly.value) opened.add(id)
+    await apply({ type: 'markRead' }, { ids: [id], quiet: true })
   }
 
   function close() {
-    if (unreadOnly.value) threads.value = threads.value.filter((t) => t.unread)
+    if (unreadOnly.value)
+      threads.value = threads.value.filter(
+        (t) => t.unread || (opened.has(t.id) && checked.value.has(t.id)),
+      )
     openId.value = null
     detail.value = null
     detailError.value = null
@@ -274,10 +298,9 @@ export const useMail = defineStore('mail', () => {
   }
 
   function toggleAll() {
-    checked.value =
-      checked.value.size === threads.value.length
-        ? new Set()
-        : new Set(threads.value.map((t) => t.id))
+    checked.value = allChecked.value
+      ? new Set()
+      : new Set([...checked.value, ...threads.value.map((t) => t.id)])
   }
 
   function describe(action: ThreadAction, n: number): string {
@@ -308,7 +331,7 @@ export const useMail = defineStore('mail', () => {
     if (!ids.length) return
     const leaving = LEAVES.has(action.type) && place.value !== 'favourites' && !search.value
     const wasOpen = openId.value !== null && ids.includes(openId.value)
-    const opened = openId.value
+    const reading = openId.value
     // Settled before anything waits: a refresh can drop the selection meanwhile.
     const selecting = checked.value.size > 0
     const before = {
@@ -319,6 +342,9 @@ export const useMail = defineStore('mail', () => {
     const removes =
       LEAVES.has(action.type) || (action.type === 'unfavourite' && place.value === 'favourites')
     if (wasOpen && removes) taken = openId.value
+    // Marked as read on purpose, or taken away, it no longer keeps its place.
+    const released = !options.quiet && (removes || action.type === 'markRead')
+    const kept = released ? ids.filter((id) => opened.delete(id)) : []
     // Move on to the next conversation, as people clearing an inbox expect.
     // While selecting they are not reading, so nothing is opened for them.
     const acted = new Set(ids)
@@ -331,7 +357,7 @@ export const useMail = defineStore('mail', () => {
         const here = listed() === before.list
         if (here) threads.value = threads.value.filter(stay)
         checked.value = new Set([...checked.value].filter((id) => !acted.has(id)))
-        if (wasOpen && openId.value === opened) {
+        if (wasOpen && openId.value === reading) {
           if (here && after && !selecting) void open(after.id)
           else close()
         }
@@ -347,6 +373,7 @@ export const useMail = defineStore('mail', () => {
       await refresh()
     } catch (error) {
       taken = null
+      kept.forEach((id) => opened.add(id))
       ui.reportError(error)
       await refresh()
     }
@@ -440,11 +467,13 @@ export const useMail = defineStore('mail', () => {
     categoryById,
     openIndex,
     targets,
+    allChecked,
     listPlace,
     loadBasics,
     loadCounts,
     loadThreads,
     loadMore,
+    retry,
     refresh,
     changed,
     go,

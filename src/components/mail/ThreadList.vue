@@ -232,7 +232,7 @@ defineExpose({
       <div v-if="mail.listError" class="px-6 py-14 text-center">
         <p class="font-medium">The list could not be loaded</p>
         <p class="mt-1 text-ink-3">{{ mail.listError }}</p>
-        <Btn class="mt-4" @click="mail.loadThreads()">Try again</Btn>
+        <Btn class="mt-4" :loading="mail.loading" @click="mail.retry()">Try again</Btn>
       </div>
       <div v-else-if="mail.loading && !mail.threads.length" aria-hidden="true">
         <div v-for="i in 8" :key="i" class="flex flex-col gap-2 border-b border-line px-9 py-3.5">

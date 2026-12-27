@@ -1,13 +1,19 @@
 <script setup lang="ts">
 import { X } from '@lucide/vue'
-import { computed, ref, useId } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 import { useBackend } from '@/lib/api'
 import { parseAddresses, personName } from '@/lib/format'
 import type { Address } from '@/lib/types'
 
-defineProps<{ label: string }>()
+const props = defineProps<{
+  label: string
+  /** What was typed but is no address yet, when the message moves to another window. */
+  typed?: string
+}>()
+const emit = defineEmits<{ typed: [text: string] }>()
 const model = defineModel<Address[]>({ required: true })
-const text = ref('')
+const text = ref(props.typed ?? '')
+watch(text, (now) => emit('typed', now), { flush: 'sync' })
 const error = ref('')
 const found = ref<Address[]>([])
 const at = ref(-1)

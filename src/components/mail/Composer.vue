@@ -29,7 +29,10 @@ const to = ref<InstanceType<typeof AddressField>>()
 const cc = ref<InstanceType<typeof AddressField>>()
 const bcc = ref<InstanceType<typeof AddressField>>()
 const body = ref<HTMLTextAreaElement>()
-const more = ref(!!(compose.draft?.cc.length || compose.draft?.bcc.length))
+const more = ref(
+  !!(compose.draft?.cc.length || compose.draft?.bcc.length) ||
+    !!(compose.typed.cc || compose.typed.bcc),
+)
 const warning = ref('')
 const writing = ref(false)
 /** A docked reply keeps sender and subject folded away so the original stays in view. */
@@ -178,7 +181,13 @@ function keys(e: KeyboardEvent) {
           </option>
         </select>
       </div>
-      <AddressField ref="to" v-model="draft.to" label="To">
+      <AddressField
+        ref="to"
+        v-model="draft.to"
+        :typed="compose.typed.to"
+        @typed="compose.typed.to = $event"
+        label="To"
+      >
         <button
           v-if="docked && !full"
           type="button"
@@ -197,8 +206,20 @@ function keys(e: KeyboardEvent) {
         </button>
       </AddressField>
       <template v-if="more">
-        <AddressField ref="cc" v-model="draft.cc" label="Cc" />
-        <AddressField ref="bcc" v-model="draft.bcc" label="Bcc" />
+        <AddressField
+          ref="cc"
+          v-model="draft.cc"
+          :typed="compose.typed.cc"
+          @typed="compose.typed.cc = $event"
+          label="Cc"
+        />
+        <AddressField
+          ref="bcc"
+          v-model="draft.bcc"
+          :typed="compose.typed.bcc"
+          @typed="compose.typed.bcc = $event"
+          label="Bcc"
+        />
       </template>
       <div
         v-if="!docked || full"
