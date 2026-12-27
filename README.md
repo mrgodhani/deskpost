@@ -10,7 +10,7 @@ It is in early development and has not been released.
 - pnpm 12
 - Rust 1.98 or later
 - The [Tauri 2 system packages](https://v2.tauri.app/start/prerequisites/) for your platform
-- On Windows x64, [NASM](https://www.nasm.us/) on your `PATH`, or `AWS_LC_SYS_PREBUILT_NASM=1` in your environment
+- On Windows, [NASM](https://www.nasm.us/) and [Strawberry Perl](https://strawberryperl.com/) on your `PATH`. On Linux, Perl with its core modules, and `make`. They are needed to build OpenSSL
 
 The app needs macOS 13.3 or later, Windows with the WebView2 runtime, or Linux with WebKitGTK 4.1 and a Secret Service such as GNOME Keyring or KWallet.
 
