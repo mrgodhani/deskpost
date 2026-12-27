@@ -24,7 +24,7 @@ use crate::error::{Result, damaged};
 use crate::model::{AppError, FolderRole, Millis};
 
 pub use content::UnsubscribeTarget;
-pub use encryption::{DatabaseFile, FileId, FileKey};
+pub use encryption::{DatabaseFile, FileId, FileKey, Remains};
 pub use ingest::IngestReport;
 pub use reading::{Part, Reading};
 pub use writing::ReplyContext;
