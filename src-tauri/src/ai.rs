@@ -2,7 +2,9 @@
 //! and sent once. Automatic sorting is the one exception, and needs its own
 //! opt-in for each account.
 
-use sortwren_ai::{AiOutcome, AskContext, Prepared, describe, prepare, run, validate_key};
+use sortwren_ai::{
+    AiOutcome, AskContext, Prepared, describe, lets_someone_in, prepare, run, validate_key,
+};
 use sortwren_core::model::{
     AiAsk, AiLogEntry, AiPreview, AiProvider, AiProviderSettings, AiProviderState, AiResult,
     AiTask, AppError, CheckResult, Secret, ThreadDetail, ThreadId,
@@ -308,6 +310,9 @@ impl Core {
                 return Ok(());
             }
             let thread = self.store.thread(*thread_id)?;
+            if lets_someone_in(&thread) {
+                continue;
+            }
             let subject = thread.summary.subject.clone();
             let context = self.context(AiTask::Categorize, thread, None)?;
             let prepared = match prepare(
