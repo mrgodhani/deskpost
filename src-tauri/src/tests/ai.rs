@@ -40,6 +40,20 @@ async fn needs_a_key_of_your_own() {
 }
 
 #[tokio::test]
+async fn the_state_of_a_provider_shows_no_part_of_its_key() {
+    let (app, _) = with_key(AiProvider::Openai).await;
+    let states = app.core.ai_states().await.unwrap();
+    assert!(states.iter().any(|state| state.has_key && state.ready));
+    // What the interface receives. Not even the end of the key belongs in it.
+    let sent = serde_json::to_string(&states).unwrap();
+    let key = "sk-0123456789abcdef";
+    for part in key.as_bytes().windows(4) {
+        let part = std::str::from_utf8(part).unwrap();
+        assert!(!sent.contains(part), "{part} is part of the key");
+    }
+}
+
+#[tokio::test]
 async fn preparing_shows_the_request_and_sends_nothing() {
     let (app, thread) = with_key(AiProvider::Anthropic).await;
     let preview = app.core.prepare_ai(ask(thread, None)).await.unwrap();

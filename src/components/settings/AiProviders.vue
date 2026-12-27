@@ -28,11 +28,7 @@ const optIn = ref<{ id: string; email: string; provider: AiProvider; name: strin
 onMounted(() => ai.load().catch(ui.reportError))
 
 const label = (p: AiProviderState) =>
-  p.ready
-    ? `Ready, key ends in ${p.keyHint}`
-    : p.hasKey
-      ? (p.blockedReason ?? 'Not ready')
-      : 'No key'
+  p.ready ? 'Ready' : p.hasKey ? (p.blockedReason ?? 'Not ready') : 'No key'
 const usable = computed(() => ai.active !== null)
 /** Known without the credential store, so that who gets the mail is always named. */
 const NAMES: Record<AiProvider, string> = {
@@ -169,7 +165,7 @@ const visit = (url: string) => void useBackend().openExternal(url).catch(ui.repo
                 autocomplete="off"
                 spellcheck="false"
                 :aria-invalid="!!problem[p.settings.provider]"
-                :placeholder="p.hasKey ? `Saved, ends in ${p.keyHint}` : 'Paste your key'"
+                :placeholder="p.hasKey ? 'Paste a new key' : 'Paste your key'"
               />
             </div>
             <Btn

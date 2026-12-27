@@ -109,6 +109,14 @@ describe('AI consent', () => {
     expect(useCompose().draft!.body).toContain('Important')
     expect(useAi().stage.name).toBe('done')
   })
+  it('shows no part of a saved key', async () => {
+    await start()
+    await addKey('OpenAI', 'test-key-wxyz9876')
+    expect(text()).toContain('Ready')
+    const shown = text() + control('Replace API key').attributes('placeholder')
+    expect(shown).not.toContain('9876')
+    expect(JSON.stringify(useAi().providers)).not.toContain('9876')
+  })
   it('asks about billing again for another Gemini key', async () => {
     await start()
     await addKey('Google Gemini')
