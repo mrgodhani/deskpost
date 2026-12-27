@@ -55,7 +55,7 @@ fn synthetic(uid: u32) -> IncomingMessage {
         .join(" ");
     message.html = Some(format!("<p>{}</p>", message.text));
     message.seen = !uid.is_multiple_of(5);
-    message.date = NOW - Millis::from(MESSAGES - uid) * MINUTE;
+    message.date = NOW - (Millis::from(MESSAGES) - Millis::from(uid)) * MINUTE;
     if uid.is_multiple_of(4) {
         message.references = vec![format!("<m{}@mail.example>", uid - 1)];
     }
