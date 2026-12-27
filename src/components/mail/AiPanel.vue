@@ -130,11 +130,11 @@ async function accept(categoryId: string) {
           <dt>Contains</dt>
           <dd>
             {{ plural(preview.messageCount, 'message') }}, {{ plural(preview.wordCount, 'word') }},
-            no attachments
+            no attachment contents
           </dd>
           <dt>Removed first</dt>
           <dd>{{ removed }}</dd>
-          <dt>Estimated input cost</dt>
+          <dt>Estimated cost</dt>
           <dd>{{ cost(preview.estimatedCostUsd) }}</dd>
           <dt>Kept by provider</dt>
           <dd>{{ preview.retention }}</dd>

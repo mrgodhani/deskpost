@@ -52,7 +52,9 @@ The combination is the claim. Its parts are not unique, so never write "the only
 
 Deferred, and to be stated plainly: calendar, mobile. Snoozed and scheduled mail is handled only while the app is running, or when it next opens.
 
-Undecided: pricing, licence, distribution outside the Microsoft Store, OAuth app registrations with Google and Microsoft (the user must own these).
+Decided on 27 December 2026: free and open source under the MIT licence, published by Meet Godhani, with GitHub issues as the public contact.
+
+Undecided: distribution outside the Microsoft Store, OAuth app registrations with Google and Microsoft (the user must own these).
 
 ## Brand Commitments
 
