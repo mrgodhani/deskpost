@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed, ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import { useBackend } from '@/lib/api'
 import { plural } from '@/lib/format'
 import type {
@@ -55,6 +55,8 @@ export const useMail = defineStore('mail', () => {
   const checked = ref<Set<number>>(new Set())
   /** The row last selected or let go. */
   const lastToggled = ref<number | null>(null)
+  /** Where a range starts: the same row, until it leaves the list or the selection is let go. */
+  let start: number | null = null
   /**
    * What the "Delete for good" dialog asks about. Fixed when it opens: mail that
    * leaves Trash or Junk drops out, and nothing ever takes its place.
@@ -79,6 +81,15 @@ export const useMail = defineStore('mail', () => {
     () => threads.value.length > 0 && threads.value.every((t) => checked.value.has(t.id)),
   )
   const listPlace = computed(() => place.value !== 'drafts' && place.value !== 'scheduled')
+
+  // At once, so that what is selected next sets a new one.
+  watch(
+    [() => checked.value.size, threads],
+    ([n, rows], [before]) => {
+      if ((before && !n) || !rows.some((t) => t.id === start)) start = null
+    },
+    { flush: 'sync' },
+  )
 
   const query = (from: string | null, limit = PAGE) => ({
     view: place.value as View,
@@ -297,13 +308,35 @@ export const useMail = defineStore('mail', () => {
     const next = new Set(checked.value)
     if (!next.delete(id)) next.add(id)
     checked.value = next
-    lastToggled.value = id
+    lastToggled.value = start = id
   }
 
+  /** Selects these too. A range goes on from the last of them. */
+  function check(ids: number[]) {
+    checked.value = new Set([...checked.value, ...ids])
+    lastToggled.value = start = ids.at(-1) ?? start
+  }
+
+  /**
+   * Selects every row from the start to this one. Without a start it goes from
+   * the open row, or else from the one that had the focus.
+   */
+  function checkTo(id: number, focused: number | null) {
+    const rows = threads.value.map((t) => t.id)
+    const to = rows.indexOf(id)
+    const from = [start, openId.value, focused]
+      .map((row) => (row === null ? -1 : rows.indexOf(row)))
+      .find((at) => at >= 0)
+    if (from === undefined) return check([id])
+    check([...rows.slice(Math.min(from, to), Math.max(from, to) + 1), id])
+  }
+
+  const checkAll = () =>
+    void (checked.value = new Set([...checked.value, ...threads.value.map((t) => t.id)]))
+
   function toggleAll() {
-    checked.value = allChecked.value
-      ? new Set()
-      : new Set([...checked.value, ...threads.value.map((t) => t.id)])
+    if (allChecked.value) checked.value = new Set()
+    else checkAll()
   }
 
   function describe(action: ThreadAction, n: number): string {
@@ -486,6 +519,9 @@ export const useMail = defineStore('mail', () => {
     close,
     step,
     toggle,
+    check,
+    checkTo,
+    checkAll,
     toggleAll,
     apply,
     askForGood,

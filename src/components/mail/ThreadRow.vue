@@ -19,7 +19,7 @@ const props = defineProps<{
   /** A menu is open for it. */
   menu?: boolean
 }>()
-const emit = defineEmits<{ open: []; toggle: [] }>()
+const emit = defineEmits<{ open: []; toggle: []; range: [] }>()
 
 /** While selecting, violet means selected, and the open row is neutral. */
 const violet = computed(() => props.checked || (props.open && !props.selecting))
@@ -29,7 +29,8 @@ function click(event: MouseEvent, tick = event.metaKey || event.ctrlKey) {
   if (isMac && event.ctrlKey) return
   // WebKit does not give the focus to a button that is clicked.
   ;(event.currentTarget as HTMLElement).focus()
-  if (tick) emit('toggle')
+  if (event.shiftKey) emit('range')
+  else if (tick) emit('toggle')
   else emit('open')
 }
 

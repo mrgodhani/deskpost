@@ -128,9 +128,10 @@ const run: Record<CommandId, () => unknown> = {
   next: () => (picking.value ? list.value?.move(1) : mail.step(1)),
   previous: () => (picking.value ? list.value?.move(-1) : mail.step(-1)),
   select: () => {
-    const id = (picking.value ? list.value?.focusedId() : null) ?? mail.openId
+    const id = list.value?.focusedId() ?? mail.openId
     if (id !== null) mail.toggle(id)
   },
+  selectAll: () => mail.checkAll(),
   search: () => {
     if (!mail.listPlace) mail.go('inbox')
     // The field is in the header, which gives way to the selection and, in one
@@ -155,6 +156,12 @@ const run: Record<CommandId, () => unknown> = {
   shortcuts: () => (ui.shortcuts = true),
 }
 const execute = (id: CommandId) => void (actions.can(id) && run[id]())
+/** The palette goes first, so that the command finds the focus where it was before. */
+async function choose(id: CommandId) {
+  ui.palette = false
+  await nextTick()
+  execute(id)
+}
 const read = createKeyReader(
   execute,
   () =>
@@ -165,6 +172,8 @@ const read = createKeyReader(
     !!document.querySelector('dialog[open]') ||
     ui.screen === 'settings',
   () => settings.values.singleKeyShortcuts,
+  // In a field or a message, this key selects the text.
+  (id) => id !== 'selectAll' || !!list.value?.hasFocus(),
 )
 
 function onKey(event: KeyboardEvent) {
@@ -252,7 +261,7 @@ onBeforeUnmount(() => {
       <Drawer v-if="ui.drawer && panes.layout !== 'three'" />
       <Composer v-if="compose.draft && !compose.docked" />
       <DeleteForever />
-      <CommandPalette v-if="ui.palette" @run="(id) => nextTick(() => execute(id))" />
+      <CommandPalette v-if="ui.palette" @run="choose" />
       <Modal
         v-if="ui.shortcuts"
         title="Keyboard shortcuts"

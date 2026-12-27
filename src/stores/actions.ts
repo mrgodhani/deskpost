@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import type { CommandId } from '@/lib/commands'
 import { useCompose } from './compose'
 import { useMail } from './mail'
@@ -17,6 +17,8 @@ export const useActions = defineStore('actions', () => {
   const ui = useUi()
 
   const bulk = computed(() => mail.checked.size > 0)
+  /** The row with the focus, also while a dialog has it and will give it back. */
+  const focusedRow = ref<number | null>(null)
   /** Nothing is done to a selection that cannot be seen, such as after a failed refresh. */
   const ready = computed(
     () => !bulk.value || (!mail.listError && !(mail.loading && !mail.threads.length)),
@@ -69,7 +71,13 @@ export const useActions = defineStore('actions', () => {
       case 'categorize':
         return any
       case 'select':
-        return mail.openId !== null || (bulk.value && panes.layout === 'one')
+        return (
+          mail.openId !== null ||
+          (bulk.value && panes.layout === 'one') ||
+          mail.threads.some((t) => t.id === focusedRow.value)
+        )
+      case 'selectAll':
+        return mail.listPlace && mail.threads.length > 0 && !mail.listError
       case 'undo':
         return ui.lastUndo !== null
       default:
@@ -79,6 +87,7 @@ export const useActions = defineStore('actions', () => {
 
   return {
     bulk,
+    focusedRow,
     ready,
     offer,
     favourite,
