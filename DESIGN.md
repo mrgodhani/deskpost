@@ -404,7 +404,7 @@ Plain, compact and predictable: 32px tall with 6px corners, 12px sides, a 14px l
 - **Loading:** a spinning icon joins the label and the button stops taking input. Where the wait is long, the label also says what is happening ("Checking the connection").
 - **Disabled:** 55% opacity, no pointer events.
 - **Focus:** a 2px `accent-ink` outline, 1px away. This is the default for everything focusable. Fields, list rows and menu items adjust it as noted below. The borderless inputs in the composer and command palette show the caret, and the ruled line under them turns `accent-ink`.
-- **High contrast:** in the system's forced colours mode, backgrounds that carry state (selected row, current item, pressed segment, switch) are redrawn in `Highlight`. The open row while others are selected has a `Highlight` bar at its left edge instead, so that the two differ. Give any new state the same, in `src/styles.css`.
+- **High contrast:** in the system's forced colours mode, backgrounds that carry state (selected row, current item, pressed segment, switch) are redrawn in `Highlight`. The open row while others are selected has a `Highlight` bar at its left edge instead, and a row that a menu is open for has a dashed edge, so that the three differ. Give any new state the same, in `src/styles.css`.
 
 ### Icon buttons and the action toolbar
 
@@ -468,6 +468,7 @@ Three lines in a fixed 83px: sender and time, subject, then preview and category
 - **Open:** Violet Wash across the full width of the row. While others are selected it is the neutral `active` fill, so that violet means selected and nothing else.
 - **Selected:** Violet Wash and a ticked checkbox.
 - **Focus:** the ring is drawn 2px inside the row so its neighbours do not hide it.
+- **Menu:** a right click, the Menu key or Shift+F10 opens a menu for the row, without opening the conversation, marking it as read or selecting it. On a Mac, Ctrl-click does the same and Cmd-click selects; elsewhere Ctrl-click selects. While the menu is open, every row it is for has a 2px `ink-3` outline, drawn 2px inside. It is neutral, because violet means selected.
 
 ### Reason line
 
@@ -475,7 +476,13 @@ The line under every subject: the category dot, then a plain sentence such as "I
 
 ### Menus
 
-Lifted paper with 8px corners, 4px padding and the pop shadow. Items are at least 32px tall. Hover and keyboard focus both use Violet Wash, and the focus ring is drawn 2px inside the item. The current choice has a violet tick. A menu opens 6px from its button and flips above when there is no room. A menu with a form under it (Snooze, Send later, Category) is a small dialog: arrows move between the choices and Tab reaches the form. A menu acts on what it was opened for, even if part of that leaves the list, and closes when all of it has.
+Lifted paper with 8px corners, 4px padding and the pop shadow. Items are at least 32px tall. Hover and keyboard focus both use Violet Wash, and the focus ring is drawn 2px inside the item. The current choice has a violet tick. A menu opens 6px from its button and flips above when there is no room. A menu with a form under it (Snooze, Send later, Category) is a small dialog: arrows move between the choices and Tab reaches the form. A menu acts on what it was opened for, even if part of that leaves the list, and closes when all of it has. On a menu, a right click does nothing.
+
+**The row menu** opens at the pointer, or under the row when a key opened it. Where there is no room to the right or below, it opens to the left or above, and it always stays 8px inside the window. Scrolling, resizing or a click elsewhere closes it, and the focus goes back to the row.
+
+- **What it is for:** the row alone, or everything selected when the row is part of a selection. When that needs saying, the first line says it in third ink: "3 conversations", or "This conversation only" for a row outside the selection, which then stays as it is. That line is also the menu's name, and the arrows skip it.
+- **Order:** Reply, Reply all, Forward; then what clears the row away; then what marks it; then Select or Clear selection. The names, keys and folder rules are those of the toolbar. What does not apply is left out, not dimmed. Replying is only for one conversation, and not while selecting in one column.
+- **Snooze and Change category** close it and open their own menus at the same point, for the same conversations.
 
 ### Dialogs
 
@@ -490,7 +497,7 @@ A 576px dialog with no visible title. A 48px search row with 15px text and no bo
 
 ### Toasts
 
-A toast waits while the pointer or focus is on it, except Sending, which ends when the message leaves. Z takes back the newest of these offers.
+A toast waits while the pointer or focus is on it, except Sending, which ends when the message leaves. Z takes back the newest of these offers. Clicking a button on a toast leaves the focus where it was; after a key, the focus goes back to the open conversation or its pane.
 
 Bottom left, over the list column and at most 356px wide, so they stay clear of the reply and AI buttons in the reading pane. While the floating composer is open they sit 80px from the bottom, above its Send button. Lifted paper with 8px corners and the pop shadow, an optional action in violet ink, and a dismiss button. Errors add a red icon and use the same neutral surface.
 

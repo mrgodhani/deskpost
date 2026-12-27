@@ -9,6 +9,7 @@ import { useSettings } from '@/stores/settings'
 import { useUi } from '@/stores/ui'
 import Btn from '../ui/Btn.vue'
 import MailboxesButton from './MailboxesButton.vue'
+import RowMenu from './RowMenu.vue'
 import SelectionBar from './SelectionBar.vue'
 import ThreadRow from './ThreadRow.vue'
 
@@ -23,6 +24,7 @@ const ui = useUi()
 const scroller = ref<HTMLElement>()
 const searchBox = ref<HTMLInputElement>()
 const bar = ref<InstanceType<typeof SelectionBar>>()
+const menu = ref<InstanceType<typeof RowMenu>>()
 const text = ref(mail.search)
 let timer: ReturnType<typeof setTimeout> | undefined
 
@@ -234,6 +236,37 @@ async function retry() {
   if (isFocusFree()) refocus()
 }
 
+/** Opens the menu at the pointer, or under the row when a key asked for it. */
+function showMenu(event: MouseEvent | KeyboardEvent) {
+  const item = (event.target as Element).closest('li')
+  if (!item) return
+  event.preventDefault()
+  const box = item.getBoundingClientRect()
+  menu.value?.show(
+    Number(item.dataset.id),
+    'clientX' in event
+      ? { x: event.clientX, y: event.clientY }
+      : { x: box.left + 36, y: box.bottom },
+  )
+}
+
+/** After a menu: its row, or the one that has taken its place. */
+function focusAfterMenu(id: number, at: number) {
+  rowButton(id)?.focus({ preventScroll: true })
+  void nextTick(async () => {
+    if (!isFocusFree()) return
+    if (mail.listError) return refocus()
+    if (!props.covered) await focusRow(Math.min(at, mail.threads.length - 1), isFocusFree)
+    restoreFocus()
+  })
+}
+
+function keys(event: KeyboardEvent) {
+  // A Mac has no key for the menu, and does not send the event for this one.
+  if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) showMenu(event)
+  else arrows(event)
+}
+
 function arrows(event: KeyboardEvent) {
   const by = ({ ArrowDown: 1, ArrowUp: -1 } as Record<string, 1 | -1>)[event.key]
   const item = (event.target as Element).closest('li')
@@ -374,7 +407,13 @@ defineExpose({
           >Add an account</Btn
         >
       </div>
-      <ul v-else class="relative" :style="{ height: `${list.getTotalSize()}px` }" @keydown="arrows">
+      <ul
+        v-else
+        class="relative"
+        :style="{ height: `${list.getTotalSize()}px` }"
+        @keydown="keys"
+        @contextmenu="showMenu"
+      >
         <li
           v-for="r in rows"
           :key="String(r.key)"
@@ -393,11 +432,13 @@ defineExpose({
             :selecting="mail.checked.size > 0"
             :compact="compact"
             :tab-stop="r.index === tabStop"
+            :menu="menu?.ids.includes(mail.threads[r.index]!.id)"
             @open="pick(mail.threads[r.index]!.id)"
             @toggle="mail.toggle(mail.threads[r.index]!.id)"
           />
         </li>
       </ul>
     </div>
+    <RowMenu ref="menu" :focus="focusAfterMenu" />
   </section>
 </template>
