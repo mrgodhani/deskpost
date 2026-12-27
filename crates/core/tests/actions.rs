@@ -374,9 +374,7 @@ fn a_missing_folder_is_filled_in_when_the_server_reports_it() {
     store
         .insert_account(&account("a", ME, MailProvider::Custom))
         .expect("adds");
-    store
-        .save_folder_state("a", &folder("INBOX", FolderRole::Inbox))
-        .expect("saves");
+    open(&store, "a", "INBOX", FolderRole::Inbox, 1);
     let id = ingest_one(&store, mail(1, "anna@client.example", "Hello"));
     act(&store, id, ThreadAction::Archive);
     assert_eq!(list(&store, View::Archive), [id]);
@@ -385,9 +383,7 @@ fn a_missing_folder_is_filled_in_when_the_server_reports_it() {
         1,
         "a stand-in is not reported"
     );
-    store
-        .save_folder_state("a", &folder("All", FolderRole::Archive))
-        .expect("saves");
+    open(&store, "a", "All", FolderRole::Archive, 1);
     ingest(
         &store,
         vec![in_folder(mail(1, "anna@client.example", "Hello"), "All", 3)],

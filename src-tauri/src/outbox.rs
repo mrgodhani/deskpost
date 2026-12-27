@@ -8,8 +8,7 @@ use sortwren_core::model::{
     Address, AppError, Draft, DraftKind, FolderRole, Millis, OutboxItem, OutboxStatus,
 };
 use sortwren_mail::{
-    ComposeInput, Endpoint, ImapSession, OutgoingAttachment, ReplySource, compose,
-    load_attachments, send,
+    ComposeInput, Consequence, OutgoingAttachment, ReplySource, compose, load_attachments,
 };
 
 use crate::state::{Core, Event, now};
@@ -102,7 +101,9 @@ async fn deliver(core: &Arc<Core>, item: OutboxItem) -> Result<(), AppError> {
         Err(error) => error,
     };
     core.store.fail_send(item.id, &error.message)?;
-    if never_left(&error) {
+    // Sending again cannot send twice then. A timeout or a lost connection
+    // could, and is left for the user to decide.
+    if Consequence::of(&error).never_left() {
         let draft = core.store.cancel_send(item.id, now())?;
         core.store.enqueue(draft, now() + OFFLINE_RETRY_MS)?;
         if !core.told_waiting.swap(true, Ordering::Relaxed) {
@@ -118,16 +119,6 @@ async fn deliver(core: &Arc<Core>, item: OutboxItem) -> Result<(), AppError> {
         )));
     }
     Ok(())
-}
-
-/// The server was never reached, so sending again cannot send twice. A timeout
-/// or a lost connection could, and is left for the user to decide. Renewing a
-/// sign-in comes before the mail server is contacted at all.
-pub(crate) fn never_left(error: &AppError) -> bool {
-    matches!(
-        error.code.as_str(),
-        "cannot_connect" | "unknown_host" | "bridge_not_running" | "sign_in_unreachable"
-    )
 }
 
 /// Returns the message when a copy still has to be filed under Sent.
@@ -173,15 +164,13 @@ async fn post(core: &Core, draft: &Draft) -> Result<Option<Vec<u8>>, AppError> {
         attachments,
         date: now(),
     })?;
-    let credential = core.credential(&account).await?;
-    send(&Endpoint::from(&account), &credential, draft, &message).await?;
+    core.send_message(&account, draft, &message).await?;
     Ok(needs_sent_copy(account.provider).then_some(message))
 }
 
 async fn file_copy(core: &Core, account_id: &str, message: &[u8]) -> Result<(), AppError> {
     let account = core.store.account(account_id)?;
-    let credential = core.credential(&account).await?;
-    let mut session = ImapSession::connect(&Endpoint::from(&account), &credential).await?;
+    let mut session = core.open_mailbox(&account).await?;
     let folders = session.folders().await?;
     let sent = folders
         .iter()

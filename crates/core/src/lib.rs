@@ -10,4 +10,4 @@ mod store;
 mod text;
 
 pub use sanitize::MAIL_CSP;
-pub use store::{IngestReport, ReplyContext, Store, UnsubscribeTarget};
+pub use store::{IngestReport, Part, Reading, ReplyContext, Store, UnsubscribeTarget};

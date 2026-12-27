@@ -6,7 +6,6 @@ use rusqlite::{Connection, Row, Transaction, params};
 
 use super::ingest::thread_of;
 use super::placement::update_missing;
-use super::queue::MAY_HAVE_RUN;
 use super::threads::refresh_thread;
 use super::{
     SYNCED, Store, WEEK, collect, enum_from, enum_text, exists, first, role_bit, role_from_bit, run,
@@ -169,6 +168,7 @@ impl Store {
         })
     }
 
+    /// The folders the server has, and up to where each has been read.
     pub fn folder_states(&self, account_id: &str) -> Result<Vec<FolderState>> {
         self.read(|c| {
             collect(
@@ -185,44 +185,6 @@ impl Store {
                     })
                 },
             )
-        })
-    }
-
-    /// A changed `uid_validity` forgets the UIDs stored for the folder. The
-    /// messages stay, and get their new UIDs when the folder is read again.
-    pub fn save_folder_state(&self, account_id: &str, state: &FolderState) -> Result<()> {
-        self.write(|tx| {
-            facts(tx, account_id)?;
-            let role = role_bit(state.role);
-            let known = first(
-                tx,
-                "SELECT id, role, uid_validity FROM folders WHERE account_id = ?1 AND name = ?2",
-                [account_id, &state.name],
-                |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?, row.get::<_, u32>(2)?)),
-            )?;
-            let folder = match known {
-                Some((id, old_role, validity)) => {
-                    run(
-                        tx,
-                        "UPDATE folders SET role = ?2, uid_validity = ?3, last_uid = ?4 WHERE id = ?1",
-                        params![id, role, state.uid_validity, state.last_uid],
-                    )?;
-                    if validity != 0 && validity != state.uid_validity {
-                        run(tx, "UPDATE placements SET uid = NULL WHERE folder_id = ?1", [id])?;
-                        run(
-                            tx,
-                            "UPDATE remote_ops SET uid = NULL, issued = issued & ?2 WHERE folder_id = ?1",
-                            [id, MAY_HAVE_RUN],
-                        )?;
-                    }
-                    if old_role != role {
-                        refresh_folder(tx, id)?;
-                    }
-                    id
-                }
-                None => insert_folder(tx, account_id, &state.name, role, state.uid_validity, state.last_uid, false)?,
-            };
-            adopt_placeholder(tx, account_id, folder, role)
         })
     }
 
@@ -267,7 +229,7 @@ impl Store {
                 let heir = match listed.iter().find(|(_, now)| role_bit(*now) == role) {
                     Some((name, _)) if role & SYNCED != 0 => Some(
                         named(tx, account_id, name)?.map_or_else(
-                            || insert_folder(tx, account_id, name, role, 0, 0, false),
+                            || insert_folder(tx, account_id, name, role, 0, false),
                             |(id, _)| Ok(id),
                         )?,
                     ),
@@ -387,25 +349,24 @@ fn hand_over_where(
     Ok(())
 }
 
-fn insert_folder(
+pub(super) fn insert_folder(
     tx: &Transaction<'_>,
     account_id: &str,
     name: &str,
     role: i64,
     uid_validity: u32,
-    last_uid: u32,
     placeholder: bool,
 ) -> Result<i64> {
     run(
         tx,
-        "INSERT INTO folders (account_id, name, role, uid_validity, last_uid, placeholder)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-        params![account_id, name, role, uid_validity, last_uid, placeholder],
+        "INSERT INTO folders (account_id, name, role, uid_validity, placeholder)
+         VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![account_id, name, role, uid_validity, placeholder],
     )?;
     Ok(tx.last_insert_rowid())
 }
 
-fn refresh_folder(tx: &Transaction<'_>, folder: i64) -> Result<()> {
+pub(super) fn refresh_folder(tx: &Transaction<'_>, folder: i64) -> Result<()> {
     let threads: Vec<i64> = collect(
         tx,
         "SELECT DISTINCT m.thread_id FROM placements p JOIN messages m ON m.id = p.message_id
@@ -419,7 +380,12 @@ fn refresh_folder(tx: &Transaction<'_>, folder: i64) -> Result<()> {
 }
 
 /// Moves what waited in a placeholder into the real folder of that role.
-fn adopt_placeholder(tx: &Transaction<'_>, account_id: &str, folder: i64, role: i64) -> Result<()> {
+pub(super) fn adopt_placeholder(
+    tx: &Transaction<'_>,
+    account_id: &str,
+    folder: i64,
+    role: i64,
+) -> Result<()> {
     let waiting = first(
         tx,
         "SELECT id FROM folders WHERE account_id = ?1 AND role = ?2 AND placeholder = 1 AND id <> ?3",
@@ -435,7 +401,7 @@ fn adopt_placeholder(tx: &Transaction<'_>, account_id: &str, folder: i64, role: 
 }
 
 /// The folder a server name refers to. An unknown one is created, because mail
-/// can arrive before its folder state is saved.
+/// can arrive before its folder is opened.
 pub(super) fn folder_named(
     tx: &Transaction<'_>,
     account_id: &str,
@@ -449,7 +415,7 @@ pub(super) fn folder_named(
     } else {
         FolderRole::Other
     });
-    let id = insert_folder(tx, account_id, name, role, 0, 0, false)?;
+    let id = insert_folder(tx, account_id, name, role, 0, false)?;
     Ok((id, role))
 }
 
@@ -474,6 +440,6 @@ fn placeholder(tx: &Transaction<'_>, account_id: &str, role: i64) -> Result<i64>
     let name = format!("\u{1}role:{role}");
     match named(tx, account_id, &name)? {
         Some((id, _)) => Ok(id),
-        None => insert_folder(tx, account_id, &name, role, 0, 0, true),
+        None => insert_folder(tx, account_id, &name, role, 0, true),
     }
 }
