@@ -14,6 +14,7 @@ import {
 } from '@lucide/vue'
 import { storeToRefs } from 'pinia'
 import { computed, ref, shallowRef, watch } from 'vue'
+import { onFocusLost } from '@/lib/focus'
 import { useActions } from '@/stores/actions'
 import { useMail } from '@/stores/mail'
 import IconBtn from '../ui/IconBtn.vue'
@@ -74,11 +75,22 @@ function arrows(event: KeyboardEvent) {
   buttons[to[event.key]!]!.focus()
 }
 
+// Bring back turns into Snooze when the mail stays in the list.
+onFocusLost(
+  () => !!tools.value?.contains(document.activeElement),
+  () => tools.value?.querySelector<HTMLElement>('[tabindex="0"]')?.focus(),
+)
+/** WebKit does not give the focus to a button that is clicked. */
+const take = (event: MouseEvent) =>
+  (event.target as Element).closest<HTMLElement>('button')?.focus()
+
 /** Labels come as the list gets wider: the first action, then those most used. */
 const first = 'hidden @min-[340px]:inline'
 const more = 'hidden @min-[530px]:inline'
 
 defineExpose({
+  /** Its menus are drawn elsewhere, but belong to it. */
+  hasFocus: () => snoozing.value || sorting.value || !!root.value?.contains(document.activeElement),
   snooze: () => {
     sorting.value = false
     snoozing.value = true
@@ -91,7 +103,11 @@ defineExpose({
 </script>
 
 <template>
-  <div ref="root" class="@container border-b border-line bg-accent-soft px-3 pt-3 pb-2.5">
+  <div
+    ref="root"
+    class="@container border-b border-line bg-accent-soft px-3 pt-3 pb-2.5"
+    @click.capture="take"
+  >
     <div class="flex h-9 items-center" data-tauri-drag-region>
       <!-- In line with the checkboxes and the names in the rows. -->
       <button

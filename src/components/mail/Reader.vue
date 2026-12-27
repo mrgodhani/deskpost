@@ -2,6 +2,7 @@
 import { ArrowLeft, Forward, Reply, ReplyAll } from '@lucide/vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useBackend } from '@/lib/api'
+import { restoreFocus, onFocusLost } from '@/lib/focus'
 import { participants } from '@/lib/format'
 import { useAi } from '@/stores/ai'
 import { useCompose } from '@/stores/compose'
@@ -97,6 +98,13 @@ async function unsubscribe() {
   }
 }
 
+// Later than the reply and the AI panel, which know a better place when they close.
+const pane = ref<HTMLElement>()
+onFocusLost(
+  () => !!pane.value?.contains(document.activeElement),
+  () => void nextTick(() => restoreFocus()),
+)
+
 defineExpose({
   snooze: () => toolbar.value?.snooze(),
   categorize: () => toolbar.value?.categorize(),
@@ -106,6 +114,7 @@ defineExpose({
 <template>
   <!-- Takes the focus when what had it is gone. -->
   <main
+    ref="pane"
     class="flex min-h-0 min-w-0 flex-1 flex-col bg-surface outline-none"
     aria-label="Reading pane"
     tabindex="-1"

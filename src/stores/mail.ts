@@ -53,6 +53,8 @@ export const useMail = defineStore('mail', () => {
   const detail = shallowRef<ThreadDetail | null>(null)
   const detailError = ref<string | null>(null)
   const checked = ref<Set<number>>(new Set())
+  /** The row last selected or let go. */
+  const lastToggled = ref<number | null>(null)
   /**
    * What the "Delete for good" dialog asks about. Fixed when it opens: mail that
    * leaves Trash or Junk drops out, and nothing ever takes its place.
@@ -295,6 +297,7 @@ export const useMail = defineStore('mail', () => {
     const next = new Set(checked.value)
     if (!next.delete(id)) next.add(id)
     checked.value = next
+    lastToggled.value = id
   }
 
   function toggleAll() {
@@ -463,6 +466,7 @@ export const useMail = defineStore('mail', () => {
     detail,
     detailError,
     checked,
+    lastToggled,
     forGood,
     categoryById,
     openIndex,
