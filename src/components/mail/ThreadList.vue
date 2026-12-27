@@ -4,6 +4,7 @@ import { Search, X } from '@lucide/vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { restoreFocus } from '@/lib/focus'
 import { useMail, type Place } from '@/stores/mail'
+import { usePanes } from '@/stores/panes'
 import { useSettings } from '@/stores/settings'
 import { useUi } from '@/stores/ui'
 import Btn from '../ui/Btn.vue'
@@ -12,6 +13,7 @@ import ThreadRow from './ThreadRow.vue'
 
 const mail = useMail()
 const settings = useSettings()
+const panes = usePanes()
 const ui = useUi()
 const scroller = ref<HTMLElement>()
 const searchBox = ref<HTMLInputElement>()
@@ -151,7 +153,8 @@ defineExpose({ focusSearch })
 <template>
   <section
     id="conversations"
-    class="flex w-(--list-width) shrink-0 flex-col border-r border-line bg-surface"
+    class="flex w-(--list-width) flex-col border-r border-line bg-surface"
+    :class="panes.layout === 'one' ? 'min-h-0 flex-1' : 'shrink-0'"
     aria-label="Conversations"
   >
     <header class="border-b border-line px-3 pt-3 pb-2.5">

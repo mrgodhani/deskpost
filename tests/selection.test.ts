@@ -1,0 +1,334 @@
+import { describe, expect, it, vi } from 'vitest'
+import { useActions } from '@/stores/actions'
+import { useMail } from '@/stores/mail'
+import { click, press, region, settle, start, text } from './helpers'
+
+const DAY = 86_400_000
+
+/** Starts in the inbox with that many of its first conversations selected. */
+async function select(count: number, from = 0) {
+  const { api } = await start()
+  const mail = useMail()
+  const ids = mail.threads.slice(from, from + count).map((t) => t.id)
+  ids.forEach(mail.toggle)
+  await settle()
+  return { api, mail, ids }
+}
+const bar = () => region('Actions for selected conversations')
+
+describe('a selection', () => {
+  it('stays while its mail stays in the list', async () => {
+    const { api, mail, ids } = await select(3)
+    await press('s')
+    expect([...mail.checked]).toEqual(ids)
+    await press('u')
+    expect([...mail.checked]).toEqual(ids)
+    await press('l')
+    await click('Travel', region('Category'))
+    expect(mail.threads.filter((t) => t.categoryId === 'travel').map((t) => t.id)).toEqual(
+      expect.arrayContaining(ids),
+    )
+    expect([...mail.checked]).toEqual(ids)
+    const apply = vi.spyOn(api, 'apply')
+    await press('e')
+    expect(apply).toHaveBeenCalledWith(ids, { type: 'archive' })
+    expect(mail.checked.size).toBe(0)
+  })
+  it('loses what an action took out of the list, and nothing else', async () => {
+    const { mail, ids } = await select(3)
+    await mail.apply({ type: 'archive' }, { ids: [ids[0]!] })
+    expect([...mail.checked]).toEqual(ids.slice(1))
+  })
+  it('is left alone by an action on another conversation', async () => {
+    const { mail, ids } = await select(2)
+    const other = mail.threads[4]!.id
+    await mail.apply({ type: 'archive' }, { ids: [other] })
+    expect(mail.threads.some((t) => t.id === other)).toBe(false)
+    expect([...mail.checked]).toEqual(ids)
+  })
+  it('loses mail that a filter no longer shows', async () => {
+    const { mail, ids } = await select(1)
+    mail.filter({ unread: true })
+    await settle()
+    const unread = mail.threads.find((t) => !ids.includes(t.id))!.id
+    mail.toggle(unread)
+    await settle()
+    await mail.apply({ type: 'markRead' })
+    expect(mail.threads.some((t) => t.id === unread)).toBe(false)
+    expect(mail.checked.size).toBe(0)
+  })
+})
+
+describe('undo of an action on a selection', () => {
+  it('selects the mail again that comes back', async () => {
+    const { mail, ids } = await select(3)
+    await press('e')
+    expect(mail.checked.size).toBe(0)
+    await press('z')
+    expect(mail.threads.map((t) => t.id)).toEqual(expect.arrayContaining(ids))
+    expect([...mail.checked]).toEqual(ids)
+  })
+  it('selects nothing in another list, though the mail is in it', async () => {
+    const { mail, ids } = await select(2)
+    await mail.apply({ type: 'markUnread' })
+    await press('e')
+    mail.filter({ unread: true })
+    await settle()
+    await press('z')
+    expect(mail.threads.map((t) => t.id)).toEqual(expect.arrayContaining(ids))
+    expect(mail.checked.size).toBe(0)
+  })
+  it('selects all of it again, however far the list was loaded', async () => {
+    const { api } = await start()
+    const mail = useMail()
+    const some = mail.threads[0]!
+    const inbox = new Set(Array.from({ length: 200 }, (_, i) => 1000 + i))
+    api.threads = async (q) => {
+      const all = [...inbox].sort((a, b) => a - b).map((id) => ({ ...some, id }))
+      const from = Number(q.cursor ?? 0)
+      const next = from + q.limit
+      return { items: all.slice(from, next), nextCursor: next < all.length ? `${next}` : null }
+    }
+    api.apply = async (ids) => {
+      ids.forEach((id) => inbox.delete(id))
+      return { undoToken: 'undo', affected: ids.length }
+    }
+    api.undo = async () => Array.from({ length: 200 }, (_, i) => inbox.add(1000 + i)) && undefined
+    mail.go('inbox')
+    await settle()
+    while (mail.threads.length < 180) await mail.loadMore()
+    mail.toggleAll()
+    const ticked = mail.checked.size
+    expect(ticked).toBeGreaterThanOrEqual(180)
+    await press('e')
+    expect(mail.threads.length).toBeLessThan(60)
+    await press('z')
+    expect(mail.checked.size).toBe(ticked)
+  })
+  it('adds to what is left of the same selection', async () => {
+    const { api } = await start()
+    const mail = useMail()
+    const ids = mail.threads.slice(0, 2).map((t) => t.id)
+    await api.apply(ids, { type: 'markUnread' })
+    mail.filter({ unread: true })
+    await settle()
+    await mail.open(ids[0]!)
+    ids.forEach(mail.toggle)
+    // The open one keeps its place in the unread list, and so its tick.
+    await mail.apply({ type: 'markRead' })
+    expect([...mail.checked]).toEqual([ids[0]])
+    await press('z')
+    expect(new Set(mail.checked)).toEqual(new Set(ids))
+  })
+  it('works before the list has caught up with the action', async () => {
+    const { api } = await start()
+    const mail = useMail()
+    const sorted = mail.threads.filter((t) => t.categoryId === mail.threads[0]!.categoryId)
+    mail.filter({ category: sorted[0]!.categoryId })
+    await settle()
+    const ids = mail.threads.slice(0, 2).map((t) => t.id)
+    ids.forEach(mail.toggle)
+    const held: (() => void)[] = []
+    const wait = () => new Promise<void>((done) => held.push(done))
+    const release = async () => {
+      held.splice(0).forEach((done) => done())
+      await settle()
+    }
+    const [threads, undo] = [api.threads, api.undo]
+    api.threads = async (q) => {
+      const page = await threads(q)
+      await wait()
+      return page
+    }
+    void mail.apply({ type: 'categorize', categoryId: null, learn: false })
+    await settle()
+    // Undo is on offer, and the list still shows both.
+    expect(mail.checked.size).toBe(2)
+    api.undo = async (token) => {
+      await wait()
+      await undo(token)
+    }
+    const lists = held.splice(0)
+    await press('z')
+    lists.forEach((done) => done())
+    await settle()
+    expect(mail.checked.size).toBe(0)
+    api.threads = threads
+    await release()
+    expect(new Set(mail.checked)).toEqual(new Set(ids))
+  })
+})
+
+describe('an action that takes the open conversation with the selection', () => {
+  it.each([false, true])(
+    'opens and reads nothing else (refresh meanwhile: %s)',
+    async (meanwhile) => {
+      const { api, mail, ids } = await select(2)
+      await mail.open(ids[0]!)
+      await settle()
+      const unread = mail.threads.filter((t) => t.unread && !ids.includes(t.id)).map((t) => t.id)
+      expect(unread.length).toBeGreaterThan(0)
+      const apply = api.apply
+      const calls = vi.fn()
+      api.apply = async (which, action) => {
+        calls(which, action.type)
+        const result = await apply(which, action)
+        if (meanwhile) await mail.refresh()
+        return result
+      }
+      await press('e')
+      expect(mail.openId).toBeNull()
+      expect(calls.mock.calls).toEqual([[ids, 'archive']])
+      expect(mail.threads.filter((t) => t.unread).map((t) => t.id)).toEqual(unread)
+    },
+  )
+})
+
+describe('an action on the open conversation', () => {
+  it('opens nothing else while others are selected', async () => {
+    const { api, mail, ids } = await select(2, 1)
+    const open = mail.threads[0]!.id
+    await mail.open(open)
+    const apply = vi.spyOn(api, 'apply')
+    await mail.apply({ type: 'archive' }, { ids: [open] })
+    await settle()
+    expect(mail.openId).toBeNull()
+    expect(apply.mock.calls).toEqual([[[open], { type: 'archive' }]])
+    expect([...mail.checked]).toEqual(ids)
+  })
+  it.each([
+    ['folder', (mail: ReturnType<typeof useMail>) => mail.go('sent')],
+    ['search', (mail: ReturnType<typeof useMail>) => mail.filter({ search: 'zzzz' })],
+  ])('opens nothing from the old list after a change of %s', async (_what, change) => {
+    const { api } = await start()
+    const mail = useMail()
+    await press('j')
+    const apply = api.apply
+    let finish = () => {}
+    api.apply = async (...args) => {
+      await new Promise<void>((done) => (finish = done))
+      return apply(...args)
+    }
+    await press('e')
+    change(mail)
+    await settle()
+    const now = mail.threads.map((t) => t.id)
+    finish()
+    await settle()
+    expect(mail.threads.map((t) => t.id)).toEqual(now)
+    expect(mail.openId).toBeNull()
+  })
+})
+
+describe('what is offered', () => {
+  it('depends on the conversations asked about, not on the selection', async () => {
+    const { mail } = await select(1)
+    const { offer } = useActions()
+    const plain = mail.threads.find((t) => !t.favourite && !t.unread)!
+    const star = mail.threads.find((t) => t.favourite)!
+    expect(offer([plain.id])).toEqual({ favourite: false, unread: false, snoozed: false })
+    expect(offer([star.id]).favourite).toBe(true)
+    expect(offer([99_999])).toEqual({ favourite: false, unread: false, snoozed: false })
+  })
+})
+
+describe('a menu', () => {
+  const menus = [
+    ['h', () => click(/^Tomorrow morning/), 'snooze'],
+    ['l', () => click('Travel', region('Category')), 'categorize'],
+  ] as const
+  const shown = () => document.querySelector('[role=menu]')
+
+  it.each(menus)('acts on all it was opened for (%s)', async (key, pick, type) => {
+    const { api, mail, ids } = await select(2, 1)
+    await press(key)
+    // One of them is moved on another device while the menu is open.
+    await api.apply([ids[0]!], { type: 'archive' })
+    await vi.waitFor(() => expect([...mail.checked]).toEqual([ids[1]]))
+    await settle()
+    const apply = vi.spyOn(api, 'apply')
+    await pick()
+    expect(apply.mock.calls.map(([which, a]) => [which, a.type])).toEqual([[ids, type]])
+  })
+  it.each([
+    ['h', true],
+    ['h', false],
+    ['l', true],
+    ['l', false],
+  ])('closes when all of that has left (%s, a message open: %s)', async (key, open) => {
+    const { api, mail, ids } = await select(1, 1)
+    if (open) await mail.open(mail.threads[0]!.id)
+    await settle()
+    await press(key)
+    expect(shown()!.contains(document.activeElement)).toBe(true)
+    await api.apply(ids, { type: 'archive' })
+    await vi.waitFor(() => expect(mail.checked.size).toBe(0))
+    await settle()
+    expect(shown()).toBeNull()
+    expect(document.activeElement).not.toBe(document.body)
+    if (!open) await mail.open(mail.threads[0]!.id)
+    await settle()
+    expect(shown()).toBeNull()
+  })
+  it('stays when only snoozed mail is left, and does not come back by itself', async () => {
+    const { api } = await start()
+    const mail = useMail()
+    const [a, b, c] = mail.threads.slice(0, 3).map((t) => t.id) as [number, number, number]
+    await api.apply([a], { type: 'snooze', until: Date.now() + DAY })
+    mail.filter({ search: 'e' })
+    await settle()
+    await mail.open(c)
+    ;[a, b].forEach(mail.toggle)
+    await settle()
+    await press('h')
+    await api.apply([b], { type: 'delete' })
+    await vi.waitFor(() => expect([...mail.checked]).toEqual([a]))
+    await settle()
+    expect(shown()).not.toBeNull()
+    mail.checked = new Set()
+    await settle()
+    expect(shown()).toBeNull()
+  })
+  it('knows the category before the conversation has loaded', async () => {
+    const { api } = await start()
+    const mail = useMail()
+    const sorted = mail.threads.find((t) => t.categoryId)!
+    api.thread = () => new Promise(() => {})
+    void mail.open(sorted.id)
+    await settle()
+    await press('l')
+    const chosen = region('Category').querySelector('[aria-checked=true]')!
+    expect(chosen.textContent).toContain(mail.categoryById.get(sorted.categoryId!)!.name)
+  })
+})
+
+describe('snoozed and other mail selected together', () => {
+  async function mixed(snoozed: number) {
+    const { api } = await start()
+    const mail = useMail()
+    const ids = mail.threads.slice(0, 2).map((t) => t.id)
+    await api.apply(ids.slice(0, snoozed), { type: 'snooze', until: Date.now() + DAY })
+    // A search lists snoozed mail beside the rest.
+    mail.filter({ search: 'e' })
+    await settle()
+    ids.forEach(mail.toggle)
+    await settle()
+    return { api, mail, ids }
+  }
+  it('can be snoozed until one time', async () => {
+    const { api, ids } = await mixed(1)
+    expect(bar().querySelector('[aria-label="Bring back now"]')).toBeNull()
+    const apply = vi.spyOn(api, 'apply')
+    await press('h')
+    await click(/^Tomorrow morning/)
+    expect(apply.mock.calls.map(([which, a]) => [which, a.type])).toEqual([[ids, 'snooze']])
+  })
+  it('offers to bring back only mail that is all snoozed', async () => {
+    const { mail, ids } = await mixed(2)
+    await press('h')
+    expect(text()).not.toContain('Tomorrow morning')
+    await click('Bring back now', bar())
+    const back = mail.threads.filter((t) => ids.includes(t.id))
+    expect(back.map((t) => t.snoozedUntil)).toEqual([null, null])
+  })
+})
