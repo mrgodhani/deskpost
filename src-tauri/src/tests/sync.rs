@@ -4,7 +4,7 @@ use sortwren_core::model::*;
 use sortwren_mail::testing::{Script, Step, TestCert, serve, signed_in, step};
 use sortwren_mail::{Credential, Endpoint, ImapSession, RemoteFolder};
 
-use super::{App, account, app, receive};
+use super::{App, account, app, open_inbox, receive};
 use crate::state::{Event, lock, now};
 use crate::sync::{send_changes, sync_folder};
 
@@ -158,7 +158,7 @@ async fn changes_go_out_while_a_folder_is_still_being_read() {
         select(1, 6),
         step("UID SEARCH UNDELETED UNDRAFT UID 1:*", NONE),
         select(1, 6),
-        flags(5, &[5]),
+        flags(4, &[4, 5]),
     ]);
     let (mut session, script) = connect(steps).await;
     read_inbox(&app, &mut session).await.unwrap();
@@ -171,7 +171,6 @@ async fn a_renumbered_folder_is_read_again_before_anything_changes_in_it() {
     let app = app();
     let thread = receive(&app.core, 4, "Lunch", None);
     mark_read(&app, thread);
-    app.core.store.kv_set("first_uid:a:INBOX", "4").unwrap();
     // UID 4 is somebody else's message by now. Nothing may be stored for it.
     let find = "UID SEARCH HEADER Message-ID \"<4@them.example>\"";
     let steps = vec![
@@ -191,8 +190,6 @@ async fn a_renumbered_folder_is_read_again_before_anything_changes_in_it() {
         .unwrap();
     let state = inbox_state(&app);
     assert_eq!((state.uid_validity, state.last_uid), (2, 0));
-    let first_uid = app.core.store.kv_get("first_uid:a:INBOX").unwrap();
-    assert_eq!(first_uid.as_deref(), Some("0"), "an old number");
     read_inbox(&app, &mut session).await.unwrap();
     send_changes(&app.core, &me, &mut session, &mut folders)
         .await
@@ -220,8 +217,8 @@ fn nothing_after(uid: u32) -> [Step; 2] {
 async fn new_mail_does_not_wait_while_older_mail_is_fetched() {
     let app = app();
     receive(&app.core, 100, "Known", None);
-    app.core.store.kv_set("days:a:INBOX", "90").unwrap();
-    app.core.store.kv_set("first_uid:a:INBOX", "100").unwrap();
+    let read = open_inbox(&app.core);
+    app.core.store.finish_days(&read, 101).unwrap();
     set_days(&app, 365);
     let mut steps = vec![select(1, 101)];
     steps.extend(nothing_after(100));
@@ -305,4 +302,34 @@ async fn a_change_without_an_answer_is_undone_with_its_reverse() {
         changes,
         [true, false].map(|value| RemoteChange::SetSeen { value })
     );
+}
+
+#[tokio::test]
+async fn the_first_mail_in_an_empty_folder_is_news_whatever_its_age() {
+    let app = app();
+    let empty = |uid_next| {
+        step(
+            "SELECT \"INBOX\"",
+            format!(
+                "* 0 EXISTS\r\n* OK [UIDVALIDITY 7] ok\r\n* OK [UIDNEXT {uid_next}] ok\r\n{{tag}} OK [READ-WRITE] done\r\n"
+            ),
+        )
+    };
+    let mut steps = vec![empty(1), empty(1)];
+    steps.extend([select(7, 2), select(7, 2)]);
+    steps.extend(download(0, 1));
+    steps.extend([
+        select(7, 2),
+        step("UID SEARCH UNDELETED UNDRAFT UID 2:*", NONE),
+        select(7, 2),
+        flags(1, &[1]),
+    ]);
+    let (mut session, script) = connect(steps).await;
+    read_inbox(&app, &mut session).await.unwrap();
+    assert_eq!(new_mail(&app), 0);
+    read_inbox(&app, &mut session).await.unwrap();
+    assert_eq!(new_mail(&app), 1);
+    drop(session);
+    let said = script.finish().await;
+    assert!(said.iter().all(|line| !line.contains("SINCE")), "{said:?}");
 }

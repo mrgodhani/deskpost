@@ -3,11 +3,13 @@
 use std::sync::Arc;
 
 use sortwren_core::model::{
-    Account, AccountInput, AiProvider, AppError, AuthKind, ConnectionReport, MailProvider,
+    Account, AccountInput, AiProvider, AppError, AuthKind, ConnectionReport, Draft, MailProvider,
     OauthProvider, OauthStatus, Secret,
 };
 use sortwren_mail::oauth::{self, OauthClient, OauthTokens};
-use sortwren_mail::{Credential, Endpoint, preset_for, test_connection};
+use sortwren_mail::{
+    Consequence, Credential, Endpoint, ImapSession, preset_for, send, test_connection,
+};
 
 use crate::state::{Core, lock, now, random_id};
 use crate::sync;
@@ -137,7 +139,7 @@ impl Core {
     }
 
     /// What to sign in with, refreshed when needed.
-    pub async fn credential(&self, account: &Account) -> Result<Credential, AppError> {
+    async fn credential(&self, account: &Account) -> Result<Credential, AppError> {
         let saved = || async {
             self.vault
                 .get(mail_key(&account.id))
@@ -169,8 +171,36 @@ impl Core {
         Ok(Credential::Bearer(fresh.access))
     }
 
-    /// The server refused this token, so the next connection gets a new one.
-    pub(crate) async fn forget_token(&self, account_id: &str) {
+    /// Signs in to read mail.
+    pub(crate) async fn open_mailbox(&self, account: &Account) -> Result<ImapSession, AppError> {
+        let credential = self.credential(account).await?;
+        let opened = ImapSession::connect(&Endpoint::from(account), &credential).await;
+        self.heed(account, opened).await
+    }
+
+    /// Signs in and sends a composed message.
+    pub(crate) async fn send_message(
+        &self,
+        account: &Account,
+        draft: &Draft,
+        message: &[u8],
+    ) -> Result<(), AppError> {
+        let credential = self.credential(account).await?;
+        let sent = send(&Endpoint::from(account), &credential, draft, message).await;
+        self.heed(account, sent).await
+    }
+
+    /// After a refused sign-in, the next connection gets a new token.
+    async fn heed<T>(&self, account: &Account, answer: Result<T, AppError>) -> Result<T, AppError> {
+        if let Err(error) = &answer
+            && Consequence::of(error) == Consequence::SignInRefused
+        {
+            self.forget_token(&account.id).await;
+        }
+        answer
+    }
+
+    async fn forget_token(&self, account_id: &str) {
         self.tokens.lock().await.remove(account_id);
     }
 

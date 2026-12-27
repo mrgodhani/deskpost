@@ -1015,6 +1015,7 @@ fn sign_in_error(host: &str, sign_in: SignIn, error: &async_imap::error::Error) 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Consequence;
     use crate::testing::{
         Script, Step, TestCert, bearer, endpoint, password, serve, signed_in, step,
     };
@@ -1223,6 +1224,7 @@ mod tests {
         )
         .await;
         assert_eq!(error.code, "sign_in_expired");
+        assert_eq!(Consequence::of(&error), Consequence::SignInRefused);
         assert!(!error.message.contains("synthetic-token"));
         assert_eq!(
             STANDARD.decode(&said[2]).unwrap(),
@@ -1245,6 +1247,7 @@ mod tests {
         )
         .await;
         assert_eq!(refused.code, "sign_in_failed");
+        assert_eq!(Consequence::of(&refused), Consequence::SignInRefused);
 
         let (impossible, said) = failed_sign_in(
             password(),

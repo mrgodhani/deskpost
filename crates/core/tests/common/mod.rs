@@ -1,8 +1,8 @@
 //! Synthetic accounts and mail for the store tests.
 #![allow(dead_code)]
 
-use sortwren_core::Store;
 use sortwren_core::model::*;
+use sortwren_core::{Reading, Store};
 
 pub const NOW: Millis = 1_790_000_000_000;
 pub const MINUTE: Millis = 60_000;
@@ -37,13 +37,12 @@ pub fn account(id: &str, email: &str, provider: MailProvider) -> Account {
     }
 }
 
-pub fn folder(name: &str, role: FolderRole) -> FolderState {
-    FolderState {
-        name: name.into(),
-        role,
-        uid_validity: 1,
-        last_uid: 0,
-    }
+pub const DAYS: u32 = 90;
+
+pub fn open(store: &Store, id: &str, name: &str, role: FolderRole, uid_validity: u32) -> Reading {
+    store
+        .open_folder(id, name, role, uid_validity, DAYS)
+        .expect("opens the folder")
 }
 
 pub const FOLDERS: [(&str, FolderRole); 6] = [
@@ -71,9 +70,7 @@ pub fn add_account(store: &Store, id: &str, email: &str, provider: MailProvider)
         .insert_account(&account(id, email, provider))
         .expect("adds the account");
     for (name, role) in FOLDERS {
-        store
-            .save_folder_state(id, &folder(name, role))
-            .expect("saves the folder");
+        open(store, id, name, role, 1);
     }
 }
 

@@ -664,6 +664,7 @@ fn plausible_email(email: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Consequence;
     use std::collections::HashMap;
     use tokio::task::JoinHandle;
 
@@ -1008,7 +1009,8 @@ mod tests {
             ..Service::of(OauthProvider::Google)
         };
         let error = refresh_with(&service, &client(), &Secret("old".into()), 0).await;
-        assert_eq!(error.unwrap_err().code, "sign_in_unreachable");
+        let consequence = Consequence::of(&error.unwrap_err());
+        assert!(consequence.is_offline() && consequence.never_left());
     }
 
     #[test]

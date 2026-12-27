@@ -191,15 +191,7 @@ fn changed_uid_validity_forgets_uids_but_not_mail() {
     let store = store();
     let id = ingest_one(&store, mail(1, "anna@client.example", "Hello"));
     act(&store, id, ThreadAction::Favourite);
-    store
-        .save_folder_state(
-            "a",
-            &FolderState {
-                uid_validity: 2,
-                ..folder("INBOX", FolderRole::Inbox)
-            },
-        )
-        .expect("saves");
+    open(&store, "a", "INBOX", FolderRole::Inbox, 2);
     assert_eq!(list(&store, View::Inbox), [id]);
     assert_eq!(
         due(&store, NOW + MINUTE),

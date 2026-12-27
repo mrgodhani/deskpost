@@ -46,54 +46,60 @@ struct Known {
     flagged: bool,
 }
 
+pub(super) fn ingest_batch(
+    tx: &Transaction<'_>,
+    messages: &[IncomingMessage],
+    now: Millis,
+) -> Result<IngestReport> {
+    let mut batch = Batch::default();
+    forget_missing(tx, now)?;
+    for message in messages {
+        store_message(tx, &mut batch, message, now)?;
+    }
+    for thread in &batch.touched {
+        refresh_thread(tx, *thread)?;
+    }
+    // Two threads can turn out to be one while a batch is read.
+    let mut report = IngestReport {
+        inserted: batch.inserted,
+        ..IngestReport::default()
+    };
+    for thread in &batch.new_inbox {
+        if exists(
+            tx,
+            "SELECT 1 FROM threads WHERE id = ?1 AND in_inbox = 1",
+            [thread],
+        )? {
+            // A reply brings a snoozed conversation back at once.
+            run(
+                tx,
+                "UPDATE threads SET snoozed_until = NULL WHERE id = ?1",
+                [thread],
+            )?;
+            sort_thread(tx, *thread, Unmatched::Keep)?;
+            report.new_inbox_threads.push(*thread);
+        }
+    }
+    for person in &batch.written_to {
+        let waiting: Vec<ThreadId> = collect(
+            tx,
+            "SELECT DISTINCT t.id FROM messages m JOIN threads t ON t.id = m.thread_id
+                     WHERE m.from_key = ?1 AND t.in_inbox = 1 AND t.reason_source IS NULL",
+            [person],
+            |row| Ok(row.get(0)?),
+        )?;
+        for thread in waiting {
+            sort_thread(tx, thread, Unmatched::Keep)?;
+        }
+    }
+    Ok(report)
+}
+
 impl Store {
     /// Stores a batch of messages in one transaction, threads them and sorts
     /// what is new in the inbox.
     pub fn ingest(&self, messages: Vec<IncomingMessage>, now: Millis) -> Result<IngestReport> {
-        self.write(|tx| {
-            let mut batch = Batch::default();
-            forget_missing(tx, now)?;
-            for message in &messages {
-                store_message(tx, &mut batch, message, now)?;
-            }
-            for thread in &batch.touched {
-                refresh_thread(tx, *thread)?;
-            }
-            // Two threads can turn out to be one while a batch is read.
-            let mut report = IngestReport {
-                inserted: batch.inserted,
-                ..IngestReport::default()
-            };
-            for thread in &batch.new_inbox {
-                if exists(
-                    tx,
-                    "SELECT 1 FROM threads WHERE id = ?1 AND in_inbox = 1",
-                    [thread],
-                )? {
-                    // A reply brings a snoozed conversation back at once.
-                    run(
-                        tx,
-                        "UPDATE threads SET snoozed_until = NULL WHERE id = ?1",
-                        [thread],
-                    )?;
-                    sort_thread(tx, *thread, Unmatched::Keep)?;
-                    report.new_inbox_threads.push(*thread);
-                }
-            }
-            for person in &batch.written_to {
-                let waiting: Vec<ThreadId> = collect(
-                    tx,
-                    "SELECT DISTINCT t.id FROM messages m JOIN threads t ON t.id = m.thread_id
-                     WHERE m.from_key = ?1 AND t.in_inbox = 1 AND t.reason_source IS NULL",
-                    [person],
-                    |row| Ok(row.get(0)?),
-                )?;
-                for thread in waiting {
-                    sort_thread(tx, thread, Unmatched::Keep)?;
-                }
-            }
-            Ok(report)
-        })
+        self.write(|tx| ingest_batch(tx, &messages, now))
     }
 
     /// Follows read and flagged changes made elsewhere. Messages with a queued
