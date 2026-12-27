@@ -15,6 +15,8 @@ export const useActions = defineStore('actions', () => {
   const ui = useUi()
 
   const bulk = computed(() => mail.checked.size > 0)
+  /** Nothing is done to a selection that cannot be seen, such as after a failed refresh. */
+  const ready = computed(() => !bulk.value || (!mail.listError && mail.threads.length > 0))
 
   /** What these conversations are, taken together, and so what to offer for them. */
   function offer(ids: number[]) {
@@ -41,7 +43,7 @@ export const useActions = defineStore('actions', () => {
 
   /** False when a command would do nothing here, or not what it says. */
   function can(id: CommandId): boolean {
-    const any = mail.targets.length > 0
+    const any = mail.targets.length > 0 && ready.value
     const one = mail.openId !== null && !bulk.value
     switch (id) {
       case 'reply':
@@ -70,5 +72,16 @@ export const useActions = defineStore('actions', () => {
     }
   }
 
-  return { bulk, offer, favourite, unread, snoozed, binned, flipFavourite, flipUnread, can }
+  return {
+    bulk,
+    ready,
+    offer,
+    favourite,
+    unread,
+    snoozed,
+    binned,
+    flipFavourite,
+    flipUnread,
+    can,
+  }
 })
