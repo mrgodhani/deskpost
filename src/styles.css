@@ -322,7 +322,7 @@
     forced-color-adjust: none;
   }
 
-  [role='checkbox'][aria-checked='true'] > span {
+  [role='checkbox']:is([aria-checked='true'], [aria-checked='mixed']) > span {
     outline: 2px solid Highlight;
   }
 }

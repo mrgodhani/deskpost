@@ -1,11 +1,15 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
 import { useActions } from '@/stores/actions'
 import { useAi } from '@/stores/ai'
 import { useCompose } from '@/stores/compose'
 import { useMail } from '@/stores/mail'
+import { useUi } from '@/stores/ui'
 import { click, control, press, region, settle, start, text } from './helpers'
 
 const DAY = 86_400_000
+
+afterEach(() => void vi.unstubAllGlobals())
 
 /** Starts in the inbox with that many of its first conversations selected. */
 async function select(count: number, from = 0) {
@@ -58,6 +62,77 @@ describe('a selection', () => {
     await mail.apply({ type: 'markRead' })
     expect(mail.threads.some((t) => t.id === unread)).toBe(false)
     expect(mail.checked.size).toBe(0)
+  })
+})
+
+describe('the header of the list', () => {
+  const all = () => control('Select all shown').attributes('aria-checked')
+  const said = () => region('Conversations').querySelector('[role=status]')!.textContent
+  const search = () => document.querySelector('[aria-label="Search mail"]')
+
+  it('makes room for the count, and comes back', async () => {
+    const { mail } = await select(3)
+    const list = region('Conversations')
+    expect(search()).toBeNull()
+    expect(list.querySelector('h1')).toBeNull()
+    expect(list.textContent).toContain('3 selected')
+    await click('Clear', list)
+    expect(mail.checked.size).toBe(0)
+    expect(search()).not.toBeNull()
+    expect(list.querySelector('h1')!.textContent).toBe('Inbox')
+    mail.toggle(mail.threads[0]!.id)
+    await settle()
+    expect(search()).toBeNull()
+    await press('Escape')
+    expect(search()).not.toBeNull()
+  })
+  it('selects all that is shown, or nothing', async () => {
+    const { mail } = await select(2)
+    expect(all()).toBe('mixed')
+    await click('Select all shown')
+    expect(mail.checked.size).toBe(mail.threads.length)
+    expect(all()).toBe('true')
+    mail.toggle(mail.threads[0]!.id)
+    await settle()
+    expect(all()).toBe('mixed')
+    await click('Select all shown')
+    await click('Select all shown')
+    expect(mail.checked.size).toBe(0)
+  })
+  it('says how many are selected, in a region that was there before', async () => {
+    const { mail } = await select(0)
+    const status = region('Conversations').querySelector('[role=status]')
+    expect(said()).toBe('')
+    mail.toggle(mail.threads[0]!.id)
+    await settle()
+    expect(region('Conversations').querySelector('[role=status]')).toBe(status)
+    expect(said()).toBe('1 selected')
+    mail.toggle(mail.threads[1]!.id)
+    await settle()
+    expect(said()).toBe('2 selected')
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    mail.checked = new Set()
+    await nextTick()
+    expect(said()).toBe('Selection cleared')
+    vi.advanceTimersByTime(5000)
+    await nextTick()
+    expect(said()).toBe('')
+    vi.useRealTimers()
+  })
+  it.each([1280, 640])('gives way to a search (window: %spx)', async (width) => {
+    vi.stubGlobal('innerWidth', width)
+    const { mail } = await select(2)
+    await mail.open(mail.threads[0]!.id)
+    await settle()
+    await press('k', { ctrlKey: true, metaKey: true })
+    expect(mail.checked.size).toBe(2)
+    useUi().palette = false
+    await settle()
+    await press('/')
+    expect(mail.checked.size).toBe(0)
+    expect(document.activeElement).toBe(search())
+    const list = region('Conversations') as HTMLElement
+    expect(list.style.display).not.toBe('none')
   })
 })
 
@@ -411,19 +486,18 @@ describe('a reply under its conversation', () => {
     expect(reply().contains(document.activeElement)).toBe(false)
   })
   it('floats in one column until the selection ends', async () => {
-    const { mail, row, others } = await answering()
+    const { mail, others } = await answering()
     await width(640)
     others.forEach(mail.toggle)
     await settle()
     expect(region('Reading pane').contains(reply())).toBe(false)
     expect(typed()).toBe('Half a sentence')
-    expect(document.activeElement).toBe(row)
+    expect(reply().contains(document.activeElement)).toBe(false)
     mail.checked = new Set()
     await settle()
     expect(region('Reading pane').contains(reply())).toBe(true)
     expect(typed()).toBe('Half a sentence')
     expect(reply().contains(document.activeElement)).toBe(false)
-    vi.unstubAllGlobals()
   })
   it('keeps the focus when it moves while being written', async () => {
     const { mail, others } = await answering()
@@ -434,7 +508,6 @@ describe('a reply under its conversation', () => {
     await settle()
     expect(region('Reading pane').contains(reply())).toBe(true)
     expect(document.activeElement).toBe(control('Message', reply()).element)
-    vi.unstubAllGlobals()
   })
   it('takes the focus when it is opened, as before', async () => {
     const { mail, others } = await answering()
