@@ -46,19 +46,26 @@ pub(super) fn note_secret(connection: &Connection, name: &str) -> Result<()> {
     .map(drop)
 }
 
+pub(super) fn noted_secrets(connection: &Connection) -> Result<Vec<String>> {
+    collect(
+        connection,
+        "SELECT substr(key, length(?1) + 1) FROM kv
+         WHERE substr(key, 1, length(?1)) = ?1 ORDER BY key",
+        [TO_DELETE],
+        |row| Ok(row.get(0)?),
+    )
+}
+
 impl Store {
     /// The names of secrets that an erased mailbox had, and that are not known
     /// to be deleted yet.
     pub fn secrets_to_delete(&self) -> Result<Vec<String>> {
-        self.read(|c| {
-            collect(
-                c,
-                "SELECT substr(key, length(?1) + 1) FROM kv
-                 WHERE substr(key, 1, length(?1)) = ?1 ORDER BY key",
-                [TO_DELETE],
-                |row| Ok(row.get(0)?),
-            )
-        })
+        self.read(noted_secrets)
+    }
+
+    /// Adds to them.
+    pub fn note_secrets(&self, names: &[String]) -> Result<()> {
+        self.write(|tx| names.iter().try_for_each(|name| note_secret(tx, name)))
     }
 
     /// This secret is deleted, or its name is in use again.

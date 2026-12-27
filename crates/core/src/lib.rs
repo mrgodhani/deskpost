@@ -15,6 +15,6 @@ mod text;
 
 pub use sanitize::MAIL_CSP;
 pub use store::{
-    DatabaseFile, FileId, FileKey, IngestReport, Part, Reading, ReplyContext, Store,
+    DatabaseFile, FileId, FileKey, IngestReport, Part, Reading, Remains, ReplyContext, Store,
     UnsubscribeTarget,
 };

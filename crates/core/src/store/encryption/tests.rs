@@ -509,3 +509,56 @@ fn a_new_file_does_not_inherit_the_note() {
     assert!(!Store::create(&path, &file_key(5)).unwrap().damage_noted());
     assert!(!Store::open_in_memory().unwrap().damage_noted());
 }
+
+#[test]
+fn a_file_that_is_not_in_use_says_which_secrets_belong_to_it() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("mail.db");
+    let store = fill(&path);
+    let names = ["mail:gone".to_owned(), "ai:openai".to_owned()];
+    store.note_secrets(&names).unwrap();
+    drop(store);
+    let expected = Remains {
+        accounts: vec!["a".into()],
+        secrets: vec!["ai:openai".into(), "mail:gone".into()],
+        damaged: false,
+    };
+    assert_eq!(Store::remains(&path, None).unwrap(), expected);
+    drop(Store::encrypt(&path, &file_key(3)).unwrap());
+    let key = file_key(3);
+    assert_eq!(Store::remains(&path, Some(&key)).unwrap(), expected);
+
+    // With the first page gone, and with only a later one.
+    let sound = std::fs::read(&path).unwrap();
+    let mut found = Vec::new();
+    for page in 0..sound.len() / 4096 {
+        let mut broken = sound.clone();
+        broken[page * 4096 + 100] ^= 1;
+        std::fs::write(&path, broken).unwrap();
+        found.push(Store::remains(&path, Some(&key)).unwrap());
+    }
+    assert!(found[0].damaged && found[0].accounts.is_empty());
+    assert!(found.contains(&expected), "most pages hold something else");
+    let part = |found: &Remains| found.damaged && !found.accounts.is_empty();
+    assert!(
+        found.iter().any(part),
+        "the notes are lost, the accounts not"
+    );
+
+    std::fs::remove_file(&path).unwrap();
+    assert!(Store::remains(&path, Some(&key)).is_err());
+}
+
+#[test]
+fn a_file_of_the_first_version_says_it_too() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("mail.db");
+    super::super::tests::first_version()
+        .execute("VACUUM INTO ?1", [path.to_str().unwrap()])
+        .unwrap();
+    let found = Store::remains(&path, None).unwrap();
+    assert_eq!(
+        (found.accounts, found.damaged),
+        (vec!["a".to_owned()], false)
+    );
+}
