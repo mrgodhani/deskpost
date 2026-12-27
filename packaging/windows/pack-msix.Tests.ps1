@@ -43,10 +43,18 @@ Describe 'pack-msix' {
     It 'stages every file the manifest refers to' {
         Invoke-Pack | Out-Null
         $paths = [regex]::Matches((Get-Manifest).OuterXml, 'Assets\\[\w.]+|sortwren\.exe').Value | Sort-Object -Unique
-        $paths.Count | Should -Be 6
+        $paths.Count | Should -Be 5
         foreach ($path in $paths) {
             Join-Path $TestDrive 'out/layout' ($path -replace '\\', '/') | Should -Exist
         }
+    }
+
+    It 'does not name a large tile without a wide one' {
+        # MakeAppx rejects such a manifest. The stub does not read it.
+        Invoke-Pack | Out-Null
+        $tile = (Get-Manifest).Package.Applications.Application.VisualElements.DefaultTile
+        $largeOnly = $tile.HasAttribute('Square310x310Logo') -and -not $tile.HasAttribute('Wide310x150Logo')
+        $largeOnly | Should -BeFalse
     }
 
     It 'escapes characters that XML reserves' {
