@@ -2,16 +2,20 @@
 import { computed, type Component } from 'vue'
 import { COMMANDS, type CommandId, type CommandInfo } from '@/lib/commands'
 
-const props = defineProps<{
-  icon: Component
-  /** Accessible name and tooltip. Taken from the command when omitted. */
-  label?: string
-  command?: CommandId
-  text?: string
-  textClass?: string
-  pressed?: boolean
-  disabled?: boolean
-}>()
+const props = withDefaults(
+  defineProps<{
+    icon: Component
+    /** Accessible name and tooltip. Taken from the command when omitted. */
+    label?: string
+    command?: CommandId
+    text?: string
+    textClass?: string
+    /** Only for a button that switches something. Vue would make a missing one `false`. */
+    pressed?: boolean
+    disabled?: boolean
+  }>(),
+  { pressed: undefined },
+)
 
 const info = computed<CommandInfo | null>(() => (props.command ? COMMANDS[props.command] : null))
 const name = computed(() => props.label ?? info.value?.label ?? '')

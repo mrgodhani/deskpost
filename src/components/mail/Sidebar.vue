@@ -217,12 +217,7 @@ const row =
         :class="syncing && '[&_svg]:animate-spin'"
         @click="mail.syncNow()"
       />
-      <IconBtn
-        :icon="Settings"
-        command="settings"
-        :pressed="ui.screen === 'settings'"
-        @click="ui.openSettings()"
-      />
+      <IconBtn :icon="Settings" command="settings" @click="ui.openSettings()" />
     </div>
   </nav>
 </template>

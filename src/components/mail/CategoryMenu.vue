@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { CircleSlash2 } from '@lucide/vue'
-import { ref } from 'vue'
+import { ref, shallowRef, watch } from 'vue'
 import { useMail } from '@/stores/mail'
 import Dot from '../ui/Dot.vue'
 import Menu from '../ui/Menu.vue'
@@ -10,8 +10,22 @@ defineProps<{ current: string | null; bulk?: boolean }>()
 const mail = useMail()
 const open = defineModel<boolean>('open', { default: false })
 const learn = ref(false)
+/** What the menu was opened for. Some of it can leave the list meanwhile. */
+const ids = shallowRef<number[]>([])
+watch(
+  open,
+  (now) => {
+    if (!now) return
+    ids.value = mail.targets
+    learn.value = false
+  },
+  { flush: 'sync' },
+)
 const pick = (categoryId: string | null) =>
-  void mail.apply({ type: 'categorize', categoryId, learn: learn.value && categoryId !== null })
+  void mail.apply(
+    { type: 'categorize', categoryId, learn: learn.value && categoryId !== null },
+    { ids: ids.value },
+  )
 </script>
 
 <template>

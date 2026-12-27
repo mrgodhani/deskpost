@@ -21,7 +21,8 @@ import {
   Undo2,
 } from '@lucide/vue'
 import { storeToRefs } from 'pinia'
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { restoreFocus } from '@/lib/focus'
 import { useActions } from '@/stores/actions'
 import { useAi } from '@/stores/ai'
 import { useCompose } from '@/stores/compose'
@@ -41,17 +42,36 @@ const { bulk, favourite, unread, snoozed, binned } = storeToRefs(actions)
 const emit = defineEmits<{ unsubscribe: [] }>()
 const snoozing = ref(false)
 const sorting = ref(false)
+const extra = ref(false)
+/** What the menu was opened for. Some of it can leave the list meanwhile. */
+const toSnooze = shallowRef<number[]>([])
+watch(snoozing, (open) => open && (toSnooze.value = mail.targets), { flush: 'sync' })
+/** Closes a menu that was opened for something else, and gives its focus a place. */
+function shut() {
+  if (!snoozing.value && !sorting.value && !extra.value) return
+  snoozing.value = sorting.value = extra.value = false
+  void nextTick(() => restoreFocus())
+}
+// The whole selection has gone, or another conversation is open.
+watch([() => mail.openId, bulk], shut)
+onBeforeUnmount(shut)
 
-const category = computed(() => (bulk.value ? null : (mail.detail?.summary.categoryId ?? null)))
-const canUnsubscribe = computed(
-  () => !bulk.value && mail.detail?.messages.some((m) => m.canUnsubscribe),
-)
-const more = computed(() => !bulk.value && (tight.value || !!canUnsubscribe.value))
+/** The row knows it before the conversation has loaded. */
+const category = computed(() => {
+  const open = mail.detail?.summary ?? mail.threads[mail.openIndex]
+  return bulk.value ? null : (open?.categoryId ?? null)
+})
 
 /** Below this width the less common actions move into the More menu. */
 const TIGHT = 480
 const bar = ref<HTMLElement>()
 const tight = ref(false)
+const canUnsubscribe = computed(
+  () => !bulk.value && mail.detail?.messages.some((m) => m.canUnsubscribe),
+)
+const more = computed(() => !bulk.value && (tight.value || !!canUnsubscribe.value))
+watch(more, () => (extra.value = false))
+
 let observer: ResizeObserver | undefined
 onMounted(() => {
   if (typeof ResizeObserver === 'undefined' || !bar.value) return
@@ -114,7 +134,7 @@ defineExpose({
       @click="mail.apply({ type: 'junk' })"
     />
     <IconBtn
-      v-if="snoozed"
+      v-if="snoozed && !snoozing"
       :icon="Undo2"
       label="Bring back now"
       @click="mail.apply({ type: 'unsnooze' })"
@@ -126,7 +146,7 @@ defineExpose({
       label="Snooze until"
       action="Snooze"
       note="Returns while Sortwren is open, or the next time you open it."
-      @pick="mail.apply({ type: 'snooze', until: $event })"
+      @pick="mail.apply({ type: 'snooze', until: $event }, { ids: toSnooze })"
     >
       <IconBtn :icon="Clock" command="snooze" v-bind="attrs" @click="toggle" />
     </TimeMenu>
@@ -174,7 +194,7 @@ defineExpose({
         class="aria-pressed:bg-accent-soft aria-pressed:text-accent-ink"
         @click="ai.isOpen ? ai.close() : mail.openId !== null && ai.open(mail.openId)"
       />
-      <Menu v-if="more" label="More actions">
+      <Menu v-if="more" v-model:open="extra" label="More actions">
         <template #trigger="{ toggle, attrs }"
           ><IconBtn :icon="Ellipsis" label="More actions" v-bind="attrs" @click="toggle"
         /></template>

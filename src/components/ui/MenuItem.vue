@@ -3,14 +3,18 @@ import { Check } from '@lucide/vue'
 import type { Component } from 'vue'
 import Keys from './Keys.vue'
 
-defineProps<{
-  icon?: Component
-  keys?: string
-  checked?: boolean
-  danger?: boolean
-  hint?: string
-  disabled?: boolean
-}>()
+withDefaults(
+  defineProps<{
+    icon?: Component
+    keys?: string
+    /** Only for one of several choices. Vue would make a missing one `false`. */
+    checked?: boolean
+    danger?: boolean
+    hint?: string
+    disabled?: boolean
+  }>(),
+  { checked: undefined },
+)
 </script>
 
 <template>
