@@ -750,6 +750,37 @@ describe('general and privacy', () => {
     expect(reload).toHaveBeenCalledOnce()
     vi.unstubAllGlobals()
   })
+  it('stays with an erasure until it has an answer', async () => {
+    let fail: (error: unknown) => void = () => {}
+    const eraseAll = () => new Promise<void>((_, stop) => (fail = stop))
+    await start({ eraseAll })
+    await show('privacy')
+    await click('Erase everything on this computer')
+    await fill('Type ERASE to confirm', 'ERASE')
+    await control('Type ERASE to confirm').element.closest('form')!.requestSubmit()
+    await settle()
+    const dialog = document.querySelector('dialog')!
+    expect((control('Keep my data', dialog).element as HTMLButtonElement).disabled).toBe(true)
+    await click('Close', dialog)
+    dialog.dispatchEvent(new Event('cancel', { cancelable: true }))
+    await settle()
+    expect(document.querySelector('dialog')).toBe(dialog)
+
+    const message = 'Your mail and settings were erased, but a saved password or key was not.'
+    fail({ code: 'erase_incomplete', message, retryable: false })
+    await settle()
+    expect(document.querySelector('dialog')?.textContent).toContain(message)
+  })
+  it('can be left again when erasing was refused', async () => {
+    await start({ eraseAll: () => Promise.reject(refused) })
+    await show('privacy')
+    await click('Erase everything on this computer')
+    await fill('Type ERASE to confirm', 'ERASE')
+    await control('Type ERASE to confirm').element.closest('form')!.requestSubmit()
+    await settle()
+    await click('Keep my data')
+    expect(document.querySelector('dialog')).toBeNull()
+  })
   it('lists shortcuts and the version', async () => {
     await start()
     await show('shortcuts')
