@@ -22,7 +22,8 @@
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,
         "allowLinkPreview": false,
-        "generalAutofillEnabled": false
+        "generalAutofillEnabled": false,
+        "zoomHotkeysEnabled": true
       }
     ],
     "security": {

@@ -28,7 +28,7 @@ const entries = computed<Entry[]>(() => {
     .filter(
       ([id, c]) =>
         id !== 'palette' &&
-        (id === 'undo' ? mail.lastUndo !== null : c.group !== 'Message' || acting),
+        (id === 'undo' ? ui.lastUndo !== null : c.group !== 'Message' || acting),
     )
     .map(([id, c]) => ({
       id,
@@ -84,7 +84,9 @@ function keys(e: KeyboardEvent) {
 
 <template>
   <Modal title="Command palette" hide-title width="36rem" @close="ui.palette = false">
-    <div class="flex h-12 shrink-0 items-center gap-3 border-b border-line px-4">
+    <div
+      class="flex h-12 shrink-0 items-center gap-3 border-b border-line px-4 focus-within:border-accent-ink"
+    >
       <Search class="size-4 text-ink-3" :stroke-width="1.75" aria-hidden="true" />
       <input
         v-model="text"

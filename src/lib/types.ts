@@ -334,6 +334,8 @@ export interface Settings {
   /** Chosen column widths in pixels. `null` is the standard width. */
   sidebarWidth: number | null
   listWidth: number | null
+  /** Shortcuts without Ctrl or ⌘. */
+  singleKeyShortcuts: boolean
 }
 
 export interface DataInfo {

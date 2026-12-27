@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import CommandPalette from './components/CommandPalette.vue'
 import Composer from './components/mail/Composer.vue'
 import DraftList from './components/mail/DraftList.vue'
+import Drawer from './components/mail/Drawer.vue'
 import Reader from './components/mail/Reader.vue'
 import Sidebar from './components/mail/Sidebar.vue'
 import ThreadList from './components/mail/ThreadList.vue'
@@ -36,6 +37,10 @@ const sample = ref(false)
 const list = ref<InstanceType<typeof ThreadList>>()
 const reader = ref<InstanceType<typeof Reader>>()
 const overlay = isDesktop() && isMac
+/** With one column, the list and the open conversation take turns. */
+const single = computed(() => panes.layout === 'one' && mail.listPlace)
+const selecting = computed(() => mail.checked.size > 0)
+const reading = computed(() => mail.openId !== null && !selecting.value)
 let stops: (() => void)[] = []
 
 const linkHost = computed(() => {
@@ -55,7 +60,7 @@ async function boot() {
   try {
     await settings.load()
     stops = await Promise.all([
-      api.on('mail-changed', () => void mail.refresh()),
+      api.on('mail-changed', () => void mail.changed()),
       api.on('outbox-changed', () => void compose.load()),
       api.on('sync-state', mail.setSync),
       api.on('notice', (message) => ui.toast(message, { tone: 'error' })),
@@ -121,7 +126,7 @@ const run: Record<CommandId, () => unknown> = {
   categorize: () => mail.targets.length && reader.value?.categorize(),
   askAi: () =>
     mail.openId !== null && !mail.checked.size && !compose.docked && ai.open(mail.openId),
-  undo: () => mail.undo(),
+  undo: () => ui.undo(),
   next: () => mail.step(1),
   previous: () => mail.step(-1),
   select: () => mail.openId !== null && mail.toggle(mail.openId),
@@ -151,8 +156,10 @@ const read = createKeyReader(
     phase.value !== 'ready' ||
     ui.shortcuts ||
     ui.pendingLink !== null ||
+    ui.drawer ||
     !!document.querySelector('dialog[open]') ||
     ui.screen === 'settings',
+  () => settings.values.singleKeyShortcuts,
 )
 
 function onKey(event: KeyboardEvent) {
@@ -164,6 +171,11 @@ function onKey(event: KeyboardEvent) {
   else if (ai.isOpen) ai.close()
   else mail.close()
 }
+
+watch(
+  () => panes.layout,
+  () => (ui.drawer = false),
+)
 
 onMounted(() => {
   addEventListener('keydown', onKey)
@@ -200,7 +212,8 @@ onBeforeUnmount(() => {
     <template v-else-if="phase === 'ready'">
       <div
         v-if="sample"
-        class="flex h-8 shrink-0 items-center justify-center gap-2 bg-accent-soft text-sm text-accent-ink"
+        class="flex min-h-8 shrink-0 items-center justify-center gap-2 bg-accent-soft px-3 py-1.5 text-center text-sm text-accent-ink"
+        :inert="ui.drawer"
       >
         <span>Sample mailbox. The people and messages are invented, and nothing is sent.</span>
         <button
@@ -211,19 +224,32 @@ onBeforeUnmount(() => {
           Leave
         </button>
       </div>
-      <div class="flex min-h-0 flex-1">
+      <div class="flex min-h-0 flex-1" :class="single && 'flex-col'" :inert="ui.drawer">
         <SettingsView v-if="ui.screen === 'settings'" />
         <template v-else>
-          <Sidebar />
-          <Splitter pane="sidebar" label="Resize sidebar" controls="sidebar" />
+          <template v-if="panes.layout === 'three'">
+            <Sidebar />
+            <Splitter pane="sidebar" label="Resize sidebar" controls="sidebar" />
+          </template>
           <DraftList v-if="!mail.listPlace" />
           <template v-else>
-            <ThreadList ref="list" />
-            <Splitter pane="list" label="Resize conversation list" controls="conversations" />
-            <Reader ref="reader" />
+            <ThreadList v-show="!single || !reading" ref="list" />
+            <Splitter
+              v-if="panes.layout === 'three'"
+              pane="list"
+              label="Resize conversation list"
+              controls="conversations"
+            />
+            <Reader
+              v-show="!single || reading || selecting"
+              ref="reader"
+              :bar-only="single && selecting"
+              :back="single && reading"
+            />
           </template>
         </template>
       </div>
+      <Drawer v-if="ui.drawer && panes.layout !== 'three'" />
       <Composer v-if="compose.draft && !compose.docked" />
       <CommandPalette v-if="ui.palette" @run="(id) => nextTick(() => execute(id))" />
       <Modal

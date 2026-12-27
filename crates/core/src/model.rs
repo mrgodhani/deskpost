@@ -670,6 +670,8 @@ pub struct Settings {
     /// fits them to the window, so any value is safe to keep.
     pub sidebar_width: Option<u32>,
     pub list_width: Option<u32>,
+    /// Shortcuts without Ctrl or ⌘. People who use voice input turn them off.
+    pub single_key_shortcuts: bool,
 }
 
 impl Default for Settings {
@@ -686,6 +688,7 @@ impl Default for Settings {
             sync_days: 90,
             sidebar_width: None,
             list_width: None,
+            single_key_shortcuts: true,
         }
     }
 }

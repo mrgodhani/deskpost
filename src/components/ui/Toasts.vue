@@ -2,15 +2,9 @@
 import { CircleAlert, X } from '@lucide/vue'
 import { useCompose } from '@/stores/compose'
 import { useUi } from '@/stores/ui'
-import type { Toast } from '@/stores/ui'
 
 const ui = useUi()
 const compose = useCompose()
-
-function run(toast: Toast) {
-  ui.dismiss(toast.id)
-  void toast.action?.run()
-}
 </script>
 
 <!--
@@ -28,6 +22,10 @@ function run(toast: Toast) {
       v-for="toast in ui.toasts"
       :key="toast.id"
       class="slide-up pointer-events-auto flex min-h-10 items-center gap-3 rounded-lg border border-line bg-raised py-1.5 pr-1.5 pl-3.5 text-base shadow-pop"
+      @pointerenter="ui.hold(toast.id)"
+      @pointerleave="ui.release(toast.id)"
+      @focusin="ui.hold(toast.id)"
+      @focusout="ui.release(toast.id)"
     >
       <CircleAlert
         v-if="toast.tone === 'error'"
@@ -39,7 +37,7 @@ function run(toast: Toast) {
         v-if="toast.action"
         type="button"
         class="h-7 rounded-md px-2 font-medium text-accent-ink hover:bg-hover"
-        @click="run(toast)"
+        @click="ui.runAction(toast)"
       >
         {{ toast.action.label }}
       </button>

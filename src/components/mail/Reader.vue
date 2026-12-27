@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { Forward, Reply, ReplyAll } from '@lucide/vue'
+import { ArrowLeft, Forward, Reply, ReplyAll } from '@lucide/vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useBackend } from '@/lib/api'
 import { participants, plural } from '@/lib/format'
 import { useAi } from '@/stores/ai'
 import { useCompose } from '@/stores/compose'
 import { useMail } from '@/stores/mail'
+import { useSettings } from '@/stores/settings'
 import { useUi } from '@/stores/ui'
 import Btn from '../ui/Btn.vue'
 import Dot from '../ui/Dot.vue'
@@ -16,10 +17,17 @@ import Composer from './Composer.vue'
 import MessageCard from './MessageCard.vue'
 import Toolbar from './Toolbar.vue'
 
+defineProps<{
+  /** Only the toolbar, above a list that is being selected from. */
+  barOnly?: boolean
+  /** The list is not on screen, so this pane leads back to it. */
+  back?: boolean
+}>()
 const mail = useMail()
 const compose = useCompose()
 const ai = useAi()
 const ui = useUi()
+const settings = useSettings()
 const toolbar = ref<InstanceType<typeof Toolbar>>()
 const expanded = ref<Set<number>>(new Set())
 const confirming = ref<'forever' | 'unsubscribe' | null>(null)
@@ -102,16 +110,31 @@ defineExpose({
 </script>
 
 <template>
-  <main class="flex min-w-0 flex-1 flex-col bg-surface" aria-label="Reading pane">
+  <!-- Takes the focus when what had it is gone. -->
+  <main
+    class="flex min-w-0 flex-col bg-surface outline-none"
+    :class="barOnly ? 'order-first shrink-0' : 'min-h-0 flex-1'"
+    aria-label="Reading pane"
+    tabindex="-1"
+  >
+    <div
+      v-if="back"
+      class="flex shrink-0 border-b border-line px-2 py-1"
+      :class="compose.docked && 'short:hidden'"
+    >
+      <Btn variant="ghost" @click="mail.close()"><ArrowLeft aria-hidden="true" />Back to list</Btn>
+    </div>
     <Toolbar
       v-if="mail.checked.size || mail.openId !== null"
       ref="toolbar"
+      :class="compose.docked && 'short:hidden'"
       @unsubscribe="confirming = 'unsubscribe'"
       @delete-forever="confirming = 'forever'"
     />
     <div v-else class="h-12 shrink-0" data-tauri-drag-region />
 
-    <div v-if="mail.checked.size" class="grid flex-1 place-items-center p-10 text-center">
+    <template v-if="barOnly" />
+    <div v-else-if="mail.checked.size" class="grid flex-1 place-items-center p-10 text-center">
       <div>
         <p class="text-lg font-semibold">
           {{ plural(mail.checked.size, 'conversation') }} selected
@@ -129,7 +152,10 @@ defineExpose({
     </div>
 
     <template v-else-if="detail">
-      <div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
+      <div
+        class="flex min-h-0 flex-1 flex-col overflow-y-auto"
+        :class="compose.docked && 'short:hidden'"
+      >
         <header class="shrink-0 border-b border-line px-8 pt-6 pb-4">
           <h1 class="selectable text-xl font-semibold tracking-tight [overflow-wrap:anywhere]">
             {{ detail.summary.subject.trim() || 'No subject' }}
@@ -196,7 +222,10 @@ defineExpose({
     <div v-else class="grid flex-1 place-items-center p-10 text-center">
       <div class="text-ink-3">
         <p class="text-md font-medium text-ink-2">Select a conversation to read it</p>
-        <p class="mt-3 flex items-center justify-center gap-2">
+        <p
+          v-if="settings.values.singleKeyShortcuts"
+          class="mt-3 flex items-center justify-center gap-2"
+        >
           <Keys keys="J" /><Keys keys="K" /> move through the list
         </p>
         <p class="mt-2 flex items-center justify-center gap-2">

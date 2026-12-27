@@ -4,7 +4,7 @@ import { READER_MIN, paneLimits, paneWidths } from '@/lib/panes'
 import { useMail } from '@/stores/mail'
 import { useSettings } from '@/stores/settings'
 import { useUi } from '@/stores/ui'
-import { click, control, region, settle, start, text } from './helpers'
+import { click, control, press, region, settle, start, text } from './helpers'
 
 const standard = { sidebarWidth: null, listWidth: null }
 const sidebar = () => region('Resize sidebar') as HTMLElement
@@ -189,5 +189,52 @@ describe('what lines up with a column', () => {
     await click('New message')
     expect(document.querySelector('[role=dialog][aria-label]')).not.toBeNull()
     expect(toasts().className).toContain('bottom-20')
+  })
+})
+
+describe('a window with fewer pixels, as when zoomed in', () => {
+  const size = async (width: number) => {
+    vi.stubGlobal('innerWidth', width)
+    dispatchEvent(new Event('resize'))
+    await settle()
+  }
+  const shown = (label: string) =>
+    (document.querySelector(`[aria-label="${label}"]`) as HTMLElement).style.display !== 'none'
+
+  it('puts the mailboxes behind a button and gives the focus back', async () => {
+    await start()
+    await size(720)
+    expect(document.querySelector('#sidebar')).toBeNull()
+    await click('Mailboxes')
+    expect(document.querySelector('[role=dialog] #sidebar')).not.toBeNull()
+    expect(
+      document.querySelector('[aria-label="Conversations"]')!.closest('[inert]'),
+    ).not.toBeNull()
+    await click(/^Archive/, document.querySelector('[role=dialog]')!)
+    expect(document.querySelector('[role=dialog]')).toBeNull()
+    expect(useMail().place).toBe('archive')
+    await size(1280)
+    expect(document.querySelector('#sidebar')).not.toBeNull()
+    vi.unstubAllGlobals()
+  })
+
+  it('shows the list or the conversation, with a way back', async () => {
+    await start()
+    await size(450)
+    expect(shown('Reading pane')).toBe(false)
+    await press('j')
+    expect(shown('Conversations')).toBe(false)
+    expect(shown('Reading pane')).toBe(true)
+    await click('Back to list')
+    expect(shown('Conversations')).toBe(true)
+    await press('j')
+    await press('x')
+    expect(shown('Conversations')).toBe(true)
+    expect(
+      document.querySelector('[aria-label="Actions for selected conversations"]'),
+    ).not.toBeNull()
+    await press(',', { ctrlKey: true, metaKey: true })
+    expect(control('Back to mail')).toBeTruthy()
+    vi.unstubAllGlobals()
   })
 })

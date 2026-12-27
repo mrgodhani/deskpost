@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import { PANES, paneLimits, paneWidths, type Pane } from '@/lib/panes'
+import { PANES, paneLayout, paneLimits, paneWidths, type Pane } from '@/lib/panes'
 import { useSettings } from './settings'
 
 export const usePanes = defineStore('panes', () => {
@@ -10,7 +10,12 @@ export const usePanes = defineStore('panes', () => {
   const draft = ref<{ pane: Pane; width: number } | null>(null)
   const dragging = ref(false)
 
-  const widths = computed(() => {
+  const layout = computed(() => paneLayout(windowWidth.value))
+
+  /** A sidebar that is not beside the list takes no width. */
+  const widths = computed((): Record<Pane, number> => {
+    if (layout.value === 'two') return { sidebar: 0, list: PANES.list.min }
+    if (layout.value === 'one') return { sidebar: 0, list: windowWidth.value }
     const { sidebarWidth, listWidth } = settings.values
     const saved = { sidebarWidth, listWidth }
     if (draft.value) saved[PANES[draft.value.pane].setting] = draft.value.width
@@ -35,5 +40,5 @@ export const usePanes = defineStore('panes', () => {
   const cancel = () => (draft.value = null)
   const measure = () => (windowWidth.value = innerWidth)
 
-  return { widths, dragging, limits, resize, save, commit, cancel, measure }
+  return { layout, widths, dragging, limits, resize, save, commit, cancel, measure }
 })

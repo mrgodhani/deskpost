@@ -13,6 +13,17 @@ export const READER_MIN = 400
 /** Below this window width the standard columns are the small ones. */
 const SMALL_WINDOW = 1024
 
+/**
+ * How many columns fit. The window itself never gets this narrow, but zooming in
+ * does the same thing: there are fewer pixels to lay out.
+ */
+export type Layout = 'three' | 'two' | 'one'
+
+export function paneLayout(windowWidth: number): Layout {
+  if (windowWidth >= PANES.sidebar.min + PANES.list.min + READER_MIN) return 'three'
+  return windowWidth >= PANES.list.min + READER_MIN ? 'two' : 'one'
+}
+
 export type PaneWidths = Pick<Settings, 'sidebarWidth' | 'listWidth'>
 
 const clamp = (value: number, min: number, max: number) =>

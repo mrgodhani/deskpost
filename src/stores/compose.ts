@@ -26,6 +26,8 @@ export const useCompose = defineStore('compose', () => {
   const outbox = ref<OutboxItem[]>([])
   const saved = ref<'idle' | 'saving' | 'saved' | 'failed'>('idle')
   const sending = ref(false)
+  /** Set when a message is called back, so that typing can carry on in it. */
+  const recalled = ref(false)
   let timer: ReturnType<typeof setTimeout> | undefined
   let chain: Promise<unknown> = Promise.resolve()
 
@@ -185,6 +187,7 @@ export const useCompose = defineStore('compose', () => {
     const run = async () => {
       if (!(await start({ ...discarded, id: 0 }))) offerBack(discarded)
     }
+    ui.offerUndo(run)
     ui.toast('Draft discarded', { action: { label: 'Undo', run } })
   }
 
@@ -213,9 +216,14 @@ export const useCompose = defineStore('compose', () => {
       draft.value = null
       const wait = Math.max(0, item.sendAt - Date.now())
       // It is only queued here. If it cannot go out, the outbox says so.
+      const run = wait > 0 ? () => cancel(item.id) : null
+      // Z reaches it for as long as the message has not left.
+      if (run) ui.offerUndo(run, wait)
+      else ui.lastUndo = null
       ui.toast(sendAt ? 'Message scheduled' : 'Sending', {
         ms: sendAt ? 8000 : Math.max(wait, 3000),
-        action: wait > 0 ? { label: 'Undo', run: () => cancel(item.id) } : undefined,
+        deadline: !sendAt,
+        action: run ? { label: 'Undo', run } : undefined,
       })
       await load()
     } catch (error) {
@@ -228,6 +236,7 @@ export const useCompose = defineStore('compose', () => {
   async function cancel(id: number) {
     try {
       const opened = await start(await useBackend().cancelSend(id))
+      recalled.value = opened
       await load()
       if (!opened) ui.toast('The message you called back is in Drafts')
     } catch (error) {
@@ -254,6 +263,7 @@ export const useCompose = defineStore('compose', () => {
     failed,
     saved,
     sending,
+    recalled,
     create,
     write,
     replyTo,

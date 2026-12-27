@@ -1,11 +1,17 @@
 <script setup lang="ts">
-import { keyParts } from '@/lib/commands'
+import { isSingleKey, keyParts } from '@/lib/commands'
+import { useSettings } from '@/stores/settings'
 
 defineProps<{ keys: string }>()
+const settings = useSettings()
 </script>
 
 <template>
-  <span class="inline-flex shrink-0 gap-0.5">
+  <!-- A key that is switched off is not offered. -->
+  <span
+    v-if="settings.values.singleKeyShortcuts || !isSingleKey(keys)"
+    class="inline-flex shrink-0 gap-0.5"
+  >
     <kbd
       v-for="(part, i) in keyParts(keys)"
       :key="i"

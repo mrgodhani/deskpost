@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Monitor, Moon, Sun } from '@lucide/vue'
+import { isMac } from '@/lib/commands'
 import { PANES, type Pane } from '@/lib/panes'
 import { usePanes } from '@/stores/panes'
 import { useSettings } from '@/stores/settings'
@@ -81,6 +82,24 @@ const seg =
           {{ text }}
         </button>
       </div>
+    </Row>
+  </Section>
+  <Section title="Zoom">
+    <Row
+      label="Text and controls size"
+      :note="`Press ${isMac ? '⌘' : 'Ctrl'} with + or − to make everything larger or smaller.`"
+    />
+  </Section>
+  <Section title="Keyboard">
+    <Row
+      label="Single-key shortcuts"
+      note="Keys such as R, E and J act on their own. Turn this off if you use voice input or press keys by accident. Shortcuts with Ctrl or ⌘ keep working."
+    >
+      <Switch
+        label="Single-key shortcuts"
+        :model-value="s.values.singleKeyShortcuts"
+        @update:model-value="s.update({ singleKeyShortcuts: $event })"
+      />
     </Row>
   </Section>
   <Section title="Mail">

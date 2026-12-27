@@ -16,6 +16,7 @@ const DEFAULTS: Settings = {
   syncDays: 90,
   sidebarWidth: null,
   listWidth: null,
+  singleKeyShortcuts: true,
 }
 
 export const useSettings = defineStore('settings', () => {
