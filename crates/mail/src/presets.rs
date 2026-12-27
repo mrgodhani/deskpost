@@ -1,6 +1,8 @@
 //! Server settings and sign-in rules for each provider.
 
-use sortwren_core::model::{AuthKind, MailProvider, ProviderPreset, ServerConfig, TlsMode};
+use sortwren_core::model::{
+    AuthKind, MailProvider, PasswordPage, ProviderPreset, ServerConfig, SignInMethod, TlsMode,
+};
 
 fn server(host: &str, port: u16, tls: TlsMode) -> ServerConfig {
     ServerConfig {
@@ -12,109 +14,170 @@ fn server(host: &str, port: u16, tls: TlsMode) -> ServerConfig {
 
 /// Every provider the setup screen offers, in the order to show them.
 pub fn presets() -> Vec<ProviderPreset> {
-    use AuthKind::{Oauth, Password};
     use TlsMode::{Implicit, Loopback, Starttls};
 
     let preset = |provider,
                   name: &str,
                   imap: ServerConfig,
                   smtp: ServerConfig,
-                  auth: &[AuthKind],
-                  instructions: &str,
-                  help_url: &str| ProviderPreset {
+                  sign_in: Vec<SignInMethod>| ProviderPreset {
         provider,
         name: name.into(),
         imap: Some(imap),
         smtp: Some(smtp),
-        auth: auth.to_vec(),
-        instructions: instructions.into(),
-        help_url: Some(help_url.into()),
+        sign_in,
     };
 
     vec![
         preset(
             MailProvider::Gmail,
-            "Gmail",
+            "Gmail or Google Workspace",
             server("imap.gmail.com", 993, Implicit),
             server("smtp.gmail.com", 465, Implicit),
-            &[Oauth, Password],
-            "Sign in with Google in your browser. To use an app password instead, turn on 2-Step Verification, create an app password in your Google Account, and paste it here.",
-            "https://support.google.com/accounts/answer/185833",
+            vec![
+                browser(
+                    "Sign in with Google in your browser, and allow Sortwren to use your mail.",
+                    None,
+                ),
+                password(
+                    "Create an app password in your Google Account and paste it here. 2-Step Verification must be on. Google may not offer one if your account belongs to an organisation, uses only security keys, or has Advanced Protection.",
+                    Some((
+                        "Google Account",
+                        "https://myaccount.google.com/apppasswords",
+                    )),
+                    Some("https://support.google.com/accounts/answer/185833"),
+                ),
+            ],
         ),
         preset(
             MailProvider::Outlook,
-            "Outlook",
+            "Outlook or Microsoft 365",
             server("outlook.office365.com", 993, Implicit),
             server("smtp-mail.outlook.com", 587, Starttls),
-            &[Oauth],
-            "On Outlook.com, first turn on IMAP in Settings, Mail, Forwarding and IMAP, then sign in with Microsoft in your browser. A work or school account may need your administrator to approve the app.",
-            "https://support.microsoft.com/en-us/office/pop-imap-and-smtp-settings-for-outlook-com-d088b986-291d-42b8-9564-9c414e2aa040",
+            vec![browser(
+                "On Outlook.com, first turn on IMAP in Settings, Mail, Forwarding and IMAP. Then sign in with Microsoft in your browser. A work or school account may need your administrator to approve the app.",
+                Some(
+                    "https://support.microsoft.com/en-us/outlook/pop-imap-and-smtp-settings-for-outlook-com",
+                ),
+            )],
         ),
         preset(
             MailProvider::Icloud,
             "iCloud Mail",
             server("imap.mail.me.com", 993, Implicit),
             server("smtp.mail.me.com", 587, Starttls),
-            &[Password],
-            "Create an app-specific password in your Apple Account and paste it here. Two-factor authentication must be on.",
-            "https://support.apple.com/en-us/102654",
+            vec![password(
+                "In your Apple Account, under Sign-In and Security, choose App-Specific Passwords. Create one and paste it here. Two-factor authentication must be on.",
+                Some(("Apple Account", "https://account.apple.com")),
+                Some("https://support.apple.com/en-us/102654"),
+            )],
         ),
         preset(
             MailProvider::Yahoo,
             "Yahoo Mail",
             server("imap.mail.yahoo.com", 993, Implicit),
             server("smtp.mail.yahoo.com", 465, Implicit),
-            &[Password],
-            "Create an app password in your Yahoo account security settings and paste it here. Your normal password will not work.",
-            "https://help.yahoo.com/kb/SLN4075.html",
+            vec![password(
+                "On Yahoo's Account Security page, under External connections, create an app password and paste it here. Your normal password will not work. If Yahoo does not show the option, it is not available for your account.",
+                Some((
+                    "Yahoo Account Security",
+                    "https://login.yahoo.com/account/security",
+                )),
+                Some("https://help.yahoo.com/kb/SLN15241.html"),
+            )],
         ),
         preset(
             MailProvider::Aol,
             "AOL Mail",
             server("imap.aol.com", 993, Implicit),
             server("smtp.aol.com", 465, Implicit),
-            &[Password],
-            "Create an app password in your AOL account security settings and paste it here. Your normal password will not work.",
-            "https://help.aol.com/articles/create-and-manage-app-password",
+            vec![password(
+                "On AOL's Account Security page, choose Generate app password. Create one and paste it here. Your normal password will not work.",
+                Some((
+                    "AOL Account Security",
+                    "https://login.aol.com/myaccount/security",
+                )),
+                Some("https://help.aol.com/articles/create-and-manage-app-password"),
+            )],
         ),
         preset(
             MailProvider::Fastmail,
             "Fastmail",
             server("imap.fastmail.com", 993, Implicit),
             server("smtp.fastmail.com", 465, Implicit),
-            &[Password],
-            "Create an app password in Fastmail's settings and paste it here. Basic plans do not include IMAP, so they cannot connect.",
-            "https://www.fastmail.com/help/articles/1500000278342",
+            vec![password(
+                "In Fastmail's settings, under Privacy & Security, choose Manage app passwords and access. Create an app password and paste it here. Basic plans do not include IMAP, so they cannot connect.",
+                Some((
+                    "Fastmail settings",
+                    "https://app.fastmail.com/settings/security",
+                )),
+                Some("https://www.fastmail.com/help/articles/360058752854/"),
+            )],
         ),
         preset(
             MailProvider::Proton,
             "Proton Mail",
             server("127.0.0.1", 1143, Loopback),
             server("127.0.0.1", 1025, Loopback),
-            &[Password],
-            "Install Proton Mail Bridge (needs a paid Proton plan), keep it running with STARTTLS selected, and copy the username, password and ports from its mailbox details. Your Proton password will not work here.",
-            "https://proton.me/support/imap-smtp-and-pop3-setup",
+            vec![password(
+                "Install Proton Mail Bridge (needs a paid Proton plan), keep it running with STARTTLS selected, and copy the username, password and ports from its mailbox details. Your Proton password will not work here.",
+                None,
+                Some("https://proton.me/support/imap-smtp-and-pop3-setup"),
+            )],
         ),
         preset(
             MailProvider::Zoho,
             "Zoho Mail",
             server("imap.zoho.com", 993, Implicit),
             server("smtp.zoho.com", 465, Implicit),
-            &[Password],
-            "Turn on IMAP access in Zoho Mail settings, then enter your password, or an application-specific password if you use two-factor authentication. Paid organisations use imappro.zoho.com and smtppro.zoho.com.",
-            "https://www.zoho.com/mail/help/imap-access.html",
+            vec![password(
+                "Turn on IMAP Access in Zoho Mail's settings, under Mail Accounts. New accounts on the free plan do not have it. Then enter your password, or an app password from Zoho Accounts if you use two-factor authentication. Paid organisations use imappro.zoho.com and smtppro.zoho.com.",
+                Some((
+                    "Zoho Accounts",
+                    "https://accounts.zoho.com/home#security/app_password",
+                )),
+                Some("https://www.zoho.com/mail/help/imap-access.html"),
+            )],
         ),
         preset(
             MailProvider::Gmx,
             "GMX",
             server("imap.gmx.com", 993, Implicit),
             server("mail.gmx.com", 465, Implicit),
-            &[Password],
-            "In GMX, open Settings, POP3 & IMAP, and tick the box that allows access by external programs. Then enter your password, or an app-specific password if you use two-factor authentication.",
-            "https://support.gmx.com/pop-imap/toggle.html",
+            vec![password(
+                "In GMX's email settings, open POP3 & IMAP and allow access to your account. Then enter your password, or an app-specific password if you use two-factor authentication.",
+                None,
+                Some("https://support.gmx.com/pop-imap/toggle.html"),
+            )],
         ),
         custom_preset(),
     ]
+}
+
+fn browser(instructions: &str, help_url: Option<&str>) -> SignInMethod {
+    SignInMethod {
+        auth: AuthKind::Oauth,
+        instructions: instructions.into(),
+        password_page: None,
+        help_url: help_url.map(Into::into),
+    }
+}
+
+/// `page` is the name and address of the page where the password is made.
+fn password(
+    instructions: &str,
+    page: Option<(&str, &str)>,
+    help_url: Option<&str>,
+) -> SignInMethod {
+    SignInMethod {
+        auth: AuthKind::Password,
+        instructions: instructions.into(),
+        password_page: page.map(|(name, url)| PasswordPage {
+            name: name.into(),
+            url: url.into(),
+        }),
+        help_url: help_url.map(Into::into),
+    }
 }
 
 fn custom_preset() -> ProviderPreset {
@@ -123,9 +186,11 @@ fn custom_preset() -> ProviderPreset {
         name: "Other (IMAP and SMTP)".into(),
         imap: None,
         smtp: None,
-        auth: vec![AuthKind::Password],
-        instructions: "Enter the IMAP and SMTP server names, ports and password from your mail provider. Many providers list them under a heading such as mail app or email client setup.".into(),
-        help_url: None,
+        sign_in: vec![password(
+            "Enter the IMAP and SMTP server names, ports and password from your mail provider. Many providers list them under a heading such as mail app or email client setup.",
+            None,
+            None,
+        )],
     }
 }
 
@@ -254,13 +319,26 @@ mod tests {
             .expect("preset")
     }
 
+    fn methods(provider: MailProvider) -> Vec<AuthKind> {
+        let methods = preset(provider).sign_in;
+        methods.into_iter().map(|method| method.auth).collect()
+    }
+
+    fn sign_in(provider: MailProvider, auth: AuthKind) -> SignInMethod {
+        preset(provider)
+            .sign_in
+            .into_iter()
+            .find(|method| method.auth == auth)
+            .expect("sign-in method")
+    }
+
     #[test]
     fn sign_in_methods_follow_provider_rules() {
         assert_eq!(
-            preset(MailProvider::Gmail).auth,
+            methods(MailProvider::Gmail),
             [AuthKind::Oauth, AuthKind::Password]
         );
-        assert_eq!(preset(MailProvider::Outlook).auth, [AuthKind::Oauth]);
+        assert_eq!(methods(MailProvider::Outlook), [AuthKind::Oauth]);
         for provider in [
             MailProvider::Icloud,
             MailProvider::Yahoo,
@@ -271,8 +349,96 @@ mod tests {
             MailProvider::Gmx,
             MailProvider::Custom,
         ] {
-            assert_eq!(preset(provider).auth, [AuthKind::Password], "{provider:?}");
+            assert_eq!(methods(provider), [AuthKind::Password], "{provider:?}");
         }
+    }
+
+    #[test]
+    fn work_accounts_find_themselves_in_the_list() {
+        assert_eq!(
+            preset(MailProvider::Gmail).name,
+            "Gmail or Google Workspace"
+        );
+        assert_eq!(
+            preset(MailProvider::Outlook).name,
+            "Outlook or Microsoft 365"
+        );
+    }
+
+    #[test]
+    fn each_way_to_sign_in_explains_only_itself() {
+        let browser = sign_in(MailProvider::Gmail, AuthKind::Oauth);
+        assert!(browser.instructions.contains("in your browser"));
+        assert!(!browser.instructions.contains("password"));
+        assert_eq!(browser.password_page, None);
+
+        let password = sign_in(MailProvider::Gmail, AuthKind::Password);
+        assert!(password.instructions.contains("2-Step Verification"));
+        assert!(!password.instructions.contains("browser"));
+    }
+
+    #[test]
+    fn the_page_where_a_password_is_made_is_one_step_away() {
+        let page = |provider| {
+            let method = sign_in(provider, AuthKind::Password);
+            method.password_page.map(|page| page.url)
+        };
+        for (provider, url) in [
+            (
+                MailProvider::Gmail,
+                "https://myaccount.google.com/apppasswords",
+            ),
+            (MailProvider::Icloud, "https://account.apple.com"),
+            (
+                MailProvider::Yahoo,
+                "https://login.yahoo.com/account/security",
+            ),
+            (
+                MailProvider::Aol,
+                "https://login.aol.com/myaccount/security",
+            ),
+            (
+                MailProvider::Fastmail,
+                "https://app.fastmail.com/settings/security",
+            ),
+            (
+                MailProvider::Zoho,
+                "https://accounts.zoho.com/home#security/app_password",
+            ),
+        ] {
+            assert_eq!(page(provider).as_deref(), Some(url), "{provider:?}");
+        }
+        // Bridge makes its own password, GMX has no address for the page, and
+        // nobody knows it for another provider.
+        for provider in [
+            MailProvider::Proton,
+            MailProvider::Gmx,
+            MailProvider::Custom,
+        ] {
+            assert_eq!(page(provider), None, "{provider:?}");
+        }
+    }
+
+    /// The sample mailbox shows this list, so that tests and videos cannot show
+    /// text the app does not. Set SORTWREN_WRITE_SNAPSHOTS=1 to record it
+    /// again, then read the diff.
+    #[test]
+    fn the_sample_mailbox_has_the_same_list() {
+        assert_recorded("presets.json", &presets());
+    }
+
+    fn assert_recorded(file: &str, value: &impl serde::Serialize) {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../src/lib/sample")
+            .join(file);
+        if std::env::var_os("SORTWREN_WRITE_SNAPSHOTS").is_some() {
+            let text = serde_json::to_string_pretty(value).unwrap() + "\n";
+            std::fs::write(&path, text).unwrap();
+        }
+        let recorded = std::fs::read(&path).unwrap();
+        let recorded: serde_json::Value = serde_json::from_slice(&recorded).unwrap();
+        let current = serde_json::to_value(value).unwrap();
+        assert_eq!(current, recorded, "{}", path.display());
     }
 
     #[test]
@@ -280,15 +446,23 @@ mod tests {
         let all = presets();
         assert_eq!(all.len(), 10);
         for preset in all {
-            assert!(!preset.instructions.is_empty());
+            assert!(!preset.sign_in.is_empty());
+            for method in &preset.sign_in {
+                assert!(!method.instructions.is_empty());
+                let page = method.password_page.as_ref().map(|page| &page.url);
+                for url in page.into_iter().chain(&method.help_url) {
+                    assert!(url.starts_with("https://"), "{url}");
+                }
+            }
             if preset.provider == MailProvider::Custom {
                 assert!(preset.imap.is_none() && preset.smtp.is_none());
                 continue;
             }
             assert!(
                 preset
-                    .help_url
-                    .is_some_and(|url| url.starts_with("https://"))
+                    .sign_in
+                    .iter()
+                    .any(|method| method.help_url.is_some())
             );
             for server in [preset.imap, preset.smtp].into_iter().flatten() {
                 assert_eq!(
