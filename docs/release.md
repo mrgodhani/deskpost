@@ -76,15 +76,16 @@ codesign --verify --deep --strict "$app" && xcrun stapler validate "$app" && spc
 
 Tauri signs with the hardened runtime, sends the app to Apple and staples the result. The first notarisation can take hours. No entitlements are needed: the app is not sandboxed and is not built for the Mac App Store.
 
-**Windows** (PowerShell, Visual Studio C++ build tools):
+**Windows** (PowerShell, Visual Studio C++ build tools, NASM and Strawberry Perl on the `PATH`):
 
 ```powershell
-$env:AWS_LC_SYS_PREBUILT_NASM = 1   # unless NASM is installed
 pnpm tauri build --no-bundle
 pnpm tauri bundle --bundles nsis
 pnpm tauri bundle --bundles nsis --config src-tauri/tauri.microsoftstore.conf.json
 ./packaging/windows/pack-msix.ps1   # reads the MSIX_ variables
 ```
+
+Without NASM the build stops, because OpenSSL would otherwise encrypt slowly. Git Bash has a Perl of its own that lacks modules, so set `OPENSSL_SRC_PERL` to the path of Strawberry Perl when you build there.
 
 The two installers have the same file name, so move the first before building the second. To sign, add `--config` with a file that sets `bundle.windows.signCommand`, as `release.yml` does.
 
