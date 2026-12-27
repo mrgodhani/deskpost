@@ -3,7 +3,6 @@ import { computed, ref } from 'vue'
 import { useBackend } from '@/lib/api'
 import type { Address, Draft, DraftKind, Message, OutboxItem } from '@/lib/types'
 import { useMail } from './mail'
-import { usePanes } from './panes'
 import { useUi } from './ui'
 
 const prefix = (subject: string, tag: 'Re' | 'Fwd') =>
@@ -22,7 +21,6 @@ const unique = (list: Address[], except: Set<string>) => {
 export const useCompose = defineStore('compose', () => {
   const ui = useUi()
   const mail = useMail()
-  const panes = usePanes()
   const draft = ref<Draft | null>(null)
   const drafts = ref<Draft[]>([])
   const outbox = ref<OutboxItem[]>([])
@@ -40,17 +38,13 @@ export const useCompose = defineStore('compose', () => {
   const scheduled = computed(() => outbox.value.filter((o) => o.status !== 'sending'))
   const failed = computed(() => outbox.value.filter((o) => o.status === 'failed'))
 
-  /**
-   * A reply sits under the conversation it answers, so that stays readable. In
-   * one column, that conversation is off screen while others are selected.
-   */
+  /** A reply sits under the conversation it answers, so that stays readable. */
   const docked = computed(
     () =>
       draft.value !== null &&
       draft.value.sourceMessageId !== null &&
       ui.screen === 'mail' &&
       mail.listPlace &&
-      !(mail.checked.size > 0 && panes.layout === 'one') &&
       !!mail.detail?.messages.some((m) => m.id === draft.value?.sourceMessageId),
   )
 
