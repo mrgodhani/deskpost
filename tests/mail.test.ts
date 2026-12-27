@@ -16,7 +16,7 @@ describe('reading', () => {
     const unread = mail.counts.inboxUnread
     await press('j')
     expect(region('Reading pane').textContent).toContain('Contract redline, clause 7')
-    expect(text()).toContain('because you have replied to this sender 14 times')
+    expect(text()).toContain('because you have written to this sender 14 times')
     expect(mail.counts.inboxUnread).toBe(unread - 1)
   })
   it('shows email HTML only inside a sandbox without scripts or same-origin access', async () => {

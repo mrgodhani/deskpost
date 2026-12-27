@@ -61,3 +61,7 @@ Installers are written to `target/release/bundle`. They are not signed unless yo
 | `docs/privacy.md`      | Draft privacy policy                                                       |
 | `brand/`               | Logo files and how to use them                                             |
 | `PRODUCT.md`           | What Sortwren is for                                                       |
+
+## Licence
+
+[MIT](LICENSE), Copyright (c) 2026 Meet Godhani.

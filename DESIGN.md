@@ -474,7 +474,7 @@ Three lines in a fixed 83px: sender and time, subject, then preview and category
 
 ### Reason line
 
-The line under every subject: the category dot, then a plain sentence such as "In **Clients** because you have replied to this sender 14 times". The category name is a button that opens the category menu. If mail is unsorted, the dot is an empty ring and the line offers "Choose a category". This is how the interface shows its reasoning, so it is never hidden behind a tooltip.
+The line under every subject: the category dot, then a plain sentence such as "In **Clients** because you have written to this sender 14 times". The category name is a button that opens the category menu. If mail is unsorted, the dot is an empty ring and the line offers "Choose a category". This is how the interface shows its reasoning, so it is never hidden behind a tooltip.
 
 ### Menus
 

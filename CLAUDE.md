@@ -29,6 +29,7 @@ cargo test --workspace
 - Run one test file with `pnpm test tests/mail.test.ts`, one crate with `cargo test -p sortwren-core`.
 - Tauri embeds `dist/` at compile time. If it is missing, run `pnpm build` or add a placeholder `dist/index.html` before building Rust.
 - After an intended change to an AI request body, record the snapshots again with `SORTWREN_WRITE_SNAPSHOTS=1 cargo test -p sortwren-ai` and read the diff.
+- The sample mailbox shows what the app really does. After changing `src/lib/sample/mail.json`, the sorter, the AI instructions or the provider facts, record `src/lib/sample/facts.json` again with the same command.
 
 ## Layout
 
