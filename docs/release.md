@@ -113,8 +113,8 @@ The AppImage and deb are not signed. `SHA256SUMS` covers download errors, not a 
 
 What packaging changes:
 
-- **Credentials.** The app runs with full trust, outside an app container, so it uses the ordinary Windows Credential Manager. Microsoft documents that uninstalling removes redirected files and registry entries. It does not say that credentials are removed, so assume they stay. Users should remove their accounts in Sortwren before uninstalling.
-- **Mail database.** Windows redirects new files under `AppData` to a private folder for the package and **deletes it on uninstall**. That includes drafts and mail that has not been sent. The key to the database may stay in Credential Manager, where it opens nothing any more.
+- **Credentials.** The app runs with full trust, outside an app container, so it uses the ordinary Windows Credential Manager. Microsoft documents that uninstalling removes redirected files and registry entries. It does not say that credentials are removed, so assume they stay. Users should choose "Erase everything on this computer" in Sortwren before uninstalling. Removing accounts is not enough: it deletes their passwords, not AI keys or the key to the database.
+- **Mail database.** Windows redirects new files under `AppData` to a private folder for the package and **deletes it on uninstall**. That includes drafts and mail that has not been sent. The key to the database may stay in Credential Manager, where it still opens a backup copy of the file. After "Erase everything" the key that stays belongs to an empty file.
 - **Notifications.** The notification plugin identifies the app by `app.sortwren.desktop`, while a packaged app has its own identity. Notifications may not appear.
 - **`runFullTrust`** is a restricted capability. Partner Center asks why it is needed: Sortwren is a Win32 desktop app that opens mail server connections and uses Credential Manager.
 
@@ -137,7 +137,7 @@ Policy numbers refer to [Microsoft Store Policies](https://learn.microsoft.com/e
 - [ ] **11.16** Live generative AI is disclosed in the listing, and "This product incorporates generative AI features" is ticked.
 - [ ] **11.16** The app gives users "a means ... to report inappropriate content to the developer". **Do not submit until the app has this.**
 - [ ] **10.2.4** The description begins by saying that an email account is required and that AI features need a key from a third-party provider.
-- [ ] **10.2.7** The user can uninstall cleanly. The listing says to remove accounts first.
+- [ ] **10.2.7** The user can uninstall cleanly. The listing says to choose "Erase everything on this computer" first.
 - [ ] **10.3.1** Certification notes include a working test mail account with synthetic mail, and a limited AI key. Revoke both afterwards.
 - [ ] **10.1** Name, description and screenshots are accurate. Screenshots use sample data and say so.
 - [ ] Age rating questionnaire, category, at least one screenshot and a 1:1 logo.

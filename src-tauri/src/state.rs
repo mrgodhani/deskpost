@@ -2,7 +2,7 @@
 //! work and the tests all go through `Core`.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -11,9 +11,11 @@ use sortwren_core::Store;
 use sortwren_core::model::{
     AccountId, AppError, MessageId, Millis, SyncPhase, SyncState, ThreadId,
 };
+use tauri::async_runtime::JoinHandle;
 use tokio::sync::Notify;
 
-use crate::sync::Worker;
+use crate::outbox;
+use crate::sync::{self, Worker};
 use crate::vault::Vault;
 
 /// What the background work tells the window.
@@ -52,6 +54,9 @@ pub struct Core {
     /// The user knows that messages are waiting for a connection. Set until
     /// one goes out, so that a long time offline is reported once.
     pub(crate) told_waiting: AtomicBool,
+    /// Sends the outbox. The background work runs while this is set.
+    sender: Mutex<Option<JoinHandle<()>>>,
+    erasures: AtomicU32,
 }
 
 impl Core {
@@ -71,7 +76,49 @@ impl Core {
             outbox: Notify::new(),
             sending: tokio::sync::Mutex::default(),
             told_waiting: AtomicBool::new(false),
+            sender: Mutex::default(),
+            erasures: AtomicU32::new(0),
         })
+    }
+
+    /// Starts the background work, unless it is running.
+    pub fn start(self: &Arc<Self>) -> Result<(), AppError> {
+        let accounts = self.store.accounts()?;
+        let mut sender = lock(&self.sender);
+        if sender.is_none() {
+            for account in accounts {
+                sync::start(self, &account.id);
+            }
+            *sender = Some(tauri::async_runtime::spawn(outbox::run(self.clone())));
+        }
+        Ok(())
+    }
+
+    /// Ends the background work and closes the file. What was remembered about
+    /// it goes too: in another file, the same number is another message.
+    pub fn close(&self) -> Result<(), AppError> {
+        if let Some(sender) = lock(&self.sender).take() {
+            sender.abort();
+        }
+        sync::stop_all(self);
+        self.forget();
+        self.store.close()
+    }
+
+    pub(crate) fn forget(&self) {
+        lock(&self.states).clear();
+        lock(&self.previews).clear();
+        lock(&self.remote_allowed).clear();
+    }
+
+    /// How often everything was erased. Whoever waits for something in between
+    /// can tell that it is no longer wanted.
+    pub(crate) fn erasures(&self) -> u32 {
+        self.erasures.load(Ordering::SeqCst)
+    }
+
+    pub(crate) fn count_erasure(&self) {
+        self.erasures.fetch_add(1, Ordering::SeqCst);
     }
 
     pub fn emit(&self, event: Event) {

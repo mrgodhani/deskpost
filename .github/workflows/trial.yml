@@ -1,0 +1,77 @@
+name: Trial
+# Temporary: how long the window waits while sync stores 50 messages, before
+# encryption and on this branch. Goes before the merge.
+on:
+  pull_request:
+    paths: [.github/workflows/trial.yml]
+permissions:
+  contents: read
+jobs:
+  batches:
+    name: Batches before and after (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-24.04]
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_INCREMENTAL: 0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          path: after
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: de0ebf70736074b238719a1590f9033e81de8ad1 # the last one without encryption
+          path: before
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: 1.100.1
+      - if: runner.os == 'Windows'
+        run: echo 'OPENSSL_SRC_PERL=C:\Strawberry\perl\bin\perl.exe' >> "$GITHUB_ENV"
+      - name: Give both the same test
+        run: |
+          cat > patch.py <<'P'
+          for side in ('before', 'after'):
+              path = f'{side}/crates/core/tests/performance.rs'
+              text = open(path, encoding='utf-8').read()
+              text = text.replace('Millis::from(MESSAGES - uid) * MINUTE', '(Millis::from(MESSAGES) - Millis::from(uid)) * MINUTE')
+              text = text[:text.index('    let first = store.threads(&query(View::Inbox), NOW)')] + '''
+              println!("ingest: {ingest:?}");
+              let mut next = MESSAGES;
+              let mut times = Vec::new();
+              for _ in 0..60 {
+                  let batch: Vec<_> = (next + 1..=next + 50).map(synthetic).collect();
+                  next += 50;
+                  let started = Instant::now();
+                  store.ingest(batch, NOW).expect("ingests");
+                  times.push(started.elapsed().as_secs_f64() * 1000.0);
+              }
+              println!("each: {}", times.iter().map(|t| format!("{t:.0}")).collect::<Vec<_>>().join(" "));
+              times.sort_by(f64::total_cmp);
+              println!("middle {:.1} ms, 95 of 100 {:.1} ms, slowest {:.1} ms", times[30], times[57], times[59]);
+          }
+          '''
+              open(path, 'w', encoding='utf-8').write(text)
+          P
+          $(command -v python || command -v python3) patch.py
+      - name: Build both
+        run: |
+          for side in before after; do
+            (cd $side && cargo test --release -p sortwren-core --test performance --locked --no-run)
+          done
+      - name: Take turns
+        run: |
+          for turn in 1 2 3; do
+            for side in before after; do
+              echo "== $side $turn"
+              (cd $side && cargo test --release -p sortwren-core --test performance --locked -- --nocapture 2>&1) |
+                grep -E '^(ingest|each|middle)|panicked|test result'
+            done
+          done

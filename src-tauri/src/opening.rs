@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use sortwren_core::model::{AppError, ThreadQuery, View};
 use sortwren_core::{DatabaseFile, FileKey, Store};
-use tokio::sync::OnceCell;
+use tokio::sync::Mutex;
 
 use crate::erasing;
 use crate::state::{Core, Event, no_randomness, now};
@@ -20,7 +20,17 @@ use crate::vault::{Vault, advice, database_key};
 pub struct Mailbox {
     pub path: PathBuf,
     vault: Vault,
-    core: OnceCell<Arc<Core>>,
+    opened: Mutex<Opened>,
+}
+
+#[derive(Default)]
+struct Opened {
+    /// The same one until the app ends. If its file has to be opened again, or
+    /// another one takes its place, everyone who has this goes on with that.
+    core: Option<Arc<Core>>,
+    /// The last answer was that the file is damaged. Whoever asks again wants
+    /// what can still be read.
+    told: bool,
 }
 
 impl Mailbox {
@@ -28,7 +38,7 @@ impl Mailbox {
         Self {
             path,
             vault,
-            core: OnceCell::new(),
+            opened: Mutex::default(),
         }
     }
 
@@ -38,7 +48,7 @@ impl Mailbox {
         &self,
         emit: impl Fn(Event) + Send + Sync + 'static,
     ) -> Result<Arc<Core>, AppError> {
-        self.once(open(&self.path, &self.vault), emit).await
+        self.once(false, emit).await
     }
 
     /// Makes an empty mailbox in place of a file that is lost: its key is gone,
@@ -48,29 +58,66 @@ impl Mailbox {
         &self,
         emit: impl Fn(Event) + Send + Sync + 'static,
     ) -> Result<Arc<Core>, AppError> {
-        let fresh = async {
-            match open(&self.path, &self.vault).await {
-                Err(error) if is_lost(&error) => {
-                    let path = self.path.clone();
-                    on_disk(move || Store::set_aside(&path, now())).await?;
-                    open(&self.path, &self.vault).await
-                }
-                other => other,
-            }
-        };
-        self.once(fresh, emit).await
+        self.once(true, emit).await
     }
 
     async fn once(
         &self,
-        store: impl Future<Output = Result<Store, AppError>>,
+        fresh: bool,
         emit: impl Fn(Event) + Send + Sync + 'static,
     ) -> Result<Arc<Core>, AppError> {
-        let core = self
-            .core
-            .get_or_try_init(|| async { Ok(Core::new(store.await?, self.vault.clone(), emit)) });
-        core.await.cloned()
+        let mut opened = self.opened.lock().await;
+        if let Some(core) = &opened.core {
+            if is_sound(core).await {
+                return Ok(core.clone());
+            }
+            let core = core.clone();
+            if let Err(error) = on_disk(move || core.close()).await {
+                eprintln!("The mail database was not closed: {}", error.message);
+            }
+        }
+        let store = match self.read(fresh || !opened.told).await {
+            Err(error) if fresh && is_lost(&error) => {
+                let path = self.path.clone();
+                on_disk(move || Store::set_aside(&path, now())).await?;
+                self.read(true).await
+            }
+            other => other,
+        };
+        opened.told = matches!(&store, Err(error) if error.code == "database_corrupt");
+        let store = store?;
+        if let Some(core) = &opened.core {
+            core.store.take_over(store);
+            return Ok(core.clone());
+        }
+        let core = Core::new(store, self.vault.clone(), emit);
+        opened.core = Some(core.clone());
+        Ok(core)
     }
+
+    /// `all` also refuses a file in which damage was found that does not show
+    /// at the start.
+    async fn read(&self, all: bool) -> Result<Store, AppError> {
+        let store = open(&self.path, &self.vault).await?;
+        if all {
+            let file = store.clone();
+            on_disk(move || file.check()).await.map_err(|error| {
+                let mut error = damaged(error, "Part of the file is damaged.");
+                error.message +=
+                    " To open what can still be read, for example to copy your drafts, try again.";
+                error
+            })?;
+        }
+        Ok(store)
+    }
+}
+
+/// Damage makes a file that is open useless, and opening it anew can help.
+async fn is_sound(core: &Core) -> bool {
+    let store = core.store.clone();
+    on_disk(move || read_first(&store).map(|()| !store.damage_noted()))
+        .await
+        .unwrap_or(false)
 }
 
 fn is_lost(error: &AppError) -> bool {
@@ -87,10 +134,13 @@ pub async fn open(path: &Path, vault: &Vault) -> Result<Store, AppError> {
     let found = on_disk(move || DatabaseFile::at(&database))
         .await
         .map_err(|error| damaged(error, "Sortwren cannot read the file."))?;
-    clear_leftovers(path, vault).await;
+    clear_leftovers(path, found, vault).await;
     let store = match found {
         DatabaseFile::Encrypted(id) => {
-            let saved = vault.get(database_key(id)).await.map_err(without_store)?;
+            let saved = vault
+                .get(database_key(id))
+                .await
+                .map_err(|error| without_store(error, KEY_IS_THERE))?;
             let key = saved
                 .and_then(|digits| FileKey::saved(id, &digits))
                 .ok_or_else(key_missing)?;
@@ -100,7 +150,12 @@ pub async fn open(path: &Path, vault: &Vault) -> Result<Store, AppError> {
         }
         DatabaseFile::Unencrypted => with_new_key(path, vault, Store::encrypt)
             .await
-            .map_err(|error| damaged(error, "Sortwren cannot read the file."))?,
+            .map_err(|error| {
+                damaged(
+                    error,
+                    "Sortwren cannot read the file. It is from an earlier version and not encrypted, so others may be able to read it until you delete it.",
+                )
+            })?,
         DatabaseFile::Missing => with_new_key(path, vault, Store::create).await?,
     };
     let store = on_disk(move || {
@@ -114,6 +169,12 @@ pub async fn open(path: &Path, vault: &Vault) -> Result<Store, AppError> {
     // The user was told when it happened. The mailbox can be used meanwhile.
     if let Err(error) = erasing::finish(&store, vault).await {
         eprintln!("{}", error.message);
+        if store.path().is_none() {
+            return Err(AppError::retryable(
+                "database_access",
+                "Sortwren could not open its mail database again after giving it a new key. Try again.",
+            ));
+        }
     }
     Ok(store)
 }
@@ -171,24 +232,29 @@ async fn new_key(vault: &Vault) -> Result<FileKey, AppError> {
     getrandom::fill(&mut bytes).map_err(no_randomness)?;
     let key = FileKey::new(id, bytes);
     let name = database_key(key.id());
+    let refused = |error| without_store(error, KEY_IS_NEW);
     vault
         .set(name.clone(), key.secret())
         .await
-        .map_err(without_store)?;
-    match vault.get(name).await.map_err(without_store)? {
+        .map_err(refused)?;
+    match vault.get(name).await.map_err(refused)? {
         Some(saved) if saved.0 == key.secret().0 => Ok(key),
-        _ => Err(locked()),
+        _ => Err(locked(KEY_IS_NEW)),
     }
 }
 
 /// Removes what a cut-off left beside the database, with its key. The key goes
 /// first: without the file nothing would know its name. If the credential store
 /// does not answer, both stay for the next start.
-async fn clear_leftovers(path: &Path, vault: &Vault) {
+async fn clear_leftovers(path: &Path, found: DatabaseFile, vault: &Vault) {
     let new = Store::unfinished(path);
     let Ok(DatabaseFile::Encrypted(id)) = DatabaseFile::at(&new) else {
         return;
     };
+    // Somebody's copy of the database, which needs the same key.
+    if found == DatabaseFile::Encrypted(id) {
+        return;
+    }
     let cleared = match vault.delete(database_key(id)).await {
         Ok(()) => on_disk(move || Store::remove(&new)).await,
         Err(error) => Err(error),
@@ -221,21 +287,27 @@ pub async fn on_disk<T: Send + 'static>(
         })
 }
 
+const KEY_IS_THERE: &str =
+    "Your mail is encrypted, and its key is in your system's credential store";
+/// For the first start, and for mail that is not encrypted yet.
+const KEY_IS_NEW: &str =
+    "Sortwren encrypts your mail with a key that it keeps in your system's credential store";
+
 /// What the credential store reports is about saving a password. Here nothing
 /// was saved, and the mail is what cannot be reached.
-fn without_store(error: AppError) -> AppError {
+fn without_store(error: AppError, key: &str) -> AppError {
     match error.code.as_str() {
-        "credential_store" => locked(),
+        "credential_store" => locked(key),
         "credential_damaged" => key_missing(),
         _ => error,
     }
 }
 
-fn locked() -> AppError {
+fn locked(key: &str) -> AppError {
     AppError::retryable(
         "database_locked",
         format!(
-            "Your mail is encrypted, and its key is in your system's credential store, which could not be reached. Nothing was changed. {}",
+            "{key}, which could not be reached. Nothing was changed. {}",
             advice()
         ),
     )

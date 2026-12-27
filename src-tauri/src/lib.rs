@@ -103,15 +103,21 @@ pub fn run() {
         ])
         .build(tauri::generate_context!());
     match app {
-        Ok(app) => app.run(|app, event| {
-            if let RunEvent::ExitRequested {
+        Ok(app) => app.run(|app, event| match event {
+            RunEvent::ExitRequested {
                 api, code: None, ..
-            } = event
-                && core(app).is_some_and(|core| outbox::has_unsent(&core))
-            {
+            } if core(app).is_some_and(|core| outbox::has_unsent(&core)) => {
                 api.prevent_exit();
                 quit(app);
             }
+            // Leaves one file. Otherwise the newest mail would be in a log beside
+            // it, which is easily forgotten when the file is copied or renamed.
+            RunEvent::Exit => {
+                if let Some(Err(error)) = core(app).map(|core| core.close()) {
+                    eprintln!("The mail database was not closed: {}", error.message);
+                }
+            }
+            _ => {}
         }),
         // There is no window to show this in, so it goes to the terminal.
         Err(error) => {
@@ -144,16 +150,11 @@ pub(crate) async fn start_over(app: &AppHandle) -> Result<(), AppError> {
     begin(app, app.state::<Mailbox>().start_over(emit).await?)
 }
 
+/// Asked for again by a window that was loaded again. Then only what is new is
+/// started.
 fn begin(app: &AppHandle, core: Arc<Core>) -> Result<(), AppError> {
-    let accounts = core.store.accounts()?;
-    // A window that was loaded again asks a second time.
-    if app.manage(core.clone()) {
-        for account in accounts {
-            sync::start(&core, &account.id);
-        }
-        tauri::async_runtime::spawn(outbox::run(core));
-    }
-    Ok(())
+    app.manage(core.clone());
+    core.start()
 }
 
 /// The mailbox, once it is open.

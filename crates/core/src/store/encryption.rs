@@ -13,7 +13,7 @@ use std::time::Duration;
 use rusqlite::config::DbConfig;
 use rusqlite::{Connection, OpenFlags};
 
-use super::Store;
+use super::{Database, Store};
 use crate::error::{Result, damaged, disk_full};
 use crate::model::{AppError, Millis, Secret};
 
@@ -21,6 +21,9 @@ use crate::model::{AppError, Millis, Secret};
 const UNENCRYPTED: &[u8; 16] = b"SQLite format 3\0";
 /// Files that SQLite keeps next to a database.
 const COMPANIONS: [&str; 3] = ["-wal", "-shm", "-journal"];
+/// The end of the name of an empty file that says that the one beside it is
+/// damaged. It cannot be noted in the database: nothing can be written there.
+const DAMAGED: &str = ".damaged";
 
 /// The first 16 bytes of an encrypted file. They are random and not secret, so
 /// they can say which key belongs to the file.
@@ -127,8 +130,6 @@ impl Store {
         make_private(&new)?;
         let connection = Self::prepare(unlock(&new, key)?)?;
         close(connection)?;
-        // SQLite would take the log of a file that is gone for this one's.
-        remove_companions(path)?;
         put_in_place(&new, path)?;
         Self::open(path, key)
     }
@@ -143,8 +144,58 @@ impl Store {
     /// Opens a database that is there. A wrong key and a damaged file cannot be
     /// told apart here, so ask `DatabaseFile` for the key's name first.
     pub fn open(path: &Path, key: &FileKey) -> Result<Self> {
-        Ok(Self::with(Self::prepare(unlock(path, key)?)?))
+        Ok(Self::with(
+            Self::prepare(unlock(path, key)?)?,
+            Some(key.clone()),
+        ))
     }
+
+    /// Closes the file for everyone who shares this store. Its log goes into it,
+    /// so that one file is left. Nothing can be read or saved afterwards.
+    pub fn close(&self) -> Result<()> {
+        let open = std::mem::replace(&mut *self.lock(), Database::nothing()?);
+        close(open.connection)
+    }
+
+    /// Everyone who shares this store goes on with what `other` has open.
+    pub fn take_over(&self, other: Self) {
+        std::mem::swap(&mut *self.lock(), &mut *other.lock());
+    }
+}
+
+impl Store {
+    /// Whether something in this file could not be read, now or earlier.
+    pub fn damage_noted(&self) -> bool {
+        self.path().is_some_and(|path| damage_noted(&path))
+    }
+
+    /// If damage was noted, reads the whole file to see if it is still there.
+    /// That can take seconds. The note goes when there is none.
+    pub fn check(&self) -> Result<()> {
+        let database = self.lock();
+        let Some(path) = file_of(&database.connection) else {
+            return Ok(());
+        };
+        if !damage_noted(&path) {
+            return Ok(());
+        }
+        let connection = &database.connection;
+        let found = connection.query_row("PRAGMA integrity_check(1)", [], |row| row.get(0));
+        let found: String = database.noting(found.map_err(AppError::from))?;
+        if found != "ok" {
+            return Err(damaged());
+        }
+        remove_file(&with_suffix(&path, DAMAGED))
+    }
+}
+
+pub(super) fn damage_noted(path: &Path) -> bool {
+    with_suffix(path, DAMAGED).exists()
+}
+
+/// If this fails, the user still sees the error that led to it.
+pub(super) fn note_damage(path: &Path) {
+    let _ = make_private(&with_suffix(path, DAMAGED));
 }
 
 impl Store {
@@ -219,7 +270,7 @@ fn rename(from: &Path, to: &Path) -> Result<()> {
 impl Store {
     /// The file that is open, or nothing for a database in memory.
     pub fn path(&self) -> Option<PathBuf> {
-        file_of(&self.lock())
+        file_of(&self.lock().connection)
     }
 
     /// Moves everything into a new file with this key, which then takes the
@@ -230,29 +281,48 @@ impl Store {
 
     fn move_to(&self, key: &FileKey, reached: &dyn Fn(Step)) -> Result<()> {
         // Held until the new file is open, so nobody notices the change.
-        let mut connection = self.lock();
-        let path = file_of(&connection).ok_or_else(super::cannot_open)?;
+        let mut database = self.lock();
+        let (Some(path), Some(old)) = (file_of(&database.connection), database.key.clone()) else {
+            return Err(super::cannot_open());
+        };
         let new = Store::unfinished(&path);
         Store::remove(&new)?;
-        let copied = copy_to(&connection, &new, key, reached).and_then(|()| close_log(&connection));
+        let connection = &database.connection;
+        let copied = copy_to(connection, &new, key, reached).and_then(|()| close_log(connection));
         if let Err(error) = copied {
             Store::remove(&new)?;
-            return Err(error);
+            return database.noting(Err(error));
         }
         // Windows does not replace a file that is open.
-        let old = std::mem::replace(&mut *connection, super::in_memory()?);
-        if let Err((old, error)) = old.close() {
-            *connection = old;
+        let open = std::mem::replace(&mut *database, Database::nothing()?);
+        if let Err((connection, error)) = open.connection.close() {
+            *database = Database {
+                connection,
+                key: open.key,
+            };
             Store::remove(&new)?;
             return Err(error.into());
         }
         reached(Step::LogClosed);
-        // If one of these fails, nothing is open until the next start. That
-        // finds either file whole.
-        put_in_place(&new, &path)?;
-        reached(Step::InPlace);
-        *connection = Self::prepare(unlock(&path, key)?)?;
-        Ok(())
+        let placed = put_in_place(&new, &path);
+        if placed.is_err() {
+            // The next attempt removes it too, so the first error is the one to report.
+            let _ = Store::remove(&new);
+        } else {
+            reached(Step::InPlace);
+        }
+        // Whichever file is there now. If it cannot be opened, nothing is open,
+        // and `path` says so.
+        let used = match DatabaseFile::at(&path)? {
+            DatabaseFile::Encrypted(id) if id == key.id() => key.clone(),
+            _ => old,
+        };
+        let connection = Self::prepare(unlock(&path, &used)?)?;
+        *database = Database {
+            connection,
+            key: Some(used),
+        };
+        placed
     }
 
     /// The files that `set_aside` made beside this database.
@@ -301,7 +371,7 @@ fn is_time(text: &str) -> bool {
     like(time, "0000-00-00-000000") && count
 }
 
-fn file_of(connection: &Connection) -> Option<PathBuf> {
+pub(super) fn file_of(connection: &Connection) -> Option<PathBuf> {
     connection
         .path()
         .filter(|path| !path.is_empty())
@@ -493,15 +563,21 @@ fn close(connection: Connection) -> Result<()> {
 }
 
 /// Takes the place of `path` in one step. Before it the old file is there, and
-/// after it the new one.
+/// after it the new one. The old one has to be closed.
 fn put_in_place(new: &Path, path: &Path) -> Result<()> {
+    // SQLite would take a log that is still there for that of the new file, and
+    // ruin it. When closing a file, it does not say that a log had to stay.
+    remove_companions(path)?;
     File::options()
         .write(true)
         .open(new)
         .and_then(|file| file.sync_all())
         .and_then(|()| std::fs::rename(new, path))
         .and_then(|()| sync_folder(path))
-        .map_err(file_error)
+        .map_err(file_error)?;
+    // It was about the old file. If it stays, the next start finds no damage.
+    let _ = remove_file(&with_suffix(path, DAMAGED));
+    Ok(())
 }
 
 /// Without this, a power cut could undo the rename.

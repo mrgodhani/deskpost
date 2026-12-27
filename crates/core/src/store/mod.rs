@@ -20,7 +20,7 @@ use rusqlite::{Connection, Params, Row, Transaction, TransactionBehavior};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
-use crate::error::Result;
+use crate::error::{Result, damaged};
 use crate::model::{AppError, FolderRole, Millis};
 
 pub use content::UnsubscribeTarget;
@@ -47,7 +47,41 @@ const WEEK: Millis = 7 * 24 * 60 * 60 * 1000;
 /// The local mail database. Clones share one connection.
 #[derive(Clone)]
 pub struct Store {
-    connection: Arc<Mutex<Connection>>,
+    database: Arc<Mutex<Database>>,
+}
+
+struct Database {
+    connection: Connection,
+    /// Opens the file again when another one could not take its place. There is
+    /// none for a database in memory.
+    key: Option<FileKey>,
+}
+
+impl Database {
+    /// Stands in for a file that is closed. Everything asked of it fails.
+    fn nothing() -> Result<Self> {
+        Ok(Self {
+            connection: in_memory()?,
+            key: None,
+        })
+    }
+
+    /// Damage can be in a part of the file that no start reads. It is noted, so
+    /// that the next one looks at all of it.
+    fn noting<T>(&self, result: Result<T>) -> Result<T> {
+        let (Err(error), Some(path)) = (&result, encryption::file_of(&self.connection)) else {
+            return result;
+        };
+        match error.code.as_str() {
+            "database_corrupt" => encryption::note_damage(&path),
+            // SQLCipher then refuses everything, and gives other reasons for it.
+            "database" | "database_access" if encryption::damage_noted(&path) => {
+                return Err(damaged());
+            }
+            _ => {}
+        }
+        result
+    }
 }
 
 impl std::fmt::Debug for Store {
@@ -61,7 +95,7 @@ impl Store {
     #[cfg(any(test, feature = "testing"))]
     pub fn open_unencrypted(path: &std::path::Path) -> Result<Self> {
         get_ready();
-        Ok(Self::with(Self::prepare(Connection::open(path)?)?))
+        Ok(Self::with(Self::prepare(Connection::open(path)?)?, None))
     }
 
     /// Makes the next start repeat upgrades that were done already, which
@@ -69,36 +103,39 @@ impl Store {
     #[cfg(any(test, feature = "testing"))]
     pub fn pretend_version(&self, version: usize) -> Result<()> {
         self.lock()
+            .connection
             .execute_batch(&format!("PRAGMA user_version = {version}"))?;
         Ok(())
     }
 
     /// Never touches the disk, so it is not encrypted.
     pub fn open_in_memory() -> Result<Self> {
-        Ok(Self::with(Self::prepare(in_memory()?)?))
+        Ok(Self::with(Self::prepare(in_memory()?)?, None))
     }
 
     /// Deletes all mail, accounts, settings and logs, and leaves the database
     /// as it was on first open. Notes the names of the secrets that have to go
     /// too, in the same step: afterwards nothing else here knows them.
     pub fn erase_all(&self, secrets: &[String]) -> Result<()> {
-        let mut connection = self.lock();
+        let mut database = self.lock();
+        let connection = &mut database.connection;
         connection.execute_batch("PRAGMA foreign_keys = OFF")?;
-        let erased = erase(&mut connection, secrets);
-        connection.execute_batch("PRAGMA foreign_keys = ON")?;
-        erased
+        let erased = erase(connection, secrets);
+        let restored = connection.execute_batch("PRAGMA foreign_keys = ON");
+        database.noting(erased.and_then(|()| Ok(restored?)))
     }
 
     /// Makes the file as small as its content, and empties the log.
     pub fn compact(&self) -> Result<()> {
         self.lock()
+            .connection
             .execute_batch("VACUUM; PRAGMA wal_checkpoint(TRUNCATE);")?;
         Ok(())
     }
 
-    fn with(connection: Connection) -> Self {
+    fn with(connection: Connection, key: Option<FileKey>) -> Self {
         Self {
-            connection: Arc::new(Mutex::new(connection)),
+            database: Arc::new(Mutex::new(Database { connection, key })),
         }
     }
 
@@ -121,24 +158,31 @@ impl Store {
 
     /// A panic while the lock was held rolled its transaction back, so the
     /// connection is still sound.
-    fn lock(&self) -> MutexGuard<'_, Connection> {
-        self.connection
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
+    fn lock(&self) -> MutexGuard<'_, Database> {
+        self.database.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn read<T>(&self, work: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
-        work(&self.lock())
+        let database = self.lock();
+        database.noting(work(&database.connection))
     }
 
     /// Runs `work` in one transaction: all of it is saved, or none of it.
     fn write<T>(&self, work: impl FnOnce(&Transaction<'_>) -> Result<T>) -> Result<T> {
-        let mut connection = self.lock();
-        let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let value = work(&tx)?;
-        tx.commit()?;
-        Ok(value)
+        let mut database = self.lock();
+        let written = in_one_step(&mut database.connection, work);
+        database.noting(written)
     }
+}
+
+fn in_one_step<T>(
+    connection: &mut Connection,
+    work: impl FnOnce(&Transaction<'_>) -> Result<T>,
+) -> Result<T> {
+    let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let value = work(&tx)?;
+    tx.commit()?;
+    Ok(value)
 }
 
 /// To be called before a connection is opened. SQLite lets other threads in
@@ -294,7 +338,7 @@ mod tests {
     use crate::model::{AiProvider, MailProvider, Settings};
 
     fn prepared(connection: Connection) -> Result<Store> {
-        Store::prepare(connection).map(Store::with)
+        Store::prepare(connection).map(|connection| Store::with(connection, None))
     }
 
     #[test]

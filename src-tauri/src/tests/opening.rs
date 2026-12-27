@@ -5,11 +5,12 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
+use sortwren_core::model::AppError;
 use sortwren_core::{DatabaseFile, FileKey, Store};
 
 use super::{Memory, account};
 use crate::opening::{Mailbox, first_page, open};
-use crate::state::lock;
+use crate::state::{Core, lock};
 use crate::vault::{Vault, database_key};
 
 fn names(folder: &Path) -> Vec<String> {
@@ -74,28 +75,31 @@ async fn nothing_happens_without_the_credential_store() {
     let path = folder.path().join("mail.db");
     let memory = Memory::default();
     let vault = Vault::new(memory.clone());
-    let refused = async || {
+    let refused = async |start: &str| {
         memory.locked.store(true, Ordering::SeqCst);
         let error = open(&path, &vault).await.unwrap_err();
         assert_eq!(
             (error.code.as_str(), error.retryable),
             ("database_locked", true)
         );
+        assert!(error.message.starts_with(start), "{}", error.message);
         assert!(error.message.contains("Nothing was changed."));
         memory.locked.store(false, Ordering::SeqCst);
     };
+    // It must not say that mail is encrypted when it is not.
+    let not_yet = "Sortwren encrypts your mail with a key";
     // On the first start,
-    refused().await;
+    refused(not_yet).await;
     assert!(names(folder.path()).is_empty() && memory.names().is_empty());
     // with a database that is not encrypted yet,
     unencrypted(&path);
     let before = std::fs::read(&path).unwrap();
-    refused().await;
+    refused(not_yet).await;
     assert_eq!(std::fs::read(&path).unwrap(), before);
     assert_eq!(names(folder.path()), ["mail.db"]);
     // and with one that is.
     drop(open(&path, &vault).await.unwrap());
-    refused().await;
+    refused("Your mail is encrypted, and its key").await;
     let store = open(&path, &vault).await.unwrap();
     assert_eq!(store.accounts().unwrap().len(), 1);
 }
@@ -153,6 +157,7 @@ async fn a_damaged_unencrypted_database_is_kept_and_leaves_no_key_behind() {
     let error = open(&path, &Vault::new(memory.clone())).await.unwrap_err();
     assert_eq!(error.code, "database_corrupt");
     assert!(error.message.starts_with("Sortwren cannot read the file."));
+    assert!(error.message.contains("not encrypted, so others may"));
     assert_eq!(std::fs::read(&path).unwrap(), broken);
     assert!(memory.names().is_empty());
 }
@@ -208,6 +213,23 @@ async fn what_a_cut_off_left_is_removed_with_its_key() {
     drop(open(&path, &vault).await.unwrap());
     assert_eq!(memory.names(), [key_name(&path)]);
     assert_eq!(names(folder.path()), ["mail.db"]);
+}
+
+/// The app never makes this: an unfinished file has a key of its own.
+#[tokio::test]
+async fn a_copy_under_the_name_of_an_unfinished_file_does_not_cost_the_key() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("mail.db");
+    let memory = Memory::default();
+    let vault = Vault::new(memory.clone());
+    drop(open(&path, &vault).await.unwrap());
+    let copy = folder.path().join("mail.db.new");
+    std::fs::copy(&path, &copy).unwrap();
+    for _ in 0..2 {
+        drop(open(&path, &vault).await.unwrap());
+        assert_eq!(memory.names(), [key_name(&path)]);
+        assert!(copy.exists());
+    }
 }
 
 #[tokio::test]
@@ -398,4 +420,146 @@ async fn starting_over_leaves_a_file_alone_that_is_not_lost() {
     assert!(mailbox.start_over(|_| {}).await.is_err());
     let names = names(newer.path());
     assert!(!names.iter().any(|name| name.starts_with("mail.db.2")));
+}
+
+/// A mailbox with a message whose text is on a page that no start reads, and
+/// where that page is.
+async fn with_a_long_message(path: &Path, vault: &Vault) -> usize {
+    let store = open(path, vault).await.unwrap();
+    store.insert_account(&account("a")).unwrap();
+    let core = Core::new(store, vault.clone(), |_| {});
+    super::receive(&core, 1, "Hello", Some(&"<p>word</p>".repeat(9_000)));
+    core.close().unwrap();
+    let sound = std::fs::read(path).unwrap();
+    for page in 1..sound.len() / 4096 {
+        damage(path, &sound, page);
+        let Ok(store) = open(path, vault).await else {
+            continue;
+        };
+        let first = store.threads(&first_page(), 0).unwrap().items[0].id;
+        let hidden = store.thread(first).is_err();
+        drop(store);
+        std::fs::write(path, &sound).unwrap();
+        std::fs::remove_file(path.with_extension("db.damaged")).ok();
+        if hidden {
+            return page;
+        }
+    }
+    panic!("every page is read at the start");
+}
+
+fn damage(path: &Path, sound: &[u8], page: usize) {
+    let mut broken = sound.to_owned();
+    broken[page * 4096 + 100] ^= 1;
+    std::fs::write(path, broken).unwrap();
+}
+
+/// What a user meets who opens the damaged message.
+fn read_message(core: &Core) -> AppError {
+    let first = core.store.threads(&first_page(), 0).unwrap().items[0].id;
+    core.store.thread(first).unwrap_err()
+}
+
+#[tokio::test]
+async fn damage_that_shows_later_has_a_way_out_at_the_next_start() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("mail.db");
+    let vault = Vault::new(Memory::default());
+    let page = with_a_long_message(&path, &vault).await;
+    damage(&path, &std::fs::read(&path).unwrap(), page);
+    let mailbox = Mailbox::new(path.clone(), vault.clone());
+    let core = mailbox.open(|_| {}).await.unwrap();
+    let error = read_message(&core);
+    assert_eq!(error.code, "database_corrupt");
+    assert!(error.message.contains("Restart Sortwren"));
+    drop((core, mailbox));
+
+    let mailbox = Mailbox::new(path.clone(), vault.clone());
+    let error = mailbox.open(|_| {}).await.err().unwrap();
+    assert_eq!(
+        (error.code.as_str(), error.retryable),
+        ("database_corrupt", true)
+    );
+    assert!(error.message.starts_with("Part of the file is damaged."));
+    assert!(error.message.ends_with("to copy your drafts, try again."));
+    // Trying again opens the rest, until the next start.
+    let core = mailbox.open(|_| {}).await.unwrap();
+    assert_eq!(core.store.accounts().unwrap().len(), 1);
+    drop((core, mailbox));
+
+    let mailbox = Mailbox::new(path.clone(), vault.clone());
+    assert!(mailbox.open(|_| {}).await.is_err());
+    let core = mailbox.start_over(|_| {}).await.unwrap();
+    assert!(core.store.accounts().unwrap().is_empty());
+    let aside = |name: &String| name.starts_with("mail.db.2");
+    assert_eq!(
+        names(folder.path())
+            .iter()
+            .filter(|name| aside(name))
+            .count(),
+        1
+    );
+    // The new file is not the damaged one.
+    core.store.insert_account(&account("b")).unwrap();
+    drop((core, mailbox));
+    let mailbox = Mailbox::new(path, vault);
+    let core = mailbox.open(|_| {}).await.unwrap();
+    assert_eq!(core.store.accounts().unwrap()[0].id, "b");
+}
+
+/// The window can be loaded again while the app runs.
+#[tokio::test]
+async fn damage_has_a_way_out_in_an_app_that_is_running() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("mail.db");
+    let vault = Vault::new(Memory::default());
+    let page = with_a_long_message(&path, &vault).await;
+    let sound = std::fs::read(&path).unwrap();
+    damage(&path, &sound, page);
+    let mailbox = Mailbox::new(path.clone(), vault);
+    let core = mailbox.open(|_| {}).await.unwrap();
+    core.start().unwrap();
+    lock(&core.remote_allowed).insert(1);
+    read_message(&core);
+    let error = mailbox.open(|_| {}).await.err().unwrap();
+    assert_eq!(error.code, "database_corrupt");
+    assert!(
+        lock(&core.workers).is_empty(),
+        "nothing goes on without mail"
+    );
+
+    let fresh = mailbox.start_over(|_| {}).await.unwrap();
+    assert!(
+        Arc::ptr_eq(&core, &fresh),
+        "the window has this one already"
+    );
+    assert!(core.store.accounts().unwrap().is_empty());
+    // The first message in the new file has the number of the old one.
+    assert!(lock(&core.remote_allowed).is_empty());
+    core.store.insert_account(&account("b")).unwrap();
+    core.start().unwrap();
+    assert_eq!(lock(&core.workers).len(), 1);
+    core.start().unwrap();
+    assert!(Arc::ptr_eq(&core, &mailbox.open(|_| {}).await.unwrap()));
+    assert_eq!(core.store.accounts().unwrap()[0].id, "b");
+}
+
+#[tokio::test]
+async fn a_file_that_was_closed_is_opened_again() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("mail.db");
+    let memory = Memory::default();
+    let mailbox = Mailbox::new(path.clone(), Vault::new(memory.clone()));
+    let core = mailbox.open(|_| {}).await.unwrap();
+    core.store.insert_account(&account("a")).unwrap();
+    core.close().unwrap();
+    assert_eq!(names(folder.path()), ["mail.db"], "as after quitting");
+    memory.locked.store(true, Ordering::SeqCst);
+    assert_eq!(
+        mailbox.open(|_| {}).await.err().unwrap().code,
+        "database_locked"
+    );
+    memory.locked.store(false, Ordering::SeqCst);
+    mailbox.open(|_| {}).await.unwrap();
+    assert_eq!(core.store.accounts().unwrap()[0].id, "a");
 }

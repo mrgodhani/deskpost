@@ -68,6 +68,12 @@ pub fn stop(core: &Core, account_id: &str) {
     }
 }
 
+pub fn stop_all(core: &Core) {
+    for (_, worker) in lock(&core.workers).drain() {
+        worker.task.abort();
+    }
+}
+
 /// Wakes one account, or all. `full` checks every folder.
 pub fn nudge(core: &Core, account_id: Option<&str>, full: bool) {
     for (id, worker) in lock(&core.workers).iter() {

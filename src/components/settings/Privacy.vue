@@ -70,6 +70,10 @@ async function erase() {
   }
 }
 const reload = () => location.reload()
+/** Erasing cannot be stopped, and its answer has to be seen. */
+const keep = () => {
+  if (!busy.value) erasing.value = false
+}
 </script>
 
 <template>
@@ -153,7 +157,7 @@ const reload = () => location.reload()
     <p class="px-5 pt-2 text-ink-2">{{ left }}</p>
     <div class="flex justify-end p-5"><Btn variant="primary" @click="reload">Continue</Btn></div>
   </Modal>
-  <Modal v-else-if="erasing" title="Erase everything on this computer?" @close="erasing = false">
+  <Modal v-else-if="erasing" title="Erase everything on this computer?" @close="keep">
     <form class="p-5 pt-2" @submit.prevent="erase">
       <p class="text-ink-2">
         This removes all accounts, saved sign-ins, AI keys, stored mail, drafts, rules and settings,
@@ -162,7 +166,7 @@ const reload = () => location.reload()
       <label for="erase" class="mt-4 mb-1 block font-medium">Type ERASE to confirm</label>
       <input id="erase" v-model="typed" class="field" autocomplete="off" spellcheck="false" />
       <div class="mt-5 flex justify-end gap-2">
-        <Btn @click="erasing = false">Keep my data</Btn
+        <Btn :disabled="busy" @click="keep">Keep my data</Btn
         ><Btn type="submit" variant="danger" :loading="busy" :disabled="typed !== 'ERASE'"
           >Erase everything</Btn
         >

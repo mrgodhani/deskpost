@@ -78,7 +78,7 @@ Read the provider's current policy before you use it.
 - **Erase all local data** in Settings. This also deletes the key to the database, so older copies of it on this computer can no longer be opened with it.
 - **Remove an AI key**, turn off automatic sorting or clear the AI log at any time.
 
-Before you uninstall, remove your accounts in Sortwren. Uninstalling may leave the database or stored credentials behind, depending on your system.
+Before you uninstall, erase all local data in Settings. Uninstalling may leave the database or stored credentials behind, depending on your system. A key that stays behind can still open a copy of the database, for example from a backup on the same computer.
 
 We hold no copy of your mail, so we cannot look it up, export it, correct it or delete it for you. To use your rights over data held by your mail or AI provider, contact them.
 
