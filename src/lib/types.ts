@@ -56,8 +56,15 @@ export interface ProviderPreset {
   name: string
   imap: ServerConfig | null
   smtp: ServerConfig | null
-  auth: AuthKind[]
+  /** In order of preference. */
+  signIn: SignInMethod[]
+}
+
+export interface SignInMethod {
+  auth: AuthKind
   instructions: string
+  /** Where the password for this app is made. `name` is what the provider calls the page. */
+  passwordPage: { name: string; url: string } | null
   helpUrl: string | null
 }
 
