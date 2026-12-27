@@ -1,0 +1,258 @@
+<script setup lang="ts">
+import { Clock, Paperclip, Trash2, X } from '@lucide/vue'
+import { computed, nextTick, ref, watch } from 'vue'
+import { useBackend } from '@/lib/api'
+import { fileSize } from '@/lib/format'
+import { useCompose } from '@/stores/compose'
+import { useMail } from '@/stores/mail'
+import { useUi } from '@/stores/ui'
+import Btn from '../ui/Btn.vue'
+import IconBtn from '../ui/IconBtn.vue'
+import Keys from '../ui/Keys.vue'
+import AddressField from './AddressField.vue'
+import TimeMenu from './TimeMenu.vue'
+
+defineProps<{ docked?: boolean }>()
+const compose = useCompose()
+const mail = useMail()
+const ui = useUi()
+const to = ref<InstanceType<typeof AddressField>>()
+const cc = ref<InstanceType<typeof AddressField>>()
+const bcc = ref<InstanceType<typeof AddressField>>()
+const body = ref<HTMLTextAreaElement>()
+const more = ref(!!(compose.draft?.cc.length || compose.draft?.bcc.length))
+const warning = ref('')
+/** A docked reply keeps sender and subject folded away so the original stays in view. */
+const full = ref(false)
+
+const draft = computed(() => compose.draft!)
+const title = computed(
+  () =>
+    ({ new: 'New message', reply: 'Reply', replyAll: 'Reply to all', forward: 'Forward' })[
+      draft.value.kind
+    ],
+)
+const status = computed(
+  () =>
+    ({ idle: '', saving: 'Saving', saved: 'Saved on this computer', failed: 'Not saved' })[
+      compose.saved
+    ],
+)
+const mentions = computed(() =>
+  /\b(attach(ed|ment|ments)?|enclosed)\b/i.test(draft.value.body.split(/\n>|\n-- /)[0] ?? ''),
+)
+
+watch(
+  () => compose.draft?.id === 0 && compose.draft,
+  async (fresh) => {
+    if (!fresh) return
+    more.value = !!(fresh.cc.length || fresh.bcc.length)
+    warning.value = ''
+    await nextTick()
+    if (fresh.to.length) {
+      body.value?.focus()
+      body.value?.setSelectionRange(0, 0)
+      if (body.value) body.value.scrollTop = 0
+    } else to.value?.focus()
+  },
+  { immediate: true },
+)
+watch(
+  () =>
+    compose.draft && [
+      draft.value.to,
+      draft.value.cc,
+      draft.value.bcc,
+      draft.value.subject,
+      draft.value.body,
+      draft.value.accountId,
+      draft.value.attachments,
+    ],
+  (now, before) => {
+    if (now && before) {
+      warning.value = ''
+      compose.touch()
+    }
+  },
+  { deep: true },
+)
+
+async function attach() {
+  try {
+    const files = await useBackend().pickAttachments()
+    draft.value.attachments = [...draft.value.attachments, ...files]
+  } catch (error) {
+    ui.reportError(error)
+  }
+}
+
+async function send(at: number | null = null) {
+  const valid = [to, cc, bcc].map((f) => f.value?.commit() ?? true).every(Boolean)
+  if (!valid) return
+  await nextTick() // Lets a recipient just added settle, or it would clear the warning below.
+  const d = draft.value
+  if (!d.to.length && !d.cc.length && !d.bcc.length) {
+    warning.value = 'Add at least one recipient.'
+    return to.value?.focus()
+  }
+  const missing = [
+    !d.subject.trim() && 'has no subject',
+    mentions.value && !d.attachments.length && 'mentions an attachment, but none is added',
+  ].filter(Boolean)
+  if (missing.length && !warning.value) {
+    warning.value = `This message ${missing.join(' and ')}. Send again to send it anyway.`
+    return
+  }
+  void compose.send(at)
+}
+
+function keys(e: KeyboardEvent) {
+  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+    e.preventDefault()
+    send()
+  } else if (e.key === 'Escape') void compose.close()
+  e.stopPropagation()
+}
+</script>
+
+<template>
+  <section
+    class="flex flex-col"
+    :class="
+      docked
+        ? 'h-[46%] min-h-72 shrink-0 border-t border-line-strong bg-surface'
+        : 'slide-up fixed right-5 bottom-5 z-30 h-[min(38rem,calc(100vh-5rem))] w-[min(42rem,calc(100vw-17rem))] rounded-xl border border-line-strong bg-raised shadow-pop'
+    "
+    :role="docked ? 'region' : 'dialog'"
+    :aria-label="title"
+    @keydown="keys"
+  >
+    <header class="flex h-11 shrink-0 items-center gap-2 border-b border-line pr-2 pl-5">
+      <h2 class="font-semibold">{{ title }}</h2>
+      <span
+        class="text-sm"
+        :class="compose.saved === 'failed' ? 'text-danger' : 'text-ink-3'"
+        role="status"
+        >{{ status }}</span
+      >
+      <IconBtn :icon="X" label="Save and close" class="ml-auto" @click="compose.close()" />
+    </header>
+
+    <div class="flex min-h-0 flex-1 flex-col overflow-y-auto px-5">
+      <div
+        v-if="mail.accounts.length > 1 && (!docked || full)"
+        class="flex h-10 shrink-0 items-center gap-1.5 border-b border-line"
+      >
+        <label for="compose-from" class="w-14 text-ink-3">From</label>
+        <select
+          id="compose-from"
+          v-model="draft.accountId"
+          class="h-7 flex-1 rounded bg-transparent text-ink"
+          :disabled="draft.kind !== 'new'"
+        >
+          <option v-for="a in mail.accounts" :key="a.id" :value="a.id">
+            {{ a.displayName }} ({{ a.email }})
+          </option>
+        </select>
+      </div>
+      <AddressField ref="to" v-model="draft.to" label="To">
+        <button
+          v-if="docked && !full"
+          type="button"
+          class="rounded px-1.5 text-sm text-ink-3 hover:text-ink"
+          @click="full = more = true"
+        >
+          Cc, Bcc and subject
+        </button>
+        <button
+          v-else-if="!more"
+          type="button"
+          class="rounded px-1.5 text-sm text-ink-3 hover:text-ink"
+          @click="more = true"
+        >
+          Cc and Bcc
+        </button>
+      </AddressField>
+      <template v-if="more">
+        <AddressField ref="cc" v-model="draft.cc" label="Cc" />
+        <AddressField ref="bcc" v-model="draft.bcc" label="Bcc" />
+      </template>
+      <div
+        v-if="!docked || full"
+        class="flex h-10 shrink-0 items-center gap-1.5 border-b border-line"
+      >
+        <label for="compose-subject" class="w-14 text-ink-3">Subject</label>
+        <input
+          id="compose-subject"
+          v-model="draft.subject"
+          class="h-7 flex-1 bg-transparent font-medium outline-none"
+        />
+      </div>
+      <textarea
+        ref="body"
+        v-model="draft.body"
+        class="min-h-24 flex-1 resize-none bg-transparent py-4 text-md leading-relaxed outline-none"
+        aria-label="Message"
+      />
+      <p
+        v-if="draft.sourceMessageId"
+        class="shrink-0 border-t border-line py-2.5 text-sm text-ink-3"
+      >
+        {{
+          draft.kind === 'forward'
+            ? 'The original message and its attachments are added when you send.'
+            : 'The original message is quoted below your reply when you send.'
+        }}
+      </p>
+      <ul
+        v-if="draft.attachments.length"
+        class="flex shrink-0 flex-wrap gap-1.5 pb-3"
+        aria-label="Attachments"
+      >
+        <li
+          v-for="f in draft.attachments"
+          :key="f.path"
+          class="flex h-8 max-w-64 items-center gap-2 rounded-md bg-sunken pl-2.5 text-sm"
+        >
+          <Paperclip class="size-3.5 shrink-0 text-ink-3" aria-hidden="true" /><span
+            class="truncate"
+            >{{ f.filename }}</span
+          ><span class="text-ink-3">{{ fileSize(f.size) }}</span>
+          <button
+            type="button"
+            class="grid size-7 place-items-center rounded text-ink-3 hover:text-ink"
+            :aria-label="`Remove ${f.filename}`"
+            @click="draft.attachments = draft.attachments.filter((x) => x !== f)"
+          >
+            <X class="size-3.5" aria-hidden="true" />
+          </button>
+        </li>
+      </ul>
+    </div>
+
+    <p
+      v-if="warning"
+      class="shrink-0 border-t border-line bg-warn-soft px-5 py-2 text-sm text-warn"
+      role="alert"
+    >
+      {{ warning }}
+    </p>
+    <footer class="flex h-13 shrink-0 items-center gap-1 border-t border-line px-3">
+      <Btn variant="primary" class="mr-1 ml-1" :loading="compose.sending" @click="send()">Send</Btn>
+      <TimeMenu
+        v-slot="{ toggle, attrs }"
+        label="Send later"
+        action="Schedule"
+        note="Sent while Sortwren is open, or the next time you open it."
+        @pick="send"
+      >
+        <IconBtn :icon="Clock" label="Send later" v-bind="attrs" @click="toggle" />
+      </TimeMenu>
+      <IconBtn :icon="Paperclip" label="Attach files" @click="attach" />
+      <span class="ml-2 flex items-center gap-1.5 text-sm text-ink-3"
+        ><Keys keys="Mod+↵" /> to send</span
+      >
+      <IconBtn :icon="Trash2" label="Discard draft" class="ml-auto" @click="compose.discard()" />
+    </footer>
+  </section>
+</template>

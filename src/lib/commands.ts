@@ -1,0 +1,84 @@
+export type CommandGroup = 'Message' | 'Move around' | 'Write' | 'App'
+
+export interface CommandInfo {
+  label: string
+  /** Shown to the user, and matched against key presses. "G I" is a sequence. */
+  keys?: string
+  group: CommandGroup
+}
+
+/** The one list behind the toolbar, the command palette and the shortcut sheet. */
+export const COMMANDS = {
+  reply: { label: 'Reply', keys: 'R', group: 'Message' },
+  replyAll: { label: 'Reply all', keys: 'A', group: 'Message' },
+  forward: { label: 'Forward', keys: 'F', group: 'Message' },
+  archive: { label: 'Archive', keys: 'E', group: 'Message' },
+  delete: { label: 'Delete', keys: '#', group: 'Message' },
+  junk: { label: 'Mark as junk', keys: '!', group: 'Message' },
+  snooze: { label: 'Snooze', keys: 'H', group: 'Message' },
+  favourite: { label: 'Favourite', keys: 'S', group: 'Message' },
+  unread: { label: 'Mark as unread', keys: 'U', group: 'Message' },
+  categorize: { label: 'Change category', keys: 'L', group: 'Message' },
+  askAi: { label: 'Ask AI', keys: 'I', group: 'Message' },
+  undo: { label: 'Undo', keys: 'Z', group: 'Message' },
+  next: { label: 'Next conversation', keys: 'J', group: 'Move around' },
+  previous: { label: 'Previous conversation', keys: 'K', group: 'Move around' },
+  select: { label: 'Select conversation', keys: 'X', group: 'Move around' },
+  search: { label: 'Search', keys: '/', group: 'Move around' },
+  goInbox: { label: 'Go to Inbox', keys: 'G I', group: 'Move around' },
+  goFavourites: { label: 'Go to Favourites', keys: 'G S', group: 'Move around' },
+  goDrafts: { label: 'Go to Drafts', keys: 'G D', group: 'Move around' },
+  goSent: { label: 'Go to Sent', keys: 'G T', group: 'Move around' },
+  goArchive: { label: 'Go to Archive', keys: 'G E', group: 'Move around' },
+  compose: { label: 'New message', keys: 'C', group: 'Write' },
+  palette: { label: 'Command palette', keys: 'Mod+K', group: 'App' },
+  sync: { label: 'Check for new mail', keys: 'Mod+R', group: 'App' },
+  settings: { label: 'Settings', keys: 'Mod+,', group: 'App' },
+  theme: { label: 'Switch between light and dark', group: 'App' },
+  shortcuts: { label: 'Keyboard shortcuts', keys: '?', group: 'App' },
+} as const satisfies Record<string, CommandInfo>
+
+export type CommandId = keyof typeof COMMANDS
+
+export const isMac = /mac/i.test(globalThis.navigator?.platform ?? '')
+
+/** "Mod+K" becomes ["⌘", "K"] on a Mac and ["Ctrl", "K"] elsewhere. */
+export const keyParts = (keys: string): string[] =>
+  keys.split(/[+ ]/).map((k) => (k === 'Mod' ? (isMac ? '⌘' : 'Ctrl') : k))
+
+const isTyping = (target: EventTarget | null) =>
+  target instanceof HTMLElement &&
+  (target.isContentEditable || /^(input|textarea|select)$/i.test(target.tagName))
+
+const SEQUENCE_MS = 1000
+
+/** Turns key presses into command ids. Single keys never fire while typing. */
+export function createKeyReader(run: (id: CommandId) => void, blocked: () => boolean) {
+  const entries = Object.entries(COMMANDS) as [CommandId, CommandInfo][]
+  let pending: { key: string; at: number } | null = null
+
+  return (event: KeyboardEvent) => {
+    if (event.defaultPrevented || event.isComposing) return
+    const mod = isMac ? event.metaKey : event.ctrlKey
+    const key = event.key.length === 1 ? event.key.toUpperCase() : event.key
+    if (mod && !event.altKey) {
+      const hit = entries.find(([, c]) => c.keys === `Mod+${key}`)
+      if (hit && (!blocked() || hit[0] === 'palette')) {
+        event.preventDefault()
+        run(hit[0])
+      }
+      return
+    }
+    if (event.metaKey || event.ctrlKey || event.altKey || blocked() || isTyping(event.target))
+      return
+    const first = pending && event.timeStamp - pending.at < SEQUENCE_MS ? pending.key : null
+    pending = null
+    const hit = entries.find(([, c]) => c.keys === (first ? `${first} ${key}` : key))
+    if (hit) {
+      event.preventDefault()
+      run(hit[0])
+    } else if (!first && entries.some(([, c]) => c.keys?.startsWith(`${key} `))) {
+      pending = { key, at: event.timeStamp }
+    }
+  }
+}

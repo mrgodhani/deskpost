@@ -1,0 +1,180 @@
+use sortwren_core::model::*;
+use tauri::Url;
+use tauri::http::{Request, StatusCode};
+
+use super::{app, draft, receive};
+use crate::state::now;
+use crate::vault::mail_key;
+use crate::{mailview, outbox};
+
+#[tokio::test]
+async fn a_message_waits_for_the_undo_delay_or_its_time() {
+    let app = app();
+    let before = now();
+    let soon = app.core.queue_draft(draft("Soon"), None).unwrap();
+    assert!((before + 10_000..=now() + 10_000).contains(&soon.send_at));
+    assert!(outbox::has_unsent(&app.core));
+    app.core.store.cancel_send(soon.id, now()).unwrap();
+    let tomorrow = now() + 86_400_000;
+    let later = app
+        .core
+        .queue_draft(draft("Later"), Some(tomorrow))
+        .unwrap();
+    assert_eq!(later.send_at, tomorrow);
+    assert!(!outbox::has_unsent(&app.core), "closing need not wait");
+    outbox::turn(&app.core, now()).await.unwrap();
+    assert_eq!(
+        app.core.store.outbox().unwrap()[0].status,
+        OutboxStatus::Waiting
+    );
+}
+
+#[tokio::test]
+async fn a_message_that_never_left_is_tried_again() {
+    let app = app();
+    app.core
+        .vault
+        .set(mail_key("a"), Secret("p".into()))
+        .await
+        .unwrap();
+    app.core.queue_draft(draft("Hi"), Some(now())).unwrap();
+    outbox::turn(&app.core, now()).await.unwrap();
+    let waiting = app.core.store.outbox().unwrap();
+    assert_eq!(waiting.len(), 1);
+    assert_eq!(
+        waiting[0].status,
+        OutboxStatus::Waiting,
+        "{:?}",
+        waiting[0].error
+    );
+    assert!(waiting[0].send_at > now());
+    let notices = app.notices();
+    assert_eq!(notices.len(), 1);
+    assert!(notices[0].starts_with("\"Hi\" has not been sent yet."));
+
+    // Said once, not every minute.
+    outbox::turn(&app.core, now() + 61_000).await.unwrap();
+    assert_eq!(app.core.store.outbox().unwrap().len(), 1);
+    assert_eq!(app.notices().len(), 1);
+}
+
+#[test]
+fn only_a_message_that_surely_never_left_is_sent_again() {
+    let retried = |code: &str| outbox::never_left(&AppError::retryable(code, ""));
+    assert!(retried("cannot_connect") && retried("sign_in_unreachable"));
+    assert!(!retried("timeout") && !retried("connection_lost") && !retried("sign_in_failed"));
+}
+
+#[tokio::test]
+async fn a_message_that_cannot_be_sent_is_kept_and_reported() {
+    let app = app();
+    // There is no saved password.
+    app.core.queue_draft(draft("Invoice"), Some(now())).unwrap();
+    outbox::turn(&app.core, now()).await.unwrap();
+    let failed = &app.core.store.outbox().unwrap()[0];
+    assert_eq!(failed.status, OutboxStatus::Failed);
+    assert!(failed.error.is_some());
+    assert!(app.notices()[0].starts_with("\"Invoice\" was not sent."));
+}
+
+#[tokio::test]
+async fn a_missing_attachment_stops_the_message() {
+    let app = app();
+    let mut message = draft("Files");
+    message.attachments.push(DraftAttachment {
+        path: "/nowhere/report.pdf".into(),
+        filename: "report.pdf".into(),
+        size: 1,
+    });
+    app.core.queue_draft(message, Some(now())).unwrap();
+    outbox::turn(&app.core, now()).await.unwrap();
+    assert_eq!(
+        app.core.store.outbox().unwrap()[0].status,
+        OutboxStatus::Failed
+    );
+}
+
+#[test]
+fn notifications_name_one_sender_or_count_many() {
+    let app = app();
+    let first = receive(&app.core, 1, "Lunch", None);
+    let (title, body) = app.core.notification(&[first]).unwrap().unwrap();
+    assert_eq!(
+        (title.as_str(), body.as_str()),
+        ("them@them.example", "Lunch")
+    );
+    let second = receive(&app.core, 2, "Dinner", None);
+    let (_, body) = app.core.notification(&[first, second]).unwrap().unwrap();
+    assert_eq!(body, "2 new conversations");
+    // Read since, or gone: nothing to announce.
+    app.core
+        .store
+        .apply(&[first], &ThreadAction::MarkRead, now())
+        .unwrap();
+    assert!(app.core.notification(&[first, 999]).unwrap().is_none());
+    let quiet = Settings {
+        notifications: false,
+        ..Settings::default()
+    };
+    app.core.store.save_settings(&quiet).unwrap();
+    assert!(app.core.notification(&[second]).unwrap().is_none());
+}
+
+#[test]
+fn addresses_always_go_to_the_composer() {
+    let app = app();
+    let page = Url::parse("https://a.example").unwrap();
+    let person = Url::parse("mailto:a@b.example").unwrap();
+    assert!(app.core.asks_before_links(&page), "asks by default");
+    let direct = Settings {
+        confirm_links: false,
+        ..Settings::default()
+    };
+    app.core.store.save_settings(&direct).unwrap();
+    assert!(!app.core.asks_before_links(&page));
+    assert!(app.core.asks_before_links(&person));
+}
+
+#[tokio::test]
+async fn the_mail_frame_serves_clean_pages_and_holds_back_images() {
+    let app = app();
+    let html = "<p>Hi</p><script>alert(1)</script><img src=\"https://track.example/p.png\">";
+    let thread = receive(&app.core, 1, "News", Some(html));
+    let id = app.core.store.thread(thread).unwrap().messages[0].id;
+    let get = |path: String| {
+        let request = Request::builder()
+            .uri(format!("mailview://localhost/{path}"))
+            .body(Vec::new())
+            .unwrap();
+        mailview::serve(app.core.clone(), request)
+    };
+    let frame = app.core.message_frame(id, false).unwrap();
+    assert_eq!(frame.blocked_remote, 1);
+    let page = get(format!("message/{id}/local")).await;
+    assert_eq!(page.status(), StatusCode::OK);
+    assert!(page.headers().contains_key("content-security-policy"));
+    let body = String::from_utf8(page.into_body()).unwrap();
+    assert!(body.contains("<p>Hi</p>"));
+    assert!(!body.contains("<script") && !body.contains("track.example"));
+
+    // Asking for the image, or the page that has it, does not grant it.
+    let asked = get(format!("message/{id}/all")).await.into_body();
+    assert!(!String::from_utf8(asked).unwrap().contains("/remote/"));
+    for path in [
+        format!("remote/{id}/0"),
+        "remote/x/0".to_owned(),
+        "message/x/local".to_owned(),
+        format!("cid/{id}/%zz"),
+        "../../etc/passwd".to_owned(),
+        String::new(),
+    ] {
+        let answer = get(path.clone()).await;
+        assert_eq!(answer.status(), StatusCode::NOT_FOUND, "{path}");
+    }
+    let missing = get("message/999/local".into()).await;
+    assert_ne!(missing.status(), StatusCode::OK);
+
+    app.core.message_frame(id, true).unwrap();
+    let agreed = get(format!("message/{id}/all")).await.into_body();
+    assert!(String::from_utf8(agreed).unwrap().contains("/remote/"));
+}

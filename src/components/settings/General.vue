@@ -1,0 +1,92 @@
+<script setup lang="ts">
+import { Monitor, Moon, Sun } from '@lucide/vue'
+import { useSettings } from '@/stores/settings'
+import Switch from '../ui/Switch.vue'
+import Row from './Row.vue'
+import Section from './Section.vue'
+
+const s = useSettings()
+const themes = [
+  ['system', 'System', Monitor],
+  ['light', 'Light', Sun],
+  ['dark', 'Dark', Moon],
+] as const
+const densities = [
+  ['comfortable', 'Comfortable'],
+  ['compact', 'Compact'],
+] as const
+const seg =
+  'inline-flex h-7 items-center gap-1.5 rounded px-3 font-medium text-ink-3 hover:text-ink aria-pressed:bg-raised aria-pressed:text-ink aria-pressed:shadow-xs'
+</script>
+
+<template>
+  <Section title="Appearance">
+    <Row label="Theme">
+      <div class="flex rounded-md bg-sunken p-0.5" role="group" aria-label="Theme">
+        <button
+          v-for="[value, text, icon] in themes"
+          :key="value"
+          type="button"
+          :class="seg"
+          :aria-pressed="s.values.theme === value"
+          @click="s.update({ theme: value })"
+        >
+          <component :is="icon" class="size-4" :stroke-width="1.75" aria-hidden="true" />{{ text }}
+        </button>
+      </div>
+    </Row>
+    <Row label="List density" note="Compact hides the preview line so more conversations fit.">
+      <div class="flex rounded-md bg-sunken p-0.5" role="group" aria-label="List density">
+        <button
+          v-for="[value, text] in densities"
+          :key="value"
+          type="button"
+          :class="seg"
+          :aria-pressed="s.values.density === value"
+          @click="s.update({ density: value })"
+        >
+          {{ text }}
+        </button>
+      </div>
+    </Row>
+  </Section>
+  <Section title="Mail">
+    <Row label="Time to undo sending" note="Messages wait this long before they leave.">
+      <select
+        class="field w-36!"
+        aria-label="Time to undo sending"
+        :value="s.values.undoSendSeconds"
+        @change="s.update({ undoSendSeconds: Number(($event.target as HTMLSelectElement).value) })"
+      >
+        <option :value="0">Send at once</option>
+        <option v-for="n in [5, 10, 20, 30]" :key="n" :value="n">{{ n }} seconds</option>
+      </select>
+    </Row>
+    <Row
+      label="Keep mail from the last"
+      note="Older mail stays with your provider. Raising this downloads more at the next check."
+    >
+      <select
+        class="field w-36!"
+        aria-label="Keep mail from the last"
+        :value="s.values.syncDays"
+        @change="s.update({ syncDays: Number(($event.target as HTMLSelectElement).value) })"
+      >
+        <option :value="30">30 days</option>
+        <option :value="90">90 days</option>
+        <option :value="365">1 year</option>
+        <option :value="3650">10 years</option>
+      </select>
+    </Row>
+    <Row
+      label="Notify me about new mail"
+      note="Shows the sender and subject, using your system's notifications."
+    >
+      <Switch
+        label="Notify me about new mail"
+        :model-value="s.values.notifications"
+        @update:model-value="s.update({ notifications: $event })"
+      />
+    </Row>
+  </Section>
+</template>

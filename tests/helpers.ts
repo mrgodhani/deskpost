@@ -1,0 +1,70 @@
+import { flushPromises, mount, type DOMWrapper, type VueWrapper } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { DOMWrapper as Wrapper } from '@vue/test-utils'
+import App from '@/App.vue'
+import { setBackend, type Backend } from '@/lib/api'
+import { createSampleBackend } from '@/lib/sample/backend'
+
+/** Mounts the whole app on the sample mailbox. Single calls can be replaced. */
+export async function start(replace: Partial<Backend> = {}, options: { empty?: boolean } = {}) {
+  const api = { ...createSampleBackend(Date.now(), options), ...replace } as Backend
+  setBackend(api)
+  const pinia = createPinia()
+  setActivePinia(pinia)
+  const app = mount(App, { global: { plugins: [pinia] }, attachTo: document.body })
+  await settle()
+  return { app, api }
+}
+
+export async function settle() {
+  await flushPromises()
+  await new Promise((done) => setTimeout(done, 0))
+  await flushPromises()
+}
+
+export const body = () => new Wrapper(document.body)
+export const text = () => document.body.textContent!.replace(/\s+/g, ' ')
+
+/** Finds a control the way a person would: by its visible or accessible name. */
+export function control(
+  name: string | RegExp,
+  scope: Element = document.body,
+): DOMWrapper<Element> {
+  const same = (value: string | null | undefined) => {
+    const clean = value?.replace(/\s+/g, ' ').trim() ?? ''
+    return typeof name === 'string' ? clean === name : name.test(clean)
+  }
+  const found = [...scope.querySelectorAll('button, input, select, textarea, [role=option]')].find(
+    (el) =>
+      same(el.getAttribute('aria-label')) ||
+      same(el.textContent) ||
+      [...((el as HTMLInputElement).labels ?? [])].some((l) => same(l.textContent)),
+  )
+  if (!found) throw new Error(`No control named ${name}`)
+  return new Wrapper(found)
+}
+
+export async function click(name: string | RegExp, scope?: Element) {
+  await control(name, scope).trigger('click')
+  await settle()
+}
+
+export async function fill(name: string | RegExp, value: string) {
+  await control(name).setValue(value)
+  await settle()
+}
+
+export async function press(key: string, init: KeyboardEventInit = {}) {
+  document.dispatchEvent(
+    new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }),
+  )
+  await settle()
+}
+
+export const region = (label: string) => {
+  const el = document.querySelector(`[aria-label="${label}"]`)
+  if (!el) throw new Error(`No region named ${label}`)
+  return el
+}
+
+export type { VueWrapper }

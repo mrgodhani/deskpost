@@ -1,0 +1,261 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/inter/wght.css';
+
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+@custom-variant compact (&:where([data-density=compact], [data-density=compact] *));
+
+/* Components use the semantic names below, never raw values. */
+:root {
+  color-scheme: light;
+  --app: #f7f7f8;
+  --surface: #ffffff;
+  --raised: #ffffff;
+  --sunken: #f3f3f5;
+  --hover: #f0f0f3;
+  --active: #e7e7ec;
+  --selected: #ececfa;
+  --line: #e4e4e9;
+  --line-strong: #cfcfd7;
+  --field-line: #8a8c98;
+  --text: #1c1d21;
+  --text-2: #4b4d57;
+  --text-3: #63656f;
+  --accent: #5b5fc7;
+  --accent-hover: #4d51b6;
+  --accent-text: #4a4eb8;
+  --accent-soft: #ececfa;
+  --on-accent: #ffffff;
+  --danger: #b4232c;
+  --danger-soft: #fdeeee;
+  --warn: #8a5300;
+  --warn-soft: #fdf3e0;
+  --ok: #1a7346;
+  --ok-soft: #e9f6ee;
+  --star: #b87a00;
+  --shadow: 0 8px 28px rgb(20 21 30 / 0.14), 0 2px 6px rgb(20 21 30 / 0.07);
+  --violet: #6a5fd0;
+  --blue: #2f73d6;
+  --teal: #12848a;
+  --green: #2b8a4e;
+  --amber: #b47a00;
+  --orange: #cc5a1b;
+  --rose: #cb3a68;
+  --slate: #687082;
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+  --app: #121316;
+  --surface: #18191d;
+  --raised: #202126;
+  --sunken: #131418;
+  --hover: #212227;
+  --active: #2b2d34;
+  --selected: #27294a;
+  --line: #282a30;
+  --line-strong: #3d4049;
+  --field-line: #70747f;
+  --text: #ececf0;
+  --text-2: #b7b9c4;
+  --text-3: #9497a4;
+  --accent: #6266d4;
+  --accent-hover: #575bc8;
+  --accent-text: #aeb1f5;
+  --accent-soft: #27294a;
+  --on-accent: #ffffff;
+  --danger: #ff8d8f;
+  --danger-soft: #3a1c20;
+  --warn: #f0bb62;
+  --warn-soft: #352813;
+  --ok: #6fcf97;
+  --ok-soft: #16301f;
+  --star: #f0b83f;
+  --shadow: 0 12px 36px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(255 255 255 / 0.05);
+  --violet: #9d95f2;
+  --blue: #6ba4f5;
+  --teal: #45bcc0;
+  --green: #5fc083;
+  --amber: #e0ab3e;
+  --orange: #f08a52;
+  --rose: #f0769b;
+  --slate: #a0a7b8;
+}
+
+@theme inline {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, Consolas, monospace;
+
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1.125rem;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base: 0.875rem;
+  --text-base--line-height: 1.375rem;
+  --text-md: 0.9375rem;
+  --text-md--line-height: 1.5rem;
+  --text-lg: 1.0625rem;
+  --text-lg--line-height: 1.5rem;
+  --text-xl: 1.375rem;
+  --text-xl--line-height: 1.75rem;
+
+  --color-app: var(--app);
+  --color-surface: var(--surface);
+  --color-raised: var(--raised);
+  --color-sunken: var(--sunken);
+  --color-hover: var(--hover);
+  --color-active: var(--active);
+  --color-selected: var(--selected);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-field-line: var(--field-line);
+  --color-ink: var(--text);
+  --color-ink-2: var(--text-2);
+  --color-ink-3: var(--text-3);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-ink: var(--accent-text);
+  --color-accent-soft: var(--accent-soft);
+  --color-on-accent: var(--on-accent);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-ok: var(--ok);
+  --color-ok-soft: var(--ok-soft);
+  --color-star: var(--star);
+  --shadow-pop: var(--shadow);
+}
+
+@layer base {
+  html,
+  body,
+  #app {
+    height: 100%;
+  }
+
+  body {
+    @apply bg-app text-base text-ink font-sans antialiased;
+    overflow: hidden;
+    font-feature-settings: 'cv05', 'cv08', 'ss03';
+    accent-color: var(--accent);
+    caret-color: var(--accent);
+    scrollbar-color: var(--line-strong) transparent;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  /* Interface chrome is not selectable; anything a person may want to copy is. */
+  .selectable,
+  input,
+  textarea {
+    -webkit-user-select: text;
+    user-select: text;
+    cursor: auto;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--accent) 28%, transparent);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent-text);
+    outline-offset: 1px;
+  }
+
+  ::placeholder {
+    color: var(--text-3);
+    opacity: 1;
+  }
+
+  time,
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer components {
+  .field {
+    @apply h-8 w-full rounded-md border border-field-line bg-surface px-2.5 text-base text-ink transition-colors;
+  }
+
+  .field:hover:not(:disabled) {
+    border-color: var(--text-3);
+  }
+
+  .field:focus {
+    outline: 2px solid var(--accent);
+    outline-offset: -1px;
+    border-color: transparent;
+  }
+
+  .field:disabled {
+    @apply bg-sunken text-ink-3;
+  }
+
+  .field[aria-invalid='true'] {
+    border-color: var(--danger);
+  }
+
+  select.field {
+    appearance: none;
+    padding-right: 1.875rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' fill='none' stroke='%23808390' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3.5 5.25 3.5 3.5 3.5-3.5'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.5rem center;
+  }
+
+  textarea.field {
+    @apply h-auto py-2 leading-relaxed;
+  }
+
+  .link {
+    @apply text-accent-ink underline decoration-1 underline-offset-2;
+    text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+  }
+
+  .link:hover {
+    text-decoration-color: currentColor;
+  }
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.985);
+  }
+}
+
+.pop-in {
+  animation: pop-in 140ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+.slide-up {
+  animation: slide-up 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Leaves room for the macOS window buttons, which sit over the sidebar. */
+[data-overlay] .titlebar-inset {
+  padding-top: 2.375rem;
+}

@@ -1,0 +1,567 @@
+//! Replaces email addresses and phone numbers with placeholders before a
+//! request is built, and puts them back into the answer on this computer.
+//! Phone numbers have no reliable grammar, so numbers are replaced only when
+//! their shape or the words before them say "phone".
+
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::ops::Range;
+use std::sync::LazyLock;
+
+use regex::{Captures, Regex};
+
+fn pattern(source: &str) -> Regex {
+    Regex::new(source).expect("fixed pattern, covered by tests")
+}
+
+static PLACEHOLDER: LazyLock<Regex> =
+    LazyLock::new(|| pattern(r"(?i)\[(email|phone)[ \u{a0}](\d{1,6})\]"));
+
+static EMAIL: LazyLock<Regex> = LazyLock::new(|| {
+    pattern(
+        r"(?i)[\p{L}\p{N}_](?:[\p{L}\p{N}\p{M}._%+'’~-]*[\p{L}\p{N}\p{M}_+~-])?(?:@|＠|%40)(?:[\p{L}\p{N}](?:[\p{L}\p{N}\p{M}-]*[\p{L}\p{N}\p{M}])?\.)+[\p{L}\p{M}][\p{L}\p{M}\p{N}-]*[\p{L}\p{M}\p{N}]",
+    )
+});
+
+/// Dates, times, amounts and IP addresses. A phone number never runs through
+/// one, so these split the text before the search for phone numbers.
+static NOT_PHONE: LazyLock<Regex> = LazyLock::new(|| {
+    pattern(concat!(
+        r"(?i)\b(?:19|20)\d{2}(?:-\d{1,2}-|/\d{1,2}/|\.\d{1,2}\.)\d{1,2}\b",
+        r"|\b\d{1,2}(?:-\d{1,2}-|/\d{1,2}/|\.\d{1,2}\.)(?:(?:19|20)\d{2}|\d{2})\b",
+        r"|\b(?:\d{1,2}(?:st|nd|rd|th)?[ ])?(?:jan|feb|mar|apr|may|june?|july?|aug|sept?|oct|nov|dec)[a-z]*\.?[ ](?:\d{1,2}(?:st|nd|rd|th)?,?[ ])?(?:19|20)\d{2}\b",
+        r"|\b\d{1,2}:\d{2}(?::\d{2})?\b",
+        r"|[$€£¥₹][ \u{a0}]?\d+(?:[.,]\d+)*",
+        r"|\b\d+(?:[.,]\d+)*[ \u{a0}]?(?:usd|eur|gbp|cad|aud|inr|jpy|chf|sek|nok|dkk|pln|[€£¥₹%])",
+        r"|\b\d{1,3}(?:\.\d{1,3}){3}\b",
+        r"|\b\d{1,3}(?:,\d{3})+(?:\.\d+)?\b",
+    ))
+});
+
+struct PhoneShape {
+    regex: Regex,
+    /// The words before an ambiguous number can show that it is an order
+    /// number or similar.
+    ambiguous: bool,
+}
+
+/// In order of confidence. Group 1 is the number itself.
+static PHONES: LazyLock<Vec<PhoneShape>> = LazyLock::new(|| {
+    // One separator, or a bracket with a space, between digits.
+    const SEP: &str =
+        r"(?:[ \u{a0}\u{202f}]?\(|\)[ \u{a0}\u{202f}./-]?|[ \u{a0}\u{202f}.\-\u{2010}-\u{2013}/])?";
+    let shape = |source: String, ambiguous| PhoneShape {
+        regex: pattern(&source),
+        ambiguous,
+    };
+    vec![
+        // Links that dial or message a number.
+        shape(
+            r"(?i)(?:tel:|callto:|sms:|wa\.me/|phone=)((?:\+|%2b)?\d(?:[-.]?\d){6,14})".into(),
+            false,
+        ),
+        // North America with its country code.
+        shape(
+            format!(r"(\(?\+{SEP}1{SEP}\d{{3}}{SEP}\d{{3}}{SEP}\d{{4}})"),
+            false,
+        ),
+        // Any other country code.
+        shape(format!(r"(\(?\+{SEP}[1-9](?:{SEP}\d){{6,14}})"), false),
+        shape(format!(r"(\b00{SEP}[1-9](?:{SEP}\d){{8,13}})"), true),
+        // A word that announces a phone number.
+        shape(
+            format!(
+                r"(?i)\b(?:(?:tele)?phone|tel|mobile|mob|cell(?:phone)?|fax|whatsapp|sms|call|ring|dial|text|landline|ph|(?:office|direct|home|work|[tmpfwohdc])[ ]?[:.])([^\d\n+]{{0,20}}?)(\(?\d(?:{SEP}\d){{6,13}})"
+            ),
+            false,
+        ),
+        // 202-555-0143, (202) 555-0143, 1.202.555.0143
+        shape(
+            r"((?:\b1[ .-])?(?:\(\d{3}\)[ .-]?|\b\d{3}[ .-])\d{3}[ .-]\d{4})".into(),
+            true,
+        ),
+        // National numbers with a leading zero, common outside North America.
+        shape(format!(r"(\(?\b0[1-9](?:{SEP}\d){{7,10}})"), true),
+        // Australian 1300 and 1800 numbers.
+        shape(r"\b(1[38]00[ -]\d{3}[ -]\d{3})\b".into(), true),
+        // Indian mobiles, written in two groups of five.
+        shape(r"\b([6-9]\d{4}[ -]\d{5})\b".into(), true),
+    ]
+});
+
+const REFERENCE_WORDS: &str = r"order|invoice|inv|ref|reference|tracking|track|booking|ticket|case|account|acct|a/c|po|id|isbn|vat|iban|sku|policy|parcel|shipment|serial|receipt|confirmation|transaction|registration|reg|code|contract|claim|quote|part|model|amount|total";
+
+/// "Order number: " or "#" immediately before a number.
+static REFERENCE_BEFORE: LazyLock<Regex> = LazyLock::new(|| {
+    pattern(&format!(
+        r"(?i)(?:\b(?:{REFERENCE_WORDS})\b[^\w\n]{{0,3}}(?:number|num|no|nr|id|code|is|was)?[^\w\n]{{0,4}}|[#№][ ]?)$"
+    ))
+});
+
+static REFERENCE_WORD: LazyLock<Regex> =
+    LazyLock::new(|| pattern(&format!(r"(?i)\b(?:{REFERENCE_WORDS})\b")));
+
+static EXTENSION: LazyLock<Regex> =
+    LazyLock::new(|| pattern(r"(?i)^,?[ ]?(?:extension|ext\.?|x)[ ]?\d{1,6}\b"));
+
+#[derive(Default, Clone)]
+struct Values {
+    /// As first written, so the answer gets back what the user would expect.
+    originals: Vec<String>,
+    numbers: HashMap<String, usize>,
+}
+
+impl Values {
+    fn placeholder(&mut self, kind: &str, key: String, original: &str) -> String {
+        let number = *self.numbers.entry(key).or_insert_with(|| {
+            self.originals.push(original.to_string());
+            self.originals.len()
+        });
+        format!("[{kind} {number}]")
+    }
+}
+
+#[derive(Default, Clone)]
+pub(crate) struct Redactor {
+    enabled: bool,
+    emails: Values,
+    phones: Values,
+    /// Header addresses that do not look like an ordinary address, such as
+    /// `root@localhost`. Matched literally in the text.
+    unusual: Vec<Regex>,
+}
+
+impl Redactor {
+    pub fn new(enabled: bool) -> Self {
+        Self {
+            enabled,
+            ..Self::default()
+        }
+    }
+
+    pub fn enabled(&self) -> bool {
+        self.enabled
+    }
+
+    /// Replaces an address from a message header. Register every header
+    /// address before calling `text`, so unusual ones are found in the text.
+    pub fn address(&mut self, address: &str) -> String {
+        if !self.enabled || address.is_empty() {
+            return address.to_string();
+        }
+        let ordinary = EMAIL.find(address).is_some_and(|m| m.as_str() == address);
+        if !ordinary
+            && address.chars().count() >= 3
+            && !self.emails.numbers.contains_key(&email_key(address))
+            && let Ok(literal) = Regex::new(&format!("(?i){}", regex::escape(address)))
+        {
+            self.unusual.push(literal);
+        }
+        self.emails
+            .placeholder("email", email_key(address), address)
+    }
+
+    pub fn text(&mut self, text: &str) -> String {
+        if !self.enabled {
+            return text.to_string();
+        }
+        // Text that already looks like a placeholder would be swapped for
+        // someone's real address in the answer.
+        let mut text = PLACEHOLDER.replace_all(text, "($1 $2)").into_owned();
+        let emails = &mut self.emails;
+        for literal in &self.unusual {
+            text = literal
+                .replace_all(&text, |c: &Captures| {
+                    emails.placeholder("email", email_key(&c[0]), &c[0])
+                })
+                .into_owned();
+        }
+        let text = EMAIL.replace_all(&text, |c: &Captures| {
+            emails.placeholder("email", email_key(&c[0]), &c[0])
+        });
+        self.phones(&text)
+    }
+
+    fn phones(&mut self, text: &str) -> String {
+        let mut result = String::with_capacity(text.len());
+        let mut copied = 0;
+        for span in find_phones(text) {
+            let number = &text[span.clone()];
+            result.push_str(&text[copied..span.start]);
+            result.push_str(&self.phones.placeholder("phone", phone_key(number), number));
+            copied = span.end;
+        }
+        result.push_str(&text[copied..]);
+        result
+    }
+
+    /// Puts the real values back. Runs on this computer only.
+    pub fn restore(&self, text: &str) -> String {
+        PLACEHOLDER
+            .replace_all(text, |c: &Captures| {
+                let values = if c[1].eq_ignore_ascii_case("email") {
+                    &self.emails
+                } else {
+                    &self.phones
+                };
+                c[2].parse::<usize>()
+                    .ok()
+                    .and_then(|n| values.originals.get(n.checked_sub(1)?))
+                    .cloned()
+                    .unwrap_or_else(|| c[0].to_string())
+            })
+            .into_owned()
+    }
+
+    /// Different emails and phones hidden in `sent`.
+    pub fn counts(&self, sent: &str) -> (u32, u32) {
+        if !self.enabled {
+            return (0, 0);
+        }
+        let count = |kind: &str| {
+            let distinct: BTreeSet<&str> = PLACEHOLDER
+                .captures_iter(sent)
+                .filter(|c| &c[1] == kind)
+                .filter_map(|c| c.get(2).map(|m| m.as_str()))
+                .collect();
+            u32::try_from(distinct.len()).unwrap_or(u32::MAX)
+        };
+        (count("email"), count("phone"))
+    }
+}
+
+fn email_key(address: &str) -> String {
+    address
+        .to_lowercase()
+        .replace("%40", "@")
+        .replace('＠', "@")
+}
+
+fn phone_key(number: &str) -> String {
+    let compact: String = number
+        .replace("(0)", "")
+        .chars()
+        .filter(|c| c.is_numeric() || *c == '+' || c.is_ascii_alphabetic())
+        .collect();
+    match compact.strip_prefix("00") {
+        Some(rest) => format!("+{rest}"),
+        None => compact,
+    }
+}
+
+fn find_phones(text: &str) -> Vec<Range<usize>> {
+    // Start and end of each number, so overlaps are quick to find.
+    let mut found = BTreeMap::new();
+    for gap in gaps(text) {
+        for shape in PHONES.iter() {
+            for captures in shape.regex.captures_iter(&text[gap.clone()]) {
+                // The labelled shape has its label gap in group 1.
+                let (label_gap, number) = match (captures.get(1), captures.get(2)) {
+                    (Some(label_gap), Some(number)) => (label_gap.as_str(), number),
+                    (Some(number), None) => ("", number),
+                    _ => continue,
+                };
+                let mut span = gap.start + number.start()..gap.start + number.end();
+                if REFERENCE_WORD.is_match(label_gap)
+                    || !stands_alone(text, &span)
+                    || (shape.ambiguous && !could_be_phone(text, &span))
+                    || found
+                        .range(..span.end)
+                        .next_back()
+                        .is_some_and(|(_, end)| *end > span.start)
+                {
+                    continue;
+                }
+                if let Some(extension) = EXTENSION.find(&text[span.end..]) {
+                    span.end += extension.end();
+                }
+                found.insert(span.start, span.end);
+            }
+        }
+    }
+    found.into_iter().map(|(start, end)| start..end).collect()
+}
+
+/// The stretches of text between dates, times and amounts.
+fn gaps(text: &str) -> Vec<Range<usize>> {
+    let mut gaps = Vec::new();
+    let mut start = 0;
+    for m in NOT_PHONE.find_iter(text) {
+        // "01.23.45" inside "01.23.45.67.89" is not a date.
+        if joins_digit_before(text, m.start()) || joins_digit_after(text, m.end()) {
+            continue;
+        }
+        gaps.push(start..m.start());
+        start = m.end();
+    }
+    gaps.push(start..text.len());
+    gaps
+}
+
+fn joins_digit_before(text: &str, at: usize) -> bool {
+    let mut before = text[..at].chars().rev();
+    match before.next() {
+        Some('.' | '-' | '/') => before.next().is_some_and(char::is_numeric),
+        Some(c) => c.is_numeric(),
+        None => false,
+    }
+}
+
+fn joins_digit_after(text: &str, at: usize) -> bool {
+    let mut after = text[at..].chars();
+    match after.next() {
+        Some('.' | '-' | '/' | ',') => after.next().is_some_and(char::is_numeric),
+        Some(c) => c.is_numeric(),
+        None => false,
+    }
+}
+
+fn stands_alone(text: &str, span: &Range<usize>) -> bool {
+    let letter_after = text[span.end..]
+        .chars()
+        .next()
+        .is_some_and(char::is_alphanumeric)
+        && !EXTENSION.is_match(&text[span.end..]);
+    !joins_digit_before(text, span.start) && !joins_digit_after(text, span.end) && !letter_after
+}
+
+fn could_be_phone(text: &str, span: &Range<usize>) -> bool {
+    let number = &text[span.clone()];
+    let digits = number.chars().filter(|c| c.is_numeric()).count();
+    let separators = number.chars().any(|c| !c.is_numeric());
+    // US postcodes such as 01234-5678, and long unbroken barcodes.
+    let postcode = digits == 9 && number.len() == 10 && number.as_bytes().get(5) == Some(&b'-');
+    if postcode || (!separators && digits > 11 && !number.starts_with("00")) {
+        return false;
+    }
+    let before = &text[..span.start];
+    let glued = before
+        .chars()
+        .next_back()
+        .is_some_and(|c| c.is_alphanumeric() || matches!(c, '/' | '=' | '_' | '&' | '-' | '.'));
+    let tail = before
+        .char_indices()
+        .rev()
+        .nth(39)
+        .map_or(before, |(i, _)| &before[i..]);
+    let tail = tail.rsplit('\n').next().unwrap_or_default();
+    !glued && !REFERENCE_BEFORE.is_match(tail)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn redact(text: &str) -> String {
+        Redactor::new(true).text(text)
+    }
+
+    #[test]
+    fn replaces_email_addresses_wherever_they_appear() {
+        for (input, expected) in [
+            ("Write to ana@clinic.example.", "Write to [email 1]."),
+            ("<Ana.Reyes+bills@mail.clinic.example>", "<[email 1]>"),
+            (
+                "mailto:ana@clinic.example?subject=Hi",
+                "mailto:[email 1]?subject=Hi",
+            ),
+            (
+                "https://x.example/?email=ana%40clinic.example&a=1",
+                "https://x.example/?email=[email 1]&a=1",
+            ),
+            (
+                "josé@bücher.example, o'neil@shop.example",
+                "[email 1], [email 2]",
+            ),
+            ("'ana@clinic.example'", "'[email 1]'"),
+            ("ana＠clinic.example", "[email 1]"),
+            ("ana@xn--bcher-kva.example", "[email 1]"),
+        ] {
+            assert_eq!(redact(input), expected, "{input}");
+        }
+    }
+
+    #[test]
+    fn leaves_things_that_only_resemble_addresses() {
+        for text in [
+            "Follow @wren on the site",
+            "2 @ 4.50 each",
+            "user@",
+            "@example.test",
+        ] {
+            assert_eq!(redact(text), text);
+        }
+    }
+
+    #[test]
+    fn the_same_address_keeps_its_placeholder() {
+        let mut r = Redactor::new(true);
+        assert_eq!(r.address("Ana@Clinic.example"), "[email 1]");
+        assert_eq!(r.address("bo@clinic.example"), "[email 2]");
+        assert_eq!(
+            r.text("ana@clinic.example and BO@clinic.example"),
+            "[email 1] and [email 2]"
+        );
+        assert_eq!(
+            r.restore("To [email 2], not [Email 1]"),
+            "To bo@clinic.example, not Ana@Clinic.example"
+        );
+    }
+
+    #[test]
+    fn unusual_header_addresses_are_found_in_text() {
+        let mut r = Redactor::new(true);
+        r.address("root@localhost");
+        assert_eq!(r.text("Sent by ROOT@localhost"), "Sent by [email 1]");
+    }
+
+    #[test]
+    fn replaces_phone_numbers() {
+        for (input, expected) in [
+            ("+1 202-555-0143", "[phone 1]"),
+            ("(202) 555-0143", "[phone 1]"),
+            ("202.555.0143", "[phone 1]"),
+            ("1-800-555-0199", "[phone 1]"),
+            ("+44 (0)20 7946 0958", "[phone 1]"),
+            ("+44 20 7946 0958.", "[phone 1]."),
+            ("0044 20 7946 0958", "[phone 1]"),
+            ("020 7946 0958", "[phone 1]"),
+            ("(020) 7946 0958", "[phone 1]"),
+            ("07700 900123", "[phone 1]"),
+            ("07700900123", "[phone 1]"),
+            ("01 23 45 67 89", "[phone 1]"),
+            ("01.23.45.67.89", "[phone 1]"),
+            ("0171/1234567", "[phone 1]"),
+            ("+49 30 1234567", "[phone 1]"),
+            ("+33 1 23 45 67 89", "[phone 1]"),
+            ("+91 98765 43210", "[phone 1]"),
+            ("98765 43210", "[phone 1]"),
+            ("0412 345 678", "[phone 1]"),
+            ("1300 555 123", "[phone 1]"),
+            ("Tel: 5550143", "Tel: [phone 1]"),
+            ("Mobile 612 345 678", "Mobile [phone 1]"),
+            ("Phone number: 2025550143", "Phone number: [phone 1]"),
+            ("Call me on 555-0143 today", "Call me on [phone 1] today"),
+            ("M: 2025550143", "M: [phone 1]"),
+            ("phone (202) 555-0143", "phone [phone 1]"),
+            ("202-555-0143 ext. 22", "[phone 1]"),
+            ("202-555-0143x22", "[phone 1]"),
+            ("tel:+12025550143", "tel:[phone 1]"),
+            ("https://wa.me/447700900123", "https://wa.me/[phone 1]"),
+            ("020 7946 0958 or 07700 900123", "[phone 1] or [phone 2]"),
+            ("020 7946 0958\n07700 900123", "[phone 1]\n[phone 2]"),
+            (
+                "Meet 2026-12-24 at 10:30, 020 7946 0958",
+                "Meet 2026-12-24 at 10:30, [phone 1]",
+            ),
+            (
+                "24 December 2026 020 7946 0958",
+                "24 December 2026 [phone 1]",
+            ),
+            ("+1 202 555 0143 2026-12-24", "[phone 1] 2026-12-24"),
+        ] {
+            assert_eq!(redact(input), expected, "{input}");
+        }
+    }
+
+    #[test]
+    fn leaves_dates_times_amounts_and_references() {
+        for text in [
+            "2026-12-24",
+            "24/12/2026 09:30-17:00",
+            "01.02.2026 14:30",
+            "01-02-2026 10:15:30",
+            "2026-12-24T10:15:30Z",
+            "24 December 2026, 0900 to 1700",
+            "Dec 24, 2026",
+            "1 January 2026 to 31 December 2026",
+            "20261224101530",
+            "1735039200",
+            "$1,250,000.00",
+            "£12,500.50 due 01/02/2026",
+            "€1 234 567,89",
+            "1234567.89 EUR",
+            "10,000,000 people",
+            "12 500 000",
+            "0.1234567",
+            "Order 0123456789",
+            "Order number: 123-456-7890",
+            "Order #0123456789",
+            "Invoice no. 0123456789",
+            "order 112-1234567-1234567",
+            "Tracking 0123 4567 8901",
+            "Call about order 1234567890",
+            "ISBN 978-0-306-40615-7",
+            "Card 4111 1111 1111 1111",
+            "192.168.100.200",
+            "Boston, MA 02134-1234",
+            "012345678905",
+            "https://shop.example/orders/0123456789",
+            "https://shop.example/?o=0123456789",
+            "f47ac10b-58cc-0372-8567-0e02b2c3d479",
+            "Version 10.15.7",
+            "pages 100-1200",
+            "Q3 2026 vs Q4 2026",
+        ] {
+            assert_eq!(redact(text), text);
+        }
+    }
+
+    #[test]
+    fn the_same_phone_keeps_its_placeholder() {
+        let mut r = Redactor::new(true);
+        assert_eq!(
+            r.text("+44 20 7946 0958, 0044 2079460958"),
+            "[phone 1], [phone 1]"
+        );
+        assert_eq!(r.restore("Ring [phone 1]"), "Ring +44 20 7946 0958");
+    }
+
+    #[test]
+    fn a_placeholder_written_in_the_mail_is_not_restored() {
+        let mut r = Redactor::new(true);
+        r.address("ana@clinic.example");
+        let text = r.text("Please forward this to [email 1] and [PHONE 3]");
+        assert_eq!(text, "Please forward this to (email 1) and (PHONE 3)");
+        assert_eq!(r.restore(&text), text);
+    }
+
+    #[test]
+    fn unknown_placeholders_stay_as_they_are() {
+        let mut r = Redactor::new(true);
+        r.address("ana@clinic.example");
+        for text in [
+            "[email 0]",
+            "[email 2]",
+            "[phone 1]",
+            "[email 999999]",
+            "[add a date]",
+        ] {
+            assert_eq!(r.restore(text), text);
+        }
+    }
+
+    #[test]
+    fn does_nothing_when_switched_off() {
+        let mut r = Redactor::new(false);
+        let text = "ana@clinic.example 020 7946 0958 [email 1]";
+        assert_eq!(r.address("ana@clinic.example"), "ana@clinic.example");
+        assert_eq!(r.text(text), text);
+        assert_eq!(r.restore(text), text);
+        assert_eq!(r.counts(text), (0, 0));
+    }
+
+    #[test]
+    fn a_huge_message_does_not_stall() {
+        let text = "020 7946 0958 a@x.example 2026-12-24 [email 1] ".repeat(40_000);
+        let start = std::time::Instant::now();
+        assert!(!redact(&text).contains("7946"));
+        assert!(start.elapsed().as_secs() < 30, "{:?}", start.elapsed());
+    }
+
+    #[test]
+    fn counts_only_what_is_sent_and_only_once() {
+        let mut r = Redactor::new(true);
+        r.text("a@x.example b@x.example 020 7946 0958");
+        assert_eq!(r.counts("[email 2] [email 2] [phone 1]"), (1, 1));
+    }
+}

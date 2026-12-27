@@ -1,0 +1,313 @@
+mod common;
+
+use common::*;
+use sortwren_core::model::*;
+
+fn draft(to: &[&str]) -> Draft {
+    Draft {
+        id: 0,
+        account_id: "a".into(),
+        to: to.iter().map(|to| address(to)).collect(),
+        cc: Vec::new(),
+        bcc: Vec::new(),
+        subject: "Hello".into(),
+        body: "Text".into(),
+        source_message_id: None,
+        kind: DraftKind::New,
+        attachments: Vec::new(),
+        updated_at: 0,
+    }
+}
+
+#[test]
+fn drafts_are_saved_and_cannot_return_after_sending() {
+    let store = store();
+    let saved = store
+        .save_draft(draft(&["x@y.example"]), NOW)
+        .expect("saves");
+    assert!(saved.id > 0 && saved.updated_at == NOW);
+    let edited = store
+        .save_draft(
+            Draft {
+                body: "More".into(),
+                ..saved.clone()
+            },
+            NOW + 1,
+        )
+        .expect("saves");
+    assert_eq!(edited.id, saved.id);
+    assert_eq!(store.drafts().expect("lists")[0].body, "More");
+    store.enqueue(edited.clone(), NOW).expect("queues");
+    assert!(store.drafts().expect("lists").is_empty());
+    assert_eq!(
+        store
+            .save_draft(edited.clone(), NOW)
+            .expect_err("late save")
+            .code,
+        "not_found"
+    );
+    assert_eq!(
+        store.enqueue(edited, NOW).expect_err("second click").code,
+        "not_found"
+    );
+    assert_eq!(store.outbox().expect("lists").len(), 1);
+    let lost = Draft {
+        account_id: "nobody".into(),
+        ..draft(&[])
+    };
+    assert_eq!(
+        store.save_draft(lost, NOW).expect_err("unknown").code,
+        "not_found"
+    );
+}
+
+#[test]
+fn sending_needs_complete_addresses() {
+    let store = store();
+    assert_eq!(
+        store.enqueue(draft(&[]), NOW).expect_err("none").code,
+        "no_recipients"
+    );
+    for bad in ["x", "@y.example", "x@", "x@y.example\r\nBcc: z@y.example"] {
+        assert_eq!(
+            store.enqueue(draft(&[bad]), NOW).expect_err(bad).code,
+            "invalid_recipient"
+        );
+    }
+    let hidden = Draft {
+        bcc: vec![address("x@y.example")],
+        ..draft(&[])
+    };
+    store.enqueue(hidden, NOW).expect("Bcc alone is enough");
+}
+
+#[test]
+fn the_outbox_sends_each_message_once() {
+    let store = store();
+    let item = store
+        .enqueue(draft(&["x@y.example"]), NOW + 10)
+        .expect("queues");
+    assert!(store.due_outbox(NOW + 9).expect("reads").is_empty());
+    let due = store.due_outbox(NOW + 10).expect("reads");
+    assert_eq!(
+        (due.len(), due[0].id, due[0].status),
+        (1, item.id, OutboxStatus::Sending)
+    );
+    assert!(
+        store.due_outbox(NOW + 10).expect("reads").is_empty(),
+        "handed out once"
+    );
+    assert_eq!(
+        store.cancel_send(item.id, NOW).expect_err("too late").code,
+        "already_sending"
+    );
+
+    assert_eq!(store.recover_outbox().expect("recovers"), 1);
+    let stopped = store.outbox().expect("lists").remove(0);
+    assert_eq!(stopped.status, OutboxStatus::Failed);
+    assert!(stopped.error.expect("explains").contains("Sent"));
+    assert!(
+        store.due_outbox(NOW + 99).expect("reads").is_empty(),
+        "never sent again by itself"
+    );
+
+    let back = store.cancel_send(item.id, NOW).expect("returns the draft");
+    assert_eq!(store.drafts().expect("lists")[0].id, back.id);
+    let again = store.enqueue(back, NOW).expect("queues");
+    store.due_outbox(NOW).expect("reads");
+    store
+        .fail_send(again.id, "The server refused it.")
+        .expect("records");
+    assert_eq!(
+        store.outbox().expect("lists")[0].error.as_deref(),
+        Some("The server refused it.")
+    );
+    store.finish_send(again.id).expect("finishes");
+    assert!(store.outbox().expect("lists").is_empty());
+}
+
+#[test]
+fn replies_carry_the_chain_and_survive_a_deleted_source() {
+    let store = store();
+    let mut message = mail(1, "anna@client.example", "Plan");
+    message.in_reply_to = Some("<root@mail.example>".into());
+    let thread = ingest_one(&store, message);
+    let id = store.thread(thread).expect("reads").messages[0].id;
+    let context = store.reply_context(id).expect("reads");
+    assert_eq!(context.message_id.as_deref(), Some("<m1@mail.example>"));
+    assert_eq!(context.references, ["<root@mail.example>"]);
+    assert_eq!(context.message.from.email, "anna@client.example");
+    assert_eq!(
+        store.reply_context(999).expect_err("unknown").code,
+        "not_found"
+    );
+
+    let reply = Draft {
+        source_message_id: Some(id),
+        kind: DraftKind::Reply,
+        ..draft(&["anna@client.example"])
+    };
+    let saved = store.save_draft(reply, NOW).expect("saves");
+    assert_eq!(saved.source_message_id, Some(id));
+    act(&store, thread, ThreadAction::Delete);
+    store
+        .apply(&[thread], &ThreadAction::DeleteForever, NOW)
+        .expect("deletes");
+    assert_eq!(store.drafts().expect("lists")[0].source_message_id, None);
+    store.save_draft(saved, NOW).expect("still saves");
+}
+
+#[test]
+fn contacts_prefer_people_the_user_writes_to() {
+    let store = store();
+    let mut anna = mail(1, "anna@client.example", "Hi");
+    anna.from.name = Some("Anna Berg".into());
+    let mut junk = mail(3, "annoying@spam.example", "Hi");
+    junk.folder = "Junk".into();
+    ingest(
+        &store,
+        vec![anna, mail(2, "no-reply@anna-shop.example", "Hi"), junk],
+    );
+    ingest(
+        &store,
+        vec![
+            sent(1, "andy@client.example", "Hi"),
+            sent(2, "andy@client.example", "Hi"),
+        ],
+    );
+    let find = |text: &str| -> Vec<String> {
+        store
+            .contacts(text, 10)
+            .expect("lists")
+            .into_iter()
+            .map(|a| a.email)
+            .collect()
+    };
+    assert_eq!(find("an"), ["andy@client.example", "anna@client.example"]);
+    assert_eq!(
+        find("BERG"),
+        ["anna@client.example"],
+        "any part of the name"
+    );
+    assert!(find("%").is_empty() && find("_").is_empty() && find("\\").is_empty());
+    assert_eq!(store.contacts("", 1).expect("lists").len(), 1);
+}
+
+#[test]
+fn settings_and_logs_round_trip() {
+    let store = store();
+    assert!(!store.settings().expect("reads").load_remote_images);
+    let settings = Settings {
+        theme: Theme::Dark,
+        undo_send_seconds: 30,
+        ..Settings::default()
+    };
+    store.save_settings(&settings).expect("saves");
+    assert_eq!(store.settings().expect("reads").theme, Theme::Dark);
+    let silly = Settings {
+        undo_send_seconds: 9_999,
+        ..settings
+    };
+    assert_eq!(
+        store.save_settings(&silly).expect_err("refuses").code,
+        "invalid_settings"
+    );
+
+    assert!(
+        store
+            .ai_settings(AiProvider::Gemini)
+            .expect("reads")
+            .is_none()
+    );
+    let mut gemini = AiProviderSettings {
+        provider: AiProvider::Gemini,
+        fast_model: "fast".into(),
+        writing_model: "writing".into(),
+        billing_confirmed: false,
+    };
+    store.save_ai_settings(&gemini).expect("saves");
+    gemini.billing_confirmed = true;
+    store.save_ai_settings(&gemini).expect("saves");
+    assert!(
+        store
+            .ai_settings(AiProvider::Gemini)
+            .expect("reads")
+            .expect("saved")
+            .billing_confirmed
+    );
+
+    let entry = |payload: &str| AiLogEntry {
+        id: 0,
+        at: NOW,
+        provider: AiProvider::Openai,
+        model: "m".into(),
+        task: AiTask::DraftReply,
+        thread_subject: "Hello".into(),
+        automatic: true,
+        payload: payload.into(),
+        input_tokens: Some(3),
+        output_tokens: None,
+        ok: false,
+        error: Some("Refused".into()),
+    };
+    let refused = |entry| store.log_ai("a", entry).expect_err("refuses").code;
+    assert_eq!(refused(entry("early")), "ai_withdrawn", "not opted in");
+    let agree = AccountPatch {
+        ai_auto_sort: Some(true),
+        ai_auto_sort_provider: Some(AiProvider::Openai),
+        ..AccountPatch::default()
+    };
+    store.patch_account("a", &agree).expect("opts in");
+    let other = AiLogEntry {
+        provider: AiProvider::Anthropic,
+        ..entry("other")
+    };
+    assert_eq!(refused(other), "ai_withdrawn", "agreed to another one");
+    let by_hand = AiLogEntry {
+        provider: AiProvider::Gemini,
+        automatic: false,
+        ..entry("gemini")
+    };
+    gemini.billing_confirmed = false;
+    store.save_ai_settings(&gemini).expect("saves");
+    assert_eq!(refused(by_hand), "ai_withdrawn", "billing not confirmed");
+    assert!(store.ai_log(None, 10).expect("reads").is_empty());
+
+    store.log_ai("a", entry("one")).expect("logs");
+    let second = store.log_ai("a", entry("two")).expect("logs");
+    let log = store.ai_log(None, 1).expect("reads");
+    assert_eq!(
+        (log.len(), log[0].id, log[0].payload.as_str(), log[0].task),
+        (1, second, "two", AiTask::DraftReply)
+    );
+    let older = store.ai_log(Some(second), 10).expect("reads");
+    assert_eq!((older.len(), older[0].payload.as_str()), (1, "one"));
+
+    store
+        .finish_ai_log(second, (Some(5), Some(6)), None)
+        .expect("saves");
+    let ended = store.ai_log(None, 1).expect("reads").remove(0);
+    assert!(ended.ok && ended.error.is_none());
+    assert_eq!(
+        (ended.input_tokens, ended.output_tokens),
+        (Some(5), Some(6))
+    );
+
+    add_account(&store, "b", "me@other.example", MailProvider::Custom);
+    store.patch_account("b", &agree).expect("opts in");
+    store.log_ai("b", entry("three")).expect("logs");
+    store.remove_account("b").expect("removes");
+    let left = store.ai_log(None, 10).expect("reads");
+    assert_eq!(left.len(), 2, "what was sent from b is gone");
+
+    store.clear_ai_log().expect("clears");
+    store
+        .finish_ai_log(second, (None, None), Some("Late"))
+        .expect("ignores what is gone");
+    assert!(store.ai_log(None, 10).expect("reads").is_empty());
+
+    assert_eq!(store.kv_get("client").expect("reads"), None);
+    store.kv_set("client", "1").expect("saves");
+    store.kv_set("client", "2").expect("saves");
+    assert_eq!(store.kv_get("client").expect("reads").as_deref(), Some("2"));
+}

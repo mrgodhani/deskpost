@@ -1,0 +1,191 @@
+//! The app without its window. Nothing here reaches a network or the real
+//! credential store.
+
+mod ai;
+mod app;
+mod secrets;
+mod sync;
+
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+
+use sortwren_core::Store;
+use sortwren_core::model::*;
+
+use crate::state::{Core, Event, lock, now};
+use crate::vault::{Backend, Vault};
+
+type Hook = Box<dyn FnOnce() + Send>;
+
+/// A credential store in memory that can be told to fail.
+#[derive(Clone, Default)]
+pub struct Memory {
+    pub items: Arc<Mutex<HashMap<String, Vec<u8>>>>,
+    pub locked: Arc<AtomicBool>,
+    /// Runs during one of the next reads: how many come before it, and what.
+    pub during_read: Arc<Mutex<Option<(usize, Hook)>>>,
+}
+
+impl Memory {
+    fn check(&self) -> Result<(), AppError> {
+        if self.locked.load(Ordering::SeqCst) {
+            return Err(AppError::retryable("credential_store", "Locked."));
+        }
+        Ok(())
+    }
+
+    pub fn names(&self) -> Vec<String> {
+        let mut names: Vec<String> = lock(&self.items).keys().cloned().collect();
+        names.sort();
+        names
+    }
+}
+
+impl Backend for Memory {
+    fn read(&self, name: &str) -> Result<Option<Vec<u8>>, AppError> {
+        self.check()?;
+        let mut waiting = lock(&self.during_read);
+        match waiting.take() {
+            Some((0, hook)) => hook(),
+            Some((more, hook)) => *waiting = Some((more - 1, hook)),
+            None => {}
+        }
+        drop(waiting);
+        Ok(lock(&self.items).get(name).cloned())
+    }
+
+    fn write(&self, name: &str, value: &[u8]) -> Result<(), AppError> {
+        self.check()?;
+        lock(&self.items).insert(name.to_owned(), value.to_vec());
+        Ok(())
+    }
+
+    fn delete(&self, name: &str) -> Result<(), AppError> {
+        self.check()?;
+        lock(&self.items).remove(name);
+        Ok(())
+    }
+}
+
+pub struct App {
+    pub core: Arc<Core>,
+    pub secrets: Memory,
+    pub events: Arc<Mutex<Vec<Event>>>,
+}
+
+impl App {
+    pub fn notices(&self) -> Vec<String> {
+        lock(&self.events)
+            .iter()
+            .filter_map(|event| match event {
+                Event::Notice(message) => Some(message.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+}
+
+/// An app with one account, "a", whose servers cannot be reached.
+pub fn app() -> App {
+    let store = Store::open_in_memory().unwrap();
+    store.insert_account(&account("a")).unwrap();
+    let secrets = Memory::default();
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let seen = events.clone();
+    let core = Core::new(store, Vault::new(secrets.clone()), move |event| {
+        lock(&seen).push(event);
+    });
+    App {
+        core,
+        secrets,
+        events,
+    }
+}
+
+pub fn account(id: &str) -> Account {
+    // Port 1 on this computer refuses connections at once.
+    let closed = ServerConfig {
+        host: "127.0.0.1".into(),
+        port: 1,
+        tls: TlsMode::Loopback,
+    };
+    Account {
+        id: id.into(),
+        provider: MailProvider::Custom,
+        email: format!("{id}@me.example"),
+        display_name: "Me".into(),
+        username: format!("{id}@me.example"),
+        auth: AuthKind::Password,
+        imap: closed.clone(),
+        smtp: closed,
+        created_at: 0,
+        signature: String::new(),
+        ai_auto_sort: false,
+        ai_auto_sort_provider: None,
+    }
+}
+
+pub fn address(email: &str) -> Address {
+    Address {
+        name: None,
+        email: email.into(),
+    }
+}
+
+/// Stores a new message for account "a" and returns its conversation.
+pub fn receive(core: &Core, uid: u32, subject: &str, html: Option<&str>) -> ThreadId {
+    let message = IncomingMessage {
+        account_id: "a".into(),
+        folder: "INBOX".into(),
+        uid,
+        message_id: Some(format!("<{uid}@them.example>")),
+        in_reply_to: None,
+        references: Vec::new(),
+        from: address("them@them.example"),
+        reply_to: Vec::new(),
+        to: vec![address("a@me.example")],
+        cc: Vec::new(),
+        subject: subject.into(),
+        date: now(),
+        text: "Can you meet on Tuesday?".into(),
+        html: html.map(str::to_owned),
+        seen: false,
+        flagged: false,
+        list_id: None,
+        list_unsubscribe: None,
+        list_unsubscribe_post: false,
+        attachments: Vec::new(),
+    };
+    core.store
+        .save_folder_state(
+            "a",
+            &FolderState {
+                name: "INBOX".into(),
+                role: FolderRole::Inbox,
+                uid_validity: 1,
+                last_uid: uid,
+            },
+        )
+        .unwrap();
+    core.store
+        .ingest(vec![message], now())
+        .unwrap()
+        .new_inbox_threads[0]
+}
+
+pub fn draft(subject: &str) -> Draft {
+    Draft {
+        id: 0,
+        account_id: "a".into(),
+        to: vec![address("them@them.example")],
+        cc: Vec::new(),
+        bcc: Vec::new(),
+        subject: subject.into(),
+        body: "Hello".into(),
+        source_message_id: None,
+        kind: DraftKind::New,
+        attachments: Vec::new(),
+        updated_at: 0,
+    }
+}

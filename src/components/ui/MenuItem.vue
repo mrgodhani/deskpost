@@ -1,0 +1,39 @@
+<script setup lang="ts">
+import { Check } from '@lucide/vue'
+import type { Component } from 'vue'
+import Keys from './Keys.vue'
+
+defineProps<{
+  icon?: Component
+  keys?: string
+  checked?: boolean
+  danger?: boolean
+  hint?: string
+  disabled?: boolean
+}>()
+</script>
+
+<template>
+  <button
+    type="button"
+    :role="checked === undefined ? 'menuitem' : 'menuitemradio'"
+    :aria-checked="checked"
+    :disabled="disabled"
+    class="flex min-h-8 w-full items-center gap-2.5 rounded-md px-2 py-1 text-left text-base hover:bg-selected focus:bg-selected focus-visible:-outline-offset-2 disabled:opacity-45"
+    :class="danger ? 'text-danger' : 'text-ink'"
+  >
+    <component
+      :is="icon"
+      v-if="icon"
+      class="size-4 shrink-0"
+      :class="danger ? '' : 'text-ink-3'"
+      :stroke-width="1.75"
+      aria-hidden="true"
+    />
+    <slot name="lead" />
+    <span class="min-w-0 flex-1 truncate"><slot /></span>
+    <span v-if="hint" class="text-sm text-ink-3">{{ hint }}</span>
+    <Keys v-if="keys" :keys="keys" />
+    <Check v-if="checked" class="size-4 shrink-0 text-accent-ink" aria-hidden="true" />
+  </button>
+</template>

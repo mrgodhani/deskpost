@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-account-presets"
+description = "Enables the account_presets command without any pre-configured scope."
+commands.allow = ["account_presets"]
+
+[[permission]]
+identifier = "deny-account-presets"
+description = "Denies the account_presets command without any pre-configured scope."
+commands.deny = ["account_presets"]

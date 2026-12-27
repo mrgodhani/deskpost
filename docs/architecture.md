@@ -1,0 +1,94 @@
+# Architecture
+
+Sortwren is a Tauri 2 desktop app. Mail stays in a SQLite file on the user's computer. The interface makes no network requests of its own; everything goes through Rust.
+
+| Part | Responsibility | May use the network |
+|---|---|---|
+| `crates/core` | Data model, SQLite store, search, local sorting rules, undo, HTML sanitising | No |
+| `crates/mail` | Provider presets, IMAP, SMTP, OAuth, message parsing and building, one-click unsubscribe | Mail servers and Google/Microsoft sign-in only |
+| `crates/ai` | Request building, redaction, cost estimates, OpenAI, Anthropic, Gemini and OpenRouter | The chosen AI provider only |
+| `src-tauri` | Commands, credential store, background sync, outbox, AI consent gate | Through the crates above |
+| `src` | Vue interface | No |
+
+`crates/core/src/model.rs` is the shared contract. `src/lib/types.ts` mirrors it.
+
+## Rules that must hold
+
+1. Secrets live only in the operating system's credential store and in `Secret` values in memory. Never in SQLite, logs, errors or command results.
+2. Email HTML is stored raw, sanitised on every read, and served from the `mailview` protocol with its own strict Content-Security-Policy, inside `<iframe sandbox="allow-popups" referrerpolicy="no-referrer">`. Never add `allow-scripts` or `allow-same-origin`. Remote images are blocked by default. When the user loads them, Rust fetches them without cookies or a referrer, so the interface never contacts a sender's server.
+3. AI requests are two steps: `ai_prepare` returns an `AiPreview` with a single-use token; `ai_run` sends exactly those bytes. Automatic sorting is the only exception. It needs an opt-in per account, which names one provider and never moves to another. Every request is in the AI log before it leaves, and `log_ai` refuses it in the same transaction if the opt-in or Gemini's billing confirmation has been withdrawn.
+4. Every AI request carries the provider's privacy controls. They are constants, covered by tests, not settings. Gemini is refused until billing is confirmed, for each key anew.
+5. AI output is a suggestion. It never sends, deletes or moves mail, and AI calls get no tools.
+6. Sorting precedence: the user's own choice, then rules in order, then built-in rules, then AI. Every result stores a reason.
+7. Local changes apply at once and join a queue for the server. Undo cancels queued work, or queues the reverse if it ran or may have run.
+8. TLS is always verified. `Loopback` relaxes the certificate check for localhost bridges only.
+
+## The desktop shell
+
+`Core` in `src-tauri/src/state.rs` does the work and knows nothing about windows, so tests run it with an in-memory store and credential store. `commands.rs` holds thin wrappers. A new command must be added in four places: `commands.rs`, the handler in `lib.rs`, `COMMANDS` in `build.rs`, and `capabilities/main.json`. The interface gets no other permissions apart from listening to events and dragging the window.
+
+| Event | Payload | Meaning |
+|---|---|---|
+| `mail-changed`, `outbox-changed` | none | Load again |
+| `sync-state` | `SyncState` | How one account's sync is going |
+| `notice` | text | Background work failed. Shown as an error |
+| `link-clicked` | address | A link in an email. Pages wait for confirmation; `mailto:` opens the composer |
+
+- **Sync** (`sync.rs`): one task and one IMAP connection per account. It waits with IDLE, checks every folder each 5 minutes, and checks in every 8 seconds for 2 minutes after it connects or the user changes something. A change the server refuses is tried again with growing pauses and reported after the third refusal. Only folders with a known role are read. The first reading of a folder covers the days the user chose, resumes where it was cut off, and lets changes out between batches. After that every new UID is read, whatever the message's age, because a moved message keeps its old date. When more days are asked for, new mail is read first and between the batches. The lowest UID read (`first_uid`) only ever goes down while the numbering stays, because everything stored above it is followed. A renamed folder keeps its mail; a folder that is gone is dropped once the server has not listed it for a week.
+- **Outbox** (`outbox.rs`): a message goes back in the queue only when no server was reached. After a timeout or a lost connection it may have been sent, so the user decides. The first message that has to wait is announced, the following ones are not until something was sent.
+- **Attachments** (`downloads.rs`) are saved with the system's mark for downloads, so that macOS and Windows check them before they open.
+- **Closing** waits up to 45 seconds for messages still in their undo delay. The Mac menu has its own Quit item because the built-in one cannot be made to wait.
+- **The window** is created in `lib.rs`, not from the configuration, because only code can catch links. Do not create it hidden: on macOS its page then stays blank.
+
+`pnpm app` uses a dev server that is already running on port 1420, or starts one (`scripts/dev-server.mjs`). `SORTWREN_DATA_DIR` points a debug build at another data folder. Credentials still go to the real credential store.
+
+## Crate interfaces
+
+### `sortwren-core`: `Store`
+
+`Clone + Send + Sync`, synchronous, one connection behind a mutex, WAL, foreign keys on, versioned migrations through `PRAGMA user_version`. All methods return `Result<_, AppError>`. `now` is always passed in.
+
+- `open(&Path)`, `open_in_memory()`, `erase_all()`
+- `accounts()`, `account(&str)`, `insert_account(&Account)`, `patch_account(&str, &AccountPatch) -> Account`, `remove_account(&str)`, which also deletes what the AI log holds from it. Switching `ai_auto_sort` on needs `ai_auto_sort_provider`.
+- `folder_states(&str) -> Vec<FolderState>`, `save_folder_state(&str, &FolderState)`. A changed `uid_validity` drops the stored UIDs for that folder, not the messages. `retain_folders(&str, &[(&str, FolderRole)], now) -> bool` takes the complete list from the server. Mail in a renamed folder goes to the folder that has its role now, without UIDs. Other folders missing from the list are forgotten after a week.
+- `ingest(Vec<IncomingMessage>, now) -> IngestReport { new_inbox_threads: Vec<ThreadId>, inserted: u32 }`. One transaction. Matches on account and Message-ID first, so a message moved on the server updates its folder and UID instead of duplicating. Threads by References, then In-Reply-To. Sorts new inbox threads.
+- `apply_flags(&str, folder: &str, &[FlagState])`, which skips messages with queued changes; `retain_uids(&str, folder: &str, &[u32], from_uid: u32)`
+- `threads(&ThreadQuery, now) -> ThreadPage` with stable keyset cursors, `thread(ThreadId)`, `counts(Option<&str>, now)`
+- `message_html(MessageId, allow_remote: bool, asset_base: &str) -> SafeHtml`. `cid:` images become `{asset_base}/cid/{message}/{percent-encoded id}`. Allowed remote images become `{asset_base}/remote/{message}/{index}`; blocked ones lose their `src` and are counted. The result is a complete HTML document with a `<meta>` copy of the policy.
+- `inline_image(MessageId, cid: &str) -> Option<(String, Vec<u8>)>`, `remote_image_url(MessageId, index: usize) -> Option<String>`, `attachment(i64) -> (Attachment, Vec<u8>)`
+- `apply(&[ThreadId], &ThreadAction, now) -> Applied`, `undo(&str, now)`
+- `remote_ops(&str, now, limit) -> Vec<RemoteOp>`, due 5 seconds after the action; `finish_op(i64)`, `retry_op(i64, now, may_have_run: bool)` with backoff. `may_have_run` is for a lost answer, and holds for good.
+- `waiting_for_uid(&str, folder: &str) -> Vec<String>` gives the Message-IDs of messages whose changes wait until their new UID is known; `found_uid(&str, folder: &str, message_id: &str, u32)`; `give_up_waiting(&str, folder: &str, message_id: Option<&str>, now) -> bool` and `give_up_without_folder(&str, now) -> bool` drop such changes after a week, only once the message has been looked for, and the user is told
+- `wake_snoozed(now) -> Vec<ThreadId>`
+- `categories()`, `save_category(Category) -> Category`, `delete_category(&str)`, `rules()`, `save_rule(Rule) -> Rule`, `delete_rule(i64)`, `resort_inbox(now) -> u32`
+- `set_ai_category(ThreadId, Option<&str>, reason: &str)`, ignored where the user, a rule or a built-in rule already decided
+- `unsorted_inbox(&str, limit) -> Vec<ThreadId>`
+- `drafts()`, `save_draft(Draft, now) -> Draft`, `delete_draft(i64)`
+- `reply_context(MessageId) -> ReplyContext { message_id: Option<String>, references: Vec<String>, message: Message, attachments: Vec<(Attachment, Vec<u8>)> }`
+- `enqueue(Draft, send_at) -> OutboxItem`, `outbox()`, `cancel_send(i64, now) -> Draft`, `due_outbox(now) -> Vec<OutboxItem>` which marks them sending, `finish_send(i64)`, `fail_send(i64, &str)`, `recover_outbox()` at start-up, turning interrupted sends into failures the user must confirm, so nothing is sent twice
+- `unsubscribe_target(MessageId) -> Option<UnsubscribeTarget { url: Option<String>, mailto: Option<String>, one_click: bool }>`
+- `contacts(prefix: &str, limit) -> Vec<Address>`
+- `settings()`, `save_settings(&Settings)`, `ai_settings(AiProvider) -> Option<AiProviderSettings>`, `save_ai_settings(&AiProviderSettings)`, `forget_ai_provider(AiProvider)`, which ends its use as the default and for automatic sorting
+- `log_ai(account_id: &str, AiLogEntry) -> i64` before a request, `finish_ai_log(i64, tokens, error: Option<&str>)` after it, `ai_log(before: Option<i64>, limit) -> Vec<AiLogEntry>`, `clear_ai_log()`
+- `kv_get(&str) -> Option<String>`, `kv_set(&str, &str)` for non-secret values such as OAuth client IDs
+
+### `sortwren-mail`
+
+- `presets() -> Vec<ProviderPreset>`, `provider_for_email(&str) -> MailProvider`
+- `enum Credential { Password(Secret), Bearer(Secret) }`, `struct Endpoint { username, imap, smtp }`, `Endpoint::from(&Account)`
+- `test_connection(&Endpoint, &Credential) -> ConnectionReport`
+- `ImapSession::connect(&Endpoint, &Credential)`, then `folders() -> Vec<RemoteFolder { name, role }>`, `select(&str) -> FolderStatus { uid_validity, uid_next, exists }`, `new_messages(account_id, folder, after_uid, since_days, limit) -> Vec<IncomingMessage>` oldest first and without drafts, `flags(folder, from_uid) -> Vec<FlagState>`, `apply(&RemoteOp, &[RemoteFolder])`, which refuses with `RENUMBERED` when the folder's `uid_validity` is not the one the change was made under, `find_message(folder, message_id) -> Option<u32>`, `append_sent(&str, &[u8])`, `wait_for_changes(folder, Duration) -> bool` with IDLE or a sleep, `logout()`
+- `parse_message(&[u8]) -> ParsedMessage`
+- `compose(&ComposeInput) -> Vec<u8>` with threading headers, plain text body, attachments and a Message-ID that does not reveal the computer's name; `send(&Endpoint, &Credential, &Draft, &[u8])`, with Bcc in the envelope only
+- `oauth::begin(OauthProvider, &OauthClient) -> OauthFlow { authorize_url }`, `flow.finish() -> OauthTokens { access, refresh, expires_at, email }`, `oauth::refresh(OauthProvider, &OauthClient, &Secret, now)`. System browser, PKCE S256, loopback redirect, random state.
+- `unsubscribe_one_click(&str)` following RFC 8058: HTTPS POST, no cookies, any redirect is a failure. `parse_message` sets `list_unsubscribe_post` only when both headers are present and covered by a passing DKIM signature.
+- `fetch_remote_image(&str) -> (String, Vec<u8>)`: http(s) only, image types only (no SVG), 10 MB and 10 s limits, private and loopback addresses refused after DNS resolution and on every redirect
+
+The `testing` feature adds the scripted IMAP and SMTP servers of this crate's tests, for the app's tests. The app itself is built without it.
+
+### `sortwren-ai`
+
+- `describe(AiProvider) -> ProviderInfo { name, host, enforced, limits, retention, policy_url, keys_url, default_fast_model, default_writing_model }`
+- `prepare(&AskContext, &AiProviderSettings, redact: bool, now) -> Prepared { preview: AiPreview, .. }`, where `AskContext { task, instruction, thread: ThreadDetail, categories: Vec<Category>, user_name }`. No network. The payload shown is the payload sent.
+- `run(&Prepared, &Secret) -> AiOutcome { result: AiResult, input_tokens, output_tokens }`
+- `validate_key(AiProvider, &Secret) -> CheckResult`, `models(AiProvider, &Secret) -> Vec<String>`

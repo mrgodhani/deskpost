@@ -1,0 +1,109 @@
+<script setup lang="ts">
+import { Check, Paperclip, Star } from '@lucide/vue'
+import { computed } from 'vue'
+import { listDate, participants } from '@/lib/format'
+import type { Category, ThreadSummary } from '@/lib/types'
+import Dot from '../ui/Dot.vue'
+
+const props = defineProps<{
+  thread: ThreadSummary
+  category: Category | null
+  open: boolean
+  checked: boolean
+  selecting: boolean
+  compact: boolean
+}>()
+const emit = defineEmits<{ open: []; toggle: [] }>()
+
+const who = computed(() => participants(props.thread.participants))
+const subject = computed(() => props.thread.subject.trim() || 'No subject')
+const spoken = computed(() =>
+  [
+    props.thread.unread && 'Unread',
+    who.value,
+    subject.value,
+    listDate(props.thread.lastDate),
+    props.category && `in ${props.category.name}`,
+    props.thread.favourite && 'favourite',
+    props.thread.hasAttachments && 'has attachments',
+  ]
+    .filter(Boolean)
+    .join(', '),
+)
+</script>
+
+<template>
+  <div
+    class="group relative h-full border-b border-line pr-3 pl-9 transition-colors"
+    :class="[checked || open ? 'bg-selected' : 'hover:bg-hover', compact ? 'py-1.5' : 'py-2.5']"
+  >
+    <button
+      type="button"
+      class="absolute inset-0 outline-offset-[-2px]"
+      :aria-label="spoken"
+      :aria-current="open || undefined"
+      @click="$event.metaKey || $event.ctrlKey ? emit('toggle') : emit('open')"
+    />
+
+    <!-- The dot turns into a checkbox on hover, focus, or while selecting. -->
+    <span class="absolute top-0 left-0 flex w-9 justify-center" :class="compact ? 'pt-3' : 'pt-4'">
+      <Dot
+        :color="category?.color ?? null"
+        :class="selecting ? 'opacity-0' : 'group-focus-within:opacity-0 group-hover:opacity-0'"
+      />
+    </span>
+    <button
+      type="button"
+      role="checkbox"
+      :aria-checked="checked"
+      :aria-label="`Select ${subject}`"
+      class="absolute left-2.5 grid size-4.5 place-items-center rounded border opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+      :class="[
+        compact ? 'top-2' : 'top-3',
+        selecting && 'opacity-100',
+        checked ? 'border-accent bg-accent text-on-accent' : 'border-field-line bg-surface',
+      ]"
+      @click="emit('toggle')"
+    >
+      <Check v-if="checked" class="size-3" :stroke-width="3" aria-hidden="true" />
+    </button>
+
+    <div class="pointer-events-none relative flex items-baseline gap-2" aria-hidden="true">
+      <span
+        class="min-w-0 truncate"
+        :class="thread.unread ? 'font-semibold text-ink' : 'text-ink'"
+        >{{ who }}</span
+      >
+      <span v-if="thread.messageCount > 1" class="tabular text-sm text-ink-3">{{
+        thread.messageCount
+      }}</span>
+      <span class="ml-auto flex shrink-0 items-center gap-1.5 self-center text-sm text-ink-3">
+        <Paperclip v-if="thread.hasAttachments" class="size-3.5" :stroke-width="1.75" />
+        <time
+          :datetime="new Date(thread.lastDate).toISOString()"
+          :class="thread.unread && 'font-medium text-ink'"
+          >{{ listDate(thread.lastDate) }}</time
+        >
+      </span>
+    </div>
+    <div class="pointer-events-none relative flex items-center gap-2" aria-hidden="true">
+      <span
+        class="min-w-0 flex-1 truncate"
+        :class="thread.unread ? 'font-medium text-ink' : 'text-ink-2'"
+        >{{ subject }}</span
+      >
+      <span v-if="compact && category" class="shrink-0 text-sm text-ink-3">{{
+        category.name
+      }}</span>
+      <Star v-if="thread.favourite" class="size-3.5 shrink-0 fill-star text-star" />
+    </div>
+    <div
+      v-if="!compact"
+      class="pointer-events-none relative flex items-center gap-3 text-sm text-ink-3"
+      aria-hidden="true"
+    >
+      <span class="min-w-0 flex-1 truncate">{{ thread.snippet }}</span>
+      <span v-if="category" class="shrink-0">{{ category.name }}</span>
+    </div>
+  </div>
+</template>
