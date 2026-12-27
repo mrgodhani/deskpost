@@ -446,6 +446,7 @@ Three lines in a fixed 83px: sender and time, subject, then preview and category
 
 - **Keyboard:** the list is one tab stop. Up and Down open the row above or below, and the focus goes with the open conversation. The checkbox is drawn at 18px and pressed at 24px.
 - **Dot to checkbox:** a checkbox takes the place of the category dot when the pointer is over the row, when the checkbox itself has keyboard focus, and in every row while selecting. The text does not shift.
+- **Selection:** it stays while its mail stays in the list, so several actions can follow each other, such as Mark as read and then Archive. A row that leaves the list leaves the selection, and Undo selects it again.
 - **Unread:** weight, as in the Weight First Rule. There is no extra badge, because the dot already means category.
 - **Open or ticked:** Violet Wash across the full width of the row.
 - **Focus:** the ring is drawn 2px inside the row so its neighbours do not hide it.
@@ -456,7 +457,7 @@ The line under every subject: the category dot, then a plain sentence such as "I
 
 ### Menus
 
-Lifted paper with 8px corners, 4px padding and the pop shadow. Items are at least 32px tall. Hover and keyboard focus both use Violet Wash, and the focus ring is drawn 2px inside the item. The current choice has a violet tick. A menu opens 6px from its button and flips above when there is no room. A menu with a form under it (Snooze, Send later, Category) is a small dialog: arrows move between the choices and Tab reaches the form.
+Lifted paper with 8px corners, 4px padding and the pop shadow. Items are at least 32px tall. Hover and keyboard focus both use Violet Wash, and the focus ring is drawn 2px inside the item. The current choice has a violet tick. A menu opens 6px from its button and flips above when there is no room. A menu with a form under it (Snooze, Send later, Category) is a small dialog: arrows move between the choices and Tab reaches the form. A menu acts on what it was opened for, even if part of that leaves the list, and closes when all of it has.
 
 ### Dialogs
 

@@ -62,6 +62,8 @@ export const useMail = defineStore('mail', () => {
   let detailRun = 0
   /** The open conversation, once an action took it out of the current list. */
   let taken: number | null = null
+  /** Rows that a refresh has to load at least, so that Undo finds all it selects. */
+  let least = 0
 
   const categoryById = computed(() => new Map(categories.value.map((c) => [c.id, c])))
   const openIndex = computed(() => threads.value.findIndex((t) => t.id === openId.value))
@@ -79,6 +81,9 @@ export const useMail = defineStore('mail', () => {
     cursor: from,
     limit,
   })
+
+  /** Which list is showing. */
+  const listed = () => JSON.stringify(query(null))
 
   async function loadBasics() {
     const api = useBackend()
@@ -118,7 +123,7 @@ export const useMail = defineStore('mail', () => {
     listError.value = null
     try {
       // Read each time: more rows can be loaded while this waits.
-      const wanted = () => Math.max(PAGE, keep ? threads.value.length : 0)
+      const wanted = () => Math.max(PAGE, keep ? Math.max(threads.value.length, least) : 0)
       const missing = (id: number) => !found.has(id) && !(unreadOnly.value && id === openId.value)
       const found = new Map<number, ThreadSummary>()
       let next: string | null = null
@@ -139,6 +144,7 @@ export const useMail = defineStore('mail', () => {
       threads.value = items
       cursor.value = next
       checked.value = new Set([...checked.value].filter((id) => shown.has(id)))
+      least = 0
     } catch (error) {
       if (run === listRun)
         listError.value = (error as { message?: string }).message ?? 'The list could not be loaded.'
@@ -302,26 +308,37 @@ export const useMail = defineStore('mail', () => {
     if (!ids.length) return
     const leaving = LEAVES.has(action.type) && place.value !== 'favourites' && !search.value
     const wasOpen = openId.value !== null && ids.includes(openId.value)
+    const opened = openId.value
+    // Settled before anything waits: a refresh can drop the selection meanwhile.
+    const selecting = checked.value.size > 0
+    const before = {
+      list: listed(),
+      rows: threads.value.length,
+      ticked: ids.filter((id) => checked.value.has(id)),
+    }
     const removes =
       LEAVES.has(action.type) || (action.type === 'unfavourite' && place.value === 'favourites')
     if (wasOpen && removes) taken = openId.value
     // Move on to the next conversation, as people clearing an inbox expect.
-    const rest = threads.value.filter((t) => !ids.includes(t.id))
+    // While selecting they are not reading, so nothing is opened for them.
+    const acted = new Set(ids)
+    const stay = (t: ThreadSummary) => !acted.has(t.id)
     const after =
-      threads.value.slice(openIndex.value + 1).find((t) => !ids.includes(t.id)) ?? rest.at(-1)
+      threads.value.slice(openIndex.value + 1).find(stay) ?? threads.value.findLast(stay)
     try {
       const result = await useBackend().apply(ids, action)
       if (leaving) {
-        threads.value = rest
-        if (wasOpen) {
-          if (after && !checked.value.size) void open(after.id)
+        const here = listed() === before.list
+        if (here) threads.value = threads.value.filter(stay)
+        checked.value = new Set([...checked.value].filter((id) => !acted.has(id)))
+        if (wasOpen && openId.value === opened) {
+          if (here && after && !selecting) void open(after.id)
           else close()
         }
       }
-      if (!options.quiet) checked.value = new Set()
       if (!options.quiet || leaving) {
         const token = result.undoToken
-        const run = token ? () => undo(token) : null
+        const run = token ? () => undo(token, before) : null
         if (run) ui.offerUndo(run)
         ui.toast(describe(action, result.affected), {
           action: run ? { label: 'Undo', run } : undefined,
@@ -369,10 +386,19 @@ export const useMail = defineStore('mail', () => {
       ui.toast(`That mail is no longer in ${place.value === 'junk' ? 'Junk' : 'Trash'}`)
   }
 
-  async function undo(token: string) {
+  /** Selected mail that the action took out of the list comes back selected. */
+  async function undo(token: string, before: { list: string; rows: number; ticked: number[] }) {
+    const rows = new Set(threads.value.map((t) => t.id))
+    // Not what the person has let go since.
+    const back = before.ticked.filter((id) => checked.value.has(id) || !rows.has(id))
     try {
       await useBackend().undo(token)
       taken = null
+      const same = [...checked.value].every((id) => before.ticked.includes(id))
+      if (same && back.length && listed() === before.list) {
+        checked.value = new Set([...checked.value, ...back])
+        least = before.rows
+      }
       ui.toast('Undone', { ms: 2500 })
       await refresh()
     } catch (error) {
