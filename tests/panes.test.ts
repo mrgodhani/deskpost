@@ -242,4 +242,92 @@ describe('a window with fewer pixels, as when zoomed in', () => {
     expect(control('Back to mail')).toBeTruthy()
     vi.unstubAllGlobals()
   })
+  /** One column with a conversation open, reached with J. */
+  async function reading(steps = 1) {
+    const { api } = await start()
+    await size(640)
+    for (let i = 0; i < steps; i++) await press('j')
+    return { api, mail: useMail() }
+  }
+  const row = (id: number) =>
+    document.querySelector<HTMLElement>(`[data-id="${id}"] [data-row] > button`)!
+  const focused = (el: Element | null) => vi.waitFor(() => expect(document.activeElement).toBe(el))
+
+  it('selects a row that is clicked while selecting, and reads nothing', async () => {
+    const { api, mail } = await reading(0)
+    const [a, b] = mail.threads.filter((t) => t.unread).map((t) => t.id) as [number, number]
+    mail.toggle(a)
+    await settle()
+    const apply = vi.spyOn(api, 'apply')
+    row(b).click()
+    await settle()
+    expect([...mail.checked]).toEqual([a, b])
+    expect(mail.openId).toBeNull()
+    expect(apply).not.toHaveBeenCalled()
+    vi.unstubAllGlobals()
+  })
+  it('only moves the focus with J, K and the arrows while selecting', async () => {
+    const { api, mail } = await reading(0)
+    const ids = mail.threads.map((t) => t.id)
+    mail.toggle(ids[0]!)
+    await settle()
+    row(ids[0]!).focus()
+    const apply = vi.spyOn(api, 'apply')
+    await press('j')
+    await focused(row(ids[1]!))
+    row(ids[1]!).dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+    await focused(row(ids[2]!))
+    await press('x')
+    expect([...mail.checked]).toEqual([ids[0], ids[2]])
+    await press('k')
+    await focused(row(ids[1]!))
+    expect(mail.openId).toBeNull()
+    expect(apply).not.toHaveBeenCalled()
+    vi.unstubAllGlobals()
+  })
+  it('goes to the row with X, and back to the message after Clear', async () => {
+    const { mail } = await reading()
+    const open = mail.openId!
+    expect(document.activeElement).toBe(region('Reading pane'))
+    await press('x')
+    expect(shown('Conversations')).toBe(true)
+    expect(shown('Reading pane')).toBe(false)
+    await focused(row(open))
+    await click('Clear')
+    expect(mail.openId).toBe(open)
+    expect(shown('Reading pane')).toBe(true)
+    await focused(region('Reading pane'))
+    vi.unstubAllGlobals()
+  })
+  it.each(['x', 'Back to list'])('keeps the place in the list (%s)', async (way) => {
+    const { mail } = await reading(14)
+    const open = mail.openId!
+    expect(mail.openIndex).toBe(13)
+    if (way === 'x') await press('x')
+    else await click(way)
+    await focused(row(open))
+    // The 14th row of 83px just fits at the end of the 900px that every element has here.
+    const scroller = region('Conversations').querySelector('.overflow-y-auto')!
+    expect(scroller.scrollTop).toBe(14 * 83 - 900)
+    vi.unstubAllGlobals()
+  })
+  it('stays near the place when the row has left the list', async () => {
+    const { api } = await start()
+    await size(640)
+    const mail = useMail()
+    await api.apply([mail.threads[0]!.id], { type: 'markUnread' })
+    mail.filter({ unread: true })
+    await settle()
+    const next = mail.threads[2]!.id
+    await press('j')
+    await press('j')
+    await click('Back to list')
+    // Both have been read, so the first one still unread takes their place.
+    await vi.waitFor(() =>
+      expect(document.activeElement!.closest('[data-id]')?.getAttribute('data-id')).toBe(
+        String(next),
+      ),
+    )
+    vi.unstubAllGlobals()
+  })
 })
