@@ -107,6 +107,7 @@ defineExpose({
     ref="root"
     class="@container border-b border-line bg-accent-soft px-3 pt-3 pb-2.5"
     @click.capture="take"
+    @contextmenu.prevent
   >
     <div class="flex h-9 items-center" data-tauri-drag-region>
       <!-- In line with the checkboxes and the names in the rows. -->

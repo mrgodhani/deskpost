@@ -142,6 +142,12 @@ export const useCompose = defineStore('compose', () => {
     })
   }
 
+  /** Opens a conversation and answers it, unless another one was opened meanwhile. */
+  async function answer(id: number, kind: Exclude<DraftKind, 'new'>) {
+    await mail.open(id)
+    return mail.detail?.summary.id === id && respond(kind)
+  }
+
   const isEmpty = (d: Draft) =>
     !d.to.length &&
     !d.cc.length &&
@@ -275,6 +281,7 @@ export const useCompose = defineStore('compose', () => {
     write,
     replyTo,
     respond,
+    answer,
     start,
     touch,
     save,
