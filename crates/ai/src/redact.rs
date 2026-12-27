@@ -18,10 +18,13 @@ pub(crate) fn pattern(source: &str) -> Regex {
 }
 
 /// What each placeholder is called, in the order of the preview.
-const NAMES: [(HiddenKind, &str); 3] = [
+const NAMES: [(HiddenKind, &str); 6] = [
     (HiddenKind::Email, "email"),
     (HiddenKind::Phone, "phone"),
     (HiddenKind::Card, "card number"),
+    (HiddenKind::BankAccount, "bank account"),
+    (HiddenKind::IdentityNumber, "identity number"),
+    (HiddenKind::BirthDate, "date of birth"),
 ];
 
 static PLACEHOLDER: LazyLock<Regex> = LazyLock::new(|| {
@@ -51,9 +54,13 @@ fn kind(name: &str) -> Option<HiddenKind> {
 }
 
 /// Whether the answer gets the real value back. Never a secret: a mail could
-/// trick the model into placing it in a draft.
+/// trick the model into placing it in a draft. A bank account is made to be
+/// shared, and a reply about a payment is of little use without it.
 fn put_back(kind: HiddenKind) -> bool {
-    matches!(kind, HiddenKind::Email | HiddenKind::Phone)
+    matches!(
+        kind,
+        HiddenKind::Email | HiddenKind::Phone | HiddenKind::BankAccount
+    )
 }
 
 static EMAIL: LazyLock<Regex> = LazyLock::new(|| {
@@ -365,6 +372,23 @@ fn gaps(text: &str) -> Vec<Range<usize>> {
     gaps
 }
 
+/// The dates, times and amounts in and right around a place in the text.
+pub(crate) fn dates_and_amounts(text: &str, span: &Range<usize>) -> Vec<Range<usize>> {
+    let start = text[..span.start]
+        .char_indices()
+        .rev()
+        .nth(11)
+        .map_or(0, |(i, _)| i);
+    let end = text[span.end..]
+        .char_indices()
+        .nth(12)
+        .map_or(text.len(), |(i, _)| span.end + i);
+    NOT_PHONE
+        .find_iter(&text[start..end])
+        .map(|m| start + m.start()..start + m.end())
+        .collect()
+}
+
 fn joins_digit_before(text: &str, at: usize) -> bool {
     let mut before = text[..at].chars().rev();
     match before.next() {
@@ -637,6 +661,16 @@ mod tests {
             let answer = "Use [card number 1] or [Card Number 2]";
             assert_eq!(r.restore(answer), answer);
         }
+    }
+
+    #[test]
+    fn a_bank_account_is_put_back_as_it_was_written() {
+        let mut r = Redactor::new(false);
+        let text = "Pay to DE89 3704 0044 0532 0130 00 or account 1234567";
+        let sent = r.text(text);
+        assert_eq!(sent, "Pay to [bank account 1] or account [bank account 2]");
+        r.finish();
+        assert_eq!(r.restore(&sent), text);
     }
 
     #[test]
