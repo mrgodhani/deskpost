@@ -26,6 +26,12 @@ pub async fn mail_open(app: AppHandle) -> Answer<()> {
     crate::open_mail(&app).await
 }
 
+/// Sets aside a mailbox that cannot be opened any more, and makes an empty one.
+#[tauri::command]
+pub async fn mail_start_over(app: AppHandle) -> Answer<()> {
+    crate::start_over(&app).await
+}
+
 // ---------- Accounts ----------
 
 #[tauri::command(async)]

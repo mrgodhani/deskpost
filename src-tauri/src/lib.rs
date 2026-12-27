@@ -52,6 +52,7 @@ pub fn run() {
         .setup(setup)
         .invoke_handler(tauri::generate_handler![
             commands::mail_open,
+            commands::mail_start_over,
             commands::accounts_list,
             commands::account_presets,
             commands::account_preset_for,
@@ -131,10 +132,18 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
 /// it failed, there is no `Core`.
 pub(crate) async fn open_mail(app: &AppHandle) -> Result<(), AppError> {
     let handle = app.clone();
-    let core = app
-        .state::<Mailbox>()
-        .open(move |event| on_event(&handle, event))
-        .await?;
+    let emit = move |event| on_event(&handle, event);
+    begin(app, app.state::<Mailbox>().open(emit).await?)
+}
+
+/// For mail that is lost to this computer. The user has agreed to it.
+pub(crate) async fn start_over(app: &AppHandle) -> Result<(), AppError> {
+    let handle = app.clone();
+    let emit = move |event| on_event(&handle, event);
+    begin(app, app.state::<Mailbox>().start_over(emit).await?)
+}
+
+fn begin(app: &AppHandle, core: Arc<Core>) -> Result<(), AppError> {
     let accounts = core.store.accounts()?;
     // A window that was loaded again asks a second time.
     if app.manage(core.clone()) {

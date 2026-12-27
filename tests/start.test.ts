@@ -65,17 +65,17 @@ describe('mail that cannot be opened', () => {
   const title = () => document.querySelector('h1')?.textContent?.trim()
 
   it.each([
-    ['database_locked', 'Sortwren could not unlock your mail'],
-    ['database_key_missing', 'The key to your mail is missing'],
-    ['database_corrupt', 'Your mail file is damaged'],
-    ['disk_full', 'Sortwren could not open your mail'],
-    ['unexpected', 'Sortwren could not open your mail'],
-  ])('says what happened for %s', async (code, heading) => {
+    ['database_locked', 'Sortwren could not unlock your mail', ['Try again']],
+    ['database_key_missing', 'The key to your mail is missing', ['Try again', 'Start over']],
+    ['database_corrupt', 'Your mail file is damaged', ['Try again', 'Start over']],
+    ['disk_full', 'Sortwren could not open your mail', ['Try again']],
+    ['unexpected', 'Sortwren could not open your mail', ['Try again']],
+  ])('says what happened for %s', async (code, heading, choices) => {
     await start({ openMail: failing(code, 'What the app found.') })
     expect(title()).toBe(heading)
     expect(text()).toContain('What the app found.')
     expect(text()).toContain('Mail at your provider is not affected.')
-    expect(buttons()).toEqual(['Try again'])
+    expect(buttons()).toEqual(choices)
   })
 
   it('shows where a damaged file is, and only then', async () => {
@@ -125,5 +125,42 @@ describe('mail that cannot be opened', () => {
     await start({ settings })
     expect(title()).toBe('Sortwren could not open your mail')
     expect(text()).toContain('A saved record could not be read.')
+  })
+
+  it('asks before it starts over, and says what is lost', async () => {
+    const startOver = vi.fn(async () => {})
+    const openMail = failing('database_key_missing', 'No key.')
+    await start({ openMail, startOver }, { empty: true })
+    const button = control('Start over').element as HTMLElement
+    button.focus()
+    await click('Start over')
+    const dialog = document.querySelector('dialog')!
+    expect(dialog.querySelector('h2')?.textContent).toBe('Start with an empty mailbox?')
+    expect(dialog.textContent).toMatch(/sets the file aside/)
+    expect(dialog.textContent).toMatch(/drafts, messages waiting to be sent, categories you chose/)
+    await click('Go back', dialog)
+    expect(document.querySelector('dialog')).toBeNull()
+    expect(document.activeElement).toBe(button)
+    expect(startOver).not.toHaveBeenCalled()
+
+    await click('Start over')
+    await click('Start over', document.querySelector('dialog')!)
+    expect(startOver).toHaveBeenCalledOnce()
+    expect(openMail).toHaveBeenCalledOnce()
+    // The first run, with the focus where an address goes.
+    expect(title()).toBe('All your email, sorted on your own computer')
+    expect(document.querySelector('dialog')).toBeNull()
+  })
+
+  it('says why it could not start over', async () => {
+    const startOver = async () => {
+      throw { code: 'disk_full', message: 'There is no disk space left.', retryable: true }
+    }
+    await start({ openMail: failing('database_corrupt', 'Broken.'), startOver })
+    await click('Start over')
+    await click('Start over', document.querySelector('dialog')!)
+    expect(title()).toBe('Sortwren could not open your mail')
+    expect(text()).toContain('There is no disk space left.')
+    expect(buttons()).toEqual(['Try again'])
   })
 })

@@ -15,7 +15,7 @@ use rusqlite::{Connection, OpenFlags};
 
 use super::Store;
 use crate::error::{Result, damaged, disk_full};
-use crate::model::{AppError, Secret};
+use crate::model::{AppError, Millis, Secret};
 
 /// What every unencrypted SQLite file begins with.
 const UNENCRYPTED: &[u8; 16] = b"SQLite format 3\0";
@@ -157,6 +157,62 @@ impl Store {
     pub fn remove(path: &Path) -> Result<()> {
         remove_file(path)?;
         remove_companions(path)
+    }
+}
+
+impl Store {
+    /// Gives a database that cannot be opened a name with the date and time, so
+    /// that a new one can take its place. Nothing is deleted from it.
+    pub fn set_aside(path: &Path, now: Millis) -> Result<PathBuf> {
+        let time: String = super::in_memory()?.query_row(
+            "SELECT strftime('%Y-%m-%d-%H%M%S', ?1 / 1000, 'unixepoch', 'localtime')",
+            [now],
+            |row| row.get(0),
+        )?;
+        let mut aside = with_suffix(path, &format!(".{time}"));
+        let mut count = 1;
+        while taken(&aside)? {
+            count += 1;
+            aside = with_suffix(path, &format!(".{time}-{count}"));
+        }
+        // The log goes first. Left alone, it would be deleted with the next
+        // file that is made, and the newest mail is in it.
+        let logs =
+            ["-wal", "-journal"].map(|end| (with_suffix(path, end), with_suffix(&aside, end)));
+        let moved = logs
+            .iter()
+            .try_for_each(|(from, to)| rename(from, to))
+            .and_then(|()| std::fs::rename(path, &aside).map_err(file_error));
+        if let Err(error) = moved {
+            for (from, to) in &logs {
+                rename(to, from)?;
+            }
+            return Err(error);
+        }
+        remove_companions(path)?;
+        sync_folder(path).map_err(file_error)?;
+        Ok(aside)
+    }
+}
+
+fn taken(aside: &Path) -> Result<bool> {
+    for file in [
+        aside.to_owned(),
+        with_suffix(aside, "-wal"),
+        with_suffix(aside, "-journal"),
+    ] {
+        if file.try_exists().map_err(file_error)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Renaming what is not there counts as done.
+fn rename(from: &Path, to: &Path) -> Result<()> {
+    match std::fs::rename(from, to) {
+        Err(error) if error.kind() != ErrorKind::NotFound => Err(file_error(error)),
+        _ => Ok(()),
     }
 }
 

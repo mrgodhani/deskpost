@@ -4,9 +4,10 @@ import { useBackend } from '@/lib/api'
 import type { AppError } from '@/lib/types'
 import { useUi } from '@/stores/ui'
 import Btn from './ui/Btn.vue'
+import Modal from './ui/Modal.vue'
 
 const props = defineProps<{ error: AppError }>()
-const emit = defineEmits<{ retry: [] }>()
+const emit = defineEmits<{ retry: []; startOver: [] }>()
 
 const titles: Record<string, string> = {
   database_locked: 'Sortwren could not unlock your mail',
@@ -15,6 +16,9 @@ const titles: Record<string, string> = {
 }
 const title = computed(() => titles[props.error.code] ?? 'Sortwren could not open your mail')
 const damaged = computed(() => props.error.code === 'database_corrupt')
+/** Only then is an empty mailbox better than trying again. */
+const lost = computed(() => damaged.value || props.error.code === 'database_key_missing')
+const asking = ref(false)
 const path = ref('')
 const screen = ref<HTMLElement>()
 const id = useId()
@@ -51,7 +55,24 @@ onMounted(async () => {
       </div>
       <div class="mt-5 flex gap-2">
         <Btn variant="primary" @click="emit('retry')">Try again</Btn>
+        <Btn v-if="lost" @click="asking = true">Start over</Btn>
       </div>
     </div>
+    <Modal v-if="asking" title="Start with an empty mailbox?" @close="asking = false">
+      <div class="space-y-2 px-5 pt-2 text-ink-2">
+        <p>
+          Sortwren sets the file aside and makes a new one. You add your accounts again, and mail
+          that is still at your providers is downloaded again.
+        </p>
+        <p>
+          Not coming back: drafts, messages waiting to be sent, categories you chose, rules,
+          settings and the AI log.
+        </p>
+      </div>
+      <div class="flex justify-end gap-2 p-5">
+        <Btn @click="asking = false">Go back</Btn
+        ><Btn variant="danger" @click="emit('startOver')">Start over</Btn>
+      </div>
+    </Modal>
   </main>
 </template>
