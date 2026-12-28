@@ -25,7 +25,7 @@ use std::time::Duration;
 use sortwren_core::model::AppError;
 use tauri::menu::MenuItem;
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
-use tauri::{App, AppHandle, LogicalSize, Manager, RunEvent, Url, WebviewWindowBuilder, Wry};
+use tauri::{App, AppHandle, LogicalSize, Manager, RunEvent, Runtime, Url, WebviewWindowBuilder};
 use tauri_plugin_notification::NotificationExt;
 
 use crate::commands::{open, tell};
@@ -113,22 +113,26 @@ pub fn run() {
         ])
         .build(tauri::generate_context!());
     match app {
-        Ok(app) => app.run(|app, event| match event {
-            RunEvent::ExitRequested {
-                api, code: None, ..
-            } if core(app).is_some_and(|core| outbox::has_unsent(&core)) => {
-                api.prevent_exit();
-                quit(app);
-            }
-            // Quitting, closing the window, a restart and the system all end here.
-            RunEvent::Exit => app.state::<Arc<Updates>>().exit(core(app).as_deref()),
-            _ => {}
-        }),
+        Ok(app) => app.run(on_run),
         // There is no window to show this in, so it goes to the terminal.
         Err(error) => {
             eprintln!("Sortwren could not start: {error}");
             std::process::exit(1);
         }
+    }
+}
+
+fn on_run<R: Runtime>(app: &AppHandle<R>, event: RunEvent) {
+    match event {
+        RunEvent::ExitRequested {
+            api, code: None, ..
+        } if core(app).is_some_and(|core| outbox::has_unsent(&core)) => {
+            api.prevent_exit();
+            quit(app);
+        }
+        // Quitting, closing the window, a restart and the system all end here.
+        RunEvent::Exit => app.state::<Arc<Updates>>().exit(core(app).as_deref()),
+        _ => {}
     }
 }
 
@@ -161,20 +165,23 @@ fn updates(app: &App) -> Result<Arc<Updates>, &'static str> {
     let version = app.package_info().version.to_string();
     let releases = updates::releases(app.config())
         .ok_or("the address of the updates is missing from tauri.conf.json")?;
-    let emit = move |event| match event {
-        updates::Event::State(state) => tell(&handle, "update-state", state),
-        updates::Event::Asked => tell(&handle, "update-asked", ()),
-        #[cfg(target_os = "macos")]
-        updates::Event::Restart => handle.request_restart(),
-    };
     Ok(Arc::new(Updates::new(
         updates::here(),
         version,
         releases,
         #[cfg(target_os = "macos")]
         updates::install::Plugin::new(app.handle().clone(), updates::program()),
-        emit,
+        move |event| on_update(&handle, event),
     )))
+}
+
+fn on_update<R: Runtime>(app: &AppHandle<R>, event: updates::Event) {
+    match event {
+        updates::Event::State(state) => tell(app, "update-state", state),
+        updates::Event::Asked => tell(app, "update-asked", ()),
+        #[cfg(target_os = "macos")]
+        updates::Event::Restart => app.request_restart(),
+    }
 }
 
 /// The window comes first and asks for the mail. Until this is done, and after
@@ -194,7 +201,10 @@ pub(crate) async fn start_over(app: &AppHandle) -> Result<(), AppError> {
 
 /// Asked for again by a window that was loaded again. Then only what is new is
 /// started.
-fn begin(app: &AppHandle, opened: Result<Arc<Core>, AppError>) -> Result<(), AppError> {
+fn begin<R: Runtime>(
+    app: &AppHandle<R>,
+    opened: Result<Arc<Core>, AppError>,
+) -> Result<(), AppError> {
     let begun = opened.and_then(|core| {
         app.manage(core.clone());
         core.start()?;
@@ -206,7 +216,7 @@ fn begin(app: &AppHandle, opened: Result<Arc<Core>, AppError>) -> Result<(), App
 }
 
 /// The mailbox, once it is open.
-fn core(app: &AppHandle) -> Option<Arc<Core>> {
+fn core<R: Runtime>(app: &AppHandle<R>) -> Option<Arc<Core>> {
     app.try_state::<Arc<Core>>()
         .map(|core| core.inner().clone())
 }
@@ -244,13 +254,7 @@ fn window(app: &App) -> Result<(), Box<dyn std::error::Error>> {
             clicked(&url);
             NewWindowResponse::Deny
         })
-        // A window that is loaded again knows nothing of a restart.
-        .on_page_load(|window, load| {
-            if load.event() == PageLoadEvent::Started {
-                // Refused where there is never one.
-                let _ = window.state::<Arc<Updates>>().cancel();
-            }
-        })
+        .on_page_load(|window, load| on_load(window.app_handle(), load.event()))
         .build()?;
     // Building also restores the size of the last run, and macOS lets that be
     // smaller than the minimum. Setting the minimum again corrects the window.
@@ -258,6 +262,14 @@ fn window(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         window.set_min_size(Some(LogicalSize::new(width, height)))?;
     }
     Ok(())
+}
+
+/// A window that is loaded again knows nothing of a restart.
+fn on_load<R: Runtime>(app: &AppHandle<R>, event: PageLoadEvent) {
+    if event == PageLoadEvent::Started {
+        // Refused where there is never one.
+        let _ = app.state::<Arc<Updates>>().cancel();
+    }
 }
 
 fn follow_link(app: &AppHandle, url: &Url) {
@@ -292,7 +304,7 @@ fn on_event(app: &AppHandle, event: Event) {
     }
 }
 
-fn focus(app: &AppHandle) {
+fn focus<R: Runtime>(app: &AppHandle<R>) {
     if let Some(window) = app.get_webview_window("main") {
         // The window may already be gone while the app is closing.
         let _ = window.unminimize();
@@ -302,7 +314,7 @@ fn focus(app: &AppHandle) {
 }
 
 /// Sends what the user already sent, then closes.
-fn quit(app: &AppHandle) {
+fn quit<R: Runtime>(app: &AppHandle<R>) {
     let updates = app.state::<Arc<Updates>>().inner().clone();
     // Or it would open again.
     updates.close();
@@ -330,8 +342,8 @@ async fn send_last(core: &Arc<Core>, updates: &Updates) {
 
 /// Switches "Check for Updates…" on, the one menu item that changes. Only the
 /// first run has no place that shows an update. Other systems have no menu.
-pub(crate) fn allow_asking(app: &AppHandle) {
-    if let Some(item) = app.try_state::<MenuItem<Wry>>()
+pub(crate) fn allow_asking<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(item) = app.try_state::<MenuItem<R>>()
         && let Err(error) = item.set_enabled(!first_run(core(app).as_deref()))
     {
         eprintln!("Could not change the menu: {error}");
@@ -390,10 +402,15 @@ fn menu(app: &App) -> tauri::Result<()> {
         .items(&[&name, &edit, &window])
         .build()?;
     app.set_menu(menu)?;
-    app.on_menu_event(|app, event| match event.id().as_ref() {
+    app.on_menu_event(|app, event| on_menu(app, event.id().as_ref()));
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn on_menu<R: Runtime>(app: &AppHandle<R>, item: &str) {
+    match item {
         "quit" => quit(app),
         "updates" => app.state::<Arc<Updates>>().asked(),
         _ => {}
-    });
-    Ok(())
+    }
 }
