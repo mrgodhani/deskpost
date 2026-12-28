@@ -21,7 +21,7 @@
     <Resource Language="en-gb" />
   </Resources>
   <Dependencies>
-    <!-- Windows 11 includes the WebView2 runtime. A Store MSIX cannot install it, so older Windows uses the EXE installer. -->
+    <!-- Windows 11 includes the WebView2 runtime. A Store MSIX cannot install it, so older Windows is left out. -->
     <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22000.0" MaxVersionTested="10.0.26100.0" />
   </Dependencies>
   <Capabilities>
