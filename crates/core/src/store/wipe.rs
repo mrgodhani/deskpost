@@ -17,6 +17,14 @@ use crate::error::{Result, damaged};
 /// It reads each page but those that hold only the rest of a long row, which SQLite
 /// clears itself. That takes about 0.2 s for 20,000 messages.
 pub(super) fn clear_unused(tx: &Transaction<'_>, tables: Option<&[&str]>) -> Result<()> {
+    if tables.is_none() {
+        // The search index keeps its changes until the end, and would write them after this.
+        run(
+            tx,
+            "INSERT INTO message_fts (message_fts) VALUES ('flush')",
+            [],
+        )?;
+    }
     let tables = tables.map(serde_json::to_string).transpose()?;
     let mut waiting: Vec<u32> = collect(
         tx,
