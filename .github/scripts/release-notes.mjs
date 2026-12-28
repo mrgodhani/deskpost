@@ -1,7 +1,6 @@
 // Prints the notes of one release from CHANGELOG.md, or says why they are not ready.
 // Run with: node .github/scripts/release-notes.mjs v1.2.0
 import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 
 const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/
 
@@ -59,7 +58,7 @@ export function notesFor(changelog, tag) {
   return problems.length > 0 ? failed(...problems) : { notes: section.join('\n').trim(), problems }
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   const changelog = readFileSync(new URL('../../CHANGELOG.md', import.meta.url), 'utf8')
   const { notes, problems } = notesFor(changelog, process.argv[2])
   for (const problem of problems) console.error(process.env.CI ? `::error::${problem}` : problem)
