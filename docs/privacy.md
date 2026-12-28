@@ -34,6 +34,7 @@ The encryption does not protect against someone who can use your computer as you
 - **Senders and the companies working for them** can learn that you opened a message if you load its remote images, which are blocked by default. If you unsubscribe, they receive that request.
 - **Websites** receive what your browser sends when you open a link.
 - **Microsoft** receives diagnostic data on Windows, from the WebView2 component that displays the app.
+- **GitHub** receives a request when Sortwren checks for updates: when you ask, or automatically if you allow it. The request contains nothing about you or your mail. Versions from the Microsoft Store and the Snap Store do not do this.
 - **The service you download the app from** (GitHub, the Microsoft Store or the Snap Store) handles your data under its own policy.
 
 Every service you connect to can see your IP address. Connections to mail and AI providers are encrypted.
