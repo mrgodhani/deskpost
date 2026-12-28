@@ -14,7 +14,7 @@ use tokio::sync::Mutex;
 
 use crate::erasing;
 use crate::state::{Core, Event, no_randomness, now};
-use crate::vault::{Vault, advice, database_key};
+use crate::vault::{Vault, advice, database_key, in_snap};
 
 /// The mail on this computer, which is opened when the window asks for it. The
 /// system may want a password first, and the user has to see who is asking.
@@ -78,14 +78,15 @@ impl Mailbox {
         }
         let store = match self.read(all).await {
             Err(error) if fresh && is_lost(&error) => {
+                // First, as it can fail when the keyring is locked by now.
+                let made = self.vault.set_lost_aside().await;
+                made.map_err(|error| without_store(error, KEY_IS_NEW))?;
                 let path = self.path.clone();
                 on_disk(move || match DatabaseFile::at(&path) {
                     Ok(DatabaseFile::Missing) => Ok(()),
                     _ => Store::set_aside(&path, now()).map(drop),
                 })
                 .await?;
-                let made = self.vault.set_lost_aside().await;
-                made.map_err(|error| without_store(error, KEY_IS_NEW))?;
                 self.read(true).await
             }
             other => other,
@@ -328,6 +329,10 @@ const KEY_IS_NEW: &str =
 fn without_store(error: AppError, key: &str) -> AppError {
     match error.code.as_str() {
         "credential_store" => locked(key),
+        "credential_damaged" if in_snap() => AppError::retryable(
+            "database_key_missing",
+            "Your mail is encrypted, and your system's keyring gave a secret that does not open its key. Nothing was changed. Log out and in again, then try again. If that does not help, for example because a login password was reset, nobody can read the file, and we cannot restore it.",
+        ),
         "credential_damaged" => key_missing(),
         _ => error,
     }

@@ -12,8 +12,11 @@ if [ "${SORTWREN_READY:-}" != yes ]; then
   fi
   export SORTWREN_READY=yes SNAP_DESKTOP_RUNTIME=$platform GTK_USE_PORTAL=1
   gpu=$SNAP/gpu-2404/bin/gpu-2404-provider-wrapper
-  if [ -x "$gpu" ]; then set -- "$gpu" "$0" "$@"; else set -- "$0" "$@"; fi
-  exec "$platform/command-chain/desktop-launch" "$@"
+  set -- "$platform/command-chain/desktop-launch" "$0" "$@"
+  # First, because the launcher's own helpers need libraries from there. Without
+  # them it would find no input methods and no SVG icons.
+  if [ -x "$gpu" ]; then set -- "$gpu" "$@"; fi
+  exec "$@"
 fi
 
 # Snapd copies the usual place at every update. Mail and its key must not be in
