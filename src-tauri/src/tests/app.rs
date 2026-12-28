@@ -38,24 +38,32 @@ async fn a_message_that_never_left_is_tried_again() {
         .set(mail_key("a"), Secret("p".into()))
         .await
         .unwrap();
-    app.core.queue_draft(draft("Hi"), Some(now())).unwrap();
-    outbox::turn(&app.core, now()).await.unwrap();
+    let queued = app.core.queue_draft(draft("Hi"), Some(now())).unwrap();
+    let before = now();
+    outbox::turn(&app.core, before).await.unwrap();
     let waiting = app.core.store.outbox().unwrap();
     assert_eq!(waiting.len(), 1);
+    assert_eq!(waiting[0].id, queued.id);
+    // Among the drafts it would have been given a number of its own.
+    assert_eq!(waiting[0].draft.id, queued.draft.id);
+    assert!(app.core.store.drafts().unwrap().is_empty());
     assert_eq!(
         waiting[0].status,
         OutboxStatus::Waiting,
         "{:?}",
         waiting[0].error
     );
-    assert!(waiting[0].send_at > now());
+    assert_eq!(waiting[0].error, None);
+    assert!((before + 60_000..=now() + 60_000).contains(&waiting[0].send_at));
     let notices = app.notices();
     assert_eq!(notices.len(), 1);
     assert!(notices[0].starts_with("\"Hi\" has not been sent yet."));
+    assert!(notices[0].ends_with("It stays in the Outbox and is tried again every minute."));
 
     // Said once, not every minute.
     outbox::turn(&app.core, now() + 61_000).await.unwrap();
-    assert_eq!(app.core.store.outbox().unwrap().len(), 1);
+    let waiting = app.core.store.outbox().unwrap();
+    assert_eq!((waiting.len(), waiting[0].id), (1, queued.id));
     assert_eq!(app.notices().len(), 1);
 }
 
