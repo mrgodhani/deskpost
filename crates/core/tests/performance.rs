@@ -158,4 +158,21 @@ fn twenty_thousand_messages_stay_fast() {
     drop(store);
     let time = slowest(|| drop(Store::open(&path, &file_key(1)).expect("opens")));
     println!("open: {time:?}");
+
+    // The window waits for this too. Unindexing one message at a time took minutes.
+    let store = Store::open(&path, &file_key(1)).expect("opens");
+    add_account(&store, "b", "b@studio.example", MailProvider::Custom);
+    let other = |uid| IncomingMessage {
+        account_id: "b".into(),
+        ..synthetic(uid)
+    };
+    store
+        .ingest((1..=1_000).map(other).collect(), NOW)
+        .expect("ingests");
+    let started = Instant::now();
+    store.remove_account("a").expect("removes");
+    let time = started.elapsed();
+    println!("remove an account with {next} messages: {time:?}");
+    let limit = Duration::from_secs(if cfg!(debug_assertions) { 30 } else { 5 });
+    assert!(time < limit, "removing an account took {time:?}");
 }

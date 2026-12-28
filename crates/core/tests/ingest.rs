@@ -388,6 +388,49 @@ fn deleted_words_do_not_stay_in_the_file() {
     assert!(!contains(&pages, b"xylophonist"));
 }
 
+/// Removing an account goes one of two ways, depending on how much mail stays.
+#[test]
+fn a_removed_account_leaves_no_words_and_the_rest_can_be_searched() {
+    for (going, staying) in [(3, 2), (1, 60)] {
+        let folder = tempfile::tempdir().expect("temp folder");
+        let path = folder.path().join("mail.db");
+        let store = Store::create(&path, &file_key(1)).expect("creates");
+        add_account(&store, "a", ME, MailProvider::Custom);
+        add_account(&store, "b", "b@studio.example", MailProvider::Custom);
+        let texts = |id: &str, count, word: &str| {
+            let one = |uid| IncomingMessage {
+                account_id: id.into(),
+                text: format!("The word is {word}."),
+                ..mail(uid, "anna@client.example", "Hello")
+            };
+            (1..=count).map(one).collect()
+        };
+        ingest(&store, texts("a", going, "xylophonist"));
+        ingest(&store, texts("b", staying, "zanzibar"));
+
+        store.remove_account("a").expect("removes");
+        assert!(search(&store, "xylophonist").is_empty());
+        let found = search(&store, "zanzibar");
+        assert_eq!(found.len(), (staying as usize).min(50));
+
+        // The index still forgets words when a single message goes.
+        store
+            .apply(&found[..1], &ThreadAction::Delete, NOW)
+            .expect("moves to Trash");
+        store
+            .apply(&found[..1], &ThreadAction::DeleteForever, NOW)
+            .expect("deletes");
+        let left = store.threads(&query(View::Inbox), NOW).expect("lists");
+        assert_eq!(left.items.len(), (staying as usize - 1).min(50));
+        store.remove_account("b").expect("removes");
+        assert!(search(&store, "zanzibar").is_empty());
+
+        drop(store);
+        let pages = decrypted(&path, 1);
+        assert!(!contains(&pages, b"xylophonist") && !contains(&pages, b"zanzibar"));
+    }
+}
+
 fn auto_sort(on: bool, provider: Option<AiProvider>) -> AccountPatch {
     AccountPatch {
         ai_auto_sort: Some(on),
