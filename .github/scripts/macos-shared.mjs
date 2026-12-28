@@ -1,0 +1,86 @@
+// What the macos-*.mjs scripts have in common. They run in the project folder.
+import { spawn } from 'node:child_process'
+
+export const RELEASE = 'target/universal-apple-darwin/release'
+export const APP = 'Sortwren.app'
+export const LATER = 'Run the failed job again later. That repeats the signing but not the build.'
+
+/** The version this run is for: that of the tag, or of package.json when there is no tag. */
+export function releaseVersion(env, packageJson) {
+  if (env.GITHUB_REF_TYPE === 'tag') return env.GITHUB_REF_NAME.replace(/^v/, '')
+  return JSON.parse(packageJson).version
+}
+
+export function fileNames(version) {
+  const name = `Sortwren_${version}_universal`
+  return { image: `${name}.dmg`, unsigned: `${name}-unsigned.dmg`, archive: `${name}.app.tar.gz` }
+}
+
+/**
+ * Runs a program to its end, also when it fails. With `show`, its output goes to
+ * the log and is not returned. It is stopped together with everything it started
+ * after `minutes`, or when this script is stopped. Then this throws, so that a
+ * `finally` can clean up.
+ */
+export function run(command, args, { env = process.env, show = false, minutes } = {}) {
+  return new Promise((resolve, reject) => {
+    const output = show ? 'inherit' : 'pipe'
+    // A group of its own, because stopping only the program leaves its children running.
+    const child = spawn(command, args, { env, detached: true, stdio: ['ignore', output, output] })
+    const printed = { stdout: '', stderr: '' }
+    for (const name of ['stdout', 'stderr']) {
+      child[name]?.setEncoding('utf8').on('data', (text) => (printed[name] += text))
+    }
+
+    let stopped
+    const stop = (reason) => {
+      stopped ??= reason
+      try {
+        process.kill(-child.pid, 'SIGKILL')
+      } catch (error) {
+        if (error.code !== 'ESRCH') throw error
+      }
+    }
+    const onSignal = (signal) => stop(`${command} was stopped by ${signal}.`)
+    const signals = ['SIGINT', 'SIGTERM', 'SIGHUP']
+    for (const signal of signals) process.on(signal, onSignal)
+    const tooLate = `${command} did not finish within ${minutes} minutes. ${LATER}`
+    const timer = minutes && setTimeout(() => stop(tooLate), minutes * 60_000)
+    const release = () => {
+      clearTimeout(timer)
+      for (const signal of signals) process.off(signal, onSignal)
+    }
+
+    child.on('error', (error) => {
+      release()
+      reject(new Error(`Cannot start ${command}: ${error.message}`))
+    })
+    child.on('close', (code, signal) => {
+      release()
+      if (stopped) reject(new Error(stopped))
+      else resolve({ status: code ?? signal, ...printed })
+    })
+  })
+}
+
+/** What a program said, in one line for a message. Apple's tools use both outputs for errors. */
+export function said({ stdout, stderr }) {
+  const text = `${stderr}\n${stdout}`.trim().replace(/\s*\n\s*/g, '; ')
+  return text.slice(0, 500) || 'no message'
+}
+
+/** Runs a script. It fails if `work` throws or returns problems, and prints all of them. */
+export async function main(work) {
+  let problems
+  try {
+    problems = (await work()) ?? []
+  } catch (error) {
+    problems = [error.message]
+  }
+  for (const problem of problems) {
+    // GitHub ends the message at a line break that is not written like this.
+    const line = problem.replaceAll('%', '%25').replaceAll('\n', '%0A')
+    console.error(process.env.CI ? `::error::${line}` : problem)
+  }
+  if (problems.length > 0) process.exitCode = 1
+}
