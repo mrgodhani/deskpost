@@ -1,0 +1,126 @@
+# Temporary: is the Mac app the same when one machine compiles it and another
+# packs it? Uses no secret and signs nothing. Removed before merging.
+name: Mac trial
+
+on: pull_request
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-trial-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_VERSION: 1.100.1
+
+defaults:
+  run:
+    # Also turns on pipefail.
+    shell: bash
+
+jobs:
+  # Compiled twice on two machines, so that the second is a real comparison.
+  macos-build:
+    name: Compile (${{ matrix.artifact }})
+    runs-on: macos-15
+    timeout-minutes: 90
+    strategy:
+      matrix:
+        include:
+          - artifact: macos-program
+            options: --no-bundle
+            result: sortwren
+          - artifact: macos-full-app
+            options: --bundles app
+            result: bundle/macos/Sortwren.app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/frontend
+        with:
+          cache: ''
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - run: pnpm tauri build --target universal-apple-darwin ${{ matrix.options }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.artifact }}
+          path: target/universal-apple-darwin/release/${{ matrix.result }}
+          if-no-files-found: error
+          retention-days: 1
+
+  macos:
+    name: Pack, compare and start
+    needs: macos-build
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      RELEASE: target/universal-apple-darwin/release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: macos-program
+          path: ${{ env.RELEASE }}
+      - name: Pack the program
+        run: |
+          ls -l "$RELEASE"
+          chmod +x "$RELEASE/sortwren"
+          node_modules/.bin/tauri bundle --target universal-apple-darwin --bundles app 2>&1 | tee "$RUNNER_TEMP/pack.log"
+          if grep -E 'Compiling|beforeBuildCommand' "$RUNNER_TEMP/pack.log"; then
+            echo '::error::Packing also compiled or built the interface.'
+            exit 1
+          fi
+          [ ! -e dist ] || { echo '::error::Packing made dist.'; exit 1; }
+          echo 'Everything in target:'
+          find target -type f
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: macos-full-app
+          path: full/Sortwren.app
+      - name: Compare it with the app of a full build
+        run: |
+          packed=$RELEASE/bundle/macos/Sortwren.app
+          (cd "$packed" && find . -type f -exec shasum -a 256 {} +)
+          (cd full/Sortwren.app && find . -type f -exec shasum -a 256 {} +)
+          lipo -archs "$packed/Contents/MacOS/sortwren"
+          diff -r full/Sortwren.app "$packed"
+          echo 'diff -r found no difference.'
+      - name: Start it on both architectures
+        # Also after a difference, so that one run answers both questions.
+        if: ${{ !cancelled() }}
+        run: |
+          program=$RELEASE/bundle/macos/Sortwren.app/Contents/MacOS/sortwren
+          data="$HOME/Library/Application Support/app.sortwren.desktop"
+          for arch in arm64 x86_64; do
+            echo "::group::$arch"
+            rm -rf "$data"
+            log=$RUNNER_TEMP/$arch.log
+            arch "-$arch" "$program" > "$log" 2>&1 &
+            app=$!
+            sleep 15
+            # The interface asks for the mailbox, so the file shows that it has loaded.
+            for _ in {1..45}; do [ -s "$data/mail.db" ] && break; sleep 1; done
+            cat "$log"
+            ls -l "$data" || true
+            kill -0 "$app" || { echo "::error::The app ended by itself on $arch."; exit 1; }
+            [ -s "$data/mail.db" ] || { echo "::error::No mailbox was made on $arch."; exit 1; }
+            sudo vmmap -summary "$app" | grep '^Code Type'
+            echo "$arch: still running after $(ps -o etime= -p "$app" | tr -d ' '), and mail.db is there."
+            kill "$app"
+            wait "$app" || true
+            echo '::endgroup::'
+          done
