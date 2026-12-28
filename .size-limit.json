@@ -1,0 +1,14 @@
+[
+  {
+    "name": "Script loaded at start",
+    "path": "dist/assets/index-*.js",
+    "limit": "330 kB",
+    "brotli": false
+  },
+  {
+    "name": "Styles",
+    "path": "dist/assets/index-*.css",
+    "limit": "50 kB",
+    "brotli": false
+  }
+]

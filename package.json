@@ -19,6 +19,11 @@
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "typecheck": "vue-tsc --noEmit",
+    "check:size": "size-limit",
+    "check:speed": "cargo test --release --locked -p sortwren-core --test performance -- --nocapture",
+    "check:fast": "pnpm typecheck && pnpm lint",
+    "check:task": "pnpm check:fast && pnpm test:coverage",
+    "check:full": "pnpm check:task && pnpm build && pnpm check:size && pnpm check:speed",
     "release:prepare": "node .github/scripts/prepare-release.mjs",
     "release:published": "node .github/scripts/check-published.mjs",
     "prepare": "husky"
@@ -34,6 +39,7 @@
   "devDependencies": {
     "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^21.3.0",
+    "@size-limit/file": "^14.3.0",
     "@tailwindcss/vite": "^4.3.5",
     "@tauri-apps/cli": "^2.13.1",
     "@types/node": "^26.6.12",
@@ -46,6 +52,7 @@
     "husky": "^9.1.7",
     "jsdom": "^31.3.0",
     "prettier": "^3.10.3",
+    "size-limit": "^14.3.0",
     "tailwindcss": "^4.3.5",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.77.0",
