@@ -2,14 +2,13 @@
 // Run with: pnpm notices. It stops, and leaves no list, when something is missing.
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { dirname, join, resolve } from 'node:path'
 import { interfaceParts } from './interface.mjs'
 import { asText, entry, missingParts, pack, reviewProblems } from './list.mjs'
 import { rustPackages, rustVersion } from './packages.mjs'
 import { filesBelow, readTexts } from './texts.mjs'
 
-export const ROOT = fileURLToPath(new URL('../../', import.meta.url))
+export const ROOT = resolve(import.meta.dirname, '../..')
 export const LIST = 'licences/notices.json'
 export const TEXT = 'licences/Sortwren-licences.txt'
 const OWN = 'scripts/licences'
@@ -83,7 +82,7 @@ export function collect(root = ROOT) {
   return { entries, problems }
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   // First of all, so that a run that stops never leaves an old list behind.
   rmSync(join(ROOT, 'licences'), { recursive: true, force: true })
   const { entries, problems } = collect()

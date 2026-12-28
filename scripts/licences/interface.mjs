@@ -57,7 +57,7 @@ const HELPERS = { vite: 'vite', rolldown: 'rolldown', 'plugin-vue': '@vitejs/plu
 export function packageOf(id, reviewed = {}) {
   const path = id.replaceAll('\\', '/').replace(/[?#].*$/, '')
   if (path.startsWith('\0')) {
-    const tool = /^\0([^/:]+)/.exec(path)?.[1]
+    const tool = /^\0\/?([^/:]+)/.exec(path)?.[1]
     return HELPERS[tool] ?? (tool ? `the helper "${path.slice(1)}"` : null)
   }
   const [, name, rest] = /.*(?:^|\/)node_modules\/((?:@[^/]+\/)?[^/]+)\/?(.*)$/.exec(path) ?? []

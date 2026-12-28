@@ -1,6 +1,6 @@
 // Asks Cargo which Rust packages end up in the app, and which only run while it is built.
 import { execFileSync } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
+import { resolve } from 'node:path'
 
 export const TARGETS = {
   'aarch64-apple-darwin': 'macOS',
@@ -11,7 +11,7 @@ export const TARGETS = {
 export const SYSTEMS = ['macOS', 'Windows', 'Linux']
 const APP = 'sortwren'
 // Rust picks its version by folder, too.
-const cwd = fileURLToPath(new URL('../../', import.meta.url))
+const cwd = resolve(import.meta.dirname, '../..')
 
 const cargo = (...args) =>
   execFileSync('cargo', args, {
