@@ -4,7 +4,6 @@ import { execFileSync } from 'node:child_process'
 import { readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { setTimeout } from 'node:timers/promises'
-import { fileURLToPath } from 'node:url'
 import { checksums, digest, fileProblems, isUnsigned } from './draft-files.mjs'
 
 const SUMS = 'SHA256SUMS'
@@ -89,7 +88,7 @@ export async function draft({ tag, folder, notesFile, pause = 5000 }) {
   return wrong
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   const [tag, folder, notesFile] = process.argv.slice(2)
   const found = await draft({ tag, folder, notesFile }).catch((error) => [error.message])
   for (const problem of found) console.error(process.env.CI ? `::error::${problem}` : problem)

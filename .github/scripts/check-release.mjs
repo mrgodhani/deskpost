@@ -1,7 +1,6 @@
 // Stops a release that is not ready, before anything is built.
 // Run with: APPLE_TEAM_ID=… node .github/scripts/check-release.mjs v1.2.0
 import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { notesFor, versionOf } from './release-notes.mjs'
 
 /** Whether release.yml has the job that signs and lists updates. */
@@ -75,7 +74,7 @@ export function problems(files) {
   return found
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   const at = (path) => new URL(`../../${path}`, import.meta.url)
   const read = (path) => readFileSync(at(path), 'utf8')
   const found = problems({

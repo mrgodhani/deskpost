@@ -1,7 +1,6 @@
 // Checks what a visitor who is not signed in gets after a release was published.
 // Run with: pnpm release:published v1.2.0
 import { setTimeout as wait } from 'node:timers/promises'
-import { fileURLToPath } from 'node:url'
 import { clean, isStable, parse } from './version.mjs'
 
 const REPOSITORY = 'https://github.com/mrgodhani/sortwren'
@@ -71,7 +70,7 @@ export async function checkPublished(tag, options = {}) {
   }
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   const tag = process.argv[2] ?? ''
   if (!tag.startsWith('v') || !parse(tag.slice(1))) {
     console.error(`"${clean(tag)}" is not a version tag. Use one such as v1.2.0.`)

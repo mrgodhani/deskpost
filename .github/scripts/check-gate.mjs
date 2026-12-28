@@ -3,7 +3,6 @@
 // Run with: node .github/scripts/check-gate.mjs v1.2.0
 import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
 import { hasFeed } from './check-release.mjs'
 import { gh } from './draft-release.mjs'
 import { versionOf } from './release-notes.mjs'
@@ -73,7 +72,7 @@ function mainProblems(tag) {
   return [`Git cannot tell whether ${tag} is on main: ${stderr?.trim().split('\n')[0]}`]
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (import.meta.main) {
   const tag = process.argv[2]
   const version = versionOf(tag)
   const workflow = readFileSync(new URL('../workflows/release.yml', import.meta.url), 'utf8')
