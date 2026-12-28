@@ -32,6 +32,7 @@ pub(crate) const ARCHIVE: Limits = Limits {
 /// ever: it holds the main thread. If the plugin asked for a password after all,
 /// it would need that thread, and Sortwren would hang. An install that is cut
 /// off leaves the old or the new app, because the two are swapped in one step.
+/// Where the volume cannot do that, there is no install, see `obstacle`.
 pub(crate) const LAST_INSTALL: Duration = Duration::from_secs(30);
 
 /// What only the plugin and the system can do. Tests have a stand-in.
@@ -89,7 +90,9 @@ impl<R: Runtime> Installer for Plugin<R> {
         };
         // Another program may have put a newer version there.
         let changed = self.file.is_none() || identity(&self.program) != self.file;
-        if changed || on_read_only_volume(app) {
+        let fixed = volume_is(app, "NSURLVolumeIsReadOnlyKey") != Some(false)
+            || volume_is(app, "NSURLVolumeSupportsSwapRenamingKey") != Some(true);
+        if changed || fixed {
             Some(UpdateOffer::Location)
         } else if !writable(folder) || !writable(app) || !movable(app) {
             Some(UpdateOffer::Rights)
@@ -107,17 +110,20 @@ impl<R: Runtime> Installer for Plugin<R> {
     }
 }
 
-/// A disk image, or the place from which macOS runs an app that was not moved
-/// since its download.
-fn on_read_only_volume(path: &Path) -> bool {
-    let key = NSString::from_str("NSURLVolumeIsReadOnlyKey");
+/// What the system says about the volume of a file, or nothing if it does not
+/// know. Read-only is a disk image, or the place from which macOS runs an app
+/// that was not moved since its download. Without the swap, for example on an
+/// external disk with HFS+ or `ExFAT`, the plugin moves the old app away before
+/// the new one is there, so a cut-off could leave none.
+fn volume_is(path: &Path, key: &str) -> Option<bool> {
+    let key = NSString::from_str(key);
     NSURL::from_file_path(path)
         .and_then(|url| {
             let values = url.resourceValuesForKeys_error(&NSArray::from_slice(&[&*key]));
             values.ok()?.objectForKey(&key)
         })
         .and_then(|value| value.downcast::<NSNumber>().ok())
-        .is_some_and(|value| value.boolValue())
+        .map(|value| value.boolValue())
 }
 
 /// Asks the system instead of comparing owners: `/Applications` belongs to

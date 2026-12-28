@@ -530,10 +530,9 @@ fn an_app_that_macos_would_not_let_go_is_not_replaced() {
     assert_eq!(plugin.obstacle(), None);
 }
 
-/// As when it is opened from the disk image, or from where macOS puts an app
-/// that was not moved since its download.
-#[test]
-fn a_read_only_volume_is_not_written_to() {
+/// What stands in the way of an app on this disk image, which is made and
+/// attached with these arguments.
+fn obstacle_on(image: &[&str], attach: &[&str]) -> Option<UpdateOffer> {
     let folder = tempfile::tempdir().unwrap();
     let hdiutil = |arguments: &[&str]| {
         let mut command = Command::new("hdiutil");
@@ -543,22 +542,34 @@ fn a_read_only_volume_is_not_written_to() {
     };
     old_app(&folder.path().join("files"));
     fs::create_dir(folder.path().join("volume")).unwrap();
-    hdiutil(&["create", "-srcfolder", "files", "a.dmg"]);
-    hdiutil(&[
-        "attach",
-        "-readonly",
-        "-nobrowse",
-        "-mountpoint",
-        "volume",
-        "a.dmg",
-    ]);
+    hdiutil(&[&["create", "-srcfolder", "files"], image, &["a.dmg"]].concat());
+    let mount = ["-nobrowse", "-mountpoint", "volume", "a.dmg"];
+    hdiutil(&[&["attach"], attach, &mount].concat());
     let program = folder
         .path()
         .join("volume/Sortwren.app/Contents/MacOS/sortwren");
     let app = mock_app().handle().clone();
     let obstacle = Plugin::new(app, program).obstacle();
     hdiutil(&["detach", "-force", "volume"]);
+    obstacle
+}
+
+/// As when it is opened from the disk image, or from where macOS puts an app
+/// that was not moved since its download.
+#[test]
+fn a_read_only_volume_is_not_written_to() {
+    let obstacle = obstacle_on(&["-fs", "APFS"], &["-readonly"]);
     assert_eq!(obstacle, Some(UpdateOffer::Location));
+}
+
+/// The plugin would move the old app away first there, and then the new one to
+/// its place. If the Mac went off in between, there would be no app.
+#[test]
+fn a_volume_that_cannot_swap_two_folders_is_not_written_to() {
+    let writable = ["-format", "UDRW", "-fs"];
+    let on = |system| obstacle_on(&[&writable[..], &[system]].concat(), &[]);
+    assert_eq!(on("APFS"), None);
+    assert_eq!(on("HFS+"), Some(UpdateOffer::Location));
 }
 
 /// Without a key in it, the app would not even start on a Mac.
