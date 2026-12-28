@@ -103,6 +103,13 @@ jobs:
         # Git Bash has its own, which lacks modules. This one also brings NASM.
         if: runner.os == 'Windows'
         run: echo 'OPENSSL_SRC_PERL=C:\Strawberry\perl\bin\perl.exe' >> "$GITHUB_ENV"
+      - name: Put temporary files on the drive of the checkout
+        # The system drive is slow on GitHub's Windows runners, and many tests
+        # write whole databases to the disk.
+        if: runner.os == 'Windows'
+        run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
       - name: Provide a placeholder interface
         # Tauri embeds dist at compile time. The frontend job builds the real one.
         run: mkdir -p dist && echo '<!doctype html>' > dist/index.html
