@@ -87,7 +87,19 @@ async fn a_message_stays_in_the_outbox_when_smtp_refuses_the_password() {
 /// Its number then belongs to the first message that is written afterwards.
 #[tokio::test]
 async fn a_message_that_was_erased_while_it_went_out_leaves_the_next_one_alone() {
+    // Without a password the message fails. With one it would have to wait,
+    // because the server cannot be reached.
+    for password in [false, true] {
+        erased_while_it_went_out(password).await;
+    }
+}
+
+async fn erased_while_it_went_out(password: bool) {
     let app = app();
+    if password {
+        let password = Secret("synthetic-password".into());
+        app.core.vault.set(mail_key("a"), password).await.unwrap();
+    }
     for subject in ["Old", "Also old"] {
         app.core.queue_draft(draft(subject), Some(now())).unwrap();
     }
