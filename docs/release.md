@@ -195,7 +195,7 @@ For each release:
 Use the downloaded release file on a clean machine, with a test account that holds only synthetic mail.
 
 1. Install. No security warning appears on macOS. On Windows, install from the Store, or register the package as shown above. The publisher name is correct.
-2. Open the app. The window appears, resizes to 900 by 600 and follows light and dark mode.
+2. Open the app. The window appears, resizes down to 1320 by 768 but no further, and follows light and dark mode.
 3. Add an account with an app password. Quit and reopen. The account still connects.
 4. Read an HTML message. Remote images are blocked, and "load images" shows them. A link opens in the browser, not in the app.
 5. Send a message with an attachment to yourself. It arrives once and opens correctly. Undo send works.

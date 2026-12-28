@@ -334,7 +334,7 @@ One family does everything. Inter is neutral at small sizes and holds up in long
 
 ## Layout
 
-The window opens at 1280 by 820 and never goes below 900 by 600. It fills the viewport and the page itself never scrolls; each column scrolls on its own.
+The window opens at 1320 by 820 and never goes below 1320 by 768. Even the widest columns fit in that. It fills the viewport and the page itself never scrolls; each column scrolls on its own.
 
 | Column | From 1024px | Below 1024px | Can be set to |
 | --- | --- | --- | --- |
@@ -342,7 +342,7 @@ The window opens at 1280 by 820 and never goes below 900 by 600. It fills the vi
 | Conversation list | 380px | 288px | 280 to 560px |
 | Reading pane | the rest | the rest | at least 400px |
 
-The first two columns can be resized, and the widths are kept with the other settings. When the window is too small for them, the list gives way first and then the sidebar; the chosen widths return with the space. `src/lib/panes.ts` holds the numbers. Anything that lines up with a column reads `--sidebar-width` or `--list-width`, never a fixed number.
+The first two columns can be resized, and the widths are kept with the other settings. When zooming in leaves too little room for them, the list gives way first and then the sidebar; the chosen widths return with the space. `src/lib/panes.ts` holds the numbers. Anything that lines up with a column reads `--sidebar-width` or `--list-width`, never a fixed number.
 
 Settings shares the width of the sidebar and centres its content in a 768px column with 40px side padding. Drafts and Outbox take the full width beside the sidebar.
 
