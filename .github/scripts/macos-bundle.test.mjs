@@ -33,7 +33,6 @@ function compiled(t, { submit = `echo '${answer('Accepted')}'`, log = 'echo "{}"
   const made = project(t, {
     programs: {
       notarytool: `case $1 in submit) ${submit};; log) ${log};; esac`,
-      sleep: '',
       stapler: more.stapler ?? 'echo "The staple and validate action worked!"',
     },
   })
@@ -203,6 +202,7 @@ test('runs Tauri again when the image was busy, and shows what each run said', (
   const busy = 'echo "bundle_dmg.sh: hdiutil: create failed - Resource busy" >&2; exit 1'
   const once = `[ -e "$project/tried" ] || { touch "$project/tried"; ${busy}; }${TAURI}\necho packed`
   const made = compiled(t, { tauri: once })
+  made.program('bin/sleep', '')
   const { status, stdout, stderr } = made.run('macos-bundle.mjs', { env: secrets })
   assert.equal(status, 0, stderr)
   assert.match(stderr, /bundle_dmg\.sh: hdiutil: create failed - Resource busy/)
@@ -213,6 +213,7 @@ test('runs Tauri again when the image was busy, and shows what each run said', (
   assert.deepEqual(made.out(), ['Sortwren_1.2.0_universal.dmg'])
 
   const always = compiled(t, { tauri: busy })
+  always.program('bin/sleep', '')
   const failed = always.run('macos-bundle.mjs', { env: secrets })
   assert.equal(failed.status, 1)
   assert.match(failed.stderr, /Tauri failed with 1/)
