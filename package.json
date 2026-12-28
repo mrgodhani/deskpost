@@ -20,6 +20,7 @@
     "format": "prettier --write .",
     "typecheck": "vue-tsc --noEmit",
     "release:prepare": "node .github/scripts/prepare-release.mjs",
+    "release:published": "node .github/scripts/check-published.mjs",
     "prepare": "husky"
   },
   "dependencies": {
