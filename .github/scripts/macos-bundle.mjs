@@ -1,6 +1,7 @@
 // Packs the compiled program into the app and the disk image. With the Apple
 // credentials, Tauri notarises the app and this script the image. Without them,
 // the image is named "-unsigned". Run with: node .github/scripts/macos-bundle.mjs
+// Only a rehearsal adds --config <file>, which Tauri puts over tauri.conf.json.
 import {
   chmodSync,
   existsSync,
@@ -13,6 +14,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { parseArgs } from 'node:util'
 import { LATER, RELEASE, fileNames, main, releaseVersion, run, said } from './macos-shared.mjs'
 
 const TAURI_MINUTES = 120
@@ -80,9 +82,14 @@ async function notarise(image, env) {
   throw new Error(`Apple did not accept the disk image: ${result}. ${advice}`)
 }
 
-export async function bundle(given = process.env) {
+export async function bundle(given = process.env, options = []) {
+  // Throws for anything else, so that no option gets lost without a word.
+  const { config } = parseArgs({ args: options, options: { config: { type: 'string' } } }).values
+  const own = config === undefined ? {} : JSON.parse(readFileSync(config, 'utf8'))
   const env = tauriEnvironment(given)
-  const names = fileNames(releaseVersion(env, readFileSync('package.json', 'utf8')))
+  // Tauri names the files after the version in this file, if it has one.
+  const version = own.version ?? releaseVersion(env, readFileSync('package.json', 'utf8'))
+  const names = fileNames(version)
   const signed = [...CERTIFICATE, ...NOTARY, ...KEY_FILE].some((name) => env[name])
   if (signed) {
     const problems = credentialProblems(env)
@@ -107,6 +114,7 @@ export async function bundle(given = process.env) {
     delete env.APPLE_API_KEY_BASE64
     // Never with --verbose, which logs the certificate's password.
     const args = ['bundle', '--target', 'universal-apple-darwin', '--bundles', 'app,dmg']
+    if (config !== undefined) args.push('--config', config)
     const tauri = await run('node_modules/.bin/tauri', args, {
       env,
       show: true,
@@ -130,4 +138,4 @@ export async function bundle(given = process.env) {
   console.log(`Made ${file}.`)
 }
 
-if (import.meta.main) await main(bundle)
+if (import.meta.main) await main(() => bundle(process.env, process.argv.slice(2)))

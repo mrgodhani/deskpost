@@ -76,6 +76,51 @@ test('notarises and staples the image, and staples last', (t) => {
   }
 })
 
+test('packs a rehearsal with its own configuration, under the version in it', (t) => {
+  const { run, calls, out, write } = compiled(t, { tauri: TAURI.replaceAll('1.2.0', '99.0.1') })
+  write('rehearsal.json', '{"version":"99.0.1"}')
+  const args = ['--config', 'rehearsal.json']
+  const { status, stderr } = run('macos-bundle.mjs', { args, env: secrets })
+  assert.equal(stderr, '')
+  assert.equal(status, 0)
+  assert.equal(
+    calls()[0],
+    'tauri bundle --target universal-apple-darwin --bundles app,dmg --config rehearsal.json',
+  )
+  assert.match(calls()[1], /^notarytool submit \S+\/Sortwren_99\.0\.1_universal\.dmg /)
+  assert.deepEqual(out(), ['Sortwren_99.0.1_universal.dmg'])
+})
+
+test('a configuration without a version changes no name', (t) => {
+  const { run, out, write } = compiled(t)
+  write('rehearsal.json', '{}')
+  assert.equal(run('macos-bundle.mjs', { args: ['--config', 'rehearsal.json'] }).status, 0)
+  assert.deepEqual(out(), ['Sortwren_1.2.0_universal-unsigned.dmg'])
+})
+
+test('stops before Tauri for any other argument, and for a file that it cannot read', (t) => {
+  const { run, calls, write } = compiled(t)
+  write('rehearsal.json', '{}')
+  write('broken.json', '{')
+  for (const args of [
+    ['rehearsal.json'],
+    ['--config'],
+    ['--config', ''],
+    ['--config', 'missing.json'],
+    ['--config', 'broken.json'],
+    ['--config', '{"version":"99.0.1"}'],
+    ['--config', 'rehearsal.json', 'more'],
+    ['--config', 'rehearsal.json', '--verbose'],
+    ['-c', 'rehearsal.json'],
+    ['--verbose'],
+  ]) {
+    const { status, stderr } = run('macos-bundle.mjs', { args })
+    assert.equal(status, 1, args.join(' '))
+    assert.notEqual(stderr, '', args.join(' '))
+  }
+  assert.deepEqual(calls(), [])
+})
+
 test('makes the program executable, as GitHub’s artifacts lose that', (t) => {
   const { run, folder } = compiled(t)
   run('macos-bundle.mjs')

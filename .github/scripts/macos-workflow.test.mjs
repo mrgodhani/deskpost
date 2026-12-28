@@ -163,6 +163,11 @@ test('Tauri runs no command while it packs, and makes no update file of its own'
   }
 })
 
+test('a release never gets the configuration of a rehearsal', () => {
+  // Tauri also takes it as "-c", and from this variable.
+  assert.doesNotMatch(workflow, /--config|TAURI_CONFIG|\btauri\b.*\s-c\b/)
+})
+
 test('docs/release.md names each value to set, and builds by hand with the same scripts', () => {
   const docs = read('docs/release.md')
   for (const name of [...SECRETS, 'APPLE_TEAM_ID']) assert.ok(docs.includes(`\`${name}\``), name)

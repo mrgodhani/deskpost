@@ -55,7 +55,13 @@ function stubProject(t) {
   // Without CI, Tauri asks the Finder to arrange the window of the disk image.
   const env = { CI: 'true', PATH: process.env.PATH }
   const run = (script, more = {}) => made.run(script, { ...more, env: { ...env, ...more.env } })
-  return { path, real, run }
+  return { path, real, run, write: made.write }
+}
+
+/** What the app that Tauri packed says about its version. */
+const packedVersion = ({ path, real }) => {
+  const plist = path(`${RELEASE}/bundle/macos/Sortwren.app/Contents/Info.plist`)
+  return real('plutil', '-extract', 'CFBundleShortVersionString', 'raw', plist).trim()
 }
 
 const passes = ({ status, stdout, stderr }) => assert.equal(status, 0, stdout + stderr)
@@ -111,4 +117,12 @@ test('packs, archives and checks a stub, and refuses it as a signed app', { skip
   )
 
   assert.deepEqual(ownTarget(), before)
+})
+
+test('packs a rehearsal with the version of its own configuration', { skip }, (t) => {
+  const stub = stubProject(t)
+  stub.write('rehearsal.json', '{"version":"99.0.1"}')
+  passes(stub.run('macos-bundle.mjs', { args: ['--config', 'rehearsal.json'] }))
+  assert.deepEqual(readdirSync(stub.path('out')), ['Sortwren_99.0.1_universal-unsigned.dmg'])
+  assert.equal(packedVersion(stub), '99.0.1')
 })
