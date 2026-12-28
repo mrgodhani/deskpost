@@ -253,4 +253,8 @@ impl Store {
             .map(drop)
         })
     }
+
+    pub fn kv_delete(&self, key: &str) -> Result<()> {
+        self.write(|tx| run(tx, "DELETE FROM kv WHERE key = ?1", [key]).map(drop))
+    }
 }

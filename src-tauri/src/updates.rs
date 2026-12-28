@@ -101,6 +101,10 @@ pub struct Updates {
     ready: Mutex<Option<(request::Release, Vec<u8>)>>,
     #[cfg(target_os = "macos")]
     restart: Mutex<restart::Restart>,
+    /// The version that an earlier run could not install. Quitting never
+    /// installs it again.
+    #[cfg(target_os = "macos")]
+    failed: Mutex<Option<String>>,
     emit: Box<dyn Fn(Event) + Send + Sync>,
 }
 
@@ -130,6 +134,8 @@ impl Updates {
             ready: Mutex::default(),
             #[cfg(target_os = "macos")]
             restart: Mutex::default(),
+            #[cfg(target_os = "macos")]
+            failed: Mutex::default(),
             emit: Box::new(emit),
         }
     }
@@ -217,6 +223,44 @@ impl Updates {
         #[cfg(target_os = "macos")]
         self.end_any();
         Ok(())
+    }
+
+    /// Called each time the window opens the mail.
+    #[cfg_attr(not(target_os = "macos"), expect(unused_variables))]
+    pub fn mail_opened(&self, core: &Core) {
+        #[cfg(target_os = "macos")]
+        if let Err(error) = self.look_back(core) {
+            eprintln!("Could not find out how the last update went: {error}");
+        }
+    }
+
+    /// True from the moment when a restart cannot be ended any more. Stays true
+    /// if the install works.
+    pub fn installs(&self) -> bool {
+        matches!(self.state().status, UpdateStatus::Installing { .. })
+    }
+
+    /// The user quits. A restart that waits is over, and one that installs
+    /// starts nothing afterwards.
+    pub fn close(&self) {
+        #[cfg(target_os = "macos")]
+        self.never_restart();
+    }
+
+    /// The very end, in `RunEvent::Exit`: closes the mail, then installs the
+    /// update that is ready. The system also gets here without `close`.
+    pub fn exit(self: &Arc<Self>, core: Option<&Core>) {
+        #[cfg(target_os = "macos")]
+        let installs = self.installs_at_exit(core);
+        // Leaves one file. Otherwise the newest mail would be in a log beside
+        // it, which is easily forgotten when the file is copied or renamed.
+        if let Some(Err(error)) = core.map(Core::close) {
+            eprintln!("The mail database was not closed: {}", error.message);
+        }
+        #[cfg(target_os = "macos")]
+        if installs {
+            self.install_within(install::LAST_INSTALL);
+        }
     }
 
     /// The address of the release page: of the version on offer, or of this one.

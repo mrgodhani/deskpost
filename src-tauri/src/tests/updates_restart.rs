@@ -13,7 +13,7 @@ use tauri_plugin_updater::Error;
 use tokio::task::JoinHandle;
 use tokio::time::{Instant, sleep, timeout};
 
-use super::updates_install::{Mac, StandIn, available, ready, with_update};
+use super::updates_install::{Mac, StandIn, available, installing, ready, with_update};
 use super::{App, account, app, draft};
 use crate::state::{Core, lock, now};
 use crate::updates::restart::NOTED;
@@ -158,10 +158,7 @@ async fn the_steps_come_in_their_order() {
     assert_eq!(*lock(&seen), Some(expected));
     assert_eq!(*lock(&desk.installer.installed), ["99.0.0"]);
     assert_eq!(desk.mac.restarts.load(Ordering::SeqCst), 1);
-    let installing = UpdateStatus::Installing {
-        version: "99.0.0".into(),
-    };
-    assert_eq!(*lock(&desk.mac.told), [waiting(), installing.clone()]);
+    assert_eq!(*lock(&desk.mac.told), [waiting(), installing()]);
 
     // Whatever comes now: nothing goes out until Sortwren ends, and it is told
     // to do so once.
@@ -173,7 +170,7 @@ async fn the_steps_come_in_their_order() {
         desk.restart(false).await.unwrap_err().code,
         "update_not_ready"
     );
-    assert_eq!(desk.status(), installing);
+    assert_eq!(desk.status(), installing());
     assert_eq!(desk.mac.restarts.load(Ordering::SeqCst), 1);
     second.abort();
 }
@@ -675,13 +672,15 @@ async fn it_looks_where_the_app_is_before_it_waits_and_before_it_installs() {
             let error = desk.restart(moved_late).await.unwrap_err();
             assert_eq!(error.code, "update_not_installed");
             assert!(error.message.contains(says), "{}", error.message);
-            assert_eq!(*lock(&desk.mac.told), [available(offer)]);
+            let mut told = lock(&desk.mac.told).clone();
+            assert_eq!(told.pop(), Some(available(offer)));
+            assert_eq!(told, vec![installing(); usize::from(moved_late)]);
             assert!(lock(&desk.installer.installed).is_empty());
             desk.is_free();
             assert_eq!(desk.syncs(), usize::from(moved_late));
             // The download is gone.
             *lock(&desk.installer.obstacle) = None;
-            assert!(!desk.mac.updates.install());
+            assert!(!desk.mac.install());
             sync::stop_all(desk.core());
             tokio::time::resume();
         }
