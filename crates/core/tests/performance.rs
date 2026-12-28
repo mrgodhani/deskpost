@@ -70,14 +70,17 @@ fn synthetic(uid: u32) -> IncomingMessage {
 
 /// The slowest of several runs, so that a lucky one does not hide a problem.
 fn slowest(mut work: impl FnMut()) -> Duration {
-    (0..10)
-        .map(|_| {
+    let (time, run) = (1..=10)
+        .map(|run| {
             let started = Instant::now();
             work();
-            started.elapsed()
+            (started.elapsed(), run)
         })
         .max()
-        .unwrap_or_default()
+        .unwrap_or_default();
+    // The first alone being slow points at what came before it.
+    print!("(run {run} of 10) ");
+    time
 }
 
 /// Fails when something took longer than its budget. SQLite is not optimised in a
@@ -158,6 +161,10 @@ fn twenty_thousand_messages_stay_fast() {
     }
     let time = slowest(|| drop(store.counts(None, NOW).expect("counts")));
     within("counts", time, 50, 1_500);
+
+    // Not timed: the disk may still be busy with the 20,000 messages, and the next
+    // write would wait for it.
+    store.resort_inbox(NOW).expect("sorts");
 
     // Sync stores 50 at a time, and the window waits while it does.
     let mut next = MESSAGES;
