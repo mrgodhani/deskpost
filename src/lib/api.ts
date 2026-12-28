@@ -3,7 +3,10 @@ import type * as T from './types'
 /** Every call the interface can make. Implemented by Rust and by the sample mailbox. */
 export interface Backend {
   readonly sample: boolean
-  /** Comes first. Every other call fails until this has succeeded, and it can be repeated. */
+  /**
+   * Comes first, and can be repeated. The other calls fail until this has succeeded, except
+   * `dataInfo`, `presets` and those for updates.
+   */
   openMail(): Promise<void>
   /** Sets aside a mail file that is lost, and makes an empty one. */
   startOver(): Promise<void>
@@ -58,6 +61,35 @@ export interface Backend {
   aiLog(before: number | null): Promise<T.AiLogEntry[]>
   clearAiLog(): Promise<void>
 
+  /**
+   * What is known about updates. Listen to `update-state` before the first call, and before
+   * `openMail`. The calls below fail with `updates_elsewhere` in a store and in `none`.
+   */
+  updateState(): Promise<T.UpdateState>
+  /**
+   * Looks for a newer version, or joins the check that is running. On a Mac it is then
+   * downloaded. Does nothing once one is downloading or ready. How it went is in the state: a
+   * check that fails is not an error.
+   */
+  checkForUpdate(): Promise<void>
+  /**
+   * Installs the update that is ready, in two calls, one restart at a time.
+   *
+   * 1. With `false`. It waits for messages that are going out or can still be undone. `save`:
+   *    save the open draft, take no more input and make the second call within 30 seconds. If
+   *    that cannot be done, call `cancelRestart`. `ended`: the user ended it, so there is
+   *    nothing to say.
+   * 2. With `true`. If it works, Sortwren restarts and there is no answer. `again`: a message
+   *    came late, so take input again and start over with the first call.
+   *
+   * An error ends the restart and says why. Show it, and take input again.
+   */
+  restartToUpdate(saved: boolean): Promise<T.UpdateRestart>
+  /** Ends a restart that waits. Does nothing without one. */
+  cancelRestart(): Promise<void>
+  /** Opens the release page of the version on offer, or of the running one if there is none. */
+  openUpdatePage(): Promise<void>
+
   settings(): Promise<T.Settings>
   saveSettings(settings: T.Settings): Promise<void>
   dataInfo(): Promise<T.DataInfo>
@@ -80,6 +112,13 @@ export interface BackendEvents {
   notice: string
   /** A link inside an email was clicked: a page to confirm, or an address to write to. */
   'link-clicked': string
+  /** After every change, and while a download goes on. */
+  'update-state': T.UpdateState
+  /**
+   * "Check for Updates…" in the Mac menu. Opens About and starts a check. On the screen for mail
+   * that cannot be opened, it only starts the check.
+   */
+  'update-asked': null
 }
 
 export function toAppError(error: unknown): T.AppError {

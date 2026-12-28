@@ -5,6 +5,7 @@ import { PRESETS, presetFor } from './presets'
 import { FACTS, type ProviderFacts, SAMPLE_CATEGORIES, SAMPLE_RULES, SAMPLE_THREADS } from './mail'
 import { buildRequest } from './request'
 import { clone, fail } from './shared'
+import { createUpdates, type SampleUpdate } from './updates'
 
 const HOUR = 3_600_000
 
@@ -18,11 +19,13 @@ const PROVIDERS = Object.fromEntries(
   FACTS.providers.map((facts) => [facts.provider, facts]),
 ) as Record<T.AiProvider, ProviderFacts>
 
-interface Options {
+export interface SampleOptions {
   /** Starts without an account, as for a new person. One can then be added. */
   empty?: boolean
-  /** Milliseconds between two steps of adding an account. Without it nothing takes any time. */
+  /** Milliseconds between two steps of adding an account or of an update. Without it nothing waits. */
   pace?: number
+  /** What updates look like at the start. */
+  update?: SampleUpdate
 }
 
 /** The full mailbox is only looked at. An account of one's own would not fit in it. */
@@ -34,7 +37,7 @@ const REFUSES_ACCOUNTS: AddingAccounts = {
 }
 
 /** An in-memory mailbox. It makes no network requests and keeps nothing. */
-export function createSampleBackend(now = Date.now(), options: Options = {}): Backend {
+export function createSampleBackend(now = Date.now(), options: SampleOptions = {}): Backend {
   const handlers = new Map<keyof BackendEvents, Set<(payload: never) => void>>()
   const emit = <K extends keyof BackendEvents>(event: K, payload: BackendEvents[K]) =>
     handlers.get(event)?.forEach((handler) => handler(payload as never))
@@ -86,6 +89,7 @@ export function createSampleBackend(now = Date.now(), options: Options = {}): Ba
     sidebarWidth: null,
     listWidth: null,
     singleKeyShortcuts: true,
+    automaticUpdateChecks: options.update?.startsWith('question') ? null : false,
   }
   let nextId = 1000
   let messageId = 1
@@ -176,6 +180,12 @@ export function createSampleBackend(now = Date.now(), options: Options = {}): Ba
       ]
   let outbox: T.OutboxItem[] = []
   const timers = new Map<number, ReturnType<typeof setTimeout>>()
+  /** Still within its undo time, so a restart has to wait for it. */
+  const soon = (item: T.OutboxItem) => item.sendAt <= Date.now() + settings.undoSendSeconds * 1000
+  const updates = createUpdates(options.update, options.pace ?? 0, {
+    hasUnsent: () => outbox.some(soon),
+    tell: (state) => emit('update-state', state),
+  })
   const undos = new Map<string, () => void>()
   const keys = new Map<T.AiProvider, string>()
   const aiSettings = new Map(
@@ -468,6 +478,7 @@ export function createSampleBackend(now = Date.now(), options: Options = {}): Ba
         setTimeout(
           () => {
             outbox = outbox.filter((o) => o.id !== item.id)
+            updates.messageLeft()
             emit('outbox-changed', null)
           },
           Math.min(at - Date.now(), 2 ** 31 - 1),
@@ -485,6 +496,7 @@ export function createSampleBackend(now = Date.now(), options: Options = {}): Ba
       outbox = outbox.filter((o) => o.id !== id)
       const draft = { ...item.draft, id: nextId++, updatedAt: Date.now() }
       drafts = [draft, ...drafts]
+      if (soon(item)) updates.endWait()
       emit('outbox-changed', null)
       return clone(draft)
     },
@@ -608,11 +620,13 @@ export function createSampleBackend(now = Date.now(), options: Options = {}): Ba
       log = []
     },
 
+    ...updates.calls,
+
     settings: async () => clone(settings),
     saveSettings: async (next) => {
       settings = clone(next)
     },
-    openMail: async () => {},
+    openMail: async () => updates.mailOpened(),
     startOver: async () => {},
     dataInfo: async () => ({ path: 'In memory only', bytes: 0, version: '0.1.0' }),
     eraseAll: async () =>

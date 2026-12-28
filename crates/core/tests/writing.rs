@@ -298,10 +298,11 @@ fn a_sent_message_first_seen_elsewhere_counts_once() {
 }
 
 #[test]
-fn settings_saved_before_columns_could_be_resized_still_load() {
+fn settings_saved_by_earlier_versions_still_load() {
     let old: Settings = serde_json::from_str(r#"{"theme":"dark","syncDays":365}"#).expect("reads");
     assert_eq!((old.theme, old.sync_days), (Theme::Dark, 365));
     assert_eq!((old.sidebar_width, old.list_width), (None, None));
+    assert_eq!(old.automatic_update_checks, None);
 }
 
 #[test]
@@ -312,12 +313,14 @@ fn settings_and_logs_round_trip() {
         theme: Theme::Dark,
         undo_send_seconds: 30,
         list_width: Some(480),
+        automatic_update_checks: Some(false),
         ..Settings::default()
     };
     store.save_settings(&settings).expect("saves");
     let saved = store.settings().expect("reads");
     assert_eq!(saved.theme, Theme::Dark);
     assert_eq!((saved.sidebar_width, saved.list_width), (None, Some(480)));
+    assert_eq!(saved.automatic_update_checks, Some(false));
     let silly = Settings {
         undo_send_seconds: 9_999,
         ..settings

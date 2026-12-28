@@ -10,6 +10,7 @@ mod keyfile;
 mod opening;
 mod secrets;
 mod sync;
+mod updates;
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};

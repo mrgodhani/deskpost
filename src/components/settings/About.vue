@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 import licence from '../../../LICENSE?raw'
 import { useBackend } from '@/lib/api'
+import type { UpdatePlace } from '@/lib/types'
 import { useUi } from '@/stores/ui'
 import Btn from '../ui/Btn.vue'
 import Logo from '../ui/Logo.vue'
@@ -10,15 +11,22 @@ import Licences from './Licences.vue'
 import Row from './Row.vue'
 
 const SOURCE = 'https://github.com/mrgodhani/sortwren'
+const STORES: Partial<Record<UpdatePlace, string>> = {
+  microsoftStore: 'Microsoft Store',
+  snapStore: 'Snap Store',
+}
 
 const ui = useUi()
 const version = ref('')
+const store = ref<string>()
 const open = ref<'own' | 'others' | null>(null)
 const visit = () => void useBackend().openExternal(SOURCE).catch(ui.reportError)
 
 onMounted(async () => {
   try {
-    version.value = (await useBackend().dataInfo()).version
+    const state = await useBackend().updateState()
+    version.value = state.version
+    store.value = STORES[state.place]
   } catch (error) {
     ui.reportError(error)
   }
@@ -30,6 +38,7 @@ onMounted(async () => {
     <div class="max-w-[62ch] space-y-3 text-ink-2">
       <Logo :size="30" class="text-ink" />
       <p>Version {{ version }}</p>
+      <p v-if="store">The {{ store }} keeps Sortwren up to date.</p>
       <p>
         Sortwren sorts, reads and answers your mail on your own computer. There is no Sortwren
         account and no Sortwren server.
