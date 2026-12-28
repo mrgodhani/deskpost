@@ -23,6 +23,7 @@ import Modal from './components/ui/Modal.vue'
 import Splitter from './components/ui/Splitter.vue'
 import Toasts from './components/ui/Toasts.vue'
 import Tooltip from './components/ui/Tooltip.vue'
+import UpdateQuestion from './components/UpdateQuestion.vue'
 import { isDesktop, toAppError, useBackend } from './lib/api'
 import { createKeyReader, isMac, type CommandId } from './lib/commands'
 import { restoreFocus } from './lib/focus'
@@ -54,6 +55,8 @@ const failure = ref<AppError>()
 /** Opening takes a moment only when the database is converted, or the system asks for a password. */
 const slow = ref(false)
 const sample = ref(false)
+/** Whether to check for updates automatically. Not asked during the first run. */
+const asking = ref(false)
 const list = ref<InstanceType<typeof ThreadList>>()
 const reader = ref<InstanceType<typeof Reader>>()
 const overlay = isDesktop() && isMac
@@ -96,6 +99,8 @@ async function boot(fresh = false) {
     await mail.loadBasics()
     phase.value = mail.accounts.length ? 'ready' : 'welcome'
     if (phase.value === 'ready') mail.go('inbox', { account: null })
+    asking.value =
+      phase.value === 'ready' && updates.canCheck && settings.values.automaticUpdateChecks === null
     // Mail stays readable when the credential store does not answer.
     ai.load().catch(ui.reportError)
     await compose.load()
@@ -298,6 +303,7 @@ onBeforeUnmount(() => {
       <Drawer v-if="ui.drawer && panes.layout !== 'three'" />
       <Composer v-if="compose.draft && !compose.docked" />
       <DeleteForever />
+      <UpdateQuestion v-if="asking" @close="asking = false" />
       <CommandPalette v-if="ui.palette" @run="choose" />
       <Modal
         v-if="ui.shortcuts"

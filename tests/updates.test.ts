@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { watch } from 'vue'
 import type { Backend } from '@/lib/api'
+import Welcome from '@/components/Welcome.vue'
 import { createSampleBackend } from '@/lib/sample/backend'
 import { type SampleUpdate, updateFrom } from '@/lib/sample/updates'
 import type { AppError, UpdateRestart, UpdateState } from '@/lib/types'
 import { useUpdates } from '@/stores/updates'
+import { useSettings } from '@/stores/settings'
 import { useUi } from '@/stores/ui'
 import { click, control, region, settle, start, text } from './helpers'
 
@@ -488,4 +490,124 @@ describe('updates when the mail cannot be opened', () => {
     await closed(newer, 'none')
     expect(() => region('Updates')).toThrow()
   })
+})
+
+describe('the question whether to check automatically', () => {
+  const dialog = () => document.querySelector('dialog')
+  const answer = () => useSettings().values.automaticUpdateChecks
+  const asked = async (update: SampleUpdate = 'question') => {
+    const all = await start({}, { update })
+    return { ...all, save: vi.spyOn(all.api, 'saveSettings') }
+  }
+
+  it.each<[SampleUpdate, string]>([
+    [
+      'question',
+      'Sortwren can ask GitHub for a newer version at each start and every 6 hours. It then downloads the new version and installs it when you restart or quit.',
+    ],
+    [
+      'questionDeb',
+      'Sortwren can ask GitHub for a newer version at each start and every 6 hours. It then shows a link to the new version.',
+    ],
+  ])('says what happens for %s', async (update, first) => {
+    await asked(update)
+    expect(dialog()!.querySelector('h2')!.textContent).toBe('Check for updates automatically?')
+    const said = [...dialog()!.querySelectorAll('p')].map((p) =>
+      p.textContent!.replace(/\s+/g, ' ').trim(),
+    )
+    expect(said).toEqual([
+      first,
+      'GitHub sees your IP address, but nothing about your mail or accounts. You can change this in Settings, under About.',
+    ])
+    expect(primary().filter((label) => label !== 'New message')).toEqual([])
+    const [no, yes] = ['Only when I ask', 'Check automatically'].map((b) => control(b, dialog()!))
+    expect(no!.classes()).toEqual(yes!.classes())
+  })
+
+  it.each([
+    ['Only when I ask', false],
+    ['Check automatically', true],
+    ['Close', false],
+  ])('takes "%s" as the answer', async (button, expected) => {
+    const { save } = await asked()
+    await click(button, dialog()!)
+    expect(dialog()).toBeNull()
+    expect(save).toHaveBeenCalledOnce()
+    expect(answer()).toBe(expected)
+  })
+
+  it.each(['cancel', 'click'])('takes Escape and a click beside it as no: %s', async (event) => {
+    await asked()
+    dialog()!.dispatchEvent(new Event(event, { cancelable: true }))
+    await settle()
+    expect(dialog()).toBeNull()
+    expect(answer()).toBe(false)
+  })
+
+  it('does not come back in this run when the answer could not be saved', async () => {
+    const message = 'There is no disk space left.'
+    await start(
+      { saveSettings: () => Promise.reject({ code: 'disk_full', message, retryable: true }) },
+      { update: 'question' },
+    )
+    await click('Check automatically', dialog()!)
+    expect(dialog()).toBeNull()
+    expect(text()).toContain(message)
+    expect(answer()).toBeNull()
+  })
+
+  it('is not asked after an answer, nor where a store or nobody updates Sortwren', async () => {
+    const settings = { ...(await createSampleBackend().settings()), automaticUpdateChecks: null }
+    for (const update of ['unchecked', 'ready', 'deb'] as const) {
+      const { app } = await start({}, { update })
+      expect(dialog()).toBeNull()
+      app.unmount()
+    }
+    for (const update of ['microsoftStore', 'snapStore', 'none'] as const) {
+      const { app } = await start({ settings: async () => settings }, { update })
+      expect(dialog()).toBeNull()
+      app.unmount()
+    }
+    await start({ settings: async () => settings }, { update: 'deb' })
+    expect(dialog()).not.toBeNull()
+  })
+
+  it('is not part of the first run, but of the next start', async () => {
+    const accounts = vi.fn<Backend['accounts']>().mockResolvedValueOnce([])
+    accounts.mockResolvedValue(await createSampleBackend().accounts())
+    const { app } = await start({ accounts }, { update: 'question' })
+    expect(text()).toContain('All your email, sorted on your own computer')
+    expect(dialog()).toBeNull()
+    app.findComponent(Welcome).vm.$emit('done')
+    await settle()
+    expect(text()).toContain('Inbox')
+    expect(answer()).toBeNull()
+    expect(dialog()).toBeNull()
+
+    app.unmount()
+    await start({ accounts }, { update: 'question' })
+    expect(dialog()).not.toBeNull()
+  })
+})
+
+describe('the switch for automatic checks', () => {
+  const LABEL = 'Check for updates automatically'
+  const on = () => control(LABEL).attributes('aria-checked')
+
+  it('changes the same setting as the question', async () => {
+    await about('question')
+    await click('Check automatically', document.querySelector('dialog')!)
+    expect(on()).toBe('true')
+    await click(LABEL)
+    expect(on()).toBe('false')
+    expect(useSettings().values.automaticUpdateChecks).toBe(false)
+  })
+
+  it.each<SampleUpdate>(['microsoftStore', 'snapStore', 'none'])(
+    'is not there in %s',
+    async (update) => {
+      await about(update)
+      expect(() => control(LABEL)).toThrow()
+    },
+  )
 })
