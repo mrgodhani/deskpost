@@ -6,6 +6,8 @@ node_modules/
 dist/
 coverage/
 target/
+# The finished Mac files
+/out/
 src-tauri/gen/schemas/
 *.tsbuildinfo
 # The list of other people's software, made anew by each release build
@@ -33,6 +35,8 @@ signing.conf.json
 !src-tauri/tests/fixtures/**/*.eml
 # Made-up mail, to test the file format
 !crates/core/tests/format/*.db
+# Made-up mail, as earlier releases kept it
+!crates/core/tests/released/*.db
 
 # Impeccable: ignore working files, keep the durable design records
 .impeccable/*

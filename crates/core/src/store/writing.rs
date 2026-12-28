@@ -292,6 +292,22 @@ impl Store {
         })
     }
 
+    /// Puts a message that is being sent back in the queue, to be tried again at
+    /// `send_at`. Only for one that surely never left.
+    pub fn postpone_send(&self, id: i64, send_at: Millis) -> Result<()> {
+        self.write(|tx| {
+            let postponed = run(
+                tx,
+                "UPDATE outbox SET status = 'waiting', send_at = ?2 WHERE id = ?1 AND status = 'sending'",
+                params![id, send_at],
+            )?;
+            if postponed == 0 {
+                return Err(not_found("outgoing message"));
+            }
+            Ok(())
+        })
+    }
+
     /// Call once at start-up. A message that was being sent when Sortwren
     /// stopped may have gone out, so it is never sent again by itself. Returns
     /// how many there were.

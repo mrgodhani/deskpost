@@ -128,6 +128,43 @@ fn the_outbox_sends_each_message_once() {
 }
 
 #[test]
+fn a_message_that_has_to_wait_keeps_its_number() {
+    let store = store();
+    let draft = store
+        .save_draft(draft(&["x@y.example"]), NOW)
+        .expect("saves");
+    let item = store.enqueue(draft, NOW).expect("queues");
+    let refused = |id| {
+        let error = store.postpone_send(id, NOW + MINUTE);
+        error.expect_err("refuses").code
+    };
+    assert_eq!(refused(item.id), "not_found", "it is not being sent");
+    store.due_outbox(NOW).expect("reads");
+    store
+        .postpone_send(item.id, NOW + MINUTE)
+        .expect("postpones");
+
+    let waiting = store.outbox().expect("lists").remove(0);
+    assert_eq!(
+        (waiting.id, waiting.status, waiting.send_at, waiting.error),
+        (item.id, OutboxStatus::Waiting, NOW + MINUTE, None)
+    );
+    assert!(store.drafts().expect("lists").is_empty());
+    let early = store.due_outbox(NOW + MINUTE - 1).expect("reads");
+    assert!(early.is_empty());
+    let due = store.due_outbox(NOW + MINUTE).expect("reads");
+    assert_eq!((due.len(), due[0].id), (1, item.id));
+
+    // What may have been sent is not tried again by itself.
+    store.fail_send(item.id, "Timed out.").expect("records");
+    assert_eq!(refused(item.id), "not_found");
+    let failed = store.outbox().expect("lists").remove(0);
+    assert_eq!(failed.status, OutboxStatus::Failed);
+    assert_eq!(failed.error.as_deref(), Some("Timed out."));
+    assert_eq!(refused(item.id + 1), "not_found", "there is no such one");
+}
+
+#[test]
 fn replies_carry_the_chain_and_survive_a_deleted_source() {
     let store = store();
     let mut message = mail(1, "anna@client.example", "Plan");

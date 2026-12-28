@@ -26,6 +26,7 @@ pnpm notices            # the list of licences of other software; needs the exac
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
+node --test --experimental-test-coverage --test-coverage-lines=80 .github/scripts/   # the release scripts
 ```
 
 - Run one test file with `pnpm test tests/mail.test.ts`, one crate with `cargo test -p sortwren-core`.
@@ -42,6 +43,8 @@ cargo test --workspace
 - `src-tauri`: commands, credential store, sync, outbox, AI consent gate.
 - `src`: Vue interface. Makes no network requests of its own.
 - `scripts/licences`: makes the list of licences. `choices.json` has what a person decided. When it stops, see `docs/release.md`. Its tests run with `node --test scripts/licences/`, not with `pnpm test`.
+- `.github/scripts`: prepare, check, draft and verify a release, see `docs/release.md`. Each script has its test beside it, which `pnpm test` does not run. Prettier skips this folder, so keep its style by hand.
+- `CHANGELOG.md`: the notes of each release, for users. `pnpm release:prepare` drafts them from the commits, so leave the file alone in other changes.
 - `tests`: interface tests. Rust tests sit in `crates/*/tests` and `src/tests` folders.
 
 ## Rules that must hold

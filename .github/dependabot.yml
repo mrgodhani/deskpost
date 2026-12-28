@@ -9,7 +9,10 @@ version: 2
 
 updates:
   - package-ecosystem: npm # also reads pnpm-lock.yaml
-    directory: /
+    directories:
+      - /
+      # Only the Tauri CLI, for the job that signs updates.
+      - /.github/update-tools
     schedule:
       interval: weekly
     # Harmful versions are often found within days. Security updates do not wait.
@@ -23,6 +26,12 @@ updates:
       - dependency-name: '@types/node'
         update-types: ['version-update:semver-major']
     groups:
+      # Both folders need the same version, or a test in CI fails. A security
+      # update may come for one folder only: then change the other by hand.
+      # This group stays first, because a package goes into the first that fits.
+      tauri-cli:
+        patterns: ['@tauri-apps/cli']
+        group-by: dependency-name
       # Each of these belongs together, also when the major version changes.
       # Tauri needs the same minor version here and in Cargo.lock, or its build
       # stops. CI does not run that build, so merge both Tauri updates together.

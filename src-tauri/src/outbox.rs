@@ -107,12 +107,14 @@ async fn deliver(core: &Arc<Core>, item: OutboxItem, asked: u32) -> Result<(), A
         }
         Err(error) => error,
     };
-    core.store.fail_send(item.id, &error.message)?;
     // Sending again cannot send twice then. A timeout or a lost connection
     // could, and is left for the user to decide.
     if Consequence::of(&error).never_left() {
-        let draft = core.store.cancel_send(item.id, now())?;
-        core.store.enqueue(draft, now() + OFFLINE_RETRY_MS)?;
+        match core.store.postpone_send(item.id, now() + OFFLINE_RETRY_MS) {
+            // Its account was removed meanwhile, and the message with it.
+            Err(error) if error.code == "not_found" => return Ok(()),
+            postponed => postponed?,
+        }
         if !core.told_waiting.swap(true, Ordering::Relaxed) {
             core.emit(Event::Notice(format!(
                 "\"{}\" has not been sent yet. {} It stays in the Outbox and is tried again every minute.",
@@ -120,6 +122,7 @@ async fn deliver(core: &Arc<Core>, item: OutboxItem, asked: u32) -> Result<(), A
             )));
         }
     } else {
+        core.store.fail_send(item.id, &error.message)?;
         core.emit(Event::Notice(format!(
             "\"{}\" was not sent. {}",
             item.draft.subject, error.message
