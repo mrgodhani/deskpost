@@ -1,6 +1,6 @@
 # Spec: Every build carries the licence notices of what it ships — V1
 
-Status: proposed (2026-12-27), waiting for approval
+Status: approved by the owner on 2026-12-28, with the package set under Decisions
 
 Module `licence-notices` in `spec/capability-map.md`. Covers risk 2 of the legal risk assessment. Written from `main` at `2750f47`, which holds `encrypted-store`.
 
@@ -31,7 +31,6 @@ Checked on 27 December 2026 against the packages, the source of the build tools 
 | A queue by Dmitry Vyukov in `futures-channel` (BSD-2-Clause) | All | Only in a comment in the source |
 | The font Inter (OFL-1.1) and Tailwind (MIT) | All | Not scripts, so the build tool's own list skips them |
 | Helper code from Vite, Rolldown (MIT) and Microsoft's tslib (0BSD) | All | Added while building the interface, and skipped by the build tool's own list |
-| The Windows installer (NSIS) and its plugins | Windows, not the MSIX | Added when packing |
 
 **3. Seventeen packages have no licence file.** For five the text is in their public source at the same version. For twelve, no copyright line exists anywhere. Another 17 have a licence text without a copyright line.
 
@@ -42,22 +41,28 @@ Checked on 27 December 2026 against the packages, the source of the build tools 
 - **The AppImage** (Linux) packs in the system's browser engine and the libraries around it. In a comparable app those came from about 85 Ubuntu source packages. More than a third are under the LGPL, and one is under the GPL (JBIG-KIT). Notices are not enough for these: whoever hands out the file must also offer the matching source code. That is about 430 MB for all 85, and roughly half for the LGPL and GPL ones alone.
 - **The Store EXE** (Windows, the fallback to the MSIX) contains Microsoft's WebView2 installer. Microsoft allows that only if users agree to terms that protect Microsoft. Nothing in the installer asks them to.
 
-The `.deb`, the disk image, the MSIX and the website installer for Windows do not have these problems. They use what the system has, or fetch it from Microsoft when installing.
+The `.deb`, the disk image and the MSIX do not have these problems. They use what the system has. The website installer for Windows does not have them either, but it adds the installer program NSIS and its plugins, which need notices of their own.
 
-## Decisions for the owner
+## Decisions
 
-**1. Leave the AppImage out of the first release.** Recommended.
+Made by the owner on 28 December 2026. The aim is a store package for Windows and for Linux, and free code signing for Windows.
 
-| | What it takes | What it costs |
+| Package | Decision | Why |
 |---|---|---|
-| **Leave it out (recommended)** | Remove it from the build | Linux users need Debian, Ubuntu or a relative. Fedora, Arch and others have no build |
-| Keep it | Attach 200 to 430 MB of source packages that match exactly, record every version, add the LGPL and GPL texts, repeat it whenever Ubuntu updates a library | Ongoing work for each release, and the largest remaining licence risk |
+| Disk image (macOS) | Built | |
+| MSIX (Windows) | Built. The only Windows package | Microsoft signs it at no cost, but only for the Store |
+| `.deb` (Linux) | Built | |
+| Snap (Linux) | Next, with a spec of its own | See Deferred |
+| AppImage (Linux) | No longer built | Each release would need 200 to 430 MB of matching source packages |
+| Store EXE (Windows) | No longer built | It needs a paid certificate, and Microsoft's terms for the WebView2 installer that it contains |
+| Website installer (Windows) | No longer built | It needs a paid certificate, or Windows may warn about it. The Store's signature does not cover it |
 
-It can come back later. A Flatpak may be the better way to reach other distributions, because the browser engine then comes from Flathub.
+What this means:
 
-**2. Stop building the Store EXE.** Recommended. `docs/release.md` already recommends the MSIX, and the website installer still covers Windows 10. One consequence: the Store takes an MSIX only from version 1.0.0, so a 0.x version would have no Store package at all. If the MSIX does not pass its test on a real machine, this comes back as a question.
-
-The rest of this spec assumes both recommendations. A different answer changes section P and adds work.
+- The Store takes an MSIX only from version 1.0.0, so there is no Windows package before that.
+- The MSIX needs Windows 11, so Windows 10 has no package.
+- The MSIX has not been tested on a real Windows 11 machine. That comes before the first submission.
+- Fedora, Arch and others have no package until there is a Snap.
 
 ## Requirements
 
@@ -69,7 +74,7 @@ The rest of this spec assumes both recommendations. A different answer changes s
 - **N4.** Where the package has no text but its public source has, a copy is kept in this repository with its address and version.
 - **N5.** Where no copyright line exists anywhere, the entry has the standard text, the authors if the package names any, its address, and the sentence "The package contains no copyright line." No year or name is made up. A package whose own text has no copyright line keeps that text and gets the same sentence.
 - **N6.** Where a package offers a choice of licences, the entry says which one was chosen. The GPL is never chosen.
-- **N7.** Packages under the Mozilla licence, and the compression part of the Windows installer (CPL-1.0), say where their exact source is. The CPL entry also carries the disclaimer of warranties that this licence asks for.
+- **N7.** Packages under the Mozilla licence say where their exact source is.
 - **N8.** Every part in the table under "What was found" is in the list.
 
 ### A. In the app
@@ -87,7 +92,8 @@ The rest of this spec assumes both recommendations. A different answer changes s
 - **P2.** The `.deb` also has it as `/usr/share/doc/sortwren/copyright`, where Debian expects it.
 - **P3.** Each release has it as a text file beside the downloads, so it can be read before installing.
 - **P4.** The `.deb` contains no program of others that Sortwren does not use. Today Tauri always adds a media plugin with about 30 packages of its own, which are in none of our lists. Sortwren plays no media, so the plugin is removed after building, and the package's checksums and size are made again.
-- **P5.** The AppImage and the Store EXE are no longer built, neither by the release workflow nor by a plain `pnpm tauri build`. Their settings are removed, and `docs/release.md` says why.
+- **P5.** The AppImage, the Store EXE and the website installer are no longer built, neither by the release workflow nor by a plain `pnpm tauri build`. Their settings, and the signing steps that only they used, are removed. `docs/release.md` says why.
+- **P6.** The MSIX is kept with the workflow run, for upload to the Store. It is not among the downloads of a release, because Windows does not install it before Microsoft has signed it. Where its conditions are not met, the release goes on without it and says so.
 
 ### C. The checks
 
@@ -105,7 +111,7 @@ The rest of this spec assumes both recommendations. A different answer changes s
 - **C3.** The same check runs on every pull request, so a problem shows when a package is added and not at the release. An update passes without any work, unless the package has a reviewed choice for its version or brings in something new. That is so for SQLCipher, OpenSSL, `futures-channel`, the packages without a licence file, and Rust itself.
 - **C4.** An app built for release cannot contain the development placeholder or an old list. `pnpm licences` deletes the old list first, and the interface build stops if Tauri is making a release and there is no list.
 
-**Accepted licences:** MIT, MIT-0, Apache-2.0 (also with the LLVM exception), BSD-2-Clause, BSD-3-Clause, 0BSD, ISC, Zlib, Unicode-3.0, Unicode-DFS-2016 (the older Unicode text), BSL-1.0, CC0-1.0, Unlicense, MPL-2.0, OFL-1.1 (fonts only). CPL-1.0 only for the compression part of the Windows installer. Anything else is a question for the owner.
+**Accepted licences:** MIT, MIT-0, Apache-2.0 (also with the LLVM exception), BSD-2-Clause, BSD-3-Clause, 0BSD, ISC, Zlib, Unicode-3.0, Unicode-DFS-2016 (the older Unicode text), BSL-1.0, CC0-1.0, Unlicense, MPL-2.0, OFL-1.1 (fonts only). Anything else is a question for the owner.
 
 For `sqlcipher-src` and `openssl-src`, a reviewed choice states the licences of the C code that is really built in, in place of what the package declares. `sqlcipher-src` also declares the WTFPL, for a part (libtomcrypt) that is not built in.
 
@@ -165,7 +171,7 @@ Messages say what to do: "`example 1.2.0` has no licence text. Copy it from its 
 ## Boundaries
 
 - **Always:** copy texts unchanged. Name the source and version of each copied text. Say so when something could not be checked.
-- **Ask first:** a licence that is not on the list; a new dependency; keeping the AppImage or the Store EXE; naming a copyright holder where the package names none.
+- **Ask first:** a licence that is not on the list; a new dependency; building the AppImage or a Windows EXE again; naming a copyright holder where the package names none.
 - **Never:** invent a copyright line; ignore a failed check to get a release out; load the list from the internet; use `v-html`.
 
 ## Success criteria
@@ -179,7 +185,7 @@ Messages say what to do: "`example 1.2.0` has no licence text. Copy it from its 
 7. In the app, with no connection, each text can be reached and read by keyboard alone, in light and dark, at 900 by 600.
 8. The start script grows by no more than 1 KB.
 9. The `.deb` has the file from P2 and not the plugin from P4. Its checksums are right after installing, and the app from it starts. Checked in the trial build.
-10. The release workflow is set up to build the disk image, the website installer, the MSIX when its conditions in `docs/release.md` are met, the `.deb`, the text file and `SHA256SUMS`, and nothing else. Checked by reading it, because it runs only for a tag.
+10. The release workflow is set up to offer the disk image, the `.deb`, the text file and `SHA256SUMS`, to keep the MSIX for the Store when its conditions in `docs/release.md` are met, and to build nothing else. Checked by reading it, because it runs only for a tag.
 11. All checks under Commands pass, in CI on all three systems.
 
 ## Risks
@@ -189,19 +195,22 @@ Messages say what to do: "`example 1.2.0` has no licence text. Copy it from its 
 | A text hidden in a source file is missed, as the one in `futures-channel` nearly was | Low: one missing notice | One search through all sources now, and its result noted. It is not repeated automatically (see Deferred) |
 | The check stops a release at a bad moment | Medium | C3 finds it on the pull request. The message says what to do |
 | Later versions of the build tools add something new | Medium | Said in `docs/release.md`: look again when Tauri is updated. P4 is checked in every release |
-| Linux users outside Debian and Ubuntu are left out | Medium for them | Decision 1. Flatpak is under Deferred |
+| Linux users outside Debian and Ubuntu are left out | Medium for them | The Snap, under Deferred |
+| Windows has one package, and it is untested on a real machine | High for Windows | The owner tests it before 1.0.0. The website installer can come back from the git history |
 | Removing the plugin from the `.deb` breaks it | Low | Criterion 9 |
 
 ## Order of work
 
 1. The script with its reviewed choices and copied texts, and its check on pull requests.
 2. About and the list in the app.
-3. The packages: `.deb`, release file, and removing the AppImage and the Store EXE.
+3. The packages: `.deb`, release file, and removing the AppImage and both Windows installers.
 4. Documents and a final check.
 
 ## Out of scope (deferred)
 
-- **AppImage and Flatpak.** See decision 1.
+- **A Snap for the Snap Store.** The next piece of work. The browser engine should come from the shared GNOME snap, so that its source code duty is not ours; this is to be checked. A snap gets no access to the system's password store until the user connects it with a command, and Sortwren keeps the key to its database there. The list is inside the program, so a snap has it too.
+- **Flathub.** Its rules bar AI-assisted content from the manifest, let reviewers reject an app over AI-generated code, and rarely admit very new projects.
+- **AppImage and the Windows installers.** See Decisions.
 - **The list when the mail cannot be opened.** Settings cannot be reached then. The text file beside the downloads covers it.
 - **An automatic search for licence texts in source comments.** Too many false hits to be worth it now.
 - **A list of parts in a standard format (SBOM).** Nobody asks for it yet.
