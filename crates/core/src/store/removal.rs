@@ -11,6 +11,9 @@ use crate::error::{Result, damaged};
 /// adding this many.
 const ADDED_PER_REMOVED: usize = 200;
 
+/// The default of FTS5.
+const USUAL_MEGABYTES: i64 = 1;
+
 /// Deletes messages and what belongs to them. The caller refreshes their threads.
 ///
 /// Few are taken out of the index one by one. When many go, it is quicker to
@@ -33,6 +36,10 @@ pub(super) fn delete_messages(tx: &Transaction<'_>, ids: &[i64]) -> Result<()> {
             "DELETE FROM bodies WHERE message_id IN (SELECT value FROM json_each(?1))",
             [&ids],
         )?;
+    } else {
+        // FTS5 has to take all of it out in one go, word by word. In a second go, a
+        // shortcut that the first one broke could make it miss a word.
+        index_memory(tx, 1024)?;
     }
     run(
         tx,
@@ -66,6 +73,7 @@ fn tidy_index(tx: &Transaction<'_>) -> Result<()> {
         "INSERT INTO message_fts (message_fts) VALUES ('flush')",
         [],
     )?;
+    index_memory(tx, USUAL_MEGABYTES)?;
     let used_up = first(
         tx,
         "SELECT block FROM message_fts_data WHERE id = 10",
@@ -267,20 +275,13 @@ fn number(bytes: &[u8]) -> Option<(usize, &[u8])> {
 
 /// Empties the search index and fills it from the mail that is stored.
 fn rebuild_index(tx: &Transaction<'_>) -> Result<()> {
-    // With more room in memory, FTS5 has far fewer parts to merge.
-    let buffer = |megabytes: i64| {
-        run(
-            tx,
-            "INSERT INTO message_fts (message_fts, rank) VALUES ('hashsize', ?1)",
-            [megabytes * 1024 * 1024],
-        )
-    };
     run(
         tx,
         "INSERT INTO message_fts (message_fts) VALUES ('delete-all')",
         [],
     )?;
-    buffer(32)?;
+    // With more room, FTS5 has far fewer parts to merge.
+    index_memory(tx, 32)?;
     run(
         tx,
         "INSERT INTO message_fts (rowid, subject, sender, recipients, body)
@@ -288,6 +289,16 @@ fn rebuild_index(tx: &Transaction<'_>) -> Result<()> {
          FROM messages m JOIN bodies b ON b.message_id = m.id",
         [],
     )?;
-    // The default, which is written down and used from here on.
-    buffer(1).map(drop)
+    index_memory(tx, USUAL_MEGABYTES)
+}
+
+/// How much FTS5 keeps in memory before it writes to its index. This is written down
+/// and used from here on, also by the next start.
+fn index_memory(tx: &Transaction<'_>, megabytes: i64) -> Result<()> {
+    run(
+        tx,
+        "INSERT INTO message_fts (message_fts, rank) VALUES ('hashsize', ?1)",
+        [megabytes * 1024 * 1024],
+    )
+    .map(drop)
 }

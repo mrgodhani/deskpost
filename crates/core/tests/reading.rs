@@ -324,7 +324,7 @@ fn unreadable_html_falls_back_to_text() {
 fn a_search_for_two_words_finds_only_mail_with_both_after_a_deletion() {
     let folder = tempfile::tempdir().expect("temp folder");
     // The usual size of a page, and one so small that the shortcut has many parts.
-    for size in [1_000, 100] {
+    for size in [4_050, 100] {
         let path = folder.path().join(format!("{size}.db"));
         let store = Store::create(&path, &file_key(1)).expect("creates");
         add_account(&store, "a", ME, MailProvider::Custom);
