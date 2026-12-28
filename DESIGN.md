@@ -510,7 +510,7 @@ A 576px dialog with no visible title. A 48px search row with 15px text and no bo
 
 ### Toasts
 
-A toast waits while the pointer or focus is on it, except Sending, which ends when the message leaves. One stays until it is closed: after an update that failed, where the old Sortwren is and that it has to be moved back before quitting. Z takes back the newest of these offers. Clicking a button on a toast leaves the focus where it was; after a key, the focus goes back to the open conversation or its pane.
+A toast waits while the pointer or focus is on it, except Sending, which ends when the message leaves. One stays until it is closed: after an update that failed, where the old Sortwren is and that it has to be moved back before quitting. Of the others, the oldest goes when a fourth comes. Z takes back the newest of these offers. Clicking a button on a toast leaves the focus where it was; after a key, the focus goes back to the open conversation or its pane.
 
 Bottom left, over the list column and at most 356px wide, so they stay clear of the reply and AI buttons in the reading pane. While the floating composer is open they sit 80px from the bottom, above its Send button. While the sidebar is open over the mail they sit 128px from the bottom, above its foot, so that Undo and "Do not restart" can both be reached. Lifted paper with 8px corners and the pop shadow, an optional action in violet ink, and a dismiss button. Errors add a red icon and use the same neutral surface.
 

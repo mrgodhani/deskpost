@@ -93,7 +93,10 @@ export const useUi = defineStore('ui', () => {
     const item: Toast = { id: nextToast++, text, tone: 'plain', ...rest }
     // One undo at a time: a newer action replaces the older offer.
     for (const old of toasts.value) if (old.action && item.action) dismiss(old.id)
-    toasts.value = [...toasts.value, item].slice(-3)
+    // Three at a time. One that stays until it is closed never makes room for another.
+    const oldest = toasts.value.find((t) => timers.has(t.id))
+    if (toasts.value.length > 2 && oldest) dismiss(oldest.id)
+    toasts.value = [...toasts.value, item]
     const stay = ms ?? (item.tone === 'error' ? 9000 : 6000)
     if (stay !== Infinity) arm(item.id, stay, deadline)
     return item.id

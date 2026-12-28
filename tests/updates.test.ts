@@ -841,6 +841,27 @@ describe('when the old app could not be put back', () => {
   })
 })
 
+describe('more messages than there is room for', () => {
+  const texts = () => useUi().toasts.map((t) => t.text)
+
+  it('push out the oldest, but never one that stays until it is closed', async () => {
+    await start()
+    const ui = useUi()
+    ui.toast('Usual')
+    const lasting = ui.toast('Before you quit', { tone: 'error', ms: Infinity })
+    for (const n of [1, 2]) ui.toast(`Notice ${n}`, { tone: 'error' })
+    expect(texts()).toEqual(['Before you quit', 'Notice 1', 'Notice 2'])
+    for (const n of [3, 4]) ui.toast(`Notice ${n}`, { tone: 'error' })
+    expect(texts()).toEqual(['Before you quit', 'Notice 3', 'Notice 4'])
+    // Also while the pointer is on one of the others.
+    ui.hold(ui.toasts[1]!.id)
+    ui.toast('Notice 5')
+    expect(texts()).toEqual(['Before you quit', 'Notice 4', 'Notice 5'])
+    ui.dismiss(lasting)
+    expect(texts()).toEqual(['Notice 4', 'Notice 5'])
+  })
+})
+
 describe('after an update', () => {
   it('says so once, with the release notes', async () => {
     const { api } = await start({}, { update: 'updated' })
