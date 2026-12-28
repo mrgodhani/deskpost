@@ -18,6 +18,7 @@ import { tmpdir } from 'node:os'
 import { delimiter, dirname, join } from 'node:path'
 import { after, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { notesFor } from './release-notes.mjs'
 
 const script = fileURLToPath(new URL('prepare-release.mjs', import.meta.url))
 
@@ -429,10 +430,7 @@ test('text from commits is never run, and cannot steer the terminal', (t) => {
   }
 })
 
-const releaseNotes = new URL('release-notes.mjs', import.meta.url)
-const missing = !existsSync(releaseNotes) && 'release-notes.mjs is not on this branch yet'
-test('drafted notes are refused until every [draft] is gone', { skip: missing }, async (t) => {
-  const { notesFor } = await import(releaseNotes)
+test('drafted notes are refused until every [draft] is gone', (t) => {
   const repo = repository(t)
   repo.tag('v0.1.0')
   repo.commit('feat: show pictures', 'fix: keep the draft')
