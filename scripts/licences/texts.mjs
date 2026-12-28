@@ -46,6 +46,10 @@ const PHRASES = [
   ['CC0-1.0', /CC0 1\.0 Universal/i],
   ['Unlicense', /This is free and unencumbered software/i],
   ['MPL-2.0', /Mozilla Public License,? Version 2\.0.*1\. Definitions/i],
+  [
+    'GPL',
+    /GNU (LESSER |LIBRARY |AFFERO )?GENERAL PUBLIC LICENSE Version \d.{0,400}Free Software Foundation/i,
+  ],
   ['W3C-20150513', /The full text of this NOTICE in a location viewable to users/i],
   ['OFL-1.1', /SIL OPEN FONT LICENSE.*PERMISSION & CONDITIONS/i],
 ]

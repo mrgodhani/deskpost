@@ -67,12 +67,19 @@ export function alternatives(expression) {
   return all
 }
 
+const acceptedFor = ({ font = false, also = [] } = {}) => [
+  ...ACCEPTED,
+  ...(font ? FONTS_ONLY : []),
+  ...also,
+]
+export const isAccepted = (id, options) => acceptedFor(options).includes(id)
+
 /**
  * The acceptable ways, best first. Throws if there is none. `also` has licences
  * that are accepted for this one package.
  */
-export function choices(expression, { font = false, also = [] } = {}) {
-  const accepted = [...ACCEPTED, ...(font ? FONTS_ONLY : []), ...also]
+export function choices(expression, options) {
+  const accepted = acceptedFor(options)
   const all = alternatives(expression)
   const good = all.filter((ids) => ids.every((id) => accepted.includes(id)))
   if (good.length === 0) {

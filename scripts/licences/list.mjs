@@ -1,5 +1,5 @@
 // Turns packages, reviewed choices and texts into the list, and names every problem at once.
-import { alternatives, choices as acceptable } from './expression.mjs'
+import { alternatives, choices as acceptable, isAccepted } from './expression.mjs'
 import { blank, copyrightLines, hasCopyrightLine, identify } from './texts.mjs'
 
 export const NO_LINE = 'The package contains no copyright line.'
@@ -30,6 +30,11 @@ function pick(expression, texts, options) {
           `has no licence text for ${id}. Copy it from its public source into scripts/licences/texts and add it to choices.json`,
       )
     for (const { path, text } of wanted) {
+      const foreign = identify(text).find((id) => !isAccepted(id, options))
+      if (foreign)
+        problems.push(
+          `has a text of the licence ${foreign} (${path}), which is not on the list of accepted ones. Ask the owner, or skip it in choices.json if that part is not in the app`,
+        )
       const gap = blank(text)
       if (gap)
         problems.push(
