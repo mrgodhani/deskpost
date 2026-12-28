@@ -40,7 +40,7 @@ node --test --experimental-test-coverage --test-coverage-lines=80 .github/script
 - `crates/core`: model, store, search, sorting rules, HTML sanitising. No network.
 - `crates/mail`: provider presets, IMAP, SMTP, message parsing and building, one-click unsubscribe, remote images.
 - `crates/ai`: provider requests and redaction.
-- `src-tauri`: commands, credential store, sync, outbox, AI consent gate.
+- `src-tauri`: commands, credential store, sync, outbox, AI consent gate, updates.
 - `src`: Vue interface. Makes no network requests of its own.
 - `scripts/licences`: makes the list of licences. `choices.json` has what a person decided. When it stops, see `docs/release.md`. Its tests run with `node --test scripts/licences/`, not with `pnpm test`.
 - `.github/scripts`: prepare, check, draft and verify a release, see `docs/release.md`. Each script has its test beside it, which `pnpm test` does not run. Prettier skips this folder, so keep its style by hand.
@@ -71,5 +71,5 @@ node --test --experimental-test-coverage --test-coverage-lines=80 .github/script
 - Colours come from semantic utilities (`bg-surface`, `text-ink-2`, `border-line`), never raw hex. Check light and dark.
 - Target WCAG 2.2 AA: full keyboard use, visible focus, reduced motion.
 - Interface tests mount the whole app on the sample mailbox (`start()` in `tests/helpers.ts`) and find controls by name (`control()`).
-- Tests use synthetic mail and never contact a mail server or an AI provider.
+- Tests use synthetic mail and never contact a mail server, an AI provider or GitHub.
 - Commits follow Conventional Commits; a husky hook rejects others.
