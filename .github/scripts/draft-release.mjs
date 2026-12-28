@@ -9,7 +9,7 @@ import { checksums, digest, fileProblems, isUnsigned } from './draft-files.mjs'
 
 const SUMS = 'SHA256SUMS'
 
-function gh(...args) {
+export function gh(...args) {
   try {
     // All releases with their notes can be longer than the usual limit of 1 MB.
     return execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 2 ** 26, stdio: 'pipe' })

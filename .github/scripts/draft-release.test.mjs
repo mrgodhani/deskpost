@@ -27,9 +27,10 @@ if (state.fails === (action ?? group) || state.fails === group) {
 }
 if (group === 'api') {
   if (state.late > 0) state.late -= 1
-  else state.releases.forEach(({ assets }) => assets.forEach((file) => (file.digest ??= file.real)))
+  else state.releases.flatMap(({ assets }) => assets).forEach((file) => (file.digest ??= file.real))
   save()
-  console.log(state.garbage ?? JSON.stringify([state.releases.slice(0, 1), state.releases.slice(1)]))
+  const pages = [state.releases.slice(0, 1), state.releases.slice(1)]
+  console.log(state.garbage ?? JSON.stringify(pages))
   process.exit()
 }
 const release = state.releases.find(({ tag_name }) => tag_name === tag)

@@ -58,9 +58,22 @@ test('draft builds nothing: no project packages and no cache', () => {
   assert.match(draft, /package-manager-cache: false/)
 })
 
-test('no text from GitHub becomes part of a command in draft', () => {
-  assert.ok(runs('draft').length > 0)
-  for (const run of runs('draft')) assert.doesNotMatch(run, /\$\{\{/)
+test('no text from GitHub becomes part of a command in check or draft', () => {
+  for (const name of ['check', 'draft']) {
+    assert.ok(runs(name).length > 0)
+    for (const run of runs(name)) assert.doesNotMatch(run, /\$\{\{/)
+  }
+})
+
+test('check looks at the release and at the gate, with the history and rights it needs', () => {
+  const check = job('check')
+  assert.match(check, /node \.github\/scripts\/check-release\.mjs "\$GITHUB_REF_NAME"/)
+  assert.match(check, /node \.github\/scripts\/check-gate\.mjs "\$GITHUB_REF_NAME"/)
+  assert.match(check, /^ +fetch-depth: 0$/m)
+  assert.match(
+    check,
+    /^ {4}permissions:\n {6}contents: read\n(?: {6}#.*\n)* {6}actions: read\n {4}\w/m,
+  )
 })
 
 test('the notes go from file to file, never into the log or an argument', () => {
