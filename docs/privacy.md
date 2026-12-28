@@ -87,4 +87,4 @@ Sortwren is not intended for anyone under 18. If you believe that someone younge
 
 ## Changes
 
-When Sortwren changes how it handles information, I first change this policy, the [privacy details](https://sortwren.email/privacy-details), or both, with the date of each page I change, and say so in the notes of the release. The app does not announce changes by itself. Earlier versions are in the project's public history, for [this policy](https://github.com/mrgodhani/sortwren/commits/main/docs/privacy.md) and for [the details](https://github.com/mrgodhani/sortwren/commits/main/docs/privacy-details.md).
+When Sortwren changes how it handles information, I first change this policy, the [privacy details](https://sortwren.email/privacy-details), or both, with the date of each page I change, and say so in the notes of the release. The app does not announce changes by itself.
