@@ -421,19 +421,97 @@ describe('reading out what changed', () => {
     return heard
   }
 
-  it('says each change once, and not each step of a download', async () => {
-    await start()
-    expect(said().textContent).toBe('')
-    const heard = listen()
-    await tell({ type: 'checking' })
+  const READY =
+    'Version 0.2.0 is ready. It is installed when you restart Sortwren, or the next time you quit. Afterwards, an older version may not be able to open your mail.'
+  const UP_TO_DATE = 'Sortwren is up to date. Checked just now.'
+  const NO_ANSWER =
+    'Sortwren could not get an answer from GitHub. Nothing has changed. Check your connection, then try again.'
+  const ready = { type: 'ready', version, onQuit: true } as const
+  const upToDate = () => ({ type: 'upToDate', checkedAt: Date.now() }) as const
+  const download = async () => {
     for (const percent of [0, 1, 50, 100]) await tell({ type: 'downloading', version, percent })
-    await tell({ type: 'ready', version, onQuit: true })
-    await tell({ type: 'ready', version, onQuit: true })
+  }
+  /** The app, where the test says what Rust answers. */
+  async function quiet() {
+    await start({ checkForUpdate: async () => {} })
+    expect(said().textContent).toBe('')
+    return listen()
+  }
+  const byHand = async () => {
+    useUpdates().check()
+    await settle()
+  }
+
+  it('says all of a check by hand, each change once, and not each step of a download', async () => {
+    const heard = await quiet()
+    await byHand()
+    await tell({ type: 'checking' })
+    await tell(upToDate())
+    await byHand()
+    await tell({ type: 'checking' })
+    await tell({ type: 'noAnswer' })
+    await byHand()
+    await tell({ type: 'checking' })
+    await download()
+    await tell(ready)
+    await tell({ ...ready })
     expect(heard).toEqual([
       'Checking for updates',
+      UP_TO_DATE,
+      'Checking for updates',
+      NO_ANSWER,
+      'Checking for updates',
       'Downloading version 0.2.0',
-      'Version 0.2.0 is ready. It is installed when you restart Sortwren, or the next time you quit. Afterwards, an older version may not be able to open your mail.',
+      READY,
     ])
+  })
+
+  it('says that a download failed which began by hand', async () => {
+    const heard = await quiet()
+    await byHand()
+    await tell({ type: 'checking' })
+    await download()
+    await tell({ type: 'noAnswer' })
+    expect(heard.slice(1)).toEqual(['Downloading version 0.2.0', NO_ANSWER])
+  })
+
+  it('says nothing of an automatic check that finds nothing', async () => {
+    const heard = await quiet()
+    for (const result of [upToDate(), { type: 'noAnswer' } as const]) {
+      await tell({ type: 'checking' })
+      await tell(result)
+    }
+    expect(heard).toEqual([])
+    // Also after one by hand.
+    await byHand()
+    await tell({ type: 'checking' })
+    await tell(upToDate())
+    expect(heard).toHaveLength(2)
+    await tell({ type: 'checking' })
+    await tell({ type: 'noAnswer' })
+    expect(heard).toHaveLength(2)
+  })
+
+  it('says once what an automatic check found', async () => {
+    const heard = await quiet()
+    const found = { type: 'available', version, offer: 'rights' } as const
+    for (let check = 0; check < 2; check++) {
+      await tell({ type: 'checking' })
+      await tell({ ...found })
+    }
+    expect(heard).toEqual([expect.stringContaining('Version 0.2.0 is available')])
+    await tell({ type: 'checking' })
+    await download()
+    await tell(ready)
+    expect(heard.slice(1)).toEqual([READY])
+  })
+
+  it('says the rest of an automatic check that the user asks for too', async () => {
+    const heard = await quiet()
+    await tell({ type: 'checking' })
+    await byHand()
+    await tell(upToDate())
+    expect(heard).toEqual(['Checking for updates', UP_TO_DATE])
   })
 
   it.each<[string, () => Promise<unknown> | void]>([

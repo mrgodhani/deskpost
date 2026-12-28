@@ -1,13 +1,18 @@
 import { defineStore } from 'pinia'
-import { computed, nextTick, onScopeDispose, shallowRef } from 'vue'
+import { computed, nextTick, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { useBackend } from '@/lib/api'
 import { restoreFocus } from '@/lib/focus'
 import type { UpdateState } from '@/lib/types'
+import { oldAppOf, updateText } from '@/lib/updates'
 import { useCompose } from './compose'
 import { useUi } from './ui'
 
 /** Rust ends a restart 30 seconds after it asked for the draft to be saved. */
 const SAVE_LIMIT = 25_000
+/** The steps of a check. The others say what it found, or what a restart does. */
+const STEPS = ['checking', 'downloading']
+/** Not read out for an automatic check, or it would be heard every 6 hours. */
+const QUIET = [...STEPS, 'upToDate', 'noAnswer']
 
 /** Newer versions of Sortwren. All of it works without an open mailbox. */
 export const useUpdates = defineStore('updates', () => {
@@ -18,6 +23,22 @@ export const useUpdates = defineStore('updates', () => {
   const shown = computed(() => !!state.value && state.value.place !== 'none')
   /** A store does this itself. */
   const canCheck = computed(() => ['mac', 'deb'].includes(state.value?.place ?? ''))
+  /** The user asked for the check that runs. It counts until its result is there. */
+  const byHand = ref(false)
+  /** What a screen reader reads out: each change. What is known at the start is none. */
+  const news = ref('')
+  watch(
+    [
+      () => state.value && [updateText(state.value), oldAppOf(state.value)].join(' ').trim(),
+      // Also when the user asks while an automatic check is running.
+      () => byHand.value && state.value?.status.type === 'checking',
+    ],
+    ([now], [before]) => {
+      const type = state.value!.status.type
+      if (now && before && (byHand.value || !QUIET.includes(type))) news.value = now
+      if (!STEPS.includes(type)) byHand.value = false
+    },
+  )
   let restarting = false
   let stops: (() => void)[] = []
   onScopeDispose(() => stops.forEach((stop) => stop()))
@@ -44,7 +65,10 @@ export const useUpdates = defineStore('updates', () => {
     }
   }
 
-  const check = () => void useBackend().checkForUpdate().catch(ui.reportError)
+  function check() {
+    byHand.value = true
+    useBackend().checkForUpdate().catch(ui.reportError)
+  }
   const openPage = () => void useBackend().openUpdatePage().catch(ui.reportError)
   const cancelRestart = () => void useBackend().cancelRestart().catch(ui.reportError)
 
@@ -101,5 +125,5 @@ export const useUpdates = defineStore('updates', () => {
     }
   }
 
-  return { state, shown, canCheck, listen, check, openPage, restart, cancelRestart }
+  return { state, news, shown, canCheck, listen, check, openPage, restart, cancelRestart }
 })
