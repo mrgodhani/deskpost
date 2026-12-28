@@ -29,6 +29,7 @@ import { createKeyReader, isMac, type CommandId } from './lib/commands'
 import { restoreFocus } from './lib/focus'
 import { readMailto } from './lib/format'
 import type { AppError } from './lib/types'
+import { oldAppOf, updateText } from './lib/updates'
 import { useActions } from './stores/actions'
 import { useAi } from './stores/ai'
 import { useCompose } from './stores/compose'
@@ -68,6 +69,15 @@ const covered = computed(() => single.value && reading.value)
 /** There the keys move through the list and select, as nothing can be opened beside it. */
 const picking = computed(() => single.value && actions.bulk)
 let stops: (() => void)[] = []
+
+/** Each change of the updates, for a screen reader. What is known at the start is no change. */
+const news = ref('')
+watch(
+  () => updates.state && [updateText(updates.state), oldAppOf(updates.state)].join(' ').trim(),
+  (now, before) => {
+    if (now && before) news.value = now
+  },
+)
 
 const linkHost = computed(() => {
   try {
@@ -331,5 +341,7 @@ onBeforeUnmount(() => {
     </template>
     <Toasts />
     <Tooltip />
+    <!-- Always here, so that it also works in Settings, without the sidebar and without the mail. -->
+    <p class="sr-only" role="status">{{ news }}</p>
   </div>
 </template>

@@ -451,6 +451,8 @@ One tooltip serves the main window: 28px tall, 6px corners, 13px text at weight 
 
 Desk Grey with 30px items: a 16px icon or a category dot, the name, and a count in third ink. Hover uses `hover`. The current item uses `active`, full ink and weight 500. Group headings are 13px at weight 500 in third ink, in sentence case. The New message button sits under the account switcher and is the only violet control in the column.
 
+**An update** gets one line at the foot, above the time of the last check, only while there is something to do about it: it is ready, it can be downloaded, or the restart waits for a message. 13px, the words in second ink and one text button in full ink, underlined and at weight 500. It is not violet, because New message is. The button goes below the words when the column is narrow. Nothing opens and the focus does not move. Every change is read out from one place in the window, also in Settings and while the sidebar is closed, but not each step of a download.
+
 ### Column lines
 
 The hairline to the right of the sidebar and of the list is also the handle that resizes it. It looks like any other hairline until it is used. The area that takes the pointer is 8px wide, centred on the line.
