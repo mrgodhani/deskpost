@@ -41,7 +41,7 @@ Every task: tests first where there is logic, `pnpm lint` and `pnpm typecheck` p
   - `beforeBuildCommand` runs `pnpm licences` first. `pnpm build`, `dev`, `test` and `typecheck` work without a list.
   - Check: cases in `tests/build.test.ts`, and a run with Tauri's variables and no list.
 - [ ] **7. About as its own component**
-  - The sentence from A1 and Sortwren's own licence. Loaded when opened, so the start script does not grow.
+  - The sentence from A1, Sortwren's own licence, and a link to the source code that opens in the browser. Loaded when opened, so the start script does not grow.
   - Check: tests in `tests/settings.test.ts`. Start script at most 293,845 bytes.
 - [ ] **8. The list in the app**
   - Search by name, opening a text, going back with focus where it was. Plain text only (A4). A failed load and a development build are said plainly (A6).
@@ -67,10 +67,9 @@ Every task: tests first where there is logic, `pnpm lint` and `pnpm typecheck` p
 ## Phase 4: finish
 
 - [ ] **11. Documents**
-  - `docs/release.md`: what is built, why three packages are gone, the free signing by the Store, version 1.0.0, what to do when the check stops, what to look at when Tauri or Rust is updated. The Store section covers only the MSIX.
+  - `docs/release.md`: what is built, why three packages are gone, the free signing by the Store, version 1.0.0, making the repository public just before the first stable release, what to do when the check stops, what to look at when Tauri or Rust is updated. The Store section covers only the MSIX.
   - `docs/architecture.md`: where the list comes from. `CLAUDE.md`: `pnpm licences` and the layout. README, `PRODUCT.md` and `docs/privacy.md` where they name packages.
 - [ ] **12. Final check**
   - All commands from the spec, and each success criterion with its evidence.
-  - Your answer on the logo.
   - Review of the whole branch, and a search for mentions of the spec or task files.
   - Then I ask you before opening a pull request. You merge.

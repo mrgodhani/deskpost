@@ -76,18 +76,20 @@ Checkpoints: after task 5 (the real list is complete), task 8 (the app) and task
 | Windows and macOS packages cannot be built here | CI on the pull request compiles both, and the release workflow is checked by reading it (criterion 10). CI already packs a test MSIX. The owner tests the real one on Windows 11 |
 | Sites with licence texts are blocked in this environment | `learn.microsoft.com` was, in one session. If a text cannot be fetched from an official place, I stop and ask, and never write it from memory |
 
-## Questions for the owner
+## Answered
 
-None of these holds up the start.
+- **Logo.** Its letters are Inter, checked against the font. The notice for Inter covers them.
+- **Source code.** The repository becomes public with the first stable release, so About links to it.
 
-1. **Logo.** Were the letters in the logo drawn from the font Inter? If so, the notice for Inter covers them. If from another font, that needs its own check. Needed before task 12.
-2. **Source code.** Will the repository be public before the first release? If not, About has no link to it. Assumed: no link.
-3. **Microsoft's runtime.** If its terms ask for a notice, or cannot be read from here, task 4 comes back with what was found.
+## Still open, not blocking
+
+- **Microsoft's runtime.** If its terms ask for a notice, or cannot be read from here, task 4 comes back with what was found.
 
 ## For the owner, outside this work
 
 - Open the free Microsoft developer account at <https://storedeveloper.microsoft.com> and reserve the name.
 - Set the publisher name and the three `MSIX_` variables.
 - Test the MSIX on a real Windows 11 machine before 1.0.0.
+- Before making the repository public, decide what to do with branches and history that were written as private, this branch included.
 
 The Snap for Linux is the next piece of work, with a spec of its own.

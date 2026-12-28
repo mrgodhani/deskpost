@@ -79,7 +79,7 @@ What this means:
 
 ### A. In the app
 
-- **A1.** About says: "Sortwren is free and open-source software under the MIT licence. Copyright (c) 2026 Meet Godhani." Sortwren's own licence can be read there.
+- **A1.** About says: "Sortwren is free and open-source software under the MIT licence. Copyright (c) 2026 Meet Godhani." Sortwren's own licence can be read there, and a link opens the source code at <https://github.com/mrgodhani/sortwren> in the browser.
 - **A2.** About has a button "Licences of other software". It opens a list that can be searched by name. Opening an entry shows its text.
 - **A3.** It works without a connection, by keyboard and with a screen reader, in light and dark, and at 900 by 600.
 - **A4.** Texts are shown as plain text. Nothing in them is turned into a link or into HTML.
@@ -218,6 +218,9 @@ Messages say what to do: "`example 1.2.0` has no licence text. Copy it from its 
 
 ## Not settled here
 
-- **The repository is private.** About cannot link to the source code until it is public. The link is added now only if the owner makes it public before the release.
 - **Microsoft's runtime library,** which is linked into the Windows app. Its licence text could not be fetched, so whether it asks for a notice is unchecked. This is looked at again during the work.
-- **The app's own logo.** If its letters were drawn from the font Inter, the notice for Inter covers them. Only the owner knows how it was made.
+
+## Settled since
+
+- **The repository becomes public with the first stable release** (owner, 28 December 2026). So About links to it. In a build from before that, the link leads to a page that GitHub says does not exist. `docs/release.md` gets the step: make the repository public just before publishing the release.
+- **The logo's letters are Inter.** Compared on 28 December 2026: every point of the outlines matches Inter at weight 650 and 46 px, within 0.011 units of a 64-unit-high logo. The notice for Inter covers them.
