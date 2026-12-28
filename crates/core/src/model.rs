@@ -799,6 +799,7 @@ pub enum UpdateStatus {
         version: String,
         /// True in the run in which it failed: `update_restart` tries again. False
         /// when the next start found it: `update_check` has to download it again.
+        /// Also false with `old_app`: then nothing is tried again.
         ready: bool,
         /// The folder with the old app, if it could not be put back in its place.
         old_app: Option<String>,

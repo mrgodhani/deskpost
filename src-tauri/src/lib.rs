@@ -174,10 +174,7 @@ fn updates(app: &App) -> Result<Arc<Updates>, &'static str> {
         version,
         releases,
         #[cfg(target_os = "macos")]
-        updates::install::Plugin {
-            app: app.handle().clone(),
-            program: updates::program(),
-        },
+        updates::install::Plugin::new(app.handle().clone(), updates::program()),
         emit,
     )))
 }

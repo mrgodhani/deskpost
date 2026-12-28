@@ -72,7 +72,7 @@ fn plugin(program: PathBuf, key: &str) -> Plugin<MockRuntime> {
     let app = mock_builder().build(context).unwrap().handle().clone();
     app.plugin(tauri_plugin_updater::Builder::new().build())
         .unwrap();
-    Plugin { app, program }
+    Plugin::new(app, program)
 }
 
 struct Mac {
@@ -342,30 +342,70 @@ async fn it_looks_again_right_before_an_install() {
     assert!(lock(&installer.installed).is_empty());
 }
 
+/// By a package manager, for example. It may be newer than the download.
+#[tokio::test]
+async fn an_app_that_was_changed_on_the_disk_is_never_replaced() {
+    let folder = tempfile::tempdir().unwrap();
+    let program = old_app(folder.path());
+    let app = folder.path().join("Sortwren.app");
+    let mac = mac(plugin(program.clone(), KEY), RECORDED, vec![found(SIGNED)]).await;
+    assert_eq!(mac.check().await, ready());
+    // Kept, so that the new file cannot get the same number.
+    fs::rename(&app, folder.path().join("before.app")).unwrap();
+    old_app(folder.path());
+    fs::write(&program, "newer").unwrap();
+    assert!(!mac.updates.install());
+    assert_eq!(fs::read(&program).unwrap(), b"newer");
+    assert_eq!(mac.updates.state().status, available(UpdateOffer::Location));
+
+    let gone = Plugin::new(mock_app().handle().clone(), program);
+    assert_eq!(gone.obstacle(), None);
+    fs::remove_dir_all(&app).unwrap();
+    assert_eq!(gone.obstacle(), Some(UpdateOffer::Location));
+    let unknown = Plugin::new(mock_app().handle().clone(), folder.path().join("a/b/c/d"));
+    assert_eq!(unknown.obstacle(), Some(UpdateOffer::Location));
+}
+
 #[tokio::test]
 async fn an_install_that_failed_can_be_tried_again() {
     let installer = StandIn::default();
     let mac = mac(installer.clone(), RECORDED, vec![found(SIGNED)]).await;
     mac.check().await;
-    let not_installed = |old_app: Option<&str>| UpdateStatus::NotInstalled {
+    *lock(&installer.failure) = Some(Error::BinaryNotFoundInArchive);
+    assert!(!mac.updates.install());
+    let failed = UpdateStatus::NotInstalled {
         version: "99.0.0".into(),
         ready: true,
-        old_app: old_app.map(Into::into),
+        old_app: None,
     };
-    for (error, old_app) in [
-        (Error::BinaryNotFoundInArchive, None),
-        (Error::PreviousAppNotRestored("/old".into()), Some("/old")),
-    ] {
-        *lock(&installer.failure) = Some(error);
-        assert!(!mac.updates.install());
-        assert_eq!(mac.updates.state().status, not_installed(old_app));
-    }
+    assert_eq!(mac.updates.state().status, failed);
     assert!(mac.updates.install());
     assert_eq!(*lock(&installer.installed), ["99.0.0"]);
     let installing = UpdateStatus::Installing {
         version: "99.0.0".into(),
     };
     assert_eq!(mac.updates.state().status, installing);
+}
+
+/// A second try would find no app in its place, and forget where the old one is.
+#[tokio::test]
+async fn nothing_is_tried_again_once_the_old_app_is_elsewhere() {
+    let installer = StandIn::default();
+    let mac = mac(installer.clone(), RECORDED, vec![found(SIGNED)]).await;
+    mac.check().await;
+    *lock(&installer.failure) = Some(Error::PreviousAppNotRestored("/old".into()));
+    assert!(!mac.updates.install());
+    let elsewhere = UpdateStatus::NotInstalled {
+        version: "99.0.0".into(),
+        ready: false,
+        old_app: Some("/old".into()),
+    };
+    assert_eq!(mac.updates.state().status, elsewhere);
+    *lock(&installer.obstacle) = Some(UpdateOffer::Rights);
+    assert!(!mac.updates.install());
+    assert_eq!(mac.check().await, elsewhere);
+    assert_eq!(mac.site.paths().len(), 2, "nothing is asked again");
+    assert!(lock(&installer.installed).is_empty());
 }
 
 /// `/Applications` is one: it belongs to root, and administrators may write there.
@@ -376,41 +416,79 @@ fn a_folder_of_someone_else_is_fine_if_it_can_be_written_to() {
     let own = tempfile::Builder::new().suffix(".app").tempdir_in(folder);
     let own = own.unwrap();
     let program = own.path().join("Contents/MacOS/sortwren");
+    fs::create_dir_all(program.parent().unwrap()).unwrap();
+    fs::write(&program, "old").unwrap();
     let app = mock_app().handle().clone();
-    assert_eq!(Plugin { app, program }.obstacle(), None);
+    assert_eq!(Plugin::new(app, program).obstacle(), None);
 }
 
 /// Undone at the end, or the folder could not be deleted.
-struct Locked<'a>(&'a Path);
+struct Locked<'a> {
+    undo: [&'a str; 2],
+    path: &'a Path,
+}
 
 impl<'a> Locked<'a> {
-    fn new(path: &'a Path) -> Self {
-        Self::flags("uchg", path);
-        Self(path)
+    fn new(lock: &[&str], undo: [&'a str; 2], path: &'a Path) -> Self {
+        let locked = Self { undo, path };
+        Self::run(lock, path);
+        locked
     }
 
-    fn flags(flags: &str, path: &Path) {
-        let done = Command::new("chflags").arg(flags).arg(path).status();
-        assert!(done.unwrap().success());
+    fn run(command: &[&str], path: &Path) {
+        let mut run = Command::new(command[0]);
+        assert!(
+            run.args(&command[1..])
+                .arg(path)
+                .status()
+                .unwrap()
+                .success()
+        );
     }
 }
 
 impl Drop for Locked<'_> {
     fn drop(&mut self) {
-        Self::flags("nouchg", self.0);
+        Self::run(&self.undo, self.path);
     }
 }
 
+/// The plugin would ask for a password in each of these cases.
 #[test]
-fn a_locked_folder_or_app_is_not_replaced() {
+fn an_app_that_macos_would_not_let_go_is_not_replaced() {
     let folder = tempfile::tempdir().unwrap();
     let program = old_app(folder.path());
-    let app = mock_app().handle().clone();
-    let plugin = Plugin { app, program };
-    assert_eq!(plugin.obstacle(), None);
-    for path in [folder.path(), &folder.path().join("Sortwren.app")] {
-        let _locked = Locked::new(path);
-        assert_eq!(plugin.obstacle(), Some(UpdateOffer::Rights), "{path:?}");
+    let plugin = Plugin::new(mock_app().handle().clone(), program);
+    let app = folder.path().join("Sortwren.app");
+    let no_list = ["chmod", "-N"];
+    for (lock, undo, path) in [
+        (
+            &["chflags", "uchg"][..],
+            ["chflags", "nouchg"],
+            folder.path(),
+        ),
+        (&["chflags", "uchg"], ["chflags", "nouchg"], &app),
+        // The system calls these writable.
+        (
+            &["chflags", "uappnd"],
+            ["chflags", "nouappnd"],
+            folder.path(),
+        ),
+        (&["chflags", "uappnd"], ["chflags", "nouappnd"], &app),
+        (&["chmod", "+a", "everyone deny delete"], no_list, &app),
+        (
+            &["chmod", "+a", "everyone deny delete_child"],
+            no_list,
+            folder.path(),
+        ),
+    ] {
+        assert_eq!(plugin.obstacle(), None);
+        let _locked = Locked::new(lock, undo, path);
+        assert_eq!(
+            plugin.obstacle(),
+            Some(UpdateOffer::Rights),
+            "{lock:?} {path:?}"
+        );
     }
     assert_eq!(plugin.obstacle(), None);
 }
@@ -441,7 +519,7 @@ fn a_read_only_volume_is_not_written_to() {
         .path()
         .join("volume/Sortwren.app/Contents/MacOS/sortwren");
     let app = mock_app().handle().clone();
-    let obstacle = Plugin { app, program }.obstacle();
+    let obstacle = Plugin::new(app, program).obstacle();
     hdiutil(&["detach", "-force", "volume"]);
     assert_eq!(obstacle, Some(UpdateOffer::Location));
 }

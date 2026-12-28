@@ -150,7 +150,11 @@ impl Updates {
             | UpdateStatus::Ready { .. }
             | UpdateStatus::Waiting { .. }
             | UpdateStatus::Installing { .. }
-            | UpdateStatus::NotInstalled { ready: true, .. } => return,
+            | UpdateStatus::NotInstalled { ready: true, .. }
+            // The user has to put the old app back first.
+            | UpdateStatus::NotInstalled {
+                old_app: Some(_), ..
+            } => return,
             UpdateStatus::Available { offer, .. } => offer == UpdateOffer::Package,
             _ => false,
         };
