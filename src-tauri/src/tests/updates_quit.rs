@@ -566,6 +566,23 @@ async fn a_restart_that_fails_while_the_user_quits_is_one() {
     assert_eq!(says(&mac).as_deref(), Some("99.0.0"));
 }
 
+/// The new version may end before it opens the mail, and the user may put the
+/// old one back.
+#[tokio::test]
+async fn a_restart_that_worked_is_not_called_a_failure_on_quit() {
+    let runs = Runs::new();
+    let middle = Middle::of(runs.start(), true, None).await;
+    drop(middle.go_on);
+    while middle.mac.restarts.load(Ordering::SeqCst) == 0 {
+        sleep(MOMENT / 100).await;
+    }
+    ended(exit(&middle.mac.updates, Some(&middle.app.core))).await;
+    middle.restart.abort();
+    assert_eq!(noted(&runs.start().core).as_deref(), Some("99.0.0"));
+    let (mac, ..) = starts(&runs).await;
+    assert_eq!(says(&mac), None);
+}
+
 /// On the screen that says so, the user may have checked already.
 #[tokio::test]
 async fn a_mailbox_that_opens_late_still_says_that_quitting_failed() {
