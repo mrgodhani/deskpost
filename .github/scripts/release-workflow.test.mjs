@@ -2,11 +2,10 @@
 import assert from 'node:assert/strict'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import { hasFeed } from './check-release.mjs'
 
 const scripts = new URL('./', import.meta.url)
 const workflow = readFileSync(new URL('../workflows/release.yml', import.meta.url), 'utf8')
-
-const hasJob = (name) => workflow.split(/^jobs:$/m)[1].includes(`\n  ${name}:\n`)
 
 /** The lines of one job, without the jobs around it. */
 function job(name) {
@@ -41,7 +40,7 @@ test('windows builds other people’s code, so it stays out of the environment w
 
 test('draft waits for every build, also when a pre-release skips the job feed', () => {
   const needs = /^ {4}needs: \[(.*)\]$/m.exec(job('draft'))?.[1].split(', ')
-  const feed = hasJob('feed') ? ['feed'] : []
+  const feed = hasFeed(workflow) ? ['feed'] : []
   assert.deepEqual(needs.toSorted(), ['linux', 'macos', 'snap', 'windows', ...feed].toSorted())
   assert.match(job('draft'), /^ {4}if: \$\{\{ !failure\(\) && !cancelled\(\) \}\}$/m)
 })
