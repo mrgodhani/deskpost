@@ -164,8 +164,18 @@ test('Tauri runs no command while it packs, and makes no update file of its own'
 })
 
 test('a release never gets the configuration of a rehearsal', () => {
-  // Tauri also takes it as "-c", and from this variable.
-  assert.doesNotMatch(workflow, /--config|TAURI_CONFIG|\btauri\b.*\s-c\b/)
+  // Tauri also takes it as "-c", and from this variable. A command can go on in the next line,
+  // so no command here may have a "-c".
+  const another = /--config|TAURI_CONFIG|\s-c/
+  for (const command of [
+    'pnpm tauri build --config a.json',
+    'pnpm tauri build -c a.json',
+    '>-\n          pnpm tauri build --no-bundle\n          -c a.json',
+    'pnpm tauri build -ca.json',
+  ]) {
+    assert.match(command, another)
+  }
+  assert.doesNotMatch(workflow, another)
 })
 
 test('docs/release.md names each value to set, and builds by hand with the same scripts', () => {

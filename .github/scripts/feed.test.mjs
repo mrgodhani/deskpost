@@ -129,7 +129,7 @@ test('names the version, the oldest macOS and three files, and nothing else', ()
   })
 })
 
-test('the repository has the public half of the test key and never the private one', () => {
+test('the folder with the recorded update has only these four files, with a public key', () => {
   assert.deepEqual(readdirSync(new URL(RECORDED, root)).toSorted(), [
     ARCHIVE,
     SIGNATURE,
@@ -174,6 +174,56 @@ test('takes a signature only for this file, this version and the key in the app'
     made.write(`files/${SIGNATURE}`, signature)
     stops(made, [], message)
   }
+})
+
+/** The same text, with a change inside the Base64 that Tauri puts around it. */
+const inside = (text, change) =>
+  Buffer.from(change(Buffer.from(text, 'base64').toString())).toString('base64')
+/** Faults that Node overlooks when it decodes, and the app does not. */
+const FAULTS = {
+  'a line break at the end': (text) => `${text}\n`,
+  'a space in front': (text) => ` ${text}`,
+  'wrapped lines': (text) => text.replace(/.{76}/g, '$&\n'),
+  'a space in the second line': (text) => inside(text, (lines) => lines.replace('\n', '\n ')),
+  'a space in the last line': (text) => inside(text, (lines) => lines.replace(/\n$/, ' \n')),
+  'a comment that is not UTF-8': (text) =>
+    Buffer.concat([Buffer.from([0xff]), Buffer.from(text, 'base64')]).toString('base64'),
+}
+
+test('refuses a key that the app could not read, even if the program has the same', async (t) => {
+  const mine = signer()
+  for (const [fault, change] of Object.entries(FAULTS)) {
+    await t.test(fault, (t) => {
+      const pubkey = change(mine.pubkey)
+      const made = release(t, tauriConfig({ pubkey }))
+      pack(made, `${pubkey} ${ADDRESS}`, mine)
+      stops(made, [], /has no public key from Tauri/)
+    })
+  }
+})
+
+test('refuses a signature that the app could not read', async (t) => {
+  const made = release(t)
+  const signature = readFileSync(made.file(SIGNATURE), 'utf8').trim()
+  // The script takes away what is around the signature, so the app never gets that.
+  const { 'a line break at the end': end, 'a space in front': front, ...others } = FAULTS
+  for (const [fault, change] of Object.entries(others)) {
+    await t.test(fault, () => {
+      made.write(`files/${SIGNATURE}`, change(signature))
+      stops(made, [], /\.sig is not a signature from Tauri/)
+    })
+  }
+  made.write(`files/${SIGNATURE}`, end(front(signature)))
+  assert.equal(passes(made).platforms['darwin-aarch64'].signature, signature)
+})
+
+test('takes line ends of Windows inside a key and a signature, as the app does', (t) => {
+  const windows = (text) => inside(text, (lines) => lines.replaceAll('\n', '\r\n'))
+  const mine = signer()
+  const pubkey = windows(mine.pubkey)
+  const made = release(t, tauriConfig({ pubkey }))
+  pack(made, `${pubkey} ${ADDRESS}`, { sign: (data) => windows(mine.sign(data)) })
+  passes(made)
 })
 
 test('refuses the recorded archive once a single bit of it has changed', (t) => {
