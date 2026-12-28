@@ -108,7 +108,7 @@ jobs:
           if-no-files-found: error
 
   windows:
-    name: Windows installers
+    name: Windows MSIX for the Store
     needs: check
     runs-on: windows-2025
     timeout-minutes: 90
@@ -117,6 +117,20 @@ jobs:
       run:
         shell: bash
     steps:
+      - name: See whether the Store can take this version
+        id: msix
+        env:
+          MSIX_IDENTITY_NAME: ${{ vars.MSIX_IDENTITY_NAME }}
+          MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
+          MSIX_PUBLISHER_DISPLAY_NAME: ${{ vars.MSIX_PUBLISHER_DISPLAY_NAME }}
+        run: |
+          if [ -z "$MSIX_IDENTITY_NAME$MSIX_PUBLISHER$MSIX_PUBLISHER_DISPLAY_NAME" ]; then
+            echo '::notice title=No Windows package::The Partner Center identity variables are not set. See docs/release.md.'
+          elif [[ "$GITHUB_REF_NAME" == v0.* || "$GITHUB_REF_NAME" == *-* ]]; then
+            echo '::notice title=No Windows package::The Store needs a version of 1.0.0 or later without a prerelease suffix.'
+          else
+            echo 'wanted=true' >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -129,97 +143,29 @@ jobs:
       - name: Pick the Perl that OpenSSL's build needs
         # Git Bash has its own, which lacks modules. This one also brings NASM.
         run: echo 'OPENSSL_SRC_PERL=C:\Strawberry\perl\bin\perl.exe' >> "$GITHUB_ENV"
-      - name: Look for signing secrets
-        id: signing
-        env:
-          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
-          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
-          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
-          SIGNING_ENDPOINT: ${{ secrets.SIGNING_ENDPOINT }}
-          SIGNING_ACCOUNT: ${{ secrets.SIGNING_ACCOUNT }}
-          SIGNING_PROFILE: ${{ secrets.SIGNING_PROFILE }}
-        run: >-
-          .github/scripts/signing-secrets.sh Windows
-          AZURE_CLIENT_ID AZURE_CLIENT_SECRET AZURE_TENANT_ID
-          SIGNING_ENDPOINT SIGNING_ACCOUNT SIGNING_PROFILE
       - name: Build the app
-        run: |
-          mkdir -p out
-          pnpm tauri build --no-bundle
-
-      - name: Pack the MSIX for the Microsoft Store
+        # Also without a package, so that a release never comes from code that Windows cannot build.
+        run: pnpm tauri build --no-bundle
+      - name: Pack the MSIX
+        if: steps.msix.outputs.wanted == 'true'
         env:
           MSIX_IDENTITY_NAME: ${{ vars.MSIX_IDENTITY_NAME }}
           MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
           MSIX_PUBLISHER_DISPLAY_NAME: ${{ vars.MSIX_PUBLISHER_DISPLAY_NAME }}
-        run: |
-          if [ -z "$MSIX_IDENTITY_NAME$MSIX_PUBLISHER$MSIX_PUBLISHER_DISPLAY_NAME" ]; then
-            echo '::notice title=MSIX skipped::The Partner Center identity variables are not set. See docs/release.md.'
-          elif [[ "$GITHUB_REF_NAME" == v0.* || "$GITHUB_REF_NAME" == *-* ]]; then
-            echo '::notice title=MSIX skipped::The Store needs a version of 1.0.0 or later without a prerelease suffix.'
-          else
-            pwsh -NoProfile -File packaging/windows/pack-msix.ps1
-            mv target/release/bundle/msix/*.msix out/
-          fi
-
-      - name: Prepare signing
-        if: steps.signing.outputs.available == 'true'
-        env:
-          SIGNING_ENDPOINT: ${{ secrets.SIGNING_ENDPOINT }}
-          SIGNING_ACCOUNT: ${{ secrets.SIGNING_ACCOUNT }}
-          SIGNING_PROFILE: ${{ secrets.SIGNING_PROFILE }}
-        run: |
-          cargo install artifact-signing-cli --version 0.12.0 --locked
-          jq -n '{bundle: {windows: {signCommand: {
-            cmd: "artifact-signing-cli",
-            args: ["-e", env.SIGNING_ENDPOINT, "-a", env.SIGNING_ACCOUNT, "-c", env.SIGNING_PROFILE, "-d", "Sortwren", "%1"]
-          }}}}' > signing.conf.json
-      - name: Bundle the installers
-        env:
-          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
-          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
-          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
-          SIGNED: ${{ steps.signing.outputs.available }}
-        run: |
-          signing=()
-          suffix='-unsigned'
-          if [ "$SIGNED" = true ]; then
-            signing=(--config signing.conf.json)
-            suffix=''
-          fi
-          name="Sortwren_${GITHUB_REF_NAME#v}_x64"
-
-          pnpm tauri bundle --bundles nsis "${signing[@]}"
-          mv target/release/bundle/nsis/*-setup.exe "out/$name-setup$suffix.exe"
-
-          pnpm tauri bundle --bundles nsis --config src-tauri/tauri.microsoftstore.conf.json "${signing[@]}"
-          mv target/release/bundle/nsis/*-setup.exe "out/$name-store-setup$suffix.exe"
-      - name: Verify the signatures
-        # The Store requires every executable inside the installer to be signed too.
-        if: steps.signing.outputs.available == 'true'
-        shell: pwsh
-        run: |
-          foreach ($installer in Get-ChildItem out/*.exe) {
-            $contents = Join-Path $env:RUNNER_TEMP $installer.BaseName
-            7z x $installer.FullName "-o$contents" -y | Out-Null
-            if ($LASTEXITCODE -ne 0) { throw "Could not open $($installer.Name) to check its contents." }
-            $files = @($installer) + @(Get-ChildItem $contents -Recurse -Include *.exe, *.dll)
-            if ($files.Name -notcontains 'sortwren.exe') { throw "sortwren.exe was not found in $($installer.Name)." }
-            foreach ($file in $files) {
-              $signature = Get-AuthenticodeSignature $file
-              if ($signature.Status -ne 'Valid') { throw "$($file.Name): $($signature.StatusMessage)" }
-            }
-          }
+        run: pwsh -NoProfile -File packaging/windows/pack-msix.ps1
+      # Not named release-*, so it stays out of the draft: Windows installs it
+      # only after the Store has signed it.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.msix.outputs.wanted == 'true'
         with:
-          name: release-windows
-          path: out/*
+          name: store-msix
+          path: target/release/bundle/msix/*.msix
           if-no-files-found: error
 
   linux:
-    name: Linux AppImage and deb
+    name: Linux deb
     needs: check
-    # The oldest runner with WebKitGTK 4.1, so the AppImage runs on older systems.
+    # The oldest runner with WebKitGTK 4.1, so the package runs on older systems.
     runs-on: ubuntu-22.04
     timeout-minutes: 90
     steps:
@@ -229,18 +175,21 @@ jobs:
       - name: Install Linux libraries
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev patchelf xdg-utils
+          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev
       - uses: ./.github/actions/frontend
         with:
           cache: ''
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
           toolchain: ${{ env.RUST_VERSION }}
-      - run: pnpm tauri build --bundles appimage,deb
+      - run: pnpm tauri build --bundles deb
+      - run: packaging/linux/clean-deb.sh target/release/bundle/deb/*.deb
       - name: Collect the packages
         run: |
           mkdir -p out
-          mv target/release/bundle/appimage/*.AppImage target/release/bundle/deb/*.deb out/
+          mv target/release/bundle/deb/*.deb out/
+          # One list for all systems, to read before installing.
+          cp licences/Sortwren-licences.txt out/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-linux
