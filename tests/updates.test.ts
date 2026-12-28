@@ -8,7 +8,7 @@ import type { AppError, UpdateRestart, UpdateState } from '@/lib/types'
 import { useUpdates } from '@/stores/updates'
 import { useSettings } from '@/stores/settings'
 import { useUi } from '@/stores/ui'
-import { click, control, region, settle, start, text } from './helpers'
+import { click, control, press, region, settle, start, text } from './helpers'
 
 const version = '0.2.0'
 
@@ -333,6 +333,122 @@ describe('Updates in About', () => {
     await click('Do not restart')
     expect(cancel).toHaveBeenCalledOnce()
     expect(words()).toContain('Version 0.2.0 is ready.')
+  })
+})
+
+/** Shows what Rust would say next. */
+async function tell(status: UpdateState['status']) {
+  useUpdates().state = { ...useUpdates().state!, status }
+  await settle()
+}
+
+describe('the line in the sidebar', () => {
+  const RESTART = 'Restart to update'
+  const line = () => region('Updates')
+  const narrow = (to: number) => vi.stubGlobal('innerWidth', to)
+  afterEach(() => void vi.unstubAllGlobals())
+
+  it.each<[SampleUpdate, string, string, 'restartToUpdate' | 'openUpdatePage' | 'cancelRestart']>([
+    ['ready', 'Version 0.2.0 is ready', RESTART, 'restartToUpdate'],
+    ['readyAgain', 'Version 0.2.0 is ready', RESTART, 'restartToUpdate'],
+    ['deb', 'Version 0.2.0 is available', 'Download', 'openUpdatePage'],
+    ['rights', 'Version 0.2.0 is available', 'Download', 'openUpdatePage'],
+    ['waiting', 'Sortwren restarts when your message has left', 'Do not restart', 'cancelRestart'],
+  ])('says %s, with its button', async (update, expected, button, call) => {
+    const { api } = await start({}, { update })
+    const called = vi.spyOn(api, call)
+    expect(region('Mailboxes').contains(line())).toBe(true)
+    expect(line().querySelector('span')!.textContent).toBe(expected)
+    expect(buttons(line())).toEqual([button])
+    await click(button, line())
+    expect(called).toHaveBeenCalled()
+  })
+
+  it.each<SampleUpdate>([
+    'unchecked',
+    'checking',
+    'upToDate',
+    'downloading',
+    'installing',
+    'macTooOld',
+    'noAnswer',
+    'notGenuine',
+    'notInstalled',
+    'snapStore',
+    'none',
+  ])('says nothing for %s', async (update) => {
+    await start({}, { update })
+    expect(line).toThrow()
+  })
+
+  it('is in the mailboxes that open over the mail, and stays when it is used there', async () => {
+    narrow(800)
+    await start({ restartToUpdate: () => new Promise(() => {}) }, { update: 'ready' })
+    expect(line).toThrow()
+    await click('Mailboxes')
+    await click(RESTART, line())
+    expect(line()).toBeTruthy()
+  })
+
+  it('leaves the focus alone, and keeps it when its own button changes', async () => {
+    await start()
+    await press('c')
+    const field = document.activeElement
+    await tell({ type: 'ready', version, onQuit: true })
+    expect(document.activeElement).toBe(field)
+    ;(control(RESTART, line()).element as HTMLElement).focus()
+    await tell({ type: 'waiting', version })
+    // Not on the new button, or a second press would undo the first.
+    expect(document.activeElement).toBe(line())
+    await tell({ type: 'installing', version })
+    expect(document.activeElement).toBe(region('Reading pane'))
+  })
+})
+
+describe('reading out what changed', () => {
+  const said = () => [...document.querySelectorAll('.sr-only[role=status]')].at(-1)!
+  /** Everything a screen reader gets to read, in order. */
+  function listen() {
+    const heard: string[] = []
+    const observer = new MutationObserver(() => heard.push(said().textContent!))
+    observer.observe(said(), { childList: true, characterData: true, subtree: true })
+    return heard
+  }
+
+  it('says each change once, and not each step of a download', async () => {
+    await start()
+    expect(said().textContent).toBe('')
+    const heard = listen()
+    await tell({ type: 'checking' })
+    for (const percent of [0, 1, 50, 100]) await tell({ type: 'downloading', version, percent })
+    await tell({ type: 'ready', version, onQuit: true })
+    await tell({ type: 'ready', version, onQuit: true })
+    expect(heard).toEqual([
+      'Checking for updates',
+      'Downloading version 0.2.0',
+      'Version 0.2.0 is ready. It is installed when you restart Sortwren, or the next time you quit. Afterwards, an older version may not be able to open your mail.',
+    ])
+  })
+
+  it.each<[string, () => Promise<unknown> | void]>([
+    ['with the sidebar', () => start()],
+    [
+      'with the sidebar closed',
+      () => {
+        vi.stubGlobal('innerWidth', 600)
+        return start()
+      },
+    ],
+    ['in Settings', () => about()],
+    ['while the mail cannot be opened', () => start({ openMail: () => Promise.reject(newer) })],
+  ])('works %s', async (_, open) => {
+    await open()
+    const region = said()
+    await tell({ type: 'notInstalled', version, ready: false, oldApp: '/private/tmp/Sortwren' })
+    expect(said()).toBe(region)
+    expect(region.textContent).toContain('Version 0.2.0 could not be installed')
+    expect(region.textContent).toContain('/private/tmp/Sortwren')
+    vi.unstubAllGlobals()
   })
 })
 

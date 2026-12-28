@@ -24,6 +24,7 @@ import IconBtn from '../ui/IconBtn.vue'
 import Logo from '../ui/Logo.vue'
 import Menu from '../ui/Menu.vue'
 import MenuItem from '../ui/MenuItem.vue'
+import UpdateLine from './UpdateLine.vue'
 
 const mail = useMail()
 const compose = useCompose()
@@ -199,25 +200,28 @@ const row =
       </ul>
     </div>
 
-    <div class="flex items-center gap-1 border-t border-line px-3 py-2">
-      <button
-        v-if="problem"
-        type="button"
-        class="min-w-0 flex-1 truncate rounded px-1.5 py-1 text-left text-sm font-medium text-danger hover:bg-danger-soft"
-        :data-tip="problem.message ?? undefined"
-        @click="ui.openSettings('accounts')"
-      >
-        {{ status }}
-      </button>
-      <span v-else class="min-w-0 flex-1 truncate px-1.5 text-sm text-ink-3">{{ status }}</span>
-      <IconBtn
-        :icon="RefreshCw"
-        command="sync"
-        :disabled="!mail.accounts.length"
-        :class="syncing && '[&_svg]:animate-spin'"
-        @click="mail.syncNow()"
-      />
-      <IconBtn :icon="Settings" command="settings" @click="ui.openSettings()" />
+    <div class="border-t border-line px-3 py-2">
+      <UpdateLine />
+      <div class="flex items-center gap-1">
+        <button
+          v-if="problem"
+          type="button"
+          class="min-w-0 flex-1 truncate rounded px-1.5 py-1 text-left text-sm font-medium text-danger hover:bg-danger-soft"
+          :data-tip="problem.message ?? undefined"
+          @click="ui.openSettings('accounts')"
+        >
+          {{ status }}
+        </button>
+        <span v-else class="min-w-0 flex-1 truncate px-1.5 text-sm text-ink-3">{{ status }}</span>
+        <IconBtn
+          :icon="RefreshCw"
+          command="sync"
+          :disabled="!mail.accounts.length"
+          :class="syncing && '[&_svg]:animate-spin'"
+          @click="mail.syncNow()"
+        />
+        <IconBtn :icon="Settings" command="settings" @click="ui.openSettings()" />
+      </div>
     </div>
   </nav>
 </template>
