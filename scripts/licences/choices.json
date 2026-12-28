@@ -11,6 +11,10 @@
       "add": ["MIT.txt"],
       "why": "No licence file in the package or its public source, which only name the licence."
     },
+    "cssparser": {
+      "also": ["MPL-2.0"],
+      "why": "An exception to the rule against copyleft: ammonia, the HTML sanitiser, and Tauri need it. Used unchanged, and the list says where its source is."
+    },
     "dispatch2": {
       "version": "0.3.1",
       "add": ["MIT.txt"],
@@ -20,6 +24,10 @@
       "version": "0.8.2",
       "add": ["dlopen2.txt"],
       "why": "The package has no licence file. Its public source has one."
+    },
+    "dtoa-short": {
+      "also": ["MPL-2.0"],
+      "why": "An exception to the rule against copyleft: cssparser needs it. Used unchanged, and the list says where its source is."
     },
     "futures-channel": {
       "version": "0.3.34",
@@ -101,6 +109,10 @@
       ],
       "why": "It only runs while building, but the OpenSSL that it builds is in the app. Its licence file has no copyright line, so the lines come from its source."
     },
+    "option-ext": {
+      "also": ["MPL-2.0"],
+      "why": "An exception to the rule against copyleft: Tauri needs it, through dirs. Used unchanged, and the list says where its source is."
+    },
     "self_cell": {
       "skip": ["LICENSE-GPLv2"],
       "why": "It offers Apache-2.0 or the GPL. The GPL is never chosen."
@@ -123,6 +135,7 @@
     "tao": {
       "version": "0.38.0",
       "licence": "Apache-2.0 AND W3C-20150513",
+      "also": ["W3C-20150513"],
       "add": ["tao-w3c.txt"],
       "why": "The names of keys in src/keyboard.rs are from a W3C document, whose licence asks for its notice."
     },

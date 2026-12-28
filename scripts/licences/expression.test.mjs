@@ -46,9 +46,21 @@ describe('choosing a licence', () => {
     assert.throws(() => choices('GPL-2.0-only'), /GPL-2\.0-only is not on the list/)
     assert.throws(() => choices('MIT AND GPL-3.0-or-later'), /GPL-3\.0-or-later is not on the list/)
   })
+  it('stops at copyleft and at limits on use', () => {
+    for (const id of ['LGPL-2.1-only', 'AGPL-3.0-only', 'MPL-2.0', 'BUSL-1.1', 'CC-BY-NC-4.0']) {
+      assert.throws(() => choices(id), /is not on the list/)
+    }
+  })
   it('stops at a licence that nobody has accepted', () => {
     assert.throws(() => choices('Made-Up-1.0'), /Made-Up-1\.0 is not on the list/)
     assert.throws(() => choices('GPL-3.0-only WITH LLVM-exception'), /is not on the list/)
+  })
+  it('accepts a further licence for one package only', () => {
+    assert.throws(() => choices('MIT AND W3C-20150513'), /W3C-20150513 is not on the list/)
+    assert.deepEqual(best('MIT AND W3C-20150513', { also: ['W3C-20150513'] }), [
+      'MIT',
+      'W3C-20150513',
+    ])
   })
   it('accepts the font licence for fonts only', () => {
     assert.throws(() => choices('OFL-1.1'), /OFL-1\.1 is not on the list/)

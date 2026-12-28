@@ -22,6 +22,7 @@ Sortwren is a Tauri 2 desktop app. Mail stays in an encrypted SQLite file on the
 6. Sorting precedence: the user's own choice, then rules in order, then built-in rules, then AI. Every result stores a reason.
 7. Local changes apply at once and join a queue for the server. Undo cancels queued work, or queues the reverse if it ran or may have run.
 8. TLS is always verified. `Loopback` relaxes the certificate check for localhost bridges only.
+9. Libraries in the app have permissive licences: no copyleft, and no limits on use. `scripts/licences` stops at any other. It also makes the list of licences that About shows. A release build makes the list anew, and the interface build stops without a current one. See `docs/release.md`.
 
 ## The desktop shell
 

@@ -53,7 +53,7 @@ export function entry(item, { copied = () => '' } = {}) {
   const declared = publicDomain ? 'Public domain' : (choice.licence ?? item.licence)
   let picked = { ids: [], wanted: texts, problems: [] }
   try {
-    if (!publicDomain) picked = pick(declared, texts, { font: item.font })
+    if (!publicDomain) picked = pick(declared, texts, { font: item.font, also: choice.also })
   } catch (error) {
     problems.push(`${error.message}. Ask the owner before it is accepted`)
   }
