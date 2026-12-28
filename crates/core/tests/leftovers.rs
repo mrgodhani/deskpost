@@ -101,6 +101,36 @@ fn mail_deleted_for_good_leaves_no_copies() {
     assert_eq!(left, Vec::<usize>::new());
 }
 
+/// So little goes that the index is changed instead of made anew, and it writes its
+/// changes down late.
+#[test]
+fn a_message_deleted_from_a_conversation_that_stays_leaves_no_copies() {
+    let left = after(|store| {
+        let words = |n: u32| {
+            let letter = |n: u32| char::from(b'a' + u8::try_from(n % 26).expect("a letter"));
+            [letter(n * 7), letter(n / 26), letter(n * 3), letter(n)]
+        };
+        let old = IncomingMessage {
+            text: (0..400)
+                .map(|n| String::from_iter(words(n)) + " ")
+                .collect(),
+            folder: "Trash".into(),
+            ..mail(1_001, "anna@client.example", "Plan")
+        };
+        let answer = IncomingMessage {
+            references: vec!["<m1001@mail.example>".into()],
+            ..mail(1_002, "anna@client.example", "Plan")
+        };
+        let id = ingest(store, vec![old, answer])[0];
+        assert_eq!(summary(store, id).message_count, 2);
+        store
+            .apply(&[id], &ThreadAction::DeleteForever, NOW)
+            .expect("deletes");
+        assert_eq!(summary(store, id).message_count, 1);
+    });
+    assert_eq!(left, Vec::<usize>::new());
+}
+
 #[test]
 fn a_removed_account_leaves_no_copies() {
     let left = after(|store| store.remove_account("a").expect("removes"));

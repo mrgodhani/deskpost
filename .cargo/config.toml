@@ -3,4 +3,5 @@
 # processor's instructions for AES. This makes it stop instead.
 OPENSSL_RUST_USE_NASM = "1"
 # Lets the store clear what SQLite leaves of deleted mail (`wipe.rs`).
-LIBSQLITE3_FLAGS = "SQLITE_ENABLE_DBPAGE_VTAB"
+# Without it, deleting mail fails, so a value from outside does not take its place.
+LIBSQLITE3_FLAGS = { value = "SQLITE_ENABLE_DBPAGE_VTAB", force = true }
