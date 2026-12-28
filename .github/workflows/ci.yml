@@ -152,6 +152,10 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       # The same as `pnpm check:speed`, without setting up Node.
       - run: cargo test --release --locked -p sortwren-core --test performance -- --nocapture
+        env:
+          # In memory. GitHub's disks are shared, and waiting for one took from 40 to
+          # 200 ms with the same code.
+          TMPDIR: /dev/shm
 
   audit:
     name: Dependency audit
