@@ -162,3 +162,16 @@ test('Tauri runs no command while it packs, and makes no update file of its own'
     assert.doesNotMatch(config, /before-?bundle-?command|create-?updater-?artifacts/i, file)
   }
 })
+
+test('docs/release.md names each value to set, and builds by hand with the same scripts', () => {
+  const docs = read('docs/release.md')
+  for (const name of [...SECRETS, 'APPLE_TEAM_ID']) assert.ok(docs.includes(`\`${name}\``), name)
+
+  const byHand = docs.split(/^### Build by hand$/m)[1].split(/^\*\*Windows\*\*/m)[0]
+  const commands = (text) => text.match(/(?:pnpm tauri build|node \.github\/scripts\/macos-).*$/gm)
+  const certificate = 'node .github/scripts/macos-certificate.mjs'
+  assert.deepEqual(
+    commands(byHand),
+    commands(job('macos-build') + job('macos')).filter((command) => command !== certificate),
+  )
+})
