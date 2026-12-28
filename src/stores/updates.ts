@@ -27,9 +27,12 @@ export const useUpdates = defineStore('updates', () => {
   const byHand = ref(false)
   /** What a screen reader reads out: each change. What is known at the start is none. */
   const news = ref('')
-  /** A message on screen says so, which is read out itself. */
-  const saidElsewhere = ({ status, failedOnQuit }: UpdateState) =>
-    !!failedOnQuit && status.type === 'notInstalled' && !status.ready && !status.oldApp
+  /**
+   * Rust finds this at each start until the version runs. A new failure has a message on screen,
+   * which is read out itself, and the user knows the others.
+   */
+  const fromEarlierRun = ({ status }: UpdateState) =>
+    status.type === 'notInstalled' && !status.ready && !status.oldApp
   watch(
     [
       () => state.value && [updateText(state.value), oldAppOf(state.value)].join(' ').trim(),
@@ -39,7 +42,7 @@ export const useUpdates = defineStore('updates', () => {
     ([now], [before]) => {
       const type = state.value!.status.type
       const heard = byHand.value || !QUIET.includes(type)
-      if (now && before && heard && !saidElsewhere(state.value!)) news.value = now
+      if (now && before && heard && !fromEarlierRun(state.value!)) news.value = now
       if (!STEPS.includes(type)) byHand.value = false
     },
   )
