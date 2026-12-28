@@ -21,17 +21,31 @@ usr/bin/sortwren
 usr/share/doc/sortwren/copyright'
 # Not password-manager-service: it opens the passwords of every app. Not home or
 # removable-media: the desktop's file window gives access to what a person picks.
-allowed='confinement: strict
-plug: desktop
-plug: desktop-legacy
-plug: gnome-46-2404 content
-plug: gpu-2404 content
-plug: gsettings
-plug: network
-plug: opengl
-plug: wayland
-plug: x11
-slot: single-instance dbus'
+allowed='apps: sortwren: command: usr/bin/sortwren
+apps: sortwren: command-chain: - bin/start.sh
+apps: sortwren: plugs: - desktop
+apps: sortwren: plugs: - desktop-legacy
+apps: sortwren: plugs: - gsettings
+apps: sortwren: plugs: - network
+apps: sortwren: plugs: - opengl
+apps: sortwren: plugs: - wayland
+apps: sortwren: plugs: - x11
+apps: sortwren: slots: - single-instance
+architectures: - amd64
+base: core24
+confinement: strict
+layout: /usr/lib/x86_64-linux-gnu/webkit2gtk-4.1: bind: $SNAP/gnome-platform/usr/lib/x86_64-linux-gnu/webkit2gtk-4.1
+layout: /usr/share/drirc.d: symlink: $SNAP/gpu-2404/drirc.d
+layout: /usr/share/libdrm: bind: $SNAP/gpu-2404/libdrm
+plugs: gnome-46-2404: default-provider: gnome-46-2404
+plugs: gnome-46-2404: interface: content
+plugs: gnome-46-2404: target: $SNAP/gnome-platform
+plugs: gpu-2404: default-provider: mesa-2404
+plugs: gpu-2404: interface: content
+plugs: gpu-2404: target: $SNAP/gpu-2404
+slots: single-instance: bus: session
+slots: single-instance: interface: dbus
+slots: single-instance: name: app.sortwren.desktop.SingleInstance'
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -40,22 +54,21 @@ found=$(cd "$work/root" && find . ! -type d -printf '%P\n' | LC_ALL=C sort)
 [ "$found" = "$files" ] || stop "$1 does not have the files that were reviewed: $(diff <(echo "$files") <(echo "$found") | grep '^[<>]' | tr '\n' ' ')"
 
 permissions=$(python3 -I - "$work/root/meta/snap.yaml" << 'PY'
-import sys, yaml
+import json, sys, yaml
 snap = yaml.safe_load(open(sys.argv[1]))
-lines = {f"confinement: {snap.get('confinement')}"}
-for kind in ('plug', 'slot'):
-    for name, value in (snap.get(kind + 's') or {}).items():
-        lines.add(f"{kind}: {name} {(value or {}).get('interface', name) if isinstance(value, dict) else value or name}")
-    declared = snap.get(kind + 's') or {}
-    for app in snap['apps'].values():
-        lines.update(f'{kind}: {name}' for name in app.get(kind + 's', []) if name not in declared)
-for key in ('hooks', 'system-usernames'):
-    if key in snap:
-        lines.add(key)
-for app in snap['apps'].values():
-    if 'daemon' in app:
-        lines.add('daemon')
-print('\n'.join(sorted(lines)))
+# These say what the snap is, not what it may do.
+for name in ('name', 'version', 'title', 'summary', 'description', 'license', 'grade'):
+    snap.pop(name, None)
+def lines(value, path):
+    if isinstance(value, dict) and value:
+        for key in sorted(value):
+            yield from lines(value[key], f'{path}{key}: ')
+    elif isinstance(value, list):
+        for one in value:
+            yield f'{path}- {one}'
+    else:
+        yield f'{path}{json.dumps(value) if value is None else value}'
+print('\n'.join(lines(snap, '')))
 PY
 )
 [ "$permissions" = "$allowed" ] || stop "$1 does not have the permissions that were reviewed: $(diff <(echo "$allowed") <(echo "$permissions") | grep '^[<>]' | tr '\n' ' ')"
