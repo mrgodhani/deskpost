@@ -10,6 +10,7 @@ use tauri::utils::config::BundleType;
 
 #[cfg(target_os = "macos")]
 use super::updates_install::StandIn;
+use crate::first_run;
 use crate::state::lock;
 use crate::updates::{Event, Updates, place, releases};
 
@@ -201,6 +202,28 @@ fn the_window_hears_each_change() {
     };
     assert_eq!(told.status, UpdateStatus::Checking);
     assert_eq!(*told, updates.state());
+}
+
+/// "Check for Updates…" in the Mac menu. The window opens About and checks.
+#[cfg(target_os = "macos")]
+#[test]
+fn the_menu_asks_the_window() {
+    let (updates, events) = updates(UpdatePlace::Mac);
+    updates.asked();
+    assert!(matches!(lock(&events)[..], [Event::Asked]));
+    assert_eq!(updates.state().status, UpdateStatus::Unchecked);
+}
+
+/// The item is off then, but not when the mail cannot be opened.
+#[test]
+fn the_first_run_is_an_open_mailbox_without_an_account() {
+    let core = super::app().core;
+    assert!(!first_run(None));
+    assert!(!first_run(Some(&core)));
+    core.store.remove_account("a").unwrap();
+    assert!(first_run(Some(&core)));
+    core.close().unwrap();
+    assert!(!first_run(Some(&core)));
 }
 
 /// `src/lib/types.ts` says the same.

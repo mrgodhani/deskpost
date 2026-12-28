@@ -23,8 +23,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sortwren_core::model::AppError;
+use tauri::menu::MenuItem;
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
-use tauri::{App, AppHandle, LogicalSize, Manager, RunEvent, Url, WebviewWindowBuilder};
+use tauri::{App, AppHandle, LogicalSize, Manager, RunEvent, Url, WebviewWindowBuilder, Wry};
 use tauri_plugin_notification::NotificationExt;
 
 use crate::commands::{open, tell};
@@ -181,23 +182,27 @@ fn updates(app: &App) -> Result<Arc<Updates>, &'static str> {
 pub(crate) async fn open_mail(app: &AppHandle) -> Result<(), AppError> {
     let handle = app.clone();
     let emit = move |event| on_event(&handle, event);
-    begin(app, app.state::<Mailbox>().open(emit).await?)
+    begin(app, app.state::<Mailbox>().open(emit).await)
 }
 
 /// For mail that is lost to this computer. The user has agreed to it.
 pub(crate) async fn start_over(app: &AppHandle) -> Result<(), AppError> {
     let handle = app.clone();
     let emit = move |event| on_event(&handle, event);
-    begin(app, app.state::<Mailbox>().start_over(emit).await?)
+    begin(app, app.state::<Mailbox>().start_over(emit).await)
 }
 
 /// Asked for again by a window that was loaded again. Then only what is new is
 /// started.
-fn begin(app: &AppHandle, core: Arc<Core>) -> Result<(), AppError> {
-    app.manage(core.clone());
-    core.start()?;
-    app.state::<Arc<Updates>>().mail_opened(&core);
-    Ok(())
+fn begin(app: &AppHandle, opened: Result<Arc<Core>, AppError>) -> Result<(), AppError> {
+    let begun = opened.and_then(|core| {
+        app.manage(core.clone());
+        core.start()?;
+        app.state::<Arc<Updates>>().mail_opened(&core);
+        Ok(())
+    });
+    allow_asking(app);
+    begun
 }
 
 /// The mailbox, once it is open.
@@ -323,16 +328,41 @@ async fn send_last(core: &Arc<Core>, updates: &Updates) {
     }
 }
 
+/// Switches "Check for Updates…" on, the one menu item that changes. Only the
+/// first run has no place that shows an update. Other systems have no menu.
+pub(crate) fn allow_asking(app: &AppHandle) {
+    if let Some(item) = app.try_state::<MenuItem<Wry>>()
+        && let Err(error) = item.set_enabled(!first_run(core(app).as_deref()))
+    {
+        eprintln!("Could not change the menu: {error}");
+    }
+}
+
+/// Not when the mail cannot be opened. An update may help then.
+fn first_run(core: Option<&Core>) -> bool {
+    let accounts = core.map(|core| core.store.accounts());
+    matches!(accounts, Some(Ok(accounts)) if accounts.is_empty())
+}
+
 /// The standard Mac menu, with a Quit that waits for the last message. The
 /// built-in one ends the app at once.
 #[cfg(target_os = "macos")]
 fn menu(app: &App) -> tauri::Result<()> {
     use tauri::menu::{AboutMetadata, MenuBuilder, MenuItemBuilder, SubmenuBuilder};
+    let ask_item = MenuItemBuilder::with_id("updates", "Check for Updates…")
+        // Until it is known whether this is the first run.
+        .enabled(false)
+        .build(app)?;
     let quit_item = MenuItemBuilder::with_id("quit", "Quit Sortwren")
         .accelerator("Cmd+Q")
         .build(app)?;
-    let name = SubmenuBuilder::new(app, "Sortwren")
-        .about(Some(AboutMetadata::default()))
+    let mut name = SubmenuBuilder::new(app, "Sortwren").about(Some(AboutMetadata::default()));
+    // Not in a build that nobody updates.
+    if app.state::<Arc<Updates>>().state().place.updates_here() {
+        name = name.item(&ask_item);
+        app.manage(ask_item);
+    }
+    let name = name
         .separator()
         .services()
         .separator()
@@ -360,10 +390,10 @@ fn menu(app: &App) -> tauri::Result<()> {
         .items(&[&name, &edit, &window])
         .build()?;
     app.set_menu(menu)?;
-    app.on_menu_event(|app, event| {
-        if event.id() == "quit" {
-            quit(app);
-        }
+    app.on_menu_event(|app, event| match event.id().as_ref() {
+        "quit" => quit(app),
+        "updates" => app.state::<Arc<Updates>>().asked(),
+        _ => {}
     });
     Ok(())
 }

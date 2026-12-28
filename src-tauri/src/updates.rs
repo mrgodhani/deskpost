@@ -10,15 +10,21 @@ pub(crate) mod request;
 pub(crate) mod restart;
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
-
 #[cfg(not(windows))]
-use sortwren_core::model::UpdateOffer;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+#[cfg(not(windows))]
+use std::time::Duration;
+
 use sortwren_core::model::{AppError, UpdatePlace, UpdateRestart, UpdateState, UpdateStatus};
+#[cfg(not(windows))]
+use sortwren_core::model::{Millis, UpdateOffer};
 use tauri::Config;
 use tauri::utils::config::BundleType;
 use tauri::utils::platform::bundle_type;
 
+#[cfg(not(windows))]
+use crate::state::now;
 use crate::state::{Core, lock};
 #[cfg(not(windows))]
 use crate::updates::request::Found;
@@ -27,6 +33,17 @@ use crate::vault::in_snap;
 /// The end of the feed's address. GitHub leads it to the newest stable release.
 const FEED: &str = "/latest/download/latest.json";
 
+/// The first automatic check does not compete with opening the mail.
+#[cfg(not(windows))]
+const FIRST_CHECK: Duration = Duration::from_secs(10);
+/// How often the clock is compared. So a computer that slept is not late, and a
+/// new answer of the user counts soon.
+#[cfg(not(windows))]
+const LOOK: Duration = Duration::from_secs(60);
+/// From one check to the next, also after one by hand or one that failed.
+#[cfg(not(windows))]
+const BETWEEN_CHECKS: Millis = 6 * 60 * 60 * 1000;
+
 /// What happened. `lib.rs` tells the window, and restarts the app.
 #[derive(Debug, Clone)]
 pub enum Event {
@@ -34,7 +51,10 @@ pub enum Event {
     State(UpdateState),
     /// `update-asked`: "Check for Updates…" in the Mac menu. Only the interface
     /// can open About.
-    #[expect(dead_code, reason = "the Mac menu has no such item yet")]
+    #[cfg_attr(
+        not(target_os = "macos"),
+        expect(dead_code, reason = "only a Mac has this menu")
+    )]
     Asked,
     /// The new version is on the disk, and nothing goes out any more.
     #[cfg(target_os = "macos")]
@@ -91,6 +111,12 @@ pub struct Updates {
     /// Held during a check.
     #[cfg(not(windows))]
     checking: tokio::sync::Mutex<()>,
+    /// When the last check began.
+    #[cfg(not(windows))]
+    checked: Mutex<Option<Millis>>,
+    /// The automatic checks have their timer.
+    #[cfg(not(windows))]
+    timer: AtomicBool,
     /// Only for tests, see `request::client`.
     #[cfg(not(windows))]
     pub(crate) local: bool,
@@ -126,6 +152,10 @@ impl Updates {
             releases,
             #[cfg(not(windows))]
             checking: tokio::sync::Mutex::default(),
+            #[cfg(not(windows))]
+            checked: Mutex::default(),
+            #[cfg(not(windows))]
+            timer: AtomicBool::new(false),
             #[cfg(not(windows))]
             local: false,
             #[cfg(target_os = "macos")]
@@ -173,6 +203,7 @@ impl Updates {
             UpdateStatus::Available { offer, .. } => offer == UpdateOffer::Package,
             _ => false,
         };
+        *lock(&self.checked) = Some(now());
         if !keep {
             self.set(UpdateStatus::Checking);
         }
@@ -226,12 +257,45 @@ impl Updates {
     }
 
     /// Called each time the window opens the mail.
-    #[cfg_attr(not(target_os = "macos"), expect(unused_variables))]
-    pub fn mail_opened(&self, core: &Core) {
+    #[cfg_attr(windows, expect(unused_variables))]
+    pub fn mail_opened(self: &Arc<Self>, core: &Arc<Core>) {
         #[cfg(target_os = "macos")]
         if let Err(error) = self.look_back(core) {
             eprintln!("Could not find out how the last update went: {error}");
         }
+        #[cfg(not(windows))]
+        if self.allowed().is_ok() && !self.timer.swap(true, Ordering::SeqCst) {
+            let (updates, core) = (self.clone(), core.clone());
+            tokio::spawn(async move {
+                tokio::time::sleep(FIRST_CHECK).await;
+                loop {
+                    updates.check_if_due(&core, now()).await;
+                    tokio::time::sleep(LOOK).await;
+                }
+            });
+        }
+    }
+
+    /// Asks GitHub only if the user agreed to that. No answer, and settings that
+    /// cannot be read, are a no.
+    #[cfg(not(windows))]
+    pub(crate) async fn check_if_due(self: &Arc<Self>, core: &Core, time: Millis) {
+        let settings = core.store.settings();
+        if !settings.is_ok_and(|settings| settings.automatic_update_checks == Some(true)) {
+            return;
+        }
+        // Also due if the clock was set back since.
+        let recent = lock(&self.checked)
+            .is_some_and(|checked| (checked..checked + BETWEEN_CHECKS).contains(&time));
+        if !recent {
+            self.ask().await;
+        }
+    }
+
+    /// "Check for Updates…" in the Mac menu.
+    #[cfg(target_os = "macos")]
+    pub fn asked(&self) {
+        (self.emit)(Event::Asked);
     }
 
     /// True from the moment when a restart cannot be ended any more. Stays true
