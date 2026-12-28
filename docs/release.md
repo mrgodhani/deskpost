@@ -111,12 +111,12 @@ A tag such as `v1.2.0` is a stable release. A tag with a suffix, such as `v1.2.0
    ```
 
 2. Rewrite each `[draft]` line for users, or delete it. HTML, images and `@names` are refused. Commit on `release/v1.2.0` as `chore(release): 1.2.0`, and merge its pull request. Merge nothing else before the tag, or it ships without a note.
-3. Update `main`, check, then tag:
+3. Update `main`, check, then tag. This is one command, so a check that fails leaves no tag:
 
    ```sh
-   APPLE_TEAM_ID=$(gh variable get APPLE_TEAM_ID) node .github/scripts/check-release.mjs v1.2.0
-   git tag v1.2.0
-   git push origin v1.2.0
+   APPLE_TEAM_ID=$(gh variable get APPLE_TEAM_ID) node .github/scripts/check-release.mjs v1.2.0 &&
+     git tag v1.2.0 &&
+     git push origin v1.2.0
    ```
 
 4. Approve the environment `release` when GitHub asks. The run then makes a draft with your notes, which only you can see. If you run the job `draft` again, it replaces what you changed in the draft.
@@ -300,7 +300,7 @@ In steps 11 and 14 above, the snap has no entries in the credential store. They 
 
 Installed copies cannot be recalled, so the fix is always a newer version.
 
-1. **Stop new installs.** On GitHub, edit the release and mark it as a pre-release. <https://github.com/mrgodhani/sortwren/releases/latest> then leads to the release before it. Check that. The first release has none before it, so the address probably answers "not found". Do not go on in the stores. If they have the version already, submit the previous package again in Partner Center, or make the product unavailable. For the snap, see "Snap Store". None of this changes what people already have.
+1. **Stop new installs.** On GitHub, edit the release and mark it as a pre-release. <https://github.com/mrgodhani/sortwren/releases/latest> then leads to the release before it. Check that. The first release has none before it: the address then leads to the list of releases, where people can still download the bad one. In that case delete the release, or put a warning at the top of its notes until the fix is out. Its version number stays used either way. Do not go on in the stores. If they have the version already, submit the previous package again in Partner Center, or make the product unavailable. For the snap, see "Snap Store". None of this changes what people already have.
 2. **Do not tell people to reinstall an older version** if the bad release changed the database. An older app may not open a newer one. Check the number of `MIGRATIONS` in both versions first. A build from before the database was encrypted cannot open it at all.
 3. **Release a fix.** Revert the change on `main` and make a release with a higher version. The Store only updates to a higher version. Never move a tag or use its number again.
 4. **Do not tell people to delete Sortwren's entries** from their credential store. One of them is the key to their mail, and nobody can restore it.
