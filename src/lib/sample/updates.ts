@@ -19,9 +19,10 @@ const STATES = {
   readyAgain: { type: 'ready', version, onQuit: false },
   waiting: { type: 'waiting', version },
   installing: { type: 'installing', version },
-  /** The only one that a `.deb` has. The next three are on a Mac. */
+  /** The only one that a `.deb` has. The next four are on a Mac. */
   deb: available('package'),
   location: available('location'),
+  changed: available('changed'),
   rights: available('rights'),
   unsigned: available('unsigned'),
   macTooOld: { type: 'macTooOld', version, needs: '15' },
@@ -113,9 +114,12 @@ export function createUpdates(start: SampleUpdate = 'unchecked', pace: number, m
       const busy = ['checking', 'downloading', 'waiting', 'installing'].includes(status.type)
       const elsewhere = status.type === 'notInstalled' && status.oldApp
       if (busy || elsewhere || isReady() || (place === 'deb' && status.type === 'available')) return
+      const before = status
       set({ type: 'checking' })
       await step()
       if (place === 'deb') set(available('package'))
+      // What stood in the way still does.
+      else if (before.type === 'available') set(before)
       else void download()
     },
     restartToUpdate: async (saved) => {

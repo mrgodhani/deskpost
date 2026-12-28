@@ -684,6 +684,10 @@ async fn an_install_that_breaks_down_is_a_failed_one() {
 async fn it_looks_where_the_app_is_before_it_waits_and_before_it_installs() {
     for (offer, says) in [
         (UpdateOffer::Location, "Move it to the Applications folder"),
+        (
+            UpdateOffer::Changed,
+            "because Sortwren was replaced on this Mac while it was running. Quit it and open it again.",
+        ),
         (UpdateOffer::Rights, "Ask an administrator"),
     ] {
         for moved_late in [false, true] {

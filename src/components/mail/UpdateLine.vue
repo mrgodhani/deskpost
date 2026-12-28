@@ -15,6 +15,7 @@ const line = computed(() => {
         run: updates.restart,
       }
     case 'available':
+      if (status.offer === 'changed') return null
       return {
         text: `Version ${status.version} is available`,
         button: 'Download',

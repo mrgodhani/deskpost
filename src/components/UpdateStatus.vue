@@ -41,7 +41,8 @@ function choices({ status }: UpdateState): { primary?: Button; others?: Button[]
     case 'waiting':
       return { others: [{ label: 'Do not restart', run: updates.cancelRestart }] }
     case 'available':
-      return { primary: download }
+      // The app on the disk is another one already. Only opening it helps.
+      return status.offer === 'changed' ? {} : { primary: download }
     case 'notGenuine':
       return { others: [check] }
     case 'notInstalled':

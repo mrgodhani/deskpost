@@ -359,6 +359,12 @@ impl Updates {
             } => format!(
                 "Version {version} was not installed, because your user account may not replace Sortwren. Ask an administrator of this Mac to install it."
             ),
+            UpdateStatus::Available {
+                version,
+                offer: UpdateOffer::Changed,
+            } => format!(
+                "Version {version} was not installed, because Sortwren was replaced on this Mac while it was running. Quit it and open it again."
+            ),
             UpdateStatus::Available { version, .. } => format!(
                 "Version {version} was not installed, because Sortwren cannot replace itself where it is now. Move it to the Applications folder and open it there."
             ),

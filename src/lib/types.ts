@@ -372,7 +372,7 @@ export type UpdateStatus =
   /** Until a message has left. Stays until `installing`, or `ready` if the restart ends. */
   | { type: 'waiting'; version: string }
   | { type: 'installing'; version: string }
-  /** The user has to download it. The `.deb` stays here during a new check and after a failed one. */
+  /** `offer` says why Sortwren does not install it. The `.deb` stays here during a new check. */
   | { type: 'available'; version: string; offer: UpdateOffer }
   /** `needs` is a version of macOS, such as "15" or "15.4". */
   | { type: 'macTooOld'; version: string; needs: string }
@@ -388,10 +388,11 @@ export type UpdateStatus =
   | { type: 'notInstalled'; version: string; ready: boolean; oldApp: string | null }
 
 /**
- * Why the user has to download it: a `.deb` is installed by hand, Sortwren runs from where it
- * cannot be replaced, this user may not replace it, or the feed has no signature for it.
+ * Why Sortwren does not install it itself: a `.deb` is installed by hand, Sortwren runs from where
+ * it cannot be replaced, another app was put in its place while it runs, this user may not replace
+ * it, or the feed has no signature for it. A download helps in each case but `changed`.
  */
-export type UpdateOffer = 'package' | 'location' | 'rights' | 'unsigned'
+export type UpdateOffer = 'package' | 'location' | 'changed' | 'rights' | 'unsigned'
 
 /** See `restartToUpdate` in api.ts. */
 export type UpdateRestart = 'save' | 'ended' | 'again'
