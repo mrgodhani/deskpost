@@ -78,6 +78,11 @@
       "add": ["MIT.txt"],
       "why": "No licence file in the package or its public source, which only name the licence."
     },
+    "objc2-osa-kit": {
+      "version": "0.3.2",
+      "add": ["MIT.txt"],
+      "why": "No licence file in the package or its public source, which only name the licence."
+    },
     "objc2-quartz-core": {
       "version": "0.3.2",
       "add": ["MIT.txt"],

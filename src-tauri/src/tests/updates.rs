@@ -8,6 +8,8 @@ use sortwren_core::model::{UpdateOffer, UpdatePlace, UpdateRestart, UpdateStatus
 use tauri::Config;
 use tauri::utils::config::BundleType;
 
+#[cfg(target_os = "macos")]
+use super::updates_install::StandIn;
 use crate::state::lock;
 use crate::updates::{Event, Updates, place, releases};
 
@@ -16,14 +18,19 @@ const DEB: Option<BundleType> = Some(BundleType::Deb);
 /// Tauri says this of every program on a Mac.
 const MAC: Option<BundleType> = Some(BundleType::App);
 
-fn updates(place: UpdatePlace) -> (Updates, Arc<Mutex<Vec<Event>>>) {
+fn updates(place: UpdatePlace) -> (Arc<Updates>, Arc<Mutex<Vec<Event>>>) {
     let events = Arc::new(Mutex::new(Vec::new()));
     let seen = events.clone();
     let releases = "https://github.com/a/b/releases".into();
-    let updates = Updates::new(place, "1.2.0".into(), releases, move |event| {
-        lock(&seen).push(event);
-    });
-    (updates, events)
+    let updates = Updates::new(
+        place,
+        "1.2.0".into(),
+        releases,
+        #[cfg(target_os = "macos")]
+        StandIn::default(),
+        move |event| lock(&seen).push(event),
+    );
+    (Arc::new(updates), events)
 }
 
 #[test]

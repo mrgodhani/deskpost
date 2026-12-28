@@ -347,30 +347,33 @@ pub fn ai_log_clear(core: Shared<'_>) -> Answer<()> {
 // `updates_elsewhere` where a store or nobody updates this copy.
 
 #[tauri::command(async)]
-pub fn update_state(updates: State<'_, Updates>) -> UpdateState {
+pub fn update_state(updates: State<'_, Arc<Updates>>) -> UpdateState {
     updates.state()
 }
 
 /// Comes back when the check is over. How it went is in the state.
 #[tauri::command]
-pub async fn update_check(updates: State<'_, Updates>) -> Answer<()> {
+pub async fn update_check(updates: State<'_, Arc<Updates>>) -> Answer<()> {
     updates.check().await
 }
 
 /// See `UpdateRestart` for the two calls.
 #[tauri::command]
-pub async fn update_restart(updates: State<'_, Updates>, saved: bool) -> Answer<UpdateRestart> {
+pub async fn update_restart(
+    updates: State<'_, Arc<Updates>>,
+    saved: bool,
+) -> Answer<UpdateRestart> {
     updates.restart(saved).await
 }
 
 #[tauri::command(async)]
-pub fn update_cancel(updates: State<'_, Updates>) -> Answer<()> {
+pub fn update_cancel(updates: State<'_, Arc<Updates>>) -> Answer<()> {
     updates.cancel()
 }
 
 /// Opens the release page of the version on offer, or of this one.
 #[tauri::command(async)]
-pub fn update_page(app: AppHandle, updates: State<'_, Updates>) -> Answer<()> {
+pub fn update_page(app: AppHandle, updates: State<'_, Arc<Updates>>) -> Answer<()> {
     open(&app, &updates.page()?)
 }
 

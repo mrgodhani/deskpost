@@ -2,11 +2,13 @@
 //! Knows nothing about windows, and works without an open mailbox: an update may
 //! be what makes the mail open again.
 
+#[cfg(target_os = "macos")]
+pub(crate) mod install;
 #[cfg(not(windows))]
 pub(crate) mod request;
 
-use std::path::Path;
-use std::sync::Mutex;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 #[cfg(not(windows))]
 use sortwren_core::model::UpdateOffer;
@@ -16,6 +18,8 @@ use tauri::utils::config::BundleType;
 use tauri::utils::platform::bundle_type;
 
 use crate::state::lock;
+#[cfg(not(windows))]
+use crate::updates::request::Found;
 use crate::vault::in_snap;
 
 /// The end of the feed's address. GitHub leads it to the newest stable release.
@@ -34,9 +38,12 @@ pub enum Event {
 
 /// Where this program runs.
 pub fn here() -> UpdatePlace {
-    // Without its path, nothing could be replaced.
-    let program = std::env::current_exe().unwrap_or_default();
-    place(std::env::consts::OS, in_snap(), bundle_type(), &program)
+    place(std::env::consts::OS, in_snap(), bundle_type(), &program())
+}
+
+/// Empty if it is not known. Then nothing can be replaced.
+pub fn program() -> PathBuf {
+    std::env::current_exe().unwrap_or_default()
 }
 
 /// The snap comes first, because it is made from the `.deb`. Tauri calls every
@@ -82,6 +89,11 @@ pub struct Updates {
     /// Only for tests, see `request::client`.
     #[cfg(not(windows))]
     pub(crate) local: bool,
+    #[cfg(target_os = "macos")]
+    installer: Box<dyn install::Installer>,
+    /// Downloaded and verified. Locked during an install.
+    #[cfg(target_os = "macos")]
+    ready: Mutex<Option<(request::Release, Vec<u8>)>>,
     emit: Box<dyn Fn(Event) + Send + Sync>,
 }
 
@@ -90,6 +102,7 @@ impl Updates {
         place: UpdatePlace,
         version: String,
         releases: String,
+        #[cfg(target_os = "macos")] installer: impl install::Installer + 'static,
         emit: impl Fn(Event) + Send + Sync + 'static,
     ) -> Self {
         Self {
@@ -104,6 +117,10 @@ impl Updates {
             checking: tokio::sync::Mutex::default(),
             #[cfg(not(windows))]
             local: false,
+            #[cfg(target_os = "macos")]
+            installer: Box::new(installer),
+            #[cfg(target_os = "macos")]
+            ready: Mutex::default(),
             emit: Box::new(emit),
         }
     }
@@ -114,7 +131,7 @@ impl Updates {
 
     /// Asks for the newest version, or joins the check that is running. Comes
     /// back when that is known, before a download. How it went is in the state.
-    pub async fn check(&self) -> Result<(), AppError> {
+    pub async fn check(self: &Arc<Self>) -> Result<(), AppError> {
         self.allowed()?;
         #[cfg(not(windows))]
         self.ask().await;
@@ -122,7 +139,7 @@ impl Updates {
     }
 
     #[cfg(not(windows))]
-    async fn ask(&self) {
+    async fn ask(self: &Arc<Self>) {
         let Ok(_checking) = self.checking.try_lock() else {
             drop(self.checking.lock().await);
             return;
@@ -141,7 +158,12 @@ impl Updates {
             self.set(UpdateStatus::Checking);
         }
         match self.newest(&state).await {
-            Ok(status) => self.set(status),
+            Ok(Found::Status(status)) => self.set(status),
+            #[cfg(target_os = "macos")]
+            Ok(Found::Release(release)) => self.offer(release),
+            // Found only on a Mac.
+            #[cfg(not(target_os = "macos"))]
+            Ok(Found::Release(_)) => {}
             Err(error) => {
                 eprintln!("Could not look for an update: {error}");
                 if !keep {
@@ -152,11 +174,12 @@ impl Updates {
     }
 
     #[cfg(not(windows))]
-    async fn newest(&self, state: &UpdateState) -> request::Answer<UpdateStatus> {
+    async fn newest(&self, state: &UpdateState) -> request::Answer<Found> {
         let client = request::client(&request::FEED, self.local).build()?;
         let url = format!("{}{FEED}", self.releases);
-        let feed = request::fetch(&client, &url, &request::FEED).await?;
-        request::read(&feed, state.place, &state.version, &request::system())
+        let feed = request::fetch(&client, &url, &request::FEED, |_| ()).await?;
+        let UpdateState { place, version, .. } = state;
+        request::read(&feed, &self.releases, *place, version, &request::system())
     }
 
     /// Installs the update that is ready. See `UpdateRestart` for the two calls.
