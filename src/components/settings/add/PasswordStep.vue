@@ -171,7 +171,7 @@ async function connect() {
           :aria-describedby="`${id}-kept`"
         />
         <p :id="`${id}-kept`" class="mt-1.5 text-ink-3">
-          Kept in your computer's credential store, not in Sortwren's files.
+          Protected by your computer's credential store.
         </p>
         <!-- There from the start, because a region that arrives already filled is often not read out. -->
         <div role="alert">

@@ -391,6 +391,8 @@
         "zbus_macros",
         "zerofrom-derive",
         "zerovec-derive",
+        "zeroize_derive",
+        "zgvariant_derive",
         "zvariant_derive"
       ]
     },

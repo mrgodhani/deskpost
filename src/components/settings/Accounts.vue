@@ -141,7 +141,7 @@ async function remove() {
               <dt class="text-ink-3">Outgoing</dt>
               <dd>{{ a.smtp.host }}, port {{ a.smtp.port }}</dd>
               <dt class="text-ink-3">Sign-in</dt>
-              <dd>Password in your credential store</dd>
+              <dd>Password protected by your credential store</dd>
             </dl>
             <Btn variant="danger" class="mt-5" @click="removing = a">Remove account</Btn>
           </div>

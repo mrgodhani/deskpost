@@ -79,7 +79,13 @@ impl Mailbox {
         let store = match self.read(all).await {
             Err(error) if fresh && is_lost(&error) => {
                 let path = self.path.clone();
-                on_disk(move || Store::set_aside(&path, now())).await?;
+                on_disk(move || match DatabaseFile::at(&path) {
+                    Ok(DatabaseFile::Missing) => Ok(()),
+                    _ => Store::set_aside(&path, now()).map(drop),
+                })
+                .await?;
+                let made = self.vault.set_lost_aside().await;
+                made.map_err(|error| without_store(error, KEY_IS_NEW))?;
                 self.read(true).await
             }
             other => other,
@@ -297,10 +303,10 @@ pub async fn on_disk<T: Send + 'static>(
 }
 
 const KEY_IS_THERE: &str =
-    "Your mail is encrypted, and its key is in your system's credential store";
+    "Your mail is encrypted, and its key is protected by your system's credential store";
 /// For the first start, and for mail that is not encrypted yet.
 const KEY_IS_NEW: &str =
-    "Sortwren encrypts your mail with a key that it keeps in your system's credential store";
+    "Sortwren encrypts your mail with a key that your system's credential store protects";
 
 /// What the credential store reports is about saving a password. Here nothing
 /// was saved, and the mail is what cannot be reached.

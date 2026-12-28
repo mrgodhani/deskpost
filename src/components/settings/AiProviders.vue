@@ -181,7 +181,7 @@ const visit = (url: string) => void useBackend().openExternal(url).catch(ui.repo
             {{ problem[p.settings.provider] }}
           </p>
           <p class="mt-1.5 text-ink-3">
-            Kept in your computer's credential store.
+            Protected by your computer's credential store.
             <button type="button" class="link" @click="visit(p.keysUrl)">
               Get a key from {{ p.name }}
             </button>

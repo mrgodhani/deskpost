@@ -6,6 +6,8 @@ mod auth;
 mod commands;
 mod downloads;
 mod erasing;
+#[cfg(target_os = "linux")]
+mod keyfile;
 mod mailview;
 mod opening;
 mod outbox;
@@ -15,7 +17,7 @@ mod sync;
 mod tests;
 mod vault;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -127,9 +129,20 @@ pub fn run() {
     }
 }
 
+/// Decided by where the app runs, never by what happens to answer.
+#[cfg_attr(not(target_os = "linux"), expect(unused_variables))]
+fn vault(database: &Path) -> Vault {
+    #[cfg(target_os = "linux")]
+    if vault::in_snap() {
+        return Vault::new(keyfile::KeyFile::new(keyfile::beside(database)));
+    }
+    Vault::new(Keychain)
+}
+
 fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     let path = data_folder(app)?.join("mail.db");
-    app.manage(Mailbox::new(path, Vault::new(Keychain)));
+    let vault = vault(&path);
+    app.manage(Mailbox::new(path, vault));
     #[cfg(target_os = "macos")]
     menu(app)?;
     window(app)

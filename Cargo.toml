@@ -22,3 +22,11 @@ tokio = { version = "1.55", features = ["rt-multi-thread", "macros", "sync", "ti
 lto = "thin"
 codegen-units = 1
 strip = true
+
+# A snap derives the key to its password file at every use, which takes seconds without this.
+[profile.dev.package.pbkdf2]
+opt-level = 3
+[profile.dev.package.sha2]
+opt-level = 3
+[profile.dev.package.hmac]
+opt-level = 3
