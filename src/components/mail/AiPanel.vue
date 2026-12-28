@@ -17,9 +17,17 @@ const mail = useMail()
 const compose = useCompose()
 const ui = useUi()
 const showPayload = ref(false)
-const reminder = useId()
+const full = ref<HTMLElement | null>(null)
+const [reminder, payload] = [useId(), useId()]
 const opener = document.activeElement
 onBeforeUnmount(() => void nextTick(() => ai.isOpen || restoreFocus(opener)))
+
+/** The text opens above the buttons, which stay at the bottom and would cover it. */
+async function togglePayload() {
+  showPayload.value = !showPayload.value
+  await nextTick()
+  full.value?.scrollIntoView({ block: 'end' })
+}
 
 /** A key that waits for its conditions to be confirmed. */
 const waiting = computed(() => ai.providers.find((p) => p.blockedReason))
@@ -159,27 +167,19 @@ async function accept(categoryId: string) {
           <dt>Kept by provider</dt>
           <dd>{{ preview.retention }}</dd>
         </dl>
-        <button
-          type="button"
-          class="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-accent-ink hover:underline"
-          :aria-expanded="showPayload"
-          @click="showPayload = !showPayload"
-        >
-          <FileText class="size-4" :stroke-width="1.75" aria-hidden="true" />{{
-            showPayload ? 'Hide the full text' : 'Read the full text'
-          }}
-        </button>
         <pre
           v-if="showPayload"
+          :id="payload"
+          ref="full"
           tabindex="0"
-          class="selectable mt-2 max-h-56 max-w-3xl overflow-auto rounded-md bg-sunken p-3 font-sans text-sm leading-relaxed whitespace-pre-wrap text-ink-2 [overflow-wrap:anywhere]"
+          class="selectable mt-3 max-h-56 scroll-mb-32 max-w-3xl overflow-auto rounded-md bg-sunken p-3 font-sans text-sm leading-relaxed whitespace-pre-wrap text-ink-2 [overflow-wrap:anywhere]"
           >{{ preview.payload }}</pre>
         <div class="sticky bottom-0 -mb-6 bg-surface pt-3 pb-5 max-[680px]:pt-2 max-[680px]:pb-4">
           <p :id="reminder" class="max-w-[72ch] text-ink-2">
             This may contain other people's information. Send it only if you are allowed to share it
             with {{ preview.providerName }}.
           </p>
-          <div class="mt-3 flex gap-2">
+          <div class="mt-3 flex flex-wrap gap-2">
             <Btn
               variant="primary"
               :loading="ai.stage.name === 'running'"
@@ -194,6 +194,16 @@ async function accept(categoryId: string) {
             <Btn variant="ghost" @click="ai.back()">{{
               ai.stage.name === 'running' ? 'Ignore the answer' : 'Cancel'
             }}</Btn>
+            <!-- Here, and not under the facts, so that it is in view however low the window is. -->
+            <Btn
+              variant="ghost"
+              :aria-expanded="showPayload"
+              :aria-controls="showPayload ? payload : undefined"
+              @click="togglePayload"
+              ><FileText aria-hidden="true" />{{
+                showPayload ? 'Hide the full text' : 'Read the full text'
+              }}</Btn
+            >
           </div>
         </div>
       </template>

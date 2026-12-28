@@ -541,7 +541,7 @@ If the mail cannot be opened, one screen fills the window. Its text is longer, s
 
 ### Request review
 
-The panel shown before every AI request the user starts. (Automatic AI sorting, which is off by default, asks once per account in a dialog and lists its requests under Privacy instead.) It rises from the bottom of the reading pane under a firm line and lists, as a ruled table, where the request goes, the model, what it contains, what was removed, the estimated cost and what the provider keeps. The full text is one click away. A reminder that the request may contain other people's information stands directly above the Send button, in the bar that stays in view. It is ordinary text, because an alarm shown every time is soon ignored. It uses the same type, rules and buttons as the rest of the app.
+The panel shown before every AI request the user starts. (Automatic AI sorting, which is off by default, asks once per account in a dialog and lists its requests under Privacy instead.) It rises from the bottom of the reading pane under a firm line and lists, as a ruled table, where the request goes, the model, what it contains, what was removed, the estimated cost and what the provider keeps. The full text is one click away, from a button beside Send, and opens above that bar. A reminder that the request may contain other people's information stands directly above the Send button, in the bar that stays in view. It is ordinary text, because an alarm shown every time is soon ignored. It uses the same type, rules and buttons as the rest of the app.
 
 ## Do's and Don'ts
 
