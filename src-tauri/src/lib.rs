@@ -23,7 +23,7 @@ use std::time::Duration;
 
 use sortwren_core::model::AppError;
 use tauri::webview::NewWindowResponse;
-use tauri::{App, AppHandle, Manager, RunEvent, Url, WebviewWindowBuilder};
+use tauri::{App, AppHandle, LogicalSize, Manager, RunEvent, Url, WebviewWindowBuilder};
 use tauri_plugin_notification::NotificationExt;
 
 use crate::commands::{open, tell};
@@ -203,13 +203,18 @@ fn window(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         Destination::Refuse => false,
     };
     let clicked = follow.clone();
-    WebviewWindowBuilder::from_config(app, config)?
+    let window = WebviewWindowBuilder::from_config(app, config)?
         .on_navigation(follow)
         .on_new_window(move |url, _| {
             clicked(&url);
             NewWindowResponse::Deny
         })
         .build()?;
+    // Building also restores the size of the last run, and macOS lets that be
+    // smaller than the minimum. Setting the minimum again corrects the window.
+    if let (Some(width), Some(height)) = (config.min_width, config.min_height) {
+        window.set_min_size(Some(LogicalSize::new(width, height)))?;
+    }
     Ok(())
 }
 

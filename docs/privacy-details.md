@@ -1,6 +1,6 @@
 # Privacy details
 
-Last updated 27 December 2026
+Last updated 28 December 2026
 
 This page explains the [privacy policy](https://sortwren.email/privacy) in more detail: what Sortwren stores, each connection it makes, and what stays behind when you delete something. "I" means Meet Godhani, who publishes Sortwren.
 
@@ -16,7 +16,7 @@ This page explains the [privacy policy](https://sortwren.email/privacy) in more 
 
 **In your system's credential store:** your mail passwords, your AI keys and the key to the database. They are never written to the database or to logs.
 
-**If you use the Linux snap,** these passwords and keys are in an encrypted file beside the database instead. The secret that opens it comes from your system's keyring. A snap could use the keyring directly only with a permission that also opens the passwords of other apps.
+**If you use the Linux snap,** these passwords and keys are in an encrypted file beside the database instead. The secret that opens it comes from your system's keyring. Using the keyring directly would need a permission that also opens the passwords of other apps.
 
 **Outside the database:** the position of the window, and a folder that your system's web component makes for itself. Attachments you save are ordinary files, and they are not encrypted.
 
@@ -89,16 +89,41 @@ Sortwren keeps a list of the requests that carried mail, on your computer only. 
 
 ## What the AI providers do with a request
 
-With every request, Sortwren tells OpenAI and Google Gemini not to store it for later use, and tells OpenRouter to use only services that it lists as not collecting data and as offering zero retention. Anthropic offers no such control for a single request.
+**What Sortwren tells them.** With every request, Sortwren tells OpenAI and Google Gemini not to store it for later use. It tells OpenRouter to use only services that it lists as not collecting data and as offering zero retention. Anthropic offers no such control for a single request.
 
-**These controls have limits.** Sortwren cannot see or change your account with a provider, and its settings may allow the provider to use your data. Providers may also keep data to detect abuse, even when told not to store it. This is what they said when I last read their pages, on 27 December 2026:
+**These controls have limits.** Sortwren cannot see or change your account with a provider, and its settings may allow the provider to use your data. Providers may also keep data to detect abuse, even when told not to store it.
 
-- **OpenAI** normally keeps logs for up to 30 days to detect abuse, and longer where the law or the protection of its services requires it. It does not train its models on this data unless the owner of the account has agreed to share it. It says that it may use what some customers send to train and test its safety systems, without asking them. Sortwren therefore asks you to confirm that sharing is off and that your organisation has Zero Data Retention or Modified Abuse Monitoring. OpenAI has to approve these, so they may not be open to you. ([How your data is used](https://help.openai.com/en/articles/5722486-how-your-data-is-used-to-improve-model-performance), [data controls](https://developers.openai.com/api/docs/guides/your-data))
-- **Anthropic** normally deletes requests and answers within 30 days. For some of its most capable models, which it calls Covered Models, it keeps them for at least 30 days. If its safety checks flag something, it may keep the content for up to 2 years and safety scores for up to 7 years. It may keep data longer where the law requires it or to enforce its rules. It does not train on this data by default. The exceptions are feedback you send it and data you allow it to use. ([Storage](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data), [training](https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training), [Covered Models](https://support.claude.com/en/articles/15425695-covered-models))
-- **Google Gemini** keeps logs for 55 days to detect abuse, and Google employees may review content that was flagged. Without active billing, it uses content to improve its products, and people may read it, except in the European Economic Area, Switzerland and the United Kingdom. It does the same for some models in its Contributor Tier. Its terms ask users to be 18 or older and say that the service is not for consumer use. Sortwren therefore asks you to confirm active billing outside that tier, your age, and that you use it for work. ([Terms](https://aistudio.google.com/docs/terms), [abuse monitoring](https://aistudio.google.com/docs/usage-policies), [Contributor Tier](https://aistudio.google.com/docs/logs-policy))
-- **OpenRouter** passes requests to other companies, whose policies differ. It says that it does not store requests or answers unless you allow it in your account, with two exceptions. It screens requests for child sexual abuse material and may keep what is flagged. And for some services listed as zero retention, OpenRouter or the service may keep requests and answers to prevent abuse, unless you choose "ZDR only" in your OpenRouter account. It also keeps details such as the size of each request, and sorts a small sample into anonymous topics. ([Data collection](https://openrouter.ai/docs/guides/privacy/data-collection), [zero retention](https://openrouter.ai/docs/guides/features/zdr))
+Sortwren therefore asks you to confirm some conditions before you use a provider. Below are those conditions, and what each provider said when I last read its pages, on 27 December 2026. Providers change their terms, so read the current ones before you use a provider.
 
-Providers change their terms. Read the current ones before you use a provider.
+### OpenAI
+
+- **How long it keeps requests:** normally up to 30 days, to detect abuse, and longer where the law or the protection of its services requires it.
+- **Training:** it does not train its models on this data unless the owner of the account has agreed to share it. It says that it may use what some customers send to train and test its safety systems, without asking them.
+- **What you confirm:** sharing is off, and your organisation has Zero Data Retention or Modified Abuse Monitoring. OpenAI has to approve these, so they may not be open to you.
+- **Its own pages:** [how your data is used](https://help.openai.com/en/articles/5722486-how-your-data-is-used-to-improve-model-performance), [data controls](https://developers.openai.com/api/docs/guides/your-data)
+
+### Anthropic
+
+- **How long it keeps requests:** normally up to 30 days. For some of its most capable models, which it calls Covered Models, it is at least 30 days. If its safety checks flag something, it may keep the content for up to 2 years and safety scores for up to 7 years. It may keep data longer where the law requires it or to enforce its rules.
+- **Training:** it does not train on this data by default. The exceptions are feedback you send it and data you allow it to use.
+- **What you confirm:** you have not allowed Anthropic to use your account's data for training.
+- **Its own pages:** [storage](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data), [training](https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training), [Covered Models](https://support.claude.com/en/articles/15425695-covered-models)
+
+### Google Gemini
+
+- **How long it keeps requests:** 55 days, to detect abuse. Google employees may review content that was flagged.
+- **Training:** without active billing, it uses content to improve its products, and people may read it, except in the European Economic Area, Switzerland and the United Kingdom. It does the same for some models in its Contributor Tier.
+- **What you confirm:** your project has active billing and is outside that tier, you are 18 or older, and you use it for work. Google's terms say that the service is not for consumer use.
+- **Its own pages:** [terms](https://aistudio.google.com/docs/terms), [abuse monitoring](https://aistudio.google.com/docs/usage-policies), [Contributor Tier](https://aistudio.google.com/docs/logs-policy)
+
+### OpenRouter
+
+OpenRouter passes requests to other companies, whose policies differ.
+
+- **How long it keeps requests:** it says that it does not store requests or answers unless you allow it in your account, with two exceptions. It screens requests for child sexual abuse material and may keep what is flagged. And for some services listed as zero retention, OpenRouter or the service may keep requests and answers to prevent abuse, unless you choose "ZDR only" in your OpenRouter account.
+- **Other use:** it keeps details such as the size of each request, and sorts a small sample into anonymous topics.
+- **What you confirm:** the use of your requests and answers by OpenRouter is off in your account's privacy settings.
+- **Its own pages:** [data collection](https://openrouter.ai/docs/guides/privacy/data-collection), [zero retention](https://openrouter.ai/docs/guides/features/zdr)
 
 ## What stays when you delete something
 

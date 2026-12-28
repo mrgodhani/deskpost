@@ -16,8 +16,8 @@ serde.workspace = true
 serde_json.workspace = true
 tokio = { workspace = true, features = ["fs"] }
 async-imap = { version = "0.12.0", default-features = false, features = ["runtime-tokio"] }
-base64 = "0.22"
-getrandom = "0.3"
+base64 = "0.23"
+getrandom = "0.4"
 imap-proto = "0.17.0"
 lettre = { version = "0.11.26", default-features = false, features = ["smtp-transport", "tokio1", "tokio1-rustls", "aws-lc-rs", "rustls-platform-verifier"] }
 # async-imap logs every command, passwords included, at trace level. This
