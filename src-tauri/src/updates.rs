@@ -6,6 +6,8 @@
 pub(crate) mod install;
 #[cfg(not(windows))]
 pub(crate) mod request;
+#[cfg(target_os = "macos")]
+pub(crate) mod restart;
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -17,7 +19,7 @@ use tauri::Config;
 use tauri::utils::config::BundleType;
 use tauri::utils::platform::bundle_type;
 
-use crate::state::lock;
+use crate::state::{Core, lock};
 #[cfg(not(windows))]
 use crate::updates::request::Found;
 use crate::vault::in_snap;
@@ -25,7 +27,7 @@ use crate::vault::in_snap;
 /// The end of the feed's address. GitHub leads it to the newest stable release.
 const FEED: &str = "/latest/download/latest.json";
 
-/// What the window hears. `lib.rs` gives each its name there.
+/// What happened. `lib.rs` tells the window, and restarts the app.
 #[derive(Debug, Clone)]
 pub enum Event {
     /// `update-state`, after every change.
@@ -34,6 +36,9 @@ pub enum Event {
     /// can open About.
     #[expect(dead_code, reason = "the Mac menu has no such item yet")]
     Asked,
+    /// The new version is on the disk, and nothing goes out any more.
+    #[cfg(target_os = "macos")]
+    Restart,
 }
 
 /// Where this program runs.
@@ -94,6 +99,8 @@ pub struct Updates {
     /// Downloaded and verified. Locked during an install.
     #[cfg(target_os = "macos")]
     ready: Mutex<Option<(request::Release, Vec<u8>)>>,
+    #[cfg(target_os = "macos")]
+    restart: Mutex<restart::Restart>,
     emit: Box<dyn Fn(Event) + Send + Sync>,
 }
 
@@ -121,6 +128,8 @@ impl Updates {
             installer: Box::new(installer),
             #[cfg(target_os = "macos")]
             ready: Mutex::default(),
+            #[cfg(target_os = "macos")]
+            restart: Mutex::default(),
             emit: Box::new(emit),
         }
     }
@@ -187,18 +196,27 @@ impl Updates {
     }
 
     /// Installs the update that is ready. See `UpdateRestart` for the two calls.
-    pub async fn restart(&self, _saved: bool) -> Result<UpdateRestart, AppError> {
+    /// `mailbox` gives the mail, once it is open.
+    #[cfg_attr(not(target_os = "macos"), expect(unused_variables))]
+    pub async fn restart(
+        self: &Arc<Self>,
+        mailbox: impl Fn() -> Option<Arc<Core>> + Send + Sync,
+        saved: bool,
+    ) -> Result<UpdateRestart, AppError> {
         self.allowed()?;
-        // TODO: install it. Until there is a download, none is ever ready.
-        Err(AppError::new(
-            "update_not_ready",
-            "No update is ready to install. Check for updates first.",
-        ))
+        #[cfg(target_os = "macos")]
+        return self.next(mailbox, saved).await;
+        // Only a Mac downloads an update.
+        #[cfg(not(target_os = "macos"))]
+        Err(not_ready())
     }
 
     /// Ends a restart that waits for a message or for the interface.
     pub fn cancel(&self) -> Result<(), AppError> {
-        self.allowed()
+        self.allowed()?;
+        #[cfg(target_os = "macos")]
+        self.end_any();
+        Ok(())
     }
 
     /// The address of the release page: of the version on offer, or of this one.
@@ -241,4 +259,11 @@ impl Updates {
             "This copy of Sortwren does not look for updates itself.",
         ))
     }
+}
+
+fn not_ready() -> AppError {
+    AppError::new(
+        "update_not_ready",
+        "No update is ready to install. Check for updates first.",
+    )
 }

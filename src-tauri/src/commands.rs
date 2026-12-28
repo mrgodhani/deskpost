@@ -243,9 +243,7 @@ pub fn outbox_list(core: Shared<'_>) -> Answer<Vec<OutboxItem>> {
 
 #[tauri::command(async)]
 pub fn outbox_cancel(core: Shared<'_>, id: i64) -> Answer<Draft> {
-    let draft = core.store.cancel_send(id, now())?;
-    core.emit(Event::OutboxChanged);
-    Ok(draft)
+    core.take_back(id)
 }
 
 #[tauri::command(async)]
@@ -360,10 +358,11 @@ pub async fn update_check(updates: State<'_, Arc<Updates>>) -> Answer<()> {
 /// See `UpdateRestart` for the two calls.
 #[tauri::command]
 pub async fn update_restart(
+    app: AppHandle,
     updates: State<'_, Arc<Updates>>,
     saved: bool,
 ) -> Answer<UpdateRestart> {
-    updates.restart(saved).await
+    updates.restart(|| crate::core(&app), saved).await
 }
 
 #[tauri::command(async)]
@@ -447,6 +446,17 @@ impl Core {
         self.outbox.notify_one();
         self.emit(Event::OutboxChanged);
         Ok(item)
+    }
+
+    /// Makes a message in the outbox a draft again.
+    pub fn take_back(&self, id: i64) -> Answer<Draft> {
+        // Held until it is noted. Nobody can see it gone and not know why.
+        let mut taken_back = lock(&self.taken_back);
+        let draft = self.store.cancel_send(id, now())?;
+        taken_back.insert(id);
+        drop(taken_back);
+        self.emit(Event::OutboxChanged);
+        Ok(draft)
     }
 
     /// The title and text of a new mail notification, unless switched off.

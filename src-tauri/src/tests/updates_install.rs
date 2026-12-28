@@ -5,6 +5,7 @@ use std::fs;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -15,6 +16,7 @@ use tauri::test::{MockRuntime, mock_app, mock_builder, mock_context, noop_assets
 use tauri_plugin_updater::Error;
 use tokio::time::{Instant, sleep};
 
+use super::Hook;
 use super::updates_request::{RECORDED, RELEASES, Reply, Site, found, page};
 use crate::state::lock;
 use crate::updates::install::{ARCHIVE, Installer, Plugin};
@@ -34,6 +36,8 @@ pub struct StandIn {
     /// The next install fails with this.
     pub failure: Arc<Mutex<Option<Error>>>,
     pub installed: Arc<Mutex<Vec<String>>>,
+    /// Runs during the next install.
+    pub during: Arc<Mutex<Option<Hook>>>,
 }
 
 impl Installer for StandIn {
@@ -46,6 +50,9 @@ impl Installer for StandIn {
     }
 
     fn install(&self, release: &Release, _: &[u8]) -> Result<(), Error> {
+        if let Some(hook) = lock(&self.during).take() {
+            hook();
+        }
         if let Some(error) = lock(&self.failure).take() {
             return Err(error);
         }
@@ -75,9 +82,11 @@ fn plugin(program: PathBuf, key: &str) -> Plugin<MockRuntime> {
     Plugin::new(app, program)
 }
 
-struct Mac {
-    updates: Arc<Updates>,
-    told: Arc<Mutex<Vec<UpdateStatus>>>,
+pub struct Mac {
+    pub updates: Arc<Updates>,
+    pub told: Arc<Mutex<Vec<UpdateStatus>>>,
+    /// How often it was asked to start again.
+    pub restarts: Arc<AtomicU32>,
     site: Site,
 }
 
@@ -91,22 +100,25 @@ async fn mac(installer: impl Installer + 'static, feed: &str, then: Vec<Reply>) 
     .await;
     let told = Arc::new(Mutex::new(Vec::new()));
     let seen = told.clone();
+    let restarts = Arc::new(AtomicU32::new(0));
+    let counted = restarts.clone();
     let releases = site.releases.clone();
     let mut updates = Updates::new(
         UpdatePlace::Mac,
         "0.1.0".into(),
         releases,
         installer,
-        move |event| {
-            if let Event::State(state) = event {
-                lock(&seen).push(state.status);
-            }
+        move |event| match event {
+            Event::State(state) => lock(&seen).push(state.status),
+            Event::Restart => drop(counted.fetch_add(1, Ordering::SeqCst)),
+            Event::Asked => {}
         },
     );
     updates.local = true;
     Mac {
         updates: Arc::new(updates),
         told,
+        restarts,
         site,
     }
 }
@@ -124,6 +136,14 @@ impl Mac {
     }
 }
 
+/// The recorded update, downloaded and ready.
+pub async fn with_update(installer: &StandIn) -> Mac {
+    let mac = mac(installer.clone(), RECORDED, vec![found(SIGNED)]).await;
+    assert_eq!(mac.check().await, ready());
+    lock(&mac.told).clear();
+    mac
+}
+
 /// Sends as much of the body at a time, each after a pause.
 fn in_parts(body: &[u8], size: usize, pause: Duration) -> Reply {
     let mut reply = page("200 OK", "", body);
@@ -133,14 +153,14 @@ fn in_parts(body: &[u8], size: usize, pause: Duration) -> Reply {
     reply
 }
 
-fn ready() -> UpdateStatus {
+pub fn ready() -> UpdateStatus {
     UpdateStatus::Ready {
         version: "99.0.0".into(),
         on_quit: true,
     }
 }
 
-fn available(offer: UpdateOffer) -> UpdateStatus {
+pub fn available(offer: UpdateOffer) -> UpdateStatus {
     UpdateStatus::Available {
         version: "99.0.0".into(),
         offer,

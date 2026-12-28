@@ -74,9 +74,20 @@ pub async fn flush(core: &Arc<Core>) -> Result<(), AppError> {
 
 /// True when closing now would leave a message the user already sent.
 pub fn has_unsent(core: &Core) -> bool {
-    let sending = core.sending.try_lock().is_err();
-    let soon = undo_ms(core).map_or(0, |delay| now() + delay);
-    sending || next_due(core).is_some_and(|at| at <= soon)
+    core.sending.try_lock().is_err() || leaving(core, false).is_ok_and(|items| !items.is_empty())
+}
+
+/// The messages that the user sent and can still undo, and with `sending` those
+/// that go out now. One that has to wait longer is not among them.
+pub(crate) fn leaving(core: &Core, sending: bool) -> Result<Vec<OutboxItem>, AppError> {
+    let soon = now() + undo_ms(core)?;
+    let mut items = core.store.outbox()?;
+    items.retain(|item| match item.status {
+        OutboxStatus::Sending => sending,
+        OutboxStatus::Waiting => item.send_at <= soon,
+        OutboxStatus::Failed => false,
+    });
+    Ok(items)
 }
 
 fn undo_ms(core: &Core) -> Result<Millis, AppError> {
