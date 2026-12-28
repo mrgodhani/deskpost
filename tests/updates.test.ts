@@ -923,6 +923,19 @@ describe('after an update that could not be installed when the user quit', () =>
     expect(texts()).toEqual([])
   })
 
+  it('stays when something else can be undone, of which only the newest is offered', async () => {
+    await start({}, { update: 'notInstalledOnQuit' })
+    for (let n = 0; n < 2; n++) {
+      await press('j')
+      await press('e')
+      expect(texts()).toEqual([message, 'Conversation archived'])
+    }
+    await click('Undo')
+    expect(texts()).toContain(message)
+    await click('Open About')
+    expect(document.querySelector('h1')!.textContent).toBe('About')
+  })
+
   it('says it also when the window listens late', async () => {
     await starts({ status: failed, failedOnQuit: version }, { listening: false })
     expect(texts()).toEqual([message])

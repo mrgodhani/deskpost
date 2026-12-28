@@ -9,7 +9,8 @@ export interface Toast {
   id: number
   text: string
   tone: 'plain' | 'error'
-  action?: { label: string; run: () => void | Promise<void> }
+  /** `undoes` is set where it takes back what the toast says. */
+  action?: { label: string; run: () => void | Promise<void>; undoes?: boolean }
 }
 
 export type ToastOptions = Partial<Omit<Toast, 'id' | 'text'>> & {
@@ -91,8 +92,8 @@ export const useUi = defineStore('ui', () => {
   function toast(text: string, options: ToastOptions = {}) {
     const { ms, deadline = false, ...rest } = options
     const item: Toast = { id: nextToast++, text, tone: 'plain', ...rest }
-    // One undo at a time: a newer action replaces the older offer.
-    for (const old of toasts.value) if (old.action && item.action) dismiss(old.id)
+    // One undo at a time: a newer one replaces the older offer. Other buttons stay.
+    if (item.action?.undoes) for (const old of toasts.value) if (old.action?.undoes) dismiss(old.id)
     // Three at a time. One that stays until it is closed never makes room for another.
     const oldest = toasts.value.find((t) => timers.has(t.id))
     if (toasts.value.length > 2 && oldest) dismiss(oldest.id)
