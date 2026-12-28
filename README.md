@@ -1,20 +1,149 @@
-# Sortwren
+<div align="center">
 
-A desktop mail app for macOS, Windows and Linux that sorts, reads and answers mail. It works with Gmail, iCloud, Yahoo, AOL, Fastmail, Proton, Zoho, GMX and other providers that let mail apps sign in with a password over IMAP and SMTP. Outlook.com and Microsoft 365 mailboxes cannot be connected. Mail is kept in an encrypted SQLite database on your computer. AI is optional, uses your own provider key, and sends requests straight from your computer to that provider. There is no Sortwren server.
+<br>
 
-It is in early development and has not been released.
+<a href="https://sortwren.email">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="brand/lockup-dark.svg">
+    <img src="brand/lockup-light.svg" alt="Sortwren" width="300">
+  </picture>
+</a>
 
-## Requirements
+<h3>Mail that sorts itself, on your computer.</h3>
+
+<p>
+A free, open-source mail app for macOS, Windows and Linux.<br>
+It says why each message is where it is, and shows you an AI request before it is sent.
+</p>
+
+<p>
+  <a href="https://github.com/mrgodhani/sortwren/actions/workflows/ci.yml"><img src="https://github.com/mrgodhani/sortwren/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-5b5fc7" alt="Licence: MIT"></a>
+  <img src="https://img.shields.io/badge/status-in_development-b47a00" alt="Status: in development">
+</p>
+
+<p>
+  <a href="https://sortwren.email"><b>Website</b></a> ·
+  <a href="#try-it"><b>Try it</b></a> ·
+  <a href="#where-your-mail-goes"><b>Where your mail goes</b></a> ·
+  <a href="#build-it"><b>Build it</b></a> ·
+  <a href="docs/privacy.md"><b>Privacy</b></a>
+</p>
+
+<br>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/inbox-dark.webp">
+  <img src="docs/images/inbox-light.webp" alt="The Sortwren inbox: mailboxes and categories on the left, conversations in the middle, and an open message that says it is in Clients because you have written to this sender 14 times" width="100%">
+</picture>
+
+<sub>The sample mailbox. The people and messages are invented.</sub>
+
+</div>
+
+<br>
+
+> [!NOTE]
+> Sortwren is in early development and has not been released. You can [try the interface](#try-it) in a browser, or [build the app](#build-it) yourself.
+
+## What it does
+
+**Sorts your inbox, and says why.** Rules on your computer put mail into categories such as Clients, Money and Travel. Each sorted message gives its reason: _In Clients because you have written to this sender 14 times_. Your own choice always comes first.
+
+**Keeps mail with you.** Synced mail is in an encrypted SQLite database on your computer, where you can read and search it offline. There is no Sortwren server.
+
+**Uses AI on your terms.** AI is off until you add your own key for OpenAI, Anthropic, Google Gemini or OpenRouter. It can summarise a conversation, draft a reply or suggest a category. It never sends, moves or deletes mail.
+
+**Keeps your hands on the keyboard.** Every common action has a key, <kbd>⌘</kbd> <kbd>K</kbd> or <kbd>Ctrl</kbd> <kbd>K</kbd> finds the rest, and <kbd>Z</kbd> undoes.
+
+**Has the everyday things too.** Several accounts in one inbox, favourites, snooze, scheduled sending, a delay to call a message back, one-click unsubscribe, blocked remote images, and light and dark themes.
+
+## See an AI request before it is sent
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/ai-preview-dark.webp">
+  <img src="docs/images/ai-preview-light.webp" alt="The preview of an AI request. It names the provider's address, the model, what the request contains, what was removed first, the estimated cost and how long the provider keeps it, above the buttons Send and summarise, and Cancel" width="100%">
+</picture>
+
+When you ask AI about a conversation, Sortwren first shows where the request goes, what is in it, what was removed and what it may cost. You can read the full text. Nothing is sent until you agree, and then exactly that text is sent.
+
+- **Some details are replaced first**, where Sortwren recognises them: card and bank numbers, identity numbers, dates of birth, passwords, keys and sign-in codes, and, unless you turn it off, email addresses and phone numbers. It can miss some. Names and everything else in the message are sent.
+- **Automatic AI sorting is separate.** It is off by default, and you turn it on for each account. It sends new, unsorted mail without a preview each time.
+- **Every request is in a log** on your computer.
+
+What a provider does with a request is up to its own terms. The [privacy details](docs/privacy-details.md) say what each one states.
+
+## Where your mail goes
+
+```mermaid
+flowchart LR
+  subgraph computer["Your computer"]
+    app["Sortwren"]
+    db[("Encrypted<br>mail database")]
+    keys["System credential store<br>passwords and keys"]
+    app <--> db
+    app <--> keys
+  end
+  app <-->|"IMAP and SMTP"| mail["Your mail provider"]
+  app -.->|"only if you set it up,<br>with your own key"| ai["The AI provider you chose"]
+```
+
+A sender's server is contacted only if you load remote images, unsubscribe or open a link. The [privacy details](docs/privacy-details.md) explain each connection.
+
+The encryption protects a copy of the database, for example in a backup. It does not protect against someone who can use your computer as you.
+
+## Mail providers
+
+| Works with | Cannot be connected |
+| --- | --- |
+| Gmail, iCloud, Yahoo, AOL, Fastmail, Proton, Zoho, GMX, and others that let mail apps sign in with a password over IMAP and SMTP | Outlook.com, Hotmail, Live, MSN and Microsoft 365, because Microsoft does not let mail apps sign in with a password |
+
+Some providers ask you to create an app password. Proton needs Proton Mail Bridge on the same computer, which requires a paid Proton plan. There is no calendar and no mobile app.
+
+## Try it
+
+This runs the interface in your browser on a sample mailbox. It needs no mail account and no Rust, only Node 26 and pnpm 12.
+
+```sh
+git clone https://github.com/mrgodhani/sortwren.git
+cd sortwren
+pnpm install
+pnpm dev
+```
+
+Then open <http://localhost:1420>. For the first-run screens, open <http://localhost:1420/#welcome>.
+
+<details>
+<summary><b>Keys to start with</b></summary>
+
+<br>
+
+| Key | Action | Key | Action |
+| --- | --- | --- | --- |
+| <kbd>J</kbd> / <kbd>K</kbd> | Next or previous conversation | <kbd>C</kbd> | New message |
+| <kbd>E</kbd> | Archive | <kbd>R</kbd> | Reply |
+| <kbd>H</kbd> | Snooze | <kbd>L</kbd> | Change category |
+| <kbd>S</kbd> | Favourite | <kbd>I</kbd> | Ask AI |
+| <kbd>/</kbd> | Search | <kbd>Z</kbd> | Undo |
+
+Press <kbd>?</kbd> in the app for all of them.
+
+</details>
+
+## Build it
+
+### Requirements
 
 - Node 26 (`nvm use` reads `.nvmrc`)
 - pnpm 12
 - Rust 1.98 or later
 - The [Tauri 2 system packages](https://v2.tauri.app/start/prerequisites/) for your platform
-- On Windows, [Strawberry Perl](https://strawberryperl.com/) on your `PATH`, which includes the assembler NASM. On Linux, Perl with its core modules, and `make`. They are needed to build OpenSSL
+- To build OpenSSL on Windows: [Strawberry Perl](https://strawberryperl.com/) on your `PATH`, which includes the assembler NASM
+- To build OpenSSL on Linux: Perl with its core modules, and `make`
 
 The app needs macOS 13.3 or later, Windows with the WebView2 runtime, or Linux with WebKitGTK 4.1 and a Secret Service such as GNOME Keyring or KWallet. The snap also needs xdg-desktop-portal.
 
-## Run
+### Run
 
 ```sh
 pnpm install
@@ -23,7 +152,19 @@ pnpm app
 
 `npm run app` works too. If `pnpm dev` is already running, the app uses it.
 
-## Test
+### Package
+
+```sh
+pnpm tauri build
+```
+
+Packages are written to `target/release/bundle`: a disk image on macOS and a `.deb` on Linux. They are not signed unless you set up signing. The build first makes the list of licences of other software (`pnpm notices`).
+
+## Contribute
+
+[Issues](https://github.com/mrgodhani/sortwren/issues) are the place for bugs and ideas. They are public, so never post real mail, addresses or keys. Report a vulnerability privately, as the [security policy](SECURITY.md) describes.
+
+Before you open a pull request, run:
 
 ```sh
 pnpm lint && pnpm typecheck && pnpm test
@@ -34,36 +175,31 @@ cargo test --workspace
 
 Tests use synthetic mail and never contact a mail server or an AI provider.
 
-## Commits
-
 Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/), for example `fix: keep the draft when sending fails`. `pnpm install` sets up a [husky](https://typicode.github.io/husky/) hook that rejects other messages.
 
-## Build
+### Where things are
 
-```sh
-pnpm tauri build
-```
+Sortwren is built with [Tauri 2](https://v2.tauri.app/) and Rust, SQLite, [Vue 3](https://vuejs.org/), TypeScript and Tailwind CSS 4.
 
-Packages are written to `target/release/bundle`: a disk image on macOS and a `.deb` on Linux. They are not signed unless you set up signing. The build first makes the list of licences of other software (`pnpm notices`).
+| Path | What it holds |
+| --- | --- |
+| `src/` | Vue interface. Makes no network requests of its own |
+| `src-tauri/` | Desktop shell: commands, sync, outbox, credential store, app configuration |
+| `crates/core` | Data model, SQLite store, search, sorting rules, HTML sanitising |
+| `crates/mail` | IMAP, SMTP, message parsing and building |
+| `crates/ai` | AI provider requests and redaction |
+| `scripts/licences` | The list of licences of other software in the app |
+| `packaging/linux` | Takes out of the `.deb` what Sortwren does not use, and makes the snap |
+| `packaging/windows` | MSIX package for the Microsoft Store |
+| `brand/` | Logo files and how to use them |
 
-## Where things are
-
-| Path                   | What it holds                                                              |
-| ---------------------- | -------------------------------------------------------------------------- |
-| `src/`                 | Vue interface                                                              |
-| `src-tauri/`           | Desktop shell: commands, sync, outbox, credential store, app configuration |
-| `crates/core`          | Data model, SQLite store, search, sorting rules, HTML sanitising           |
-| `crates/mail`          | IMAP, SMTP, message parsing and building                                   |
-| `crates/ai`            | AI provider requests and redaction                                         |
-| `scripts/licences`     | The list of licences of other software in the app                          |
-| `packaging/linux`      | Takes out of the `.deb` what Sortwren does not use, and makes the snap     |
-| `packaging/windows`    | MSIX package for the Microsoft Store                                       |
-| `docs/architecture.md` | How the parts fit together, and the rules that must hold                   |
-| `docs/release.md`      | Signing, Store submission, rollback and smoke test                         |
-| `docs/privacy.md`      | Privacy policy                                                             |
-| `docs/privacy-details.md` | The details behind it: connections, AI providers, what stays after deleting |
-| `brand/`               | Logo files and how to use them                                             |
-| `PRODUCT.md`           | What Sortwren is for                                                       |
+| Read | For |
+| --- | --- |
+| [Architecture](docs/architecture.md) | How the parts fit together, and the rules that must hold |
+| [Product](PRODUCT.md) | What Sortwren is for |
+| [Design](DESIGN.md) | How the interface looks and behaves |
+| [Privacy policy](docs/privacy.md) and [details](docs/privacy-details.md) | Connections, AI providers, and what stays after deleting |
+| [Release](docs/release.md) | Signing, Store submission, rollback and smoke test |
 
 ## Licence
 
