@@ -812,7 +812,8 @@ pub enum UpdateStatus {
 pub enum UpdateOffer {
     /// A `.deb` is always installed by hand.
     Package,
-    /// Sortwren runs from where it cannot be replaced, such as a disk image.
+    /// Sortwren runs from where it cannot be replaced, such as a disk image, or
+    /// a volume that cannot swap the old app for the new one in one step.
     Location,
     /// This user may not replace Sortwren.
     Rights,
