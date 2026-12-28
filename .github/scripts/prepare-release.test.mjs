@@ -202,9 +202,9 @@ test('changes the versions and the notes, and nothing else', (t) => {
     'git push -u origin release/v0.2.0',
     'merge',
     'git switch main && git pull --ff-only',
-    'APPLE_TEAM_ID=$(gh variable get APPLE_TEAM_ID) node .github/scripts/check-release.mjs v0.2.0',
-    'git tag v0.2.0',
-    'git push origin v0.2.0',
+    'APPLE_TEAM_ID=$(gh variable get APPLE_TEAM_ID) node .github/scripts/check-release.mjs v0.2.0 &&\n',
+    'git tag v0.2.0 &&\n',
+    'git push origin v0.2.0\n',
   ].map((step) => next.indexOf(step))
   assert.ok(!steps.includes(-1), next)
   assert.deepEqual(steps, steps.toSorted((a, b) => a - b))
@@ -226,7 +226,11 @@ test('a pre-release is tagged on its own branch', (t) => {
   assert.equal(status, 0)
   assert.match(repo.read('package.json'), /"0\.1\.0-rc\.1"/)
   assert.equal(repo.read('Cargo.lock'), lock('0.1.0-rc.1'))
-  assert.match(stdout, /^ {2}node \.github\/scripts\/check-release\.mjs v0\.1\.0-rc\.1$/m)
+  // One command, so that a check that fails leaves no tag.
+  assert.match(
+    stdout,
+    /^ {2}node \.github\/scripts\/check-release\.mjs (\S+) &&\n +git tag \1 &&\n +git push origin \1$/m,
+  )
   assert.match(stdout, /git tag v0\.1\.0-rc\.1/)
   assert.doesNotMatch(stdout, /git switch|merge the|APPLE_TEAM_ID/)
 })

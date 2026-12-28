@@ -113,6 +113,9 @@ test('a first run makes the draft with title, notes and checked files', async (t
   })
   assert.deepEqual(await run(), [])
   const [other, made] = state().releases
+  // Otherwise GitHub would make a tag of its own when this one is gone.
+  const create = changes(state()).find(([, action]) => action === 'create')
+  assert.ok(create.includes('--verify-tag'))
   assert.equal(other.name, 'Old title')
   assert.equal(made.draft, true)
   assert.equal(made.name, 'Sortwren 1.2.0')

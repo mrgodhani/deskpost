@@ -20,7 +20,7 @@ const ownPackages = (cargoLock) =>
 /** What only a stable release needs. A trial may go on without it. */
 function stableProblems({ teamId, workflow }) {
   const found = []
-  if (!/^[A-Z0-9]{10}$/.test(teamId?.trim() ?? '')) {
+  if (!/^[A-Z0-9]{10}$/.test(teamId ?? '')) {
     found.push(
       'Set the repository variable APPLE_TEAM_ID to your Team ID, ten capital letters and digits. ' +
         'See docs/release.md.',

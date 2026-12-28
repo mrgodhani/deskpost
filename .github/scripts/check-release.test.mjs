@@ -117,7 +117,8 @@ test('stops for notes that are missing or not finished, also for a prerelease', 
 })
 
 test('a stable release needs the Team ID, a prerelease does not', () => {
-  for (const teamId of [undefined, '', 'abcde12345', 'ABCDE1234', 'ABCDE123456']) {
+  const wrong = ['abcde12345', 'ABCDE1234', 'ABCDE123456', 'ABCDE12345\n', ' ABCDE12345']
+  for (const teamId of [undefined, '', ...wrong]) {
     const found = problems(input({ teamId }))
     assert.equal(found.length, 1, teamId)
     assert.match(found[0], /variable APPLE_TEAM_ID/)
@@ -138,22 +139,43 @@ test('this repository has one version everywhere and a real publisher', () => {
   assert.doesNotMatch(stderr, /package\.json|Cargo|publisher|not a version|\n\s+at /)
 })
 
-test('a copy of this repository with notes, a Team ID and the job feed is ready', (t) => {
+/** Copies what the script reads, with this version everywhere, whatever this repository has. */
+function copy(t, wanted) {
   const folder = realpathSync(mkdtempSync(join(tmpdir(), 'check-release-')))
   t.after(() => rmSync(folder, { recursive: true }))
-  for (const path of ['package.json', 'Cargo.toml', 'Cargo.lock', 'src-tauri/tauri.conf.json']) {
-    cpSync(join(root, path), join(folder, path))
+  const versions = {
+    'package.json': /("version": ")[^"]+/,
+    'Cargo.toml': /(^\[workspace\.package\]$[^[]*?^version = ")[^"]+/m,
+    'Cargo.lock': /(^name = "sortwren[\w-]*"\nversion = ")[^"]+/gm,
   }
+  for (const [path, pattern] of Object.entries(versions)) {
+    const text = readFileSync(join(root, path), 'utf8')
+    writeFileSync(join(folder, path), text.replace(pattern, `$1${wanted}`))
+  }
+  cpSync(join(root, 'src-tauri/tauri.conf.json'), join(folder, 'src-tauri/tauri.conf.json'))
   cpSync(join(root, '.github/scripts'), join(folder, '.github/scripts'), { recursive: true })
   mkdirSync(join(folder, '.github/workflows'))
   writeFileSync(join(folder, '.github/workflows/release.yml'), 'jobs:\n  feed:\n')
-  writeFileSync(join(folder, 'CHANGELOG.md'), `## ${version}\n\n- Made up for this test\n`)
+  writeFileSync(join(folder, 'CHANGELOG.md'), `## ${wanted}\n\n- Made up for this test\n`)
+  return folder
+}
 
-  assert.match(run(`v${version}`, { folder }).stderr, /^Set the repository variable APPLE_TEAM_ID[^\n]+\n$/)
-  const env = { APPLE_TEAM_ID: 'ABCDE12345' }
-  const { status, stdout, stderr } = run(`v${version}`, { folder, env })
+test('a copy of this repository with notes, a Team ID and the job feed is ready', (t) => {
+  const folder = copy(t, '7.8.9')
+  assert.match(
+    run('v7.8.9', { folder }).stderr,
+    /^Set the repository variable APPLE_TEAM_ID[^\n]+\n$/,
+  )
+  const { status, stdout, stderr } = run('v7.8.9', { folder, env: { APPLE_TEAM_ID: 'ABCDE12345' } })
   assert.equal(stderr, '')
-  assert.equal(stdout, `v${version} is ready to build.\n`)
+  assert.equal(stdout, 'v7.8.9 is ready to build.\n')
+  assert.equal(status, 0)
+})
+
+test('a copy of this repository as a prerelease is ready without a Team ID', (t) => {
+  const { status, stdout, stderr } = run('v7.8.9-rc.1', { folder: copy(t, '7.8.9-rc.1') })
+  assert.equal(stderr, '')
+  assert.equal(stdout, 'v7.8.9-rc.1 is ready to build.\n')
   assert.equal(status, 0)
 })
 

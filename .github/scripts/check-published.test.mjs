@@ -128,11 +128,16 @@ test('asks again until the answer is right', async (t) => {
 })
 
 test('gives up when the time is over, and says what it got last', async (t) => {
+  // Each round takes 40 ms on this clock, however busy the computer is.
+  t.mock.timers.enable({ apis: ['Date'] })
   let times = 0
-  const latest = () => ({ to: `/releases/tag/v1.1.0?${++times}` })
+  const latest = () => {
+    t.mock.timers.tick(40)
+    return { to: `/releases/tag/v1.1.0?${++times}` }
+  }
   const { address } = await server(t, { '/releases/latest': latest })
   const [problem] = await check(address, 'v1.2.0', { time: 100, pause: 10 })
-  assert.ok(times > 1)
+  assert.equal(times, 3)
   assert.ok(problem.includes(`v1.1.0?${times},`), problem)
 })
 

@@ -133,9 +133,10 @@ function nextCommands(version, branch) {
   }
   return [
     ...steps,
-    `  ${teamId}node .github/scripts/check-release.mjs ${tag}`,
-    `  git tag ${tag}`,
-    `  git push origin ${tag}`,
+    // One command, so that a check that fails leaves no tag. A tag is never used again.
+    `  ${teamId}node .github/scripts/check-release.mjs ${tag} &&`,
+    `    git tag ${tag} &&`,
+    `    git push origin ${tag}`,
   ]
 }
 

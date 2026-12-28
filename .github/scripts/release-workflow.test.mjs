@@ -76,6 +76,19 @@ test('check looks at the release and at the gate, with the history and rights it
   )
 })
 
+test('the scripts get what they ask for from their step', () => {
+  const step = (name, script) =>
+    job(name)
+      .split(/^ {6}- /m)
+      .find((text) => text.includes(`${script}.mjs`)) ?? ''
+  const team = /^ {10}APPLE_TEAM_ID: \$\{\{ vars\.APPLE_TEAM_ID \}\}$/m
+  assert.match(step('check', 'check-release'), team)
+  for (const asking of [step('check', 'check-gate'), step('draft', 'draft-release')]) {
+    assert.match(asking, /^ {10}GH_TOKEN: \$\{\{ github\.token \}\}$/m)
+    assert.match(asking, /^ {10}GH_REPO: \$\{\{ github\.repository \}\}$/m)
+  }
+})
+
 test('check names the faults of both scripts in one run, and still fails', () => {
   const [, gate] = job('check').split('- name: Check the approval gate\n')
   assert.match(gate, /^ {8}if: \$\{\{ !cancelled\(\) \}\}$/m)
