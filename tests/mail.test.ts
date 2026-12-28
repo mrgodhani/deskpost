@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { Backend } from '@/lib/api'
 import { createSampleBackend } from '@/lib/sample/backend'
 import type { AccountInput, Draft, ThreadSummary } from '@/lib/types'
@@ -43,6 +43,46 @@ describe('reading', () => {
     await click('Load images')
     expect(messageFrame.mock.lastCall![1]).toBe(true)
     expect(text()).not.toContain('Images are blocked')
+  })
+  it('loads a formatted message once it is near the visible part', async () => {
+    onTestFinished(() => void vi.unstubAllGlobals())
+    const seen: { show: () => void; root?: Element | Document | null }[] = []
+    vi.stubGlobal(
+      'IntersectionObserver',
+      class {
+        constructor(show: (entries: object[]) => void, options: IntersectionObserverInit) {
+          seen.push({ show: () => show([{ isIntersecting: true }]), root: options.root })
+          show([{ isIntersecting: false }])
+        }
+        observe() {}
+        disconnect() {}
+      },
+    )
+    const messageFrame = vi.fn(async () => ({ url: null, html: '<p>Hi</p>', blockedRemote: 0 }))
+    await start({ messageFrame })
+    const mail = useMail()
+    while (!mail.detail?.messages.at(-1)?.hasHtml) await press('j')
+    expect(messageFrame).not.toHaveBeenCalled()
+    const last = seen.at(-1)!
+    expect((last.root as Element).className).toContain('overflow-y-auto')
+    last.show()
+    await settle()
+    expect(messageFrame).toHaveBeenCalledOnce()
+    expect(document.querySelector('iframe')).not.toBeNull()
+  })
+  it('previews only the start of a long message that is closed', async () => {
+    const { api } = await start()
+    const thread = api.thread
+    api.thread = async (id) => {
+      const detail = await thread(id)
+      for (const m of detail.messages) m.text = `\n\nStart ${'word '.repeat(10_000)}`
+      return detail
+    }
+    const mail = useMail()
+    while ((mail.detail?.messages.length ?? 0) < 2) await press('j')
+    const closed = document.querySelector('article p.truncate')!
+    expect(closed.textContent).toMatch(/^Start word/)
+    expect(closed.textContent!.length).toBeLessThan(1000)
   })
   it('falls back to plain text when the formatted message cannot be shown', async () => {
     await start({ messageFrame: () => Promise.reject(offline) })

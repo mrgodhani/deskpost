@@ -29,7 +29,29 @@ onMounted(() => {
   addEventListener('focus', check)
   addEventListener('focusin', check)
 })
+
+/**
+ * The frame loads once the message is near the visible part, and stays. Building the frames of
+ * a conversation with hundreds of unread messages at once keeps the window busy for seconds.
+ */
+const card = ref<HTMLElement>()
+const near = ref(typeof IntersectionObserver === 'undefined')
+let observer: IntersectionObserver | undefined
+onMounted(() => {
+  if (near.value || !card.value) return
+  observer = new IntersectionObserver(
+    (entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return
+      near.value = true
+      observer?.disconnect()
+    },
+    // The parent is the pane that scrolls. Without it as root, the margin would not count.
+    { root: card.value.parentElement, rootMargin: '600px' },
+  )
+  observer.observe(card.value)
+})
 onBeforeUnmount(() => {
+  observer?.disconnect()
   removeEventListener('blur', check)
   removeEventListener('focus', check)
   removeEventListener('focusin', check)
@@ -43,6 +65,8 @@ const replyTo = computed(() =>
     .filter((email) => email.toLowerCase() !== props.message.from.email.toLowerCase())
     .join(', '),
 )
+/** One line. Laying out the whole text of every collapsed message freezes a long conversation. */
+const preview = computed(() => props.message.text.trimStart().slice(0, 500))
 const showHtml = computed(() => props.message.hasHtml && !plain.value && !failed.value)
 
 async function loadFrame(remote: boolean) {
@@ -54,7 +78,7 @@ async function loadFrame(remote: boolean) {
   }
 }
 watch(
-  () => [props.message.id, props.expanded] as const,
+  () => [props.message.id, props.expanded && near.value] as const,
   ([, open], before) => {
     if (before && before[0] !== props.message.id) frame.value = null
     if (open && props.message.hasHtml && !frame.value)
@@ -75,6 +99,7 @@ async function save(file: Attachment) {
 
 <template>
   <article
+    ref="card"
     class="border-b border-line last:border-b-0"
     :class="expanded && showHtml ? 'flex min-h-105 flex-1 flex-col' : ''"
     :aria-label="`Message from ${personName(message.from)}`"
@@ -108,7 +133,7 @@ async function save(file: Attachment) {
           to {{ message.to.map(personName).join(', ') || 'undisclosed recipients'
           }}{{ message.cc.length ? `, cc ${message.cc.map(personName).join(', ')}` : '' }}
         </button>
-        <p v-else class="truncate text-ink-3">{{ message.text }}</p>
+        <p v-else class="truncate text-ink-3">{{ preview }}</p>
         <dl
           v-if="expanded && details"
           class="selectable mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm"
