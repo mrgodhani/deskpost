@@ -21,6 +21,7 @@ pnpm app                # the desktop app
 pnpm lint && pnpm typecheck && pnpm test
 pnpm test:coverage      # what CI runs; line coverage must stay at 80% or more
 pnpm build
+pnpm notices            # the list of licences of other software; needs Rust. CI runs it
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
@@ -39,6 +40,7 @@ cargo test --workspace
 - `crates/ai`: provider requests and redaction.
 - `src-tauri`: commands, credential store, sync, outbox, AI consent gate.
 - `src`: Vue interface. Makes no network requests of its own.
+- `scripts/licences`: makes that list. `choices.json` has what a person decided. When it stops, see `docs/release.md`.
 - `tests`: interface tests. Rust tests sit in `crates/*/tests` and `src/tests` folders.
 
 ## Rules that must hold
@@ -50,6 +52,7 @@ cargo test --workspace
 - AI sends only the bytes the user previewed; per-account automatic sorting is the one exception. AI output never sends, deletes or moves mail.
 - The provider privacy controls are constants. Do not turn them into settings.
 - TLS is always verified.
+- Add only libraries under permissive licences, such as MIT, Apache-2.0, BSD or ISC. No copyleft (GPL, LGPL, AGPL, MPL and the like), and none that limit use, such as non-commercial or source-available terms. Check the licence, also of what a library brings along, before you add it. `pnpm notices` stops at any other licence in the app; never accept one there without asking the owner. The exceptions are in `choices.json` as `also`: three MPL-2.0 packages that Tauri and the HTML sanitiser need, used unchanged, and one W3C notice.
 
 ## Changes that span several files
 

@@ -2,13 +2,19 @@
 
 A version tag builds a draft release in GitHub Actions. Nothing is public until you publish the draft. External facts below were checked on 26 December 2026.
 
-| Platform                             | File                                     | Needs                                                  |
-| ------------------------------------ | ---------------------------------------- | ------------------------------------------------------ |
-| macOS 13.3 or later                  | `Sortwren_<version>_universal.dmg`       | Developer ID certificate and notarisation              |
-| Windows, website                     | `Sortwren_<version>_x64-setup.exe`       | Code signing                                           |
-| Windows, Store as MSIX (recommended) | `Sortwren_<version>.0_x64.msix`          | Partner Center identity. No certificate and no hosting |
-| Windows, Store as EXE (fallback)     | `Sortwren_<version>_x64-store-setup.exe` | Code signing and a permanent download address          |
-| Linux                                | `.AppImage`, `.deb`                      | Nothing                                                |
+| Platform                 | File                                | Needs                                               |
+| ------------------------ | ----------------------------------- | --------------------------------------------------- |
+| macOS 13.3 or later      | `Sortwren_<version>_universal.dmg`  | Developer ID certificate and notarisation           |
+| Windows 11, Store only   | `Sortwren_<version>.0_x64.msix`     | Partner Center identity, and version 1.0.0 or later |
+| Linux (Debian, Ubuntu)   | `.deb`                              | Nothing                                             |
+| All, to read             | `Sortwren-licences.txt`             | Nothing. See "Licences of other software"           |
+
+Not built, since 28 December 2026:
+
+- **AppImage.** It would carry about a hundred system libraries, and each release would need 200 to 430 MB of matching source packages beside it.
+- **Windows website installer and Store EXE.** Both need a paid certificate, and the Store EXE also contains Microsoft's WebView2 installer, which has terms of its own. The Store signs the MSIX at no cost. That signature does not cover other files.
+
+So there is no Windows package before 1.0.0 and none for Windows 10. Both installers can come back from the git history.
 
 macOS 13.3 is the minimum because it is the first version whose built-in WebKit matches Safari 16.4, which the styles need. Updating Safari on an older macOS does not guarantee that other apps get the newer WebKit.
 
@@ -18,26 +24,25 @@ macOS 13.3 is the minimum because it is the first version whose built-in WebKit 
 - [ ] **Privacy policy.** Have `docs/privacy.md` reviewed by a lawyer, fill in its placeholders and host it at a public HTTPS address. The Microsoft Store needs the link.
 - [ ] **Apple.** Join the Apple Developer Program (US$99 a year). The Account Holder must create the Developer ID Application certificate.
 - [ ] **Partner Center.** Open an account at <https://storedeveloper.microsoft.com>. There is no registration fee. An individual account cannot be changed to a company account later. Microsoft directs freelancers and developers distributing in the course of a trade to a company account. Reserve the name "Sortwren".
-- [ ] **Windows signing.** Needed for the website installer and the Store EXE, not for the Store MSIX. The workflow supports Azure Artifact Signing. Public certificates are limited to organisations in listed countries and to individuals in the United States or Canada. Identity checks take 1 to 30 business days or longer. Certificates issued by other authorities since June 2023 keep the key on hardware, so they need a different `signCommand`.
 - [ ] **Legal reading of the Gemini terms.** They allow only paid services for users in the EEA, Switzerland and the UK, describe the API as "not for consumer use", and bar apps likely to be used by under-18s. Whether that covers an app where each user brings a key is not stated. The app asks each user to confirm billing, their age and use for work, and treats private mail as consumer use. Ask whether that reading is right.
 - [ ] **The providers' training terms.** Read them again before each release, as they change: the pages linked in `crates/ai/src/describe.rs`. If a condition changes, a migration has to ask everyone again.
+- [ ] **Microsoft's runtime.** The Windows program contains Microsoft's C runtime. The Visual Studio 2026 terms for it ask for no notice. They do ask that users agree to terms that protect it as much as Microsoft's own, and that you cover claims against Microsoft over your app. Ask the lawyer whether the Store's standard terms for users are enough.
+- [ ] **Public repository.** About links to <https://github.com/mrgodhani/sortwren>. Make it public just before publishing the first stable release. Look first at what is in its branches and history.
 - [ ] **Download site.** Still undecided in `PRODUCT.md`. The app is free and under the MIT licence (`LICENSE`).
 
 ## Set up GitHub
 
 Create an environment named `release`. Require your approval and limit it to `v*` tags, so that only an approved release can read the signing secrets.
 
-Add these **secrets**. Set all of a group or none. With none, signing is skipped with a warning and the files are named `-unsigned`. With some, the build fails.
+Add these **secrets**. They are for macOS. Set all or none. With none, signing is skipped with a warning and the disk image is named `-unsigned`. With some, the build fails.
 
-| Group   | Secret                                                      | Value                                                                                  |
-| ------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| macOS   | `APPLE_CERTIFICATE`                                         | Developer ID certificate and key as a `.p12`, base64: `openssl base64 -A -in cert.p12` |
-|         | `APPLE_CERTIFICATE_PASSWORD`                                | Password of the `.p12`                                                                 |
-|         | `APPLE_SIGNING_IDENTITY`                                    | `Developer ID Application: Name (TEAMID)`                                              |
-|         | `APPLE_API_ISSUER`, `APPLE_API_KEY`                         | Issuer ID and key ID of an App Store Connect API key with Developer access             |
-|         | `APPLE_API_KEY_BASE64`                                      | The key's `.p8` file, base64. Apple lets you download it once                          |
-| Windows | `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` | An app registration allowed to sign with the certificate profile                       |
-|         | `SIGNING_ENDPOINT`, `SIGNING_ACCOUNT`, `SIGNING_PROFILE`    | Artifact Signing endpoint, account and certificate profile                             |
+| Secret                              | Value                                                                                  |
+| ----------------------------------- | -------------------------------------------------------------------------------------- |
+| `APPLE_CERTIFICATE`                 | Developer ID certificate and key as a `.p12`, base64: `openssl base64 -A -in cert.p12` |
+| `APPLE_CERTIFICATE_PASSWORD`        | Password of the `.p12`                                                                 |
+| `APPLE_SIGNING_IDENTITY`            | `Developer ID Application: Name (TEAMID)`                                              |
+| `APPLE_API_ISSUER`, `APPLE_API_KEY` | Issuer ID and key ID of an App Store Connect API key with Developer access             |
+| `APPLE_API_KEY_BASE64`              | The key's `.p8` file, base64. Apple lets you download it once                          |
 
 Add these **variables** for the MSIX, copied exactly from Partner Center > Product identity: `MSIX_IDENTITY_NAME`, `MSIX_PUBLISHER` (starts with `CN=`) and `MSIX_PUBLISHER_DISPLAY_NAME`.
 
@@ -57,9 +62,10 @@ Add the variable `SUPPORT_EMAIL` to the **repository**, not to the environment, 
 3. Approve the `release` environment when GitHub asks.
 4. Download the files from the draft and check them: `shasum -a 256 -c SHA256SUMS`.
 5. Run the smoke test on every platform.
-6. Publish the draft. Never publish a file named `-unsigned`.
+6. From 1.0.0 on, download `store-msix` from the workflow run and upload the package to Partner Center. It is not in the draft, because Windows installs it only after Microsoft has signed it. When there is no package, the run says why.
+7. Publish the draft. Never publish a file named `-unsigned`.
 
-The app has no updater. People who install from the website must download new versions themselves. The Store updates the MSIX.
+The app has no updater. People who install the disk image or the `.deb` must download new versions themselves. The Store updates the MSIX.
 
 ### Build by hand
 
@@ -80,36 +86,43 @@ Tauri signs with the hardened runtime, sends the app to Apple and staples the re
 
 ```powershell
 pnpm tauri build --no-bundle
-pnpm tauri bundle --bundles nsis
-pnpm tauri bundle --bundles nsis --config src-tauri/tauri.microsoftstore.conf.json
 ./packaging/windows/pack-msix.ps1   # reads the MSIX_ variables
 ```
 
 Without NASM the build stops, because OpenSSL would otherwise encrypt slowly. Git Bash has a Perl of its own that lacks modules, so set `OPENSSL_SRC_PERL` to the path of Strawberry Perl when you build there.
 
-The two installers have the same file name, so move the first before building the second. To sign, add `--config` with a file that sets `bundle.windows.signCommand`, as `release.yml` does.
-
 **Linux** (Ubuntu 22.04, the oldest supported base):
 
 ```sh
-sudo apt-get install libwebkit2gtk-4.1-dev librsvg2-dev patchelf xdg-utils
-pnpm tauri build --bundles appimage,deb
+sudo apt-get install libwebkit2gtk-4.1-dev librsvg2-dev
+pnpm tauri build --bundles deb
+packaging/linux/clean-deb.sh target/release/bundle/deb/*.deb
 ```
 
-The AppImage and deb are not signed. `SHA256SUMS` covers download errors, not a compromised release page.
+The script takes out a media plugin that Tauri adds to every `.deb`. Sortwren plays no media, and Tauri uses the plugin only for apps that turn on its asset protocol. The package is not signed. `SHA256SUMS` covers download errors, not a compromised release page.
 
-## Microsoft Store: MSIX or EXE
+## Licences of other software
 
-|          | MSIX                                                                        | EXE                                                                   |
-| -------- | --------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| Signing  | The Store signs it                                                          | You sign the installer and every executable inside it (policy 10.2.9) |
-| Hosting  | The Store hosts it                                                          | You host it at a versioned HTTPS address whose file never changes     |
-| Updates  | The Store installs them                                                     | You submit a new address for each version                             |
-| Built by | `packaging/windows/pack-msix.ps1`. Tauri does not make MSIX packages        | Tauri                                                                 |
-| Windows  | 11 only, because an MSIX from the Store cannot install the WebView2 runtime | 10 and 11. The WebView2 installer is included, about 127 MB           |
-| Version  | 1.0.0 or later. The Store does not accept 0 as the first number             | Any                                                                   |
+Every build carries the licence notices of the software in it. `pnpm notices` makes the list in `licences/`, and each release build runs it first. It reads what Cargo and pnpm put into the app, copies the authors' own texts, and adds what `scripts/licences/choices.json` says by hand. The app shows the list under About, the `.deb` has it as `/usr/share/doc/sortwren/copyright`, and each release has it as a text file.
 
-**Recommendation: submit the MSIX**, once the packaged app has passed the checks below on a real Windows 11 machine. That has not been done yet. The script uses MakeAppx, which is part of the Windows SDK. Microsoft's newer `winapp` tool can also package Tauri apps, but it is in public preview and sends usage data unless `WINAPP_CLI_TELEMETRY_OPTOUT=1` is set.
+CI runs it on every pull request. It stops and names the package when somebody has to look:
+
+| It says                                         | What to do                                                                                                                                                                                                                         |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| the licence is not on the list of accepted ones | Use another library if the licence is copyleft or limits use. Otherwise ask the owner. Then add it to `ACCEPTED` in `scripts/licences/expression.mjs`, or as `also` for one package in `choices.json`                                                                                                      |
+| has no licence text, or has a text with a blank | Copy the text from the package's public source at this version into `scripts/licences/texts/`, unchanged. Name it in `add`, and its address under `texts`. If there is none, use `MIT.txt`. Never make up a name or a year        |
+| is only used for building                       | Find out whether its own code ends up in the app. If not, add it to `buildOnly`. If so, add it to `packages` with its `systems`                                                                                                    |
+| another version was reviewed                    | Compare the old and the new source for what the entry describes, then change the version                                                                                                                                         |
+| Rust is in use, but the notices of another      | Compare `library/` of both versions in the `rust-src` component: its licence files, and the packages in `library/vendor` that the standard library uses. Change `RUST_VERSION` in both workflows and `rust` in `choices.json` together |
+| the interface now contains                      | Read the licence of the package, and add it to `interface`. This one stops `pnpm build`                                                                                                                                           |
+
+Two things are not checked by a program. A licence text in a comment of a new package is not found, only its copyright line. And after an update of Tauri, look at what its packages contain, as it once added a media plugin to the `.deb`.
+
+## Microsoft Store
+
+The Store takes the MSIX, signs and hosts it, and installs updates. It accepts no version below 1.0.0, and the package needs Windows 11, because an MSIX from the Store cannot install the WebView2 runtime. `packaging/windows/pack-msix.ps1` makes it, as Tauri does not make MSIX packages.
+
+**Do not submit it before the packaged app has passed the checks below on a real Windows 11 machine.** That has not been done yet. The script uses MakeAppx, which is part of the Windows SDK. Microsoft's newer `winapp` tool can also package Tauri apps, but it is in public preview and sends usage data unless `WINAPP_CLI_TELEMETRY_OPTOUT=1` is set.
 
 What packaging changes:
 
@@ -142,13 +155,12 @@ Policy numbers refer to [Microsoft Store Policies](https://learn.microsoft.com/e
 - [ ] **10.1** Name, description and screenshots are accurate. Screenshots use sample data and say so.
 - [ ] Age rating questionnaire, category, at least one screenshot and a 1:1 logo.
 - [ ] MSIX: `.msix` uploaded, `runFullTrust` explained, certification kit passed.
-- [ ] EXE: versioned address, silent switch `/S` (capital S), every executable signed, installed once with `/S` on a clean machine while offline.
 
 ## Smoke test
 
 Use the downloaded release file on a clean machine, with a test account that holds only synthetic mail.
 
-1. Install. No security warning appears on macOS. On Windows the publisher name is correct, though SmartScreen may warn until the certificate builds a reputation.
+1. Install. No security warning appears on macOS. On Windows, install from the Store, or register the package as shown above. The publisher name is correct.
 2. Open the app. The window appears, resizes to 900 by 600 and follows light and dark mode.
 3. Add an account with an app password. Quit and reopen. The account still connects.
 4. Read an HTML message. Remote images are blocked, and "load images" shows them. A link opens in the browser, not in the app.
@@ -171,5 +183,5 @@ Installed copies cannot be recalled, so the fix is always a newer version.
 2. **Do not tell people to reinstall an older version** if the bad release changed the database. An older app may not open a newer one. Check the number of `MIGRATIONS` in both versions first. A build from before the database was encrypted cannot open it at all.
 3. **Release a fix.** Revert the change on `main`, raise the version and tag it. The Store only updates to a higher version. Never move a tag or replace a published file.
 4. **Do not tell people to delete Sortwren's entries** from their credential store. One of them is the key to their mail, and nobody can restore it.
-5. **If a credential leaked**, revoke it first: the Apple certificate or API key, or the Azure client secret. Revoking a Developer ID certificate can stop people installing or opening apps already signed with it, so check with Apple first.
+5. **If a credential leaked**, revoke it first: the Apple certificate or API key. Revoking a Developer ID certificate can stop people installing or opening apps already signed with it, so check with Apple first.
 6. Say what failed, what is safe and what to do next in the release notes.

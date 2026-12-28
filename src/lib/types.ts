@@ -352,3 +352,22 @@ export interface AppError {
 
 /** `draft`: the sender wants an email, which opened in the composer. */
 export type UnsubscribeOutcome = 'done' | 'opened' | 'draft'
+
+/** Other people's software in the app. `texts` are places in the list of all texts. */
+export interface LicenceEntry {
+  name: string
+  version: string
+  licence: string
+  /** What the package offered, when there was a choice. */
+  offered?: string
+  systems: string[]
+  source: string
+  notes: string[]
+  /** Copyright lines that are in no licence text. */
+  statements: string[]
+  texts: number[]
+}
+export interface LicenceList {
+  entries: LicenceEntry[]
+  texts: string[]
+}
