@@ -129,7 +129,13 @@ async fn a_portal_that_forgets_is_noticed_before_there_is_mail() {
         Ok(Bytes::blob([*count; 64]))
     });
     let mailbox = Mailbox::new(folder.path().join("mail.db"), Vault::new(store));
+    let error = mailbox.open(|_| {}).await.err().unwrap();
+    assert_eq!(error.code, "database_locked");
+    assert!(error.message.contains("a different secret each time"));
+    // The file that this left is no reason to give up when the portal works again.
     assert!(mailbox.open(|_| {}).await.is_err());
+    let error = mailbox.start_over(|_| {}).await.err().unwrap();
+    assert_eq!(error.code, "database_locked");
     assert!(!folder.path().join("mail.db").exists());
 }
 
