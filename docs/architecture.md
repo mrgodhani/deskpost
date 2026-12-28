@@ -56,7 +56,7 @@ Sortwren is a Tauri 2 desktop app. Mail stays in an encrypted SQLite file on the
 
 `Clone + Send + Sync`, synchronous, one connection behind a mutex, WAL, foreign keys on, versioned migrations through `PRAGMA user_version`. All methods return `Result<_, AppError>`. `now` is always passed in.
 
-The file is encrypted by SQLCipher, which uses Apple's CommonCrypto on macOS and OpenSSL, built from source, elsewhere. `tests/format.rs` opens a recorded file, so a change of the format is noticed. Never record that file again.
+The file is encrypted by SQLCipher, which uses Apple's CommonCrypto on macOS and OpenSSL, built from source, elsewhere. `tests/format.rs` opens a recorded file, so a change of the format is noticed. Never record that file again. `tests/released.rs` opens a database of each earlier stable release, so a migration that loses something is noticed. Its folder `tests/released` says how one is recorded.
 
 - `DatabaseFile::at(&Path) -> Missing | Unencrypted | Encrypted(FileId)` reads the first bytes only. `FileKey::new([u8; 16], [u8; 32])`, `FileKey::saved(FileId, &Secret) -> Option<FileKey>`, `id()`, `secret()`
 - `create(&Path, &FileKey)` never replaces a file, `open(&Path, &FileKey)`, `encrypt(&Path, &FileKey)` for a database from before encryption, `open_in_memory()`. `close()`, and `take_over(Store)` to go on with another file. A new file is built as `mail.db.new` and renamed when it is complete and checked, so a cut-off never leaves half a database.
