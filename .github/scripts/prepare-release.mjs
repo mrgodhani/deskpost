@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
+import { sectionsOf } from './release-notes.mjs'
 import {
   clean,
   isStable,
@@ -53,14 +54,7 @@ function setVersion(path, text, pattern, version) {
 }
 
 /** The text below the heading of a version, or undefined without such a heading. */
-function sectionOf(changelog, version) {
-  const lines = changelog.split(/\r?\n/)
-  const start = lines.findIndex((line) => /^##\s+(.*?)\s*$/.exec(line)?.[1] === version)
-  if (start < 0) return undefined
-  const below = lines.slice(start + 1)
-  const end = below.findIndex((line) => /^##\s/.test(line))
-  return below.slice(0, end < 0 ? undefined : end).join('\n').trim()
-}
+const sectionOf = (changelog, version) => sectionsOf(changelog, version)[0]?.below.join('\n').trim()
 
 /** Puts a section on top, below the title. */
 function addSection(changelog, version, notes) {
