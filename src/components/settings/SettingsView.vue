@@ -9,11 +9,9 @@ import {
   Tags,
   UserRound,
 } from '@lucide/vue'
-import { computed, defineAsyncComponent, onMounted, ref, watch, type Component } from 'vue'
-import { useBackend } from '@/lib/api'
+import { computed, defineAsyncComponent, ref, watch, type Component } from 'vue'
 import { usePanes } from '@/stores/panes'
 import { useUi, type SettingsSection } from '@/stores/ui'
-import Logo from '../ui/Logo.vue'
 import Splitter from '../ui/Splitter.vue'
 import Accounts from './Accounts.vue'
 import General from './General.vue'
@@ -21,14 +19,14 @@ import Privacy from './Privacy.vue'
 import Shortcuts from './Shortcuts.vue'
 import Sorting from './Sorting.vue'
 
-// Long, and not needed at the start.
+// Not needed at the start.
 const AiProviders = defineAsyncComponent(() => import('./AiProviders.vue'))
+const About = defineAsyncComponent(() => import('./About.vue'))
 
 const ui = useUi()
 const panes = usePanes()
 /** With room for one column, the sections are named by their icons. */
 const slim = computed(() => panes.layout === 'one')
-const version = ref('')
 const pane = ref<HTMLElement>()
 const sections: { id: SettingsSection; label: string; icon: Component }[] = [
   { id: 'accounts', label: 'Accounts', icon: UserRound },
@@ -39,13 +37,14 @@ const sections: { id: SettingsSection; label: string; icon: Component }[] = [
   { id: 'shortcuts', label: 'Shortcuts', icon: Keyboard },
   { id: 'about', label: 'About', icon: Info },
 ]
-const views: Partial<Record<SettingsSection, Component>> = {
+const views: Record<SettingsSection, Component> = {
   accounts: Accounts,
   ai: AiProviders,
   sorting: Sorting,
   general: General,
   privacy: Privacy,
   shortcuts: Shortcuts,
+  about: About,
 }
 const title = computed(() => sections.find((s) => s.id === ui.section)!.label)
 
@@ -53,13 +52,6 @@ watch(
   () => ui.section,
   () => pane.value?.scrollTo({ top: 0 }),
 )
-onMounted(async () => {
-  try {
-    version.value = (await useBackend().dataInfo()).version
-  } catch (error) {
-    ui.reportError(error)
-  }
-})
 </script>
 
 <template>
@@ -113,16 +105,7 @@ onMounted(async () => {
       <div class="h-10" data-tauri-drag-region />
       <div class="mx-auto max-w-3xl pb-20" :class="slim ? 'px-5' : 'px-10'">
         <h1 class="mb-7 text-xl font-semibold tracking-tight">{{ title }}</h1>
-        <component :is="views[ui.section]" v-if="views[ui.section]" :key="ui.section" />
-        <div v-else class="max-w-[62ch] space-y-3 text-ink-2">
-          <Logo :size="30" class="text-ink" />
-          <p>Version {{ version }}</p>
-          <p>
-            Sortwren sorts, reads and answers your mail on your own computer. There is no Sortwren
-            account and no Sortwren server.
-          </p>
-          <p>Calendar and mobile apps are not part of this release.</p>
-        </div>
+        <component :is="views[ui.section]" :key="ui.section" />
       </div>
     </main>
   </div>
