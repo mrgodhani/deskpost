@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { X } from '@lucide/vue'
 import { onBeforeUnmount, onMounted, ref, useId } from 'vue'
+import { useUi } from '@/stores/ui'
 import IconBtn from './IconBtn.vue'
 
 const props = withDefaults(defineProps<{ title: string; width?: string; hideTitle?: boolean }>(), {
   width: '28rem',
 })
 const emit = defineEmits<{ close: [] }>()
+const ui = useUi()
 const dialog = ref<HTMLDialogElement>()
 const id = useId()
 let opener: Element | null = null
@@ -21,10 +23,12 @@ onBeforeUnmount(() => {
 })
 </script>
 
+<!-- A modal dialog takes input even inside something inert, so it has to be inert itself. -->
 <template>
   <dialog
     ref="dialog"
     :aria-labelledby="id"
+    :inert="ui.blocked"
     class="slide-up m-auto max-h-[86vh] outline-none w-[calc(100vw-3rem)] overflow-hidden rounded-xl border border-line bg-raised p-0 text-ink shadow-pop backdrop:bg-black/35"
     :style="{ maxWidth: props.width }"
     @cancel.prevent="emit('close')"

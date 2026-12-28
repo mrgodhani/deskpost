@@ -227,6 +227,13 @@ const read = createKeyReader(
   (id) => id !== 'selectAll' || !!list.value?.hasFocus(),
 )
 
+/** Without a focus, keys would still reach the shortcuts, and Escape an open dialog. */
+function swallow(event: KeyboardEvent) {
+  if (!ui.blocked) return
+  event.preventDefault()
+  event.stopImmediatePropagation()
+}
+
 function onKey(event: KeyboardEvent) {
   read(event)
   if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('dialog[open]'))
@@ -243,6 +250,7 @@ watch(
 )
 
 onMounted(async () => {
+  addEventListener('keydown', swallow, true)
   addEventListener('keydown', onKey)
   addEventListener('resize', panes.measure)
   panes.measure()
@@ -250,6 +258,7 @@ onMounted(async () => {
   void boot()
 })
 onBeforeUnmount(() => {
+  removeEventListener('keydown', swallow, true)
   removeEventListener('keydown', onKey)
   removeEventListener('resize', panes.measure)
   stops.forEach((stop) => stop())
@@ -259,6 +268,7 @@ onBeforeUnmount(() => {
 <template>
   <div
     class="flex h-full flex-col"
+    :inert="ui.blocked"
     :data-overlay="overlay || undefined"
     :data-resizing="panes.dragging || undefined"
     :style="{
@@ -341,7 +351,10 @@ onBeforeUnmount(() => {
     </template>
     <Toasts />
     <Tooltip />
-    <!-- Always here, so that it also works in Settings, without the sidebar and without the mail. -->
-    <p class="sr-only" role="status">{{ news }}</p>
   </div>
+  <!--
+    Always here, so that it also works in Settings, without the sidebar, without the mail and while
+    nothing takes input.
+  -->
+  <p class="sr-only" role="status">{{ news }}</p>
 </template>

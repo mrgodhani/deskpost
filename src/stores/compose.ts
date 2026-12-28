@@ -35,6 +35,8 @@ export const useCompose = defineStore('compose', () => {
   let timer: ReturnType<typeof setTimeout> | undefined
   onScopeDispose(() => clearTimeout(timer))
   let chain: Promise<unknown> = Promise.resolve()
+  /** The last Send. True once the message is in the outbox. */
+  let queued: Promise<boolean> = Promise.resolve(true)
 
   const scheduled = computed(() => outbox.value.filter((o) => o.status !== 'sending'))
   const failed = computed(() => outbox.value.filter((o) => o.status === 'failed'))
@@ -157,11 +159,14 @@ export const useCompose = defineStore('compose', () => {
     !d.attachments.length &&
     (!d.body.trim() || d.body.trim() === signature(d.accountId).trim())
 
-  /** Saves run one after another so a slow first save cannot create two drafts. */
-  function save(): Promise<void> {
+  /**
+   * Saves run one after another so a slow first save cannot create two drafts.
+   * False when this one failed.
+   */
+  function save(): Promise<boolean> {
     clearTimeout(timer)
     const current = draft.value
-    if (!current || isEmpty(current)) return Promise.resolve()
+    if (!current || isEmpty(current)) return Promise.resolve(true)
     saved.value = 'saving'
     const job = chain.then(async () => {
       try {
@@ -170,9 +175,11 @@ export const useCompose = defineStore('compose', () => {
         // So that the list never opens an older copy than the one just saved.
         drafts.value = drafts.value.map((d) => (d.id === result.id ? result : d))
         saved.value = 'saved'
+        return true
       } catch (error) {
         saved.value = 'failed'
         ui.reportError(error)
+        return false
       }
     })
     chain = job
@@ -187,8 +194,7 @@ export const useCompose = defineStore('compose', () => {
 
   /** False when the message could not be saved, and so stays open. */
   async function close(): Promise<boolean> {
-    await save()
-    if (saved.value === 'failed') return false
+    if (!(await save())) return false
     draft.value = null
     await load()
     return true
@@ -218,9 +224,13 @@ export const useCompose = defineStore('compose', () => {
     }
   }
 
-  async function send(sendAt: number | null = null) {
+  function send(sendAt: number | null = null) {
     const current = draft.value
-    if (!current || sending.value) return
+    if (current && !sending.value) queued = queue(current, sendAt)
+    return queued
+  }
+
+  async function queue(current: Draft, sendAt: number | null) {
     sending.value = true
     try {
       await save()
@@ -238,11 +248,27 @@ export const useCompose = defineStore('compose', () => {
         action: run ? { label: 'Undo', run } : undefined,
       })
       await load()
+      return true
     } catch (error) {
       ui.reportError(error)
+      return false
     } finally {
       sending.value = false
     }
+  }
+
+  /**
+   * Before a restart, once nothing takes input any more: waits for a Send and saves the open
+   * message. Says why Sortwren must not restart, or null when nothing would be lost.
+   */
+  async function settle(): Promise<string | null> {
+    if (sending.value && !(await queued)) return 'your message could not be sent'
+    if (!draft.value) return null
+    const { to, cc, bcc } = typed.value
+    const fields = { To: to.trim(), Cc: cc.trim(), Bcc: bcc.trim() }
+    for (const [field, rest] of Object.entries(fields))
+      if (rest) return `"${rest}" in ${field} is not an email address yet`
+    return (await save()) ? null : 'your draft could not be saved'
   }
 
   async function cancel(id: number) {
@@ -289,6 +315,7 @@ export const useCompose = defineStore('compose', () => {
     close,
     discard,
     send,
+    settle,
     cancel,
     load,
   }

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, useSlots, watch } from 'vue'
 import { isFocusFree, restoreFocus, type MenuPoint } from '@/lib/focus'
+import { useUi } from '@/stores/ui'
 
 /**
  * A menu on a button, or at a point of the window. Rendered at the end of the
@@ -21,6 +22,7 @@ const props = withDefaults(
 )
 const open = defineModel<boolean>('open', { default: false })
 const slots = useSlots()
+const ui = useUi()
 /** A menu may hold only menu items. With a form under it, the whole thing is a small dialog. */
 const framed = computed(() => !!slots.footer)
 /** Around the button. Without one it is hidden, so it makes no gap between its neighbours. */
@@ -190,6 +192,7 @@ onBeforeUnmount(() => {
         :role="framed ? 'dialog' : 'menu'"
         :aria-label="label"
         tabindex="-1"
+        :inert="ui.blocked"
         class="pop-in outline-none fixed z-50 overflow-y-auto rounded-lg border border-line bg-raised p-1 shadow-pop"
         :style="{
           left: `${at.left}px`,

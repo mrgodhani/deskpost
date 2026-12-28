@@ -45,6 +45,8 @@ function choices({ status }: UpdateState): { primary?: Button; others?: Button[]
     case 'notGenuine':
       return { others: [check] }
     case 'notInstalled':
+      // Without an app in its place, neither a restart nor a new download can help.
+      if (status.oldApp) return { others: [download] }
       return {
         primary: status.ready ? restart : { ...check, label: 'Try again' },
         others: [download],
