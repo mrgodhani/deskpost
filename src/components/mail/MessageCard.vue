@@ -66,7 +66,7 @@ watch(
 async function save(file: Attachment) {
   try {
     const path = await useBackend().saveAttachment(file.id)
-    if (path) ui.toast(`Saved to ${path}`)
+    if (path) ui.toast(`Saved: ${path}`)
   } catch (error) {
     ui.reportError(error)
   }

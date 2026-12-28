@@ -104,7 +104,7 @@ pub fn message_frame(core: Shared<'_>, id: MessageId, allow_remote: bool) -> Ans
     core.message_frame(id, allow_remote)
 }
 
-/// Returns where the file went, or nothing if the user cancelled.
+/// Returns where the file went, to show it, or nothing if the user cancelled.
 #[tauri::command(async)]
 pub fn attachment_save(app: AppHandle, core: Shared<'_>, id: i64) -> Answer<Option<String>> {
     let (file, data) = core.store.attachment(id)?;
@@ -121,7 +121,7 @@ pub fn attachment_save(app: AppHandle, core: Shared<'_>, id: i64) -> Answer<Opti
             "The file was saved, but your system could not be told that it came from an email. It may open without the usual warning, so be sure you trust the sender.".to_owned(),
         ));
     }
-    Ok(Some(path.display().to_string()))
+    Ok(Some(downloads::shown(&path)))
 }
 
 #[tauri::command(async)]
