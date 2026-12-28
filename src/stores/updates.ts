@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, nextTick, onScopeDispose, ref, shallowRef, watch } from 'vue'
-import { useBackend } from '@/lib/api'
+import { toAppError, useBackend } from '@/lib/api'
 import { restoreFocus } from '@/lib/focus'
 import type { UpdateState } from '@/lib/types'
 import { oldAppOf, updateText } from '@/lib/updates'
@@ -119,7 +119,10 @@ export const useUpdates = defineStore('updates', () => {
     try {
       while ((await useBackend().restartToUpdate(false)) === 'save' && (await install()));
     } catch (error) {
-      ui.reportError(error)
+      const { code, message } = toAppError(error)
+      // Says what has to be done before Sortwren ends, or it would not open again.
+      const ms = code === 'update_not_put_back' ? Infinity : undefined
+      ui.toast(message, { tone: 'error', ms })
     } finally {
       restarting = false
     }

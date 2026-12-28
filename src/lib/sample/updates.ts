@@ -109,7 +109,8 @@ export function createUpdates(start: SampleUpdate = 'unchecked', pace: number, m
     checkForUpdate: async () => {
       allowed()
       const busy = ['checking', 'downloading', 'waiting', 'installing'].includes(status.type)
-      if (busy || isReady() || (place === 'deb' && status.type === 'available')) return
+      const elsewhere = status.type === 'notInstalled' && status.oldApp
+      if (busy || elsewhere || isReady() || (place === 'deb' && status.type === 'available')) return
       set({ type: 'checking' })
       await step()
       if (place === 'deb') set(available('package'))

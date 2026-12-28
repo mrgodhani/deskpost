@@ -612,15 +612,17 @@ async fn the_second_call_alone_installs_nothing() {
 
 #[tokio::test]
 async fn after_a_failed_install_everything_goes_on() {
-    for (failure, state, says) in [
+    for (failure, state, code, says) in [
         (
             Error::BinaryNotFoundInArchive,
             not_installed(true, None),
+            "update_not_installed",
             "You still have version 0.1.0, and your mail has not changed.",
         ),
         (
             Error::PreviousAppNotRestored("/old/place".into()),
             not_installed(false, Some("/old/place")),
+            "update_not_put_back",
             "move Sortwren back from this folder: /old/place",
         ),
     ] {
@@ -632,7 +634,7 @@ async fn after_a_failed_install_everything_goes_on() {
         *lock(&desk.installer.failure) = Some(failure);
         assert_eq!(desk.restart(false).await.unwrap(), UpdateRestart::Save);
         let error = desk.restart(true).await.unwrap_err();
-        assert_eq!(error.code, "update_not_installed");
+        assert_eq!(error.code, code);
         assert!(
             error
                 .message
