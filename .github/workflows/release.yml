@@ -225,11 +225,20 @@ jobs:
   draft:
     name: Create the draft release
     needs: [macos, windows, linux, snap]
+    # Runs also when a job was skipped on purpose, but not after one that failed.
+    if: ${{ !failure() && !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: release-*
@@ -240,14 +249,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          (cd files && sha256sum -- * > SHA256SUMS && cat SHA256SUMS)
-          options=()
-          if [[ "$GITHUB_REF_NAME" == *-* ]]; then options+=(--prerelease); fi
-          if ! gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
-            gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Sortwren ${GITHUB_REF_NAME#v}" \
-              --notes 'Draft. Run the smoke test in docs/release.md before publishing.' "${options[@]}"
-          elif [ "$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft)" != true ]; then
-            echo "::error::$GITHUB_REF_NAME is already published. Release a new version instead of replacing its files."
-            exit 1
-          fi
-          gh release upload "$GITHUB_REF_NAME" files/* --clobber
+          node .github/scripts/release-notes.mjs "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
+          node .github/scripts/draft-release.mjs "$GITHUB_REF_NAME" files "$RUNNER_TEMP/notes.md"
