@@ -79,6 +79,14 @@ describe('making an entry', () => {
       entry(item({ texts: [] })).problems[0],
       /^example 1\.2\.0 has no licence text for MIT/,
     ))
+  it('stops at copyleft for a part, although the package says MIT', () => {
+    const gpl = {
+      path: 'src/part/COPYING',
+      text: 'GNU GENERAL PUBLIC LICENSE\n Version 2, June 1991\n\n Copyright (C) 1989, 1991 Free Software Foundation',
+    }
+    const made = entry(item({ texts: [mit('Copyright (c) 2020 Ann'), gpl] }))
+    assert.match(made.problems[0], /^example 1\.2\.0 has a text of the licence GPL \(src\/part/)
+  })
   it('stops when a text still has a blank', () =>
     assert.match(
       entry(item({ texts: [mit('Copyright (c) <year> <name>')] })).problems[0],
