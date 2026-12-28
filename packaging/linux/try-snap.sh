@@ -63,6 +63,9 @@ start() {
 
 sudo snap install --dangerous "$snap"
 start 1
+# The launcher says this of libproxy in every snap, and the app does without it.
+missing=$(grep 'cannot open shared object file' sortwren-1.log | grep -v libpxbackend || true)
+[ -z "$missing" ] || stop "Libraries are missing: $missing"
 [ -f "$mail/passwords.keyring" ] || stop 'There is no password file.'
 # The file begins with a random part that belongs to it.
 id=$(head -c 16 "$mail/mail.db" | sha256sum)
