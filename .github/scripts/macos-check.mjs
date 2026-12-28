@@ -1,5 +1,6 @@
 // Opens the finished Mac files again and checks them, before anything is
-// uploaded. Run with: node .github/scripts/macos-check.mjs out/*
+// uploaded. A signed file has to come from the team in APPLE_TEAM_ID.
+// Run with: node .github/scripts/macos-check.mjs out/*
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
@@ -8,7 +9,6 @@ import { APP, fileNames, main, releaseVersion, run, said } from './macos-shared.
 
 const IDENTIFIER = 'app.sortwren.desktop'
 const ARCHITECTURES = ['arm64', 'x86_64']
-const TEAM_FILE = '.github/apple-team-id'
 
 const readIfThere = (path) => (existsSync(path) ? readFileSync(path, 'utf8') : '')
 
@@ -136,12 +136,12 @@ async function check(files) {
   const signed = !file(names.unsigned)
   const image = file(names.unsigned) ?? file(names.image)
   const archive = signed && file(names.archive)
-  const team = readIfThere(TEAM_FILE).trim()
+  const team = process.env.APPLE_TEAM_ID ?? ''
   const about = { version, team, signed }
 
   const problems = fileProblems(files, names)
   if (signed && !/^[A-Z0-9]{10}$/.test(team)) {
-    problems.push(`Put the Team ID of the certificate, ten letters and digits, into ${TEAM_FILE}.`)
+    problems.push('Set APPLE_TEAM_ID to the Team ID of the certificate, ten letters and digits.')
   }
   const folder = mkdtempSync(join(tmpdir(), 'sortwren-'))
   const mount = join(folder, 'image')
