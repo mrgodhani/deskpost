@@ -1,7 +1,20 @@
 // Run with: node --test .github/scripts/check-release.test.mjs
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
 import { problems } from './check-release.mjs'
+
+/** Starts the script as the workflow does, on the files of this repository. */
+const run = (tag, env = {}) =>
+  spawnSync(process.execPath, [fileURLToPath(new URL('check-release.mjs', import.meta.url)), tag], {
+    encoding: 'utf8',
+    env: { ...process.env, CI: '', ...env },
+  })
+const { version } = JSON.parse(
+  readFileSync(new URL('../../package.json', import.meta.url), 'utf8'),
+)
 
 const input = (overrides = {}) => ({
   tag: 'v1.2.0',
@@ -47,4 +60,18 @@ test('rejects a missing, placeholder or product-name publisher', () => {
     const tauriConfig = `{"productName":"Sortwren","bundle":{"publisher":${publisher}}}`
     assert.equal(problems(input({ tauriConfig })).length, 1, publisher)
   }
+})
+
+test('this repository is ready for its own version', () => {
+  const { status, stdout, stderr } = run(`v${version}`)
+  assert.equal(stderr, '')
+  assert.equal(stdout, `v${version} is ready to build.\n`)
+  assert.equal(status, 0)
+})
+
+test('fails for another version, and marks the problem as an error in CI', () => {
+  const local = run('v999.0.0')
+  assert.equal(local.status, 1)
+  assert.match(local.stderr, /^package\.json has version/)
+  assert.match(run('v999.0.0', { CI: 'true' }).stderr, /^::error::package\.json has version/)
 })
