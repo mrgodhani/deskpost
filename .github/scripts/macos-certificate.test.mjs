@@ -3,7 +3,6 @@ import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash, createHmac } from 'node:crypto'
 import {
-  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -91,15 +90,10 @@ function merge(...files) {
   )
 }
 
-// The script reads the Team ID beside it, so a copy gets the one of these certificates.
-const copy = join(folder, 'repository/.github/scripts/macos-certificate.mjs')
-mkdirSync(join(folder, 'repository/.github/scripts'), { recursive: true })
-copyFileSync(script, copy)
-writeFileSync(join(folder, 'repository/.github/apple-team-id'), `${team}\n`)
-
 /** Starts the script as the workflow does. Nothing secret may be in what it prints. */
-function run(p12, { file = copy, ...env } = {}) {
-  const { status, stdout, stderr } = spawnSync(process.execPath, [file], {
+function run(p12, { cwd = folder, ...env } = {}) {
+  const { status, stdout, stderr } = spawnSync(process.execPath, [script], {
+    cwd,
     encoding: 'utf8',
     env: {
       ...process.env,
@@ -107,6 +101,7 @@ function run(p12, { file = copy, ...env } = {}) {
       APPLE_CERTIFICATE: p12.toString('base64'),
       APPLE_CERTIFICATE_PASSWORD: password,
       APPLE_SIGNING_IDENTITY: name,
+      APPLE_TEAM_ID: team,
       ...env,
     },
   })
@@ -178,14 +173,12 @@ test('names what is wrong with the certificate', () => {
   assert.match(expired[0], new RegExp(`expired on ${date(400)}`))
 })
 
-test('the Team ID has to be filled in', () => {
-  for (const missing of ['', 'REPLACE ME']) {
+test('the Team ID has to look like one', () => {
+  for (const missing of ['', 'abcde12345', 'ABCDE1234', 'ABCDE123456']) {
     const found = problems(good.pem, { ...expected, team: missing })
     assert.equal(found.length, 1)
-    assert.match(found[0], /apple-team-id/)
+    assert.match(found[0], /^APPLE_TEAM_ID is not/)
   }
-  const file = new URL('../apple-team-id', import.meta.url)
-  assert.match(readFileSync(file, 'utf8'), /^(REPLACE ME|[A-Z0-9]{10})\n$/)
 })
 
 test('warns when less than 90 days are left', () => {
@@ -200,26 +193,30 @@ test('warns when less than 90 days are left', () => {
 })
 
 test('tells a wrong password from a file that is no .p12', () => {
-  const wrong = run(good.p12, { file: script, APPLE_CERTIFICATE_PASSWORD: 'battery staple' })
+  const wrong = run(good.p12, { APPLE_CERTIFICATE_PASSWORD: 'battery staple' })
   assert.equal(wrong.status, 1)
   assert.match(wrong.log, /^::error::APPLE_CERTIFICATE_PASSWORD does not open/)
   assert.doesNotMatch(wrong.log, /battery staple/)
 
-  const broken = run(Buffer.from('not a certificate'), { file: script })
+  const broken = run(Buffer.from('not a certificate'))
   assert.equal(broken.status, 1)
   assert.match(broken.log, /^::error::APPLE_CERTIFICATE is not a \.p12/)
 })
 
 test('names the variables that are not set', () => {
-  const { status, log } = run(good.p12, { file: script, APPLE_SIGNING_IDENTITY: '' })
-  assert.equal(status, 1)
-  assert.match(log, /^::error::Set APPLE_SIGNING_IDENTITY\./)
+  for (const missing of ['APPLE_SIGNING_IDENTITY', 'APPLE_TEAM_ID']) {
+    const { status, log } = run(good.p12, { [missing]: '' })
+    assert.equal(status, 1)
+    assert.match(log, new RegExp(`^::error::Set ${missing}\\.`))
+  }
 })
 
 test('the password and the key are in no argument and no file', () => {
   const calls = join(folder, 'calls')
   const temporary = join(folder, 'temporary')
+  const cwd = join(folder, 'project')
   mkdirSync(temporary)
+  mkdirSync(cwd)
   // Notes how the script starts other programs.
   const spy = `import cp from 'node:child_process'
     import { appendFileSync } from 'node:fs'
@@ -231,12 +228,11 @@ test('the password and the key are in no argument and no file', () => {
     }
     syncBuiltinESMExports()`
   writeFileSync(join(folder, 'spy.mjs'), spy)
-  const before = readdirSync(join(folder, 'repository'), { recursive: true })
-  const env = { CALLS: calls, TMPDIR: temporary, NODE_OPTIONS: `--import=${folder}/spy.mjs` }
+  const env = { cwd, CALLS: calls, TMPDIR: temporary, NODE_OPTIONS: `--import=${folder}/spy.mjs` }
   assert.equal(run(good.p12, env).status, 0)
   assert.ok(existsSync(calls))
   assert.match(readFileSync(calls, 'utf8'), /^\["\/usr\/bin\/openssl"/)
   assert.doesNotMatch(readFileSync(calls, 'utf8'), /correct horse|PRIVATE KEY/)
   assert.deepEqual(readdirSync(temporary), [])
-  assert.deepEqual(readdirSync(join(folder, 'repository'), { recursive: true }), before)
+  assert.deepEqual(readdirSync(cwd), [])
 })
