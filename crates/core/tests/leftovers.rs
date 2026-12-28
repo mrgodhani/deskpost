@@ -3,6 +3,7 @@
 
 mod common;
 
+use std::collections::HashSet;
 use std::path::Path;
 
 use common::*;
@@ -129,6 +130,134 @@ fn a_message_deleted_from_a_conversation_that_stays_leaves_no_copies() {
         assert_eq!(summary(store, id).message_count, 1);
     });
     assert_eq!(left, Vec::<usize>::new());
+}
+
+/// The search index lists the word that each of its pages starts with.
+#[test]
+fn the_list_of_pages_of_the_search_index_keeps_no_deleted_word() {
+    let folder = tempfile::tempdir().expect("temp folder");
+    let path = folder.path().join("mail.db");
+    let store = Store::create(&path, &file_key(1)).expect("creates");
+    add_account(&store, "a", ME, MailProvider::Custom);
+    fill(&store, "a");
+    // In the index, a word that goes is always between two that stay.
+    let numbers = |odd: u32| (0..3_000).map(move |n| format!("w{}", 10_000 + 2 * n + odd));
+    let long = |uid, folder: &str, odd| IncomingMessage {
+        text: numbers(odd).collect::<Vec<_>>().join(" "),
+        folder: folder.into(),
+        ..mail(uid, "anna@client.example", &format!("Numbers {uid}"))
+    };
+    ingest(
+        &store,
+        vec![long(1_001, "Trash", 0), long(1_002, "INBOX", 1)],
+    );
+    let found = |view, word: String| {
+        let query = ThreadQuery {
+            search: Some(word),
+            ..query(view)
+        };
+        ids(&store, &query)
+    };
+    let going = found(View::Trash, "w10000".into());
+    assert_eq!(going.len(), 1);
+    let ask_index = |what: &str| {
+        opened(&path)
+            .execute("INSERT INTO message_fts (message_fts) VALUES (?1)", [what])
+            .expect("does it");
+    };
+    // The words of both now share pages, as they do after a while.
+    ask_index("optimize");
+    let deleted: HashSet<_> = numbers(0).collect();
+    let listed = || {
+        let connection = opened(&path);
+        let mut rows = connection
+            .prepare("SELECT substr(term, 2) FROM message_fts_idx WHERE length(term) > 1")
+            .expect("prepares");
+        rows.query_map([], |row| row.get::<_, Vec<u8>>(0))
+            .expect("reads")
+            .map(|term| String::from_utf8(term.expect("reads")).expect("is text"))
+            .filter(|term| deleted.contains(term))
+            .count()
+    };
+    assert_ne!(listed(), 0, "the test would find them");
+
+    store
+        .apply(&going, &ThreadAction::DeleteForever, NOW)
+        .expect("deletes");
+    assert_eq!(listed(), 0);
+    let mut gone = numbers(0).step_by(50);
+    assert!(gone.all(|word| found(View::Trash, word).is_empty()));
+    let mut kept = numbers(1).step_by(10);
+    assert!(kept.all(|word| found(View::Inbox, word).len() == 1));
+    ask_index("integrity-check");
+}
+
+/// FTS5 joins the parts of its index in small steps, and mail can go between any two.
+#[test]
+fn an_index_that_is_being_merged_keeps_no_deleted_word() {
+    let folder = tempfile::tempdir().expect("temp folder");
+    let ask_index = |path: &Path, what: &str, pages: i64| {
+        opened(path)
+            .execute(
+                "INSERT INTO message_fts (message_fts, rank) VALUES (?1, ?2)",
+                rusqlite::params![what, pages],
+            )
+            .expect("does it");
+    };
+    for step in 1..=12 {
+        let path = folder.path().join(format!("{step}.db"));
+        let store = Store::create(&path, &file_key(1)).expect("creates");
+        add_account(&store, "a", ME, MailProvider::Custom);
+        ingest(
+            &store,
+            (1..=220)
+                .map(|uid| mail(uid, "zoe@client.example", &format!("Note {uid}")))
+                .collect(),
+        );
+        // Cyrillic comes after Latin, so the part with the words that go is used up first.
+        let going: Vec<_> = (0..3_000).map(|n| format!("aqz{n}")).collect();
+        let letters = || 'а'..='и';
+        let staying: Vec<_> = letters()
+            .flat_map(|a| {
+                letters().flat_map(move |b| ('а'..='я').map(move |c| format!("{a}{b}{c}")))
+            })
+            .collect();
+        for (uid, folder, words) in [(1_001, "Trash", &going), (1_002, "INBOX", &staying)] {
+            let long = IncomingMessage {
+                text: words.join(" "),
+                folder: folder.into(),
+                ..mail(uid, "zoe@client.example", &format!("Words {uid}"))
+            };
+            ingest(&store, vec![long]);
+        }
+        let pages: i64 = opened(&path)
+            .query_row("SELECT COUNT(*) FROM message_fts_idx", [], |row| row.get(0))
+            .expect("counts");
+        // Less than nothing means all parts, not only those that are due.
+        ask_index(&path, "merge", -pages * step / 12);
+
+        let trash = list(&store, View::Trash);
+        assert_eq!(trash.len(), 1);
+        store
+            .apply(&trash, &ThreadAction::DeleteForever, NOW)
+            .expect("deletes");
+        store.close().expect("closes");
+        let file = decrypted(&path, 1);
+        let left = file.windows(3).filter(|bytes| bytes == b"aqz").count();
+        assert_eq!(left, 0, "after {step} of 12 steps");
+
+        ask_index(&path, "integrity-check", 0);
+        ask_index(&path, "merge", -10 * pages);
+        ask_index(&path, "integrity-check", 0);
+        let store = Store::open(&path, &file_key(1)).expect("opens");
+        for word in staying.iter().step_by(200) {
+            let query = ThreadQuery {
+                search: Some(word.clone()),
+                ..query(View::Inbox)
+            };
+            assert_eq!(ids(&store, &query).len(), 1, "{word}");
+        }
+    }
 }
 
 #[test]
