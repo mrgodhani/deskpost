@@ -40,6 +40,10 @@ wider and only catch work that grew out of hand.
 Lists, searches, storing and flags are the slowest of 10 runs. The budgets leave room for slower
 computers in CI, so a small slowdown passes. Look at the printed times when you change a query.
 
+CI keeps the mail file in memory, because its disks are shared and the wait for them differs from run
+to run. So it does not notice more waiting for the disk: run `pnpm check:speed` on a computer of your
+own after a change to how or when the store writes.
+
 ### Interface
 
 | What | Budget | Measured | Checked by | Why this number |
