@@ -1,6 +1,7 @@
 // Reads the licence a package declares, and picks one where it offers several.
 
 /** In order of preference. A licence that is not here is a question for the owner. */
+/** Permissive licences only. Copyleft and limits on use are never accepted in general. */
 export const ACCEPTED = [
   'MIT',
   'MIT-0',
@@ -16,9 +17,6 @@ export const ACCEPTED = [
   'Unicode-DFS-2016',
   'CC0-1.0',
   'Unlicense',
-  // Only for the names of keys in Tauri's window library.
-  'W3C-20150513',
-  'MPL-2.0',
 ]
 const FONTS_ONLY = ['OFL-1.1']
 
@@ -69,9 +67,12 @@ export function alternatives(expression) {
   return all
 }
 
-/** The acceptable ways, best first. Throws if there is none. */
-export function choices(expression, { font = false } = {}) {
-  const accepted = font ? [...ACCEPTED, ...FONTS_ONLY] : ACCEPTED
+/**
+ * The acceptable ways, best first. Throws if there is none. `also` has licences
+ * that are accepted for this one package.
+ */
+export function choices(expression, { font = false, also = [] } = {}) {
+  const accepted = [...ACCEPTED, ...(font ? FONTS_ONLY : []), ...also]
   const all = alternatives(expression)
   const good = all.filter((ids) => ids.every((id) => accepted.includes(id)))
   if (good.length === 0) {

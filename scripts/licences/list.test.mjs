@@ -65,6 +65,7 @@ describe('making an entry', () => {
     const made = entry(
       item({
         licence: 'MPL-2.0',
+        choice: { also: ['MPL-2.0'] },
         texts: [{ path: 'LICENSE', text }],
         download: 'https://x.test/1',
       }),
