@@ -22,7 +22,7 @@ const root = fileURLToPath(new URL('../../', import.meta.url))
 const run = (tag, { folder = root, env = {} } = {}) =>
   spawnSync(process.execPath, [join(folder, '.github/scripts/check-release.mjs'), tag], {
     encoding: 'utf8',
-    env: { ...process.env, CI: '', ...env },
+    env: { ...process.env, CI: '', APPLE_TEAM_ID: '', ...env },
   })
 const { version } = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'))
 
@@ -53,7 +53,7 @@ const input = (overrides = {}) => ({
   tauriConfig: '{"productName":"Sortwren","bundle":{"publisher":"Example Ltd"}}',
   cargoLock: lock(),
   changelog: '# Changelog\n\n## 1.2.0\n\n- Search is faster\n',
-  teamId: 'ABCDE12345\n',
+  teamId: 'ABCDE12345',
   workflow: 'jobs:\n  check:\n    steps: []\n  feed:\n    steps: []\n',
   ...overrides,
 })
@@ -117,10 +117,10 @@ test('stops for notes that are missing or not finished, also for a prerelease', 
 })
 
 test('a stable release needs the Team ID, a prerelease does not', () => {
-  for (const teamId of [undefined, '', 'REPLACE ME\n', 'abcde12345', 'ABCDE1234', 'ABCDE123456']) {
+  for (const teamId of [undefined, '', 'abcde12345', 'ABCDE1234', 'ABCDE123456']) {
     const found = problems(input({ teamId }))
     assert.equal(found.length, 1, teamId)
-    assert.match(found[0], /\.github\/apple-team-id/)
+    assert.match(found[0], /variable APPLE_TEAM_ID/)
     assert.deepEqual(problems(prerelease({ teamId })), [])
   }
 })
@@ -149,9 +149,9 @@ test('a copy of this repository with notes, a Team ID and the job feed is ready'
   writeFileSync(join(folder, '.github/workflows/release.yml'), 'jobs:\n  feed:\n')
   writeFileSync(join(folder, 'CHANGELOG.md'), `## ${version}\n\n- Made up for this test\n`)
 
-  assert.match(run(`v${version}`, { folder }).stderr, /^Put your Team ID[^\n]+\n$/)
-  writeFileSync(join(folder, '.github/apple-team-id'), 'ABCDE12345\n')
-  const { status, stdout, stderr } = run(`v${version}`, { folder })
+  assert.match(run(`v${version}`, { folder }).stderr, /^Set the repository variable APPLE_TEAM_ID[^\n]+\n$/)
+  const env = { APPLE_TEAM_ID: 'ABCDE12345' }
+  const { status, stdout, stderr } = run(`v${version}`, { folder, env })
   assert.equal(stderr, '')
   assert.equal(stdout, `v${version} is ready to build.\n`)
   assert.equal(status, 0)
