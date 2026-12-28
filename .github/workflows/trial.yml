@@ -1,0 +1,115 @@
+# Temporary. Removed before the pull request.
+name: Snap trial
+on:
+  push:
+    branches: [feat/snap]
+permissions:
+  contents: read
+concurrency:
+  group: trial
+  cancel-in-progress: true
+jobs:
+  portal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -q && sudo apt-get install -yq xvfb xdg-desktop-portal xdg-desktop-portal-gtk gnome-keyring dbus-user-session > /dev/null
+      - run: rustup update stable --no-self-update > /dev/null && cargo +stable build --release --manifest-path trial/portal/Cargo.toml
+      - name: Pack
+        run: |
+          mkdir -p root/meta root/bin && cp trial/portal/target/release/portal-trial root/bin/
+          cat > root/meta/snap.yaml <<'Y'
+          name: portal-trial
+          version: '1'
+          summary: Trial
+          description: Trial
+          base: core24
+          grade: devel
+          confinement: strict
+          architectures: [amd64]
+          apps:
+            portal-trial:
+              command: bin/portal-trial
+              plugs: [desktop]
+          Y
+          printf 'exclude:\n  - $SNAP_USER_COMMON/data/*.keyring\n' > root/meta/snapshots.yaml
+          chmod -R go+rX root && snap pack root && sudo snap install --dangerous portal-trial_1_amd64.snap
+      - name: Ask, restart, ask again
+        run: |
+          set -x; . trial/session.sh; keyring
+          portal-trial write
+          systemctl --user stop xdg-desktop-portal xdg-desktop-portal-gtk || true
+          pkill -f gnome-keyring-daemon || true; sleep 1; keyring
+          portal-trial read
+          echo '--- without a keyring'
+          pkill -f gnome-keyring-daemon || true; systemctl --user stop xdg-desktop-portal || true
+          timeout 40 portal-trial read || echo "ended with $?"
+          find ~/snap/portal-trial -type f | xargs ls -l
+      - name: Update and snapshot
+        run: |
+          set -x; echo old > ~/snap/portal-trial/common/data/other
+          sudo snap install --dangerous portal-trial_1_amd64.snap; ls ~/snap/portal-trial
+          sudo snap save portal-trial; id=$(snap saved | awk 'NR==2{print $1}')
+          sudo snap export-snapshot "$id" /tmp/s.zip; mkdir s; sudo tar xf /tmp/s.zip -C s 2>/dev/null || sudo unzip -q /tmp/s.zip -d s
+          sudo find s -type f; for z in $(sudo find s -name '*.zip'); do sudo unzip -l "$z"; sudo unzip -p "$z" 'user/*.tgz' | tar tzv; done
+      - if: always()
+        run: sudo journalctl --no-pager -b | grep -iE 'DENIED|portal|keyring' | tail -40
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -q && sudo apt-get install -yq libwebkit2gtk-4.1-dev librsvg2-dev > /dev/null
+      - uses: ./.github/actions/frontend
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: 1.100.1
+      - run: pnpm tauri build --bundles deb
+      - run: packaging/linux/clean-deb.sh target/release/bundle/deb/*.deb
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: deb
+          path: target/release/bundle/deb/*.deb
+  start:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: deb
+      - run: sudo apt-get update -q && sudo apt-get install -yq xvfb imagemagick xdotool xdg-desktop-portal xdg-desktop-portal-gtk gnome-keyring dbus-user-session > /dev/null
+      - name: Pack and install
+        run: |
+          set -x; dpkg-deb -x ./*.deb deb; mkdir -p root/meta/gui root/bin
+          cp -r deb/usr root/; find root -type f
+          sed 's/@VERSION@/0.0.1/' packaging/linux/snap/snap.yaml > root/meta/snap.yaml
+          cp packaging/linux/snap/start.sh root/bin/; cp src-tauri/icons/icon.png root/meta/gui/
+          chmod -R go+rX root; snap pack root; ls -l ./*.snap
+          sudo snap install gnome-46-2404 mesa-2404
+          sudo snap install --dangerous sortwren_*.snap; snap connections sortwren
+      - name: Start
+        run: |
+          set -x; . trial/session.sh; keyring
+          (time timeout 60 sortwren) > app.log 2>&1 & sleep 25
+          import -window root first.png
+          xdotool search --name '' getwindowname %@ 2>/dev/null | sort -u || true
+          for p in $(pgrep -f 'sortwren|WebKit'); do echo "$p $(sudo readlink /proc/$p/exe)"; done
+          p=$(pgrep -x sortwren | head -1); sudo grep -oE '/[^ ]*(webkit2gtk|libgtk-3|libssl)[^ ]*' /proc/$p/maps | sort -u
+          timeout 20 sortwren; echo "second start ended with $?"
+          wait || true; cat app.log; find ~/snap/sortwren -type f | head -40
+      - if: always()
+        run: sudo journalctl --no-pager -b | grep -iE 'DENIED' | sed 's/.*audit/audit/' | sort | uniq -c | sort -rn | head -60
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screens
+          path: '*.png'
