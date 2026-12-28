@@ -1,70 +1,76 @@
 # Tasks: licence notices
 
-Each task ends with its checks passing and one commit, unless it says otherwise. Codes such as N5 refer to the spec. Neither those codes nor these files are named in code, tests, commits or the pull request.
+Status: proposed (2026-12-28), waiting for approval. The plan is in `plan.md`. Letters such as C2 refer to the spec.
+
+Every task: tests first where there is logic, `pnpm lint` and `pnpm typecheck` pass, one or more commits by Conventional Commits, and no mention of the spec or these files.
 
 ## Phase 1: the list
 
-- [ ] **1. Decide on licences.** Read licence expressions, choose between offers, never the GPL, refuse what is not accepted. (N6, C2)
-  - Done when: tests cover `OR`, `AND`, `WITH`, the old `/` form, an unknown and an unreadable licence.
-  - Files: `scripts/licences/licence.mjs`, its test
-- [ ] **2. Read the packages.** Rust packages per system, without proc macros and build tools, and the interface packages. (N1, N2)
-  - Done when: a new build tool without a reviewed choice stops it, and each entry knows its systems.
-  - Files: `scripts/licences/packages.mjs`, its test
-- [ ] **3. Collect and check the texts.** Also from deeper folders. Blanks, missing texts and missing copyright lines. (N3, N5, C2)
-  - Done when: `<year>` stops it, the sample notice in the Apache licence does not, and texts are copied unchanged.
-  - Files: `scripts/licences/texts.mjs`, its test
-- [ ] **4. Put it together as `pnpm licences`.** Reviewed choices, all problems reported at once, old list deleted first. (C1, C2, C4)
-  - Done when: each reason to stop has a test that fails without its check. The real run stops and names what is still missing.
-  - Files: `scripts/licences/make.mjs`, `choices.json`, `package.json`, `.gitignore`
-- [ ] **5. Review the real packages.** SQLCipher, SQLite, OpenSSL, Rust and its four missing parts, the WebView2 loader, `futures-channel`, the font, Tailwind, the helper code, the packages without a text, the Mozilla ones. One search through all sources for texts in comments. (N3 to N8)
-  - Done when: `pnpm licences` passes, and each part is found by its copyright line, or for SQLite by its public-domain statement.
-  - Files: `scripts/licences/choices.json`, `scripts/licences/texts/`
-- [ ] **6. Check it on pull requests.** A CI job runs the script's tests and `pnpm licences`. (C3)
-  - Done when: a made-up package with an unknown licence stops it in a local trial.
-  - Files: `.github/workflows/ci.yml`
+- [ ] **1. Read licence expressions**
+  - Reads `AND`, `OR`, `WITH`, brackets, and the old `/`. Chooses only accepted licences and never the GPL (N6).
+  - An unknown licence or an unreadable expression stops with the package's name. `OFL-1.1` counts only for fonts.
+  - Check: `node --test scripts/licences/`, with every expression found in the 367 packages.
+- [ ] **2. Collect the Rust packages**
+  - Packages per system from `cargo tree`, details from `cargo metadata`, for all four targets.
+  - Finds texts deeper inside a package (N3), and copies them unchanged.
+  - Lists build-only packages apart, so that a new one can be reported (C2).
+  - Check: made-up packages in tests. The real run gives the same 367 on this computer.
+- [ ] **3. Collect the interface packages**
+  - Reads the reviewed names, their installed version, licence and text.
+  - Check: tests with made-up packages. The real run gives the 9 packages, Inter, Tailwind, Vite, Rolldown and tslib.
+- [ ] **4. Reviewed choices and copied texts**
+  - `choices.json` answers for: 89 build-only packages, 17 packages without a file, 17 texts without a copyright line, SQLCipher and SQLite, OpenSSL, `futures-channel`, the WebView2 loader, and the Rust standard library.
+  - Each copied text names its address and version (N4). Entries without any copyright line have the sentence from N5. MPL entries name their source (N7).
+  - One search through all shipped sources for further texts in comments. Its result is noted in the commit message.
+  - Microsoft's runtime is looked at again, and the answer recorded.
+  - Check: every copied text compared with its source by checksum.
+- [ ] **5. `pnpm licences`, and the check in CI**
+  - Deletes the old list first. Writes `notices.json` and the text file with a fingerprint. Heading as in N1.
+  - Stops for each reason in C2 that belongs to it, and lists all problems at once, each with what to do.
+  - Compares Rust's version with the reviewed one and with both workflows.
+  - A job in `ci.yml` makes the real list and looks for each part in the spec's table by its copyright line. It also runs the script's tests.
+  - Check: a test per reason that fails when its check is taken out. Criteria 2 to 5 tried on the real list by taking away a text, a choice and a licence. A raised version without a reviewed choice passes.
 
-**Checkpoint 1:** report the number of entries, what was reviewed by hand, and anything doubtful, before going on.
+**Checkpoint A:** the real list is complete. I report the numbers and anything unclear, such as Microsoft's runtime.
 
-## Phase 2: in the app
+## Phase 2: the app
 
-- [ ] **7. Bring the list into the interface build.** (A5, A6, C2, C4)
-  - Done when: a build stops for a package, font or style without an entry, and for a release without a list. `pnpm build` on a fresh checkout works.
-  - Files: `scripts/licences/vite.mjs`, `vite.config.ts`, `src-tauri/tauri.conf.json`, `tests/build.test.ts`
-- [ ] **8. About as its own component**, with Sortwren's licence. Read `DESIGN.md` first. (A1)
-  - Files: `src/components/settings/About.vue`, `SettingsView.vue`, `tests/settings.test.ts`
-- [ ] **9. The list in the app.** Search by name, open a text, a failed load, a development build. (A2 to A6)
-  - Done when: tests with a small made-up list cover each of these and the keyboard. No `v-html`, no links made from texts.
-  - Files: `src/components/settings/Licences.vue`, `tests/licences.test.ts`
-- [ ] **10. Look at it in a browser.** Light, dark, 900 by 600, keyboard alone, reduced motion. Measure the start script against 292,845 bytes. (A3, A5)
-  - Done when: it grows by no more than 1 KB. A short video goes to the owner. No commit unless something is fixed.
+- [ ] **6. The build plugin**
+  - Gives the list or the placeholder. In a release build by Tauri, a missing or old list stops the build (C4, criterion 6).
+  - Stops for a script, helper, font or style without an entry (C2).
+  - `beforeBuildCommand` runs `pnpm licences` first. `pnpm build`, `dev`, `test` and `typecheck` work without a list.
+  - Check: cases in `tests/build.test.ts`, and a run with Tauri's variables and no list.
+- [ ] **7. About as its own component**
+  - The sentence from A1 and Sortwren's own licence. Loaded when opened, so the start script does not grow.
+  - Check: tests in `tests/settings.test.ts`. Start script at most 293,845 bytes.
+- [ ] **8. The list in the app**
+  - Search by name, opening a text, going back with focus where it was. Plain text only (A4). A failed load and a development build are said plainly (A6).
+  - Follows `DESIGN.md`. A long list scrolls smoothly.
+  - Check: tests with a small made-up list, for search, opening, keyboard and failed load. Then in a real browser with the real list: light, dark, 900 by 600, keyboard alone (criterion 7). Screenshots for you.
 
-**Checkpoint 2:** show the owner the screen before going on.
+**Checkpoint B:** screenshots and the size of the start script.
 
 ## Phase 3: the packages
 
-- [ ] **11. The `.deb`.** The copyright file, and the media plugin taken out. (P2, P4)
-  - Done when: a `.deb` built here has the file, not the plugin, and right checksums, and the app from it starts.
-  - Files: `src-tauri/tauri.conf.json`, `packaging/linux/`
-- [ ] **12. Stop building the AppImage and both Windows installers.** (P5, P6)
-  - Done when: no setting, workflow step or secret for them is left, and the MSIX steps still work without signing secrets.
-  - Files: `src-tauri/tauri.conf.json`, `src-tauri/tauri.microsoftstore.conf.json` (removed), `.github/workflows/release.yml`, `packaging/windows/AppxManifest.template.xml` (a comment)
-- [ ] **13. The release files.** The text file and `SHA256SUMS` beside the downloads, the `.deb` checked in the workflow, the MSIX kept with the run. (P3, P6)
-  - Files: `.github/workflows/release.yml`
+- [ ] **9. The `.deb`**
+  - Has `/usr/share/doc/sortwren/copyright` (P2), and not the media plugin or anything needed only by it (P4). Checksums and size are right.
+  - Check: built here, installed, `dpkg --verify` is clean, the app starts on a virtual screen. Then once in CI on Ubuntu 22.04 through a temporary workflow, removed afterwards.
+- [ ] **10. The other packages**
+  - Remove the AppImage, the Store EXE and the website installer from the settings and from `release.yml`, with the Azure signing steps that only the installers used (P5).
+  - The Windows job makes only the MSIX and keeps it with the workflow run. Where its conditions are not met, the release goes on and says so (P6).
+  - The release has the text file beside the downloads, and `SHA256SUMS` covers it (P3).
+  - The release workflow runs the `.deb` script and its checks.
+  - Check: criterion 10 by reading the workflow. No mention of the AppImage or a Windows EXE is left except where the documents explain it.
 
-## Phase 4: documents and the final check
+**Checkpoint C:** the `.deb` results from here and from CI.
 
-- [ ] **14. Documents.** What is built and why, free Store signing, version 1.0.0, what to do when the check stops, looking again when Tauri is updated, where the list comes from.
-  - Files: `docs/release.md`, `docs/architecture.md`, `docs/privacy.md` (it names the website installer), `PRODUCT.md`, `README.md`, `CLAUDE.md` (the new command)
-- [ ] **15. Final check.** Every success criterion, one by one, and all commands in the spec. A review of the whole change.
-  - Done when: each criterion is listed as met, or as not checked with the reason.
+## Phase 4: finish
 
-**Checkpoint 3:** ask the owner before opening the pull request.
-
-- [ ] **16. Trial build in CI.** After the pull request is open, a temporary job builds and opens the `.deb` once. It is removed again before the merge.
-
-## For the owner, outside this work
-
-- [ ] Open the free Microsoft developer account at <https://storedeveloper.microsoft.com> and reserve the name.
-- [ ] Set the publisher name and the three `MSIX_` variables.
-- [ ] Test the MSIX on a real Windows 11 machine before 1.0.0.
-- [ ] Say whether the logo was drawn from the font Inter.
+- [ ] **11. Documents**
+  - `docs/release.md`: what is built, why three packages are gone, the free signing by the Store, version 1.0.0, what to do when the check stops, what to look at when Tauri or Rust is updated. The Store section covers only the MSIX.
+  - `docs/architecture.md`: where the list comes from. `CLAUDE.md`: `pnpm licences` and the layout. README, `PRODUCT.md` and `docs/privacy.md` where they name packages.
+- [ ] **12. Final check**
+  - All commands from the spec, and each success criterion with its evidence.
+  - Your answer on the logo.
+  - Review of the whole branch, and a search for mentions of the spec or task files.
+  - Then I ask you before opening a pull request. You merge.
