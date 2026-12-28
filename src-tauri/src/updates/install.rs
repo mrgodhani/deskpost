@@ -239,7 +239,11 @@ impl Updates {
     /// version, as nobody is there to read an error.
     pub(super) fn installs_at_exit(&self, core: Option<&Core>) -> bool {
         self.never_restart();
+        // A restart has it locked while it installs, and leaves nothing.
+        let done = self.ready.try_lock().is_ok_and(|ready| ready.is_none());
         let (version, running) = match self.state().status {
+            // It worked, and the restart has noted the version.
+            UpdateStatus::Installing { .. } if done => return false,
             UpdateStatus::Installing { version } => (version, true),
             UpdateStatus::Ready {
                 version,
