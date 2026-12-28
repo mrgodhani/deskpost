@@ -24,14 +24,7 @@ export function fileNames(version) {
  */
 export function run(command, args, { env = process.env, show = false, minutes } = {}) {
   return new Promise((resolve, reject) => {
-    const output = show ? 'inherit' : 'pipe'
-    // A group of its own, because stopping only the program leaves its children running.
-    const child = spawn(command, args, { env, detached: true, stdio: ['ignore', output, output] })
-    const printed = { stdout: '', stderr: '' }
-    for (const name of ['stdout', 'stderr']) {
-      child[name]?.setEncoding('utf8').on('data', (text) => (printed[name] += text))
-    }
-
+    let child
     let stopped
     const stop = (reason) => {
       stopped ??= reason
@@ -43,6 +36,7 @@ export function run(command, args, { env = process.env, show = false, minutes } 
     }
     const onSignal = (signal) => stop(`${command} was stopped by ${signal}.`)
     const signals = ['SIGINT', 'SIGTERM', 'SIGHUP']
+    // Before the start: a signal right after it would otherwise end this script without cleaning up.
     for (const signal of signals) process.on(signal, onSignal)
     const tooLate = `${command} did not finish within ${minutes} minutes. ${LATER}`
     const timer = minutes && setTimeout(() => stop(tooLate), minutes * 60_000)
@@ -51,10 +45,24 @@ export function run(command, args, { env = process.env, show = false, minutes } 
       for (const signal of signals) process.off(signal, onSignal)
     }
 
-    child.on('error', (error) => {
+    const cannotStart = (error) => {
       release()
       reject(new Error(`Cannot start ${command}: ${error.message}`))
-    })
+    }
+
+    const output = show ? 'inherit' : 'pipe'
+    // A group of its own, because stopping only the program leaves its children running.
+    try {
+      child = spawn(command, args, { env, detached: true, stdio: ['ignore', output, output] })
+    } catch (error) {
+      return cannotStart(error)
+    }
+    const printed = { stdout: '', stderr: '' }
+    for (const name of ['stdout', 'stderr']) {
+      child[name]?.setEncoding('utf8').on('data', (text) => (printed[name] += text))
+    }
+
+    child.on('error', cannotStart)
     child.on('close', (code, signal) => {
       release()
       if (stopped) reject(new Error(stopped))
