@@ -5,6 +5,7 @@ import { useCompose } from './compose'
 import { useMail } from './mail'
 import { usePanes } from './panes'
 import { useUi } from './ui'
+import { useUpdates } from './updates'
 
 /**
  * What can be done with the open conversation, or with the selected ones. The
@@ -15,6 +16,7 @@ export const useActions = defineStore('actions', () => {
   const compose = useCompose()
   const panes = usePanes()
   const ui = useUi()
+  const updates = useUpdates()
 
   const bulk = computed(() => mail.checked.size > 0)
   /** The row with the focus, also while a dialog has it and will give it back. */
@@ -80,6 +82,8 @@ export const useActions = defineStore('actions', () => {
         return mail.listPlace && mail.threads.length > 0 && !mail.listError
       case 'undo':
         return ui.lastUndo !== null
+      case 'checkUpdates':
+        return updates.canCheck
       default:
         return true
     }

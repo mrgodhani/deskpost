@@ -35,6 +35,7 @@ import { useMail } from './stores/mail'
 import { usePanes } from './stores/panes'
 import { useSettings } from './stores/settings'
 import { useUi } from './stores/ui'
+import { useUpdates } from './stores/updates'
 
 /** Loaded only when they are needed, so that every other start has less to read. */
 const Welcome = defineAsyncComponent(() => import('./components/Welcome.vue'))
@@ -47,6 +48,7 @@ const actions = useActions()
 const settings = useSettings()
 const ui = useUi()
 const panes = usePanes()
+const updates = useUpdates()
 const phase = ref<'starting' | 'welcome' | 'ready' | 'failed'>('starting')
 const failure = ref<AppError>()
 /** Opening takes a moment only when the database is converted, or the system asks for a password. */
@@ -81,7 +83,7 @@ async function boot(fresh = false) {
   slow.value = false
   const timer = setTimeout(() => (slow.value = true), 1000)
   try {
-    // Nothing else has an answer before this has.
+    // Nothing else has an answer before this has, except about updates.
     await (fresh ? api.startOver() : api.openMail())
     await settings.load()
     stops = await Promise.all([
@@ -136,6 +138,12 @@ function openLink() {
   if (url) useBackend().openExternal(url).catch(ui.reportError)
 }
 
+/** Without the mail there is no About, and the screen shows the same status. */
+function checkUpdates() {
+  if (phase.value === 'ready') ui.openSettings('about')
+  updates.check()
+}
+
 /** Where the buttons are for what an action is for. */
 const shown = () => (actions.bulk ? list.value : reader.value)
 
@@ -180,6 +188,7 @@ const run: Record<CommandId, () => unknown> = {
     settings.update({
       theme: document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark',
     }),
+  checkUpdates,
   shortcuts: () => (ui.shortcuts = true),
 }
 const execute = (id: CommandId) => void (actions.can(id) && run[id]())
@@ -218,10 +227,11 @@ watch(
   () => (ui.drawer = false),
 )
 
-onMounted(() => {
+onMounted(async () => {
   addEventListener('keydown', onKey)
   addEventListener('resize', panes.measure)
   panes.measure()
+  await updates.listen(checkUpdates)
   void boot()
 })
 onBeforeUnmount(() => {

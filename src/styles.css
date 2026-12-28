@@ -336,6 +336,15 @@
     background-color: HighlightText;
   }
 
+  [role='progressbar'] {
+    border: 1px solid CanvasText;
+  }
+
+  [role='progressbar'] > div {
+    forced-color-adjust: none;
+    background-color: CanvasText;
+  }
+
   /* A category keeps its colour; the empty ring of unsorted mail stays visible. */
   .dot {
     forced-color-adjust: none;

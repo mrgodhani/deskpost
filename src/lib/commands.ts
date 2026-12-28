@@ -36,6 +36,7 @@ export const COMMANDS = {
   sync: { label: 'Check for new mail', keys: 'Mod+R', group: 'App' },
   settings: { label: 'Settings', keys: 'Mod+,', group: 'App' },
   theme: { label: 'Switch between light and dark', group: 'App' },
+  checkUpdates: { label: 'Check for updates', group: 'App' },
   shortcuts: { label: 'Keyboard shortcuts', keys: '?', group: 'App' },
 } as const satisfies Record<string, CommandInfo>
 
