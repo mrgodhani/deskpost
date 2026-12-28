@@ -1,0 +1,48 @@
+# The description of the snap. pack-snap.sh puts in the version.
+name: sortwren
+version: '@VERSION@'
+title: Sortwren
+summary: Private sorting for all your email
+description: |
+  Sortwren is a desktop mail app that sorts, reads and answers mail. It works with Gmail, iCloud, Yahoo, AOL, Fastmail, Proton, Zoho, GMX and other providers that let mail apps sign in with a password over IMAP and SMTP. Outlook.com and Microsoft 365 mailboxes cannot be connected.
+
+  Mail is kept in an encrypted database on your computer. AI is optional and uses your own provider key.
+license: MIT
+base: core24
+grade: stable
+confinement: strict
+architectures: [amd64]
+
+apps:
+  sortwren:
+    command: usr/bin/sortwren
+    command-chain: [bin/start.sh]
+    plugs: [desktop, desktop-legacy, gsettings, network, opengl, wayland, x11]
+    slots: [single-instance]
+
+plugs:
+  # The browser engine and GTK. Not in this snap: see docs/release.md.
+  gnome-46-2404:
+    interface: content
+    target: $SNAP/gnome-platform
+    default-provider: gnome-46-2404
+  gpu-2404:
+    interface: content
+    target: $SNAP/gpu-2404
+    default-provider: mesa-2404
+
+slots:
+  # A second start hands over to the first by this name.
+  single-instance:
+    interface: dbus
+    bus: session
+    name: app.sortwren.desktop.SingleInstance
+
+layout:
+  # The engine looks for its helper programs here.
+  /usr/lib/x86_64-linux-gnu/webkit2gtk-4.1:
+    bind: $SNAP/gnome-platform/usr/lib/x86_64-linux-gnu/webkit2gtk-4.1
+  /usr/share/libdrm:
+    bind: $SNAP/gpu-2404/libdrm
+  /usr/share/drirc.d:
+    symlink: $SNAP/gpu-2404/drirc.d
