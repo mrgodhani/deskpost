@@ -32,14 +32,6 @@ fn leftovers(path: &Path) -> Vec<usize> {
         .collect()
 }
 
-fn opened(path: &Path) -> rusqlite::Connection {
-    let connection = rusqlite::Connection::open(path).expect("opens");
-    connection
-        .pragma_update(None, "key", format!("x'{}'", "01".repeat(48)))
-        .expect("takes the key");
-    connection
-}
-
 fn sound(path: &Path) {
     let result: String = opened(path)
         .query_row("PRAGMA integrity_check", [], |row| row.get(0))

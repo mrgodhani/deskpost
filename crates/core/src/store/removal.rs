@@ -1,8 +1,10 @@
 //! Deleting messages, so that none of their words stay in the file.
 
+use std::collections::HashSet;
+
 use rusqlite::{Transaction, params};
 
-use super::{collect, first, run};
+use super::{collect, exists, first, run};
 use crate::error::{Result, damaged};
 
 /// Taking a message out of the search index word by word takes about as long as
@@ -113,7 +115,106 @@ fn tidy_index(tx: &Transaction<'_>) -> Result<()> {
             )?;
         }
     }
+    drop_shortcuts(tx)
+}
+
+/// Switches off shortcuts of the search index that lead to a page without mail.
+///
+/// For a word on many pages, FTS5 also keeps which mail each page starts with, to get
+/// to a message faster. A deletion can empty such a page. FTS5 then goes on to the
+/// next page that has mail, also when that belongs to another word, and a search for
+/// two words finds mail with only one of them. Without its shortcut, it reads the
+/// pages of a word one after the other. A merge makes new ones.
+fn drop_shortcuts(tx: &Transaction<'_>) -> Result<()> {
+    // The last bit of the page's number says that there is one.
+    let with_shortcut: Vec<(i64, i64)> = collect(
+        tx,
+        "SELECT segid, pgno >> 1 FROM message_fts_idx WHERE pgno & 1",
+        [],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )?;
+    if with_shortcut.is_empty() {
+        return Ok(());
+    }
+    let stored = collect(tx, "SELECT id FROM messages", [], |row| Ok(row.get(0)?))?;
+    let stored: HashSet<i64> = stored.into_iter().collect();
+    for (part, page) in with_shortcut {
+        if leads_nowhere(tx, part, page, &stored)? {
+            run(
+                tx,
+                "UPDATE message_fts_idx SET pgno = pgno - 1 WHERE segid = ?1 AND pgno = ?2",
+                [part, page * 2 + 1],
+            )?;
+        }
+    }
     Ok(())
+}
+
+/// Whether the shortcut of the word that starts on `page` has a page without mail.
+/// That can only be one whose first message is gone. Looking at all takes too long.
+fn leads_nowhere(
+    tx: &Transaction<'_>,
+    part: i64,
+    page: i64,
+    stored: &HashSet<i64>,
+) -> Result<bool> {
+    for record in page.. {
+        let found = first(
+            tx,
+            "SELECT block FROM message_fts_data WHERE id = (?1 << 37) + (1 << 36) + ?2",
+            [part, record],
+            |row| shortcut(row.get_ref(0)?.as_blob().map_err(|_| damaged())?).ok_or_else(damaged),
+        )?;
+        // Of several records, the last one looks as if another followed.
+        let Some((targets, more)) = found else {
+            break;
+        };
+        for (target, message) in targets {
+            if stored.contains(&message) {
+                continue;
+            }
+            // A page starts with where its first message is, or with zero.
+            let has_mail = exists(
+                tx,
+                "SELECT 1 FROM message_fts_data
+                 WHERE id = (?1 << 37) + ?2 AND substr(block, 1, 2) <> x'0000'",
+                [part, target],
+            )?;
+            if !has_mail {
+                return Ok(true);
+            }
+        }
+        if !more {
+            break;
+        }
+    }
+    Ok(false)
+}
+
+/// The pages that one record of a shortcut leads to, with the first message that each
+/// had, and whether another record may follow.
+fn shortcut(record: &[u8]) -> Option<(Vec<(i64, i64)>, bool)> {
+    let next = |bytes| {
+        let (value, rest) = number(bytes)?;
+        Some((i64::try_from(value).ok()?, rest))
+    };
+    let (more, rest) = record.split_first()?;
+    let (mut page, rest) = next(rest)?;
+    let (mut message, mut rest) = next(rest)?;
+    let mut found = vec![(page, message)];
+    while let Some((byte, after)) = rest.split_first() {
+        page += 1;
+        // A zero stands for a page on which no message begins.
+        if *byte == 0 {
+            rest = after;
+        } else {
+            let (further, after) = next(rest)?;
+            message += further;
+            found.push((page, message));
+            rest = after;
+        }
+    }
+    Some((found, more & 1 == 1))
 }
 
 /// The parts of the index that a merge has used up. The record of all parts gives
