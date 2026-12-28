@@ -1,9 +1,8 @@
 // Checks the Mac signing certificate before anything is signed with it. Reads
-// APPLE_CERTIFICATE (a .p12 in base64), APPLE_CERTIFICATE_PASSWORD and
-// APPLE_SIGNING_IDENTITY. Run with: node .github/scripts/macos-certificate.mjs
+// APPLE_CERTIFICATE (a .p12 in base64), APPLE_CERTIFICATE_PASSWORD,
+// APPLE_SIGNING_IDENTITY and APPLE_TEAM_ID. Run with: node .github/scripts/macos-certificate.mjs
 import { spawnSync } from 'node:child_process'
 import { X509Certificate, createPrivateKey } from 'node:crypto'
-import { readFileSync } from 'node:fs'
 
 const DAY = 24 * 60 * 60 * 1000
 const KIND = 'Developer ID Application: '
@@ -48,10 +47,10 @@ export function problems(pem, { identity, team, now }) {
     found.push(`APPLE_SIGNING_IDENTITY is not the name of the certificate, "${name}". Correct it.`)
   }
   if (!/^[A-Z0-9]{10}$/.test(team)) {
-    found.push('Put your Team ID, 10 letters and digits, into .github/apple-team-id.')
+    found.push('APPLE_TEAM_ID is not a Team ID of ten capital letters and digits. Correct it.')
   } else if (owner !== team) {
     found.push(
-      `The certificate belongs to team ${owner}, not ${team}. Export the right one, or correct .github/apple-team-id.`,
+      `The certificate belongs to team ${owner}, not ${team}. Export the right one, or correct APPLE_TEAM_ID.`,
     )
   }
   if (certificate.validToDate <= now) {
@@ -99,14 +98,14 @@ if (import.meta.main) {
     'APPLE_CERTIFICATE',
     'APPLE_CERTIFICATE_PASSWORD',
     'APPLE_SIGNING_IDENTITY',
+    'APPLE_TEAM_ID',
   ].filter((name) => !env[name])
   if (missing.length > 0) stop([`Set ${missing.join(', ')}. See docs/release.md.`])
 
   const { pem, problem } = open(env.APPLE_CERTIFICATE)
   if (problem) stop([problem])
-  const team = readFileSync(new URL('../apple-team-id', import.meta.url), 'utf8').trim()
   const now = new Date()
-  const found = problems(pem, { identity: env.APPLE_SIGNING_IDENTITY, team, now })
+  const found = problems(pem, { identity: env.APPLE_SIGNING_IDENTITY, team: env.APPLE_TEAM_ID, now })
   if (found.length > 0) stop(found)
   for (const warning of warnings(pem, now)) {
     console.log(env.CI ? `::warning::${warning}` : warning)
