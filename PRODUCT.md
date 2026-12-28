@@ -51,6 +51,7 @@ The combination is the claim. Its parts are not unique, so never write "the only
 - Training on email data is off by default. Sortwren never trains on mail. It sets every request-level privacy control a provider offers (OpenAI and Gemini `store: false`; OpenRouter `data_collection: deny` and `zdr: true`), and these cannot be switched off by accident.
 - Sortwren cannot see or change a user's account settings with a provider, and must say so. So it relies on the user's answer and never says that training is impossible. OpenAI needs Zero Data Retention or Modified Abuse Monitoring, because it may otherwise train its safety systems on what some customers send. Gemini needs active billing outside the Contributor Tier, a user of 18 or older, and use for work.
 - Automatic sorting without AI runs on local rules.
+- Updates: Sortwren asks once whether it may check for updates automatically. On macOS it downloads a new version and installs it on restart or quit. With the `.deb` it only says that one exists. The stores update the MSIX and the snap.
 - Appearance: light, dark (midnight blue) and follow-system. The sidebar and conversation list can be resized.
 - Platforms: macOS, Windows and Linux. The Windows build must be suitable for Microsoft Store submission. Linux gets a `.deb` and a snap for the Snap Store.
 

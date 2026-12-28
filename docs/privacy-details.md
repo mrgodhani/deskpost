@@ -46,6 +46,7 @@ What you copy goes to your system's clipboard, where other apps may be able to r
 | Remote images load | The servers that hold them, often the sender's | Your IP address and the full address of the image, which often tells the sender that you opened the message. Sortwren sends no cookies and does not say which page the request came from |
 | You unsubscribe | The sender, or a company working for them | See below |
 | You open a link | That website | Whatever your browser sends |
+| Sortwren checks for an update, when you ask or automatically if you allowed it, and downloads it on a Mac. Not in versions from the Microsoft Store or the Snap Store | GitHub | A request for the update file, with the name Sortwren |
 
 **Encrypted connections.** Connections to your mail provider and to AI providers are encrypted, and Sortwren checks the server's certificate. The exception is a mail bridge on your own computer, such as Proton Mail Bridge, which uses a certificate of its own.
 
@@ -55,7 +56,7 @@ What you copy goes to your system's clipboard, where other apps may be able to r
 
 **Unsubscribing** works in the way the sender supports. Sortwren either sends a request to the sender's address, opens the sender's web page in your browser, or prepares an email for you to send. The address often contains a code that identifies you to the sender.
 
-**IP addresses and connections.** Every service you connect to can see your IP address. To find a server, your system looks up its name, usually through your internet provider or network. It may also check a server's certificate with the company that issued it. Connections that Sortwren makes for mail, remote images and unsubscribing do not use a proxy, even if your system has one set. AI requests use the proxy set in macOS or Windows. On Linux they use only one that is set in environment variables.
+**IP addresses and connections.** Every service you connect to can see your IP address. To find a server, your system looks up its name, usually through your internet provider or network. It may also check a server's certificate with the company that issued it. Connections that Sortwren makes for mail, remote images and unsubscribing do not use a proxy, even if your system has one set. AI requests and updates use the proxy set in macOS or Windows. On Linux they use only one that is set in environment variables.
 
 **On Windows,** Microsoft's WebView2 component displays the app. Microsoft says that it collects diagnostic data and receives reports when it crashes. Windows has a setting for optional diagnostic data. The [Microsoft Privacy Statement](https://www.microsoft.com/privacy/privacystatement) applies.
 

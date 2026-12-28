@@ -36,6 +36,7 @@ Anything that breaks a promise the app makes is worth a report, for example:
 - **Stored mail:** mail written to disk unencrypted, or a database that opens without its key
 - **Connections:** a mail or AI connection that accepts a certificate it should refuse
 - **AI requests:** mail sent to an AI provider without the preview or the opt-in for automatic sorting, or a message that makes AI send, move or delete mail
+- **Updates:** a way to make Sortwren install something that I did not sign, or check for updates without being allowed to
 - **Builds:** a way to change what a release contains, through the workflows or a dependency
 
 The full list is under "Rules that must hold" in [docs/architecture.md](docs/architecture.md).

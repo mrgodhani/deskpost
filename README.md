@@ -80,7 +80,7 @@ What a provider does with a request is up to its own terms. The [privacy details
   <img src="docs/images/mail-path-light.svg" alt="On your computer, Sortwren uses an encrypted mail database and the system's credential store. It connects straight to your mail provider over IMAP and SMTP, and to an AI provider only if you set one up with your own key" width="100%">
 </picture>
 
-A sender's server is contacted only if you load remote images, unsubscribe or open a link. The [privacy details](docs/privacy-details.md) explain each connection.
+A sender's server is contacted only if you load remote images, unsubscribe or open a link. GitHub is contacted when Sortwren checks for updates: when you ask, or automatically if you allow it. The [privacy details](docs/privacy-details.md) explain each connection.
 
 The encryption protects a copy of the database, for example in a backup. It does not protect against someone who can use your computer as you.
 

@@ -132,7 +132,7 @@ GitHub goes first, because one click stops it. The stores install a new version 
 
 **A pre-release** is tagged on its own branch, `release/v1.2.0-rc.1`, which need not be merged. The command prints the steps. Without the Apple secrets its title ends in "(unsigned, do not publish)". After the test, delete the draft and leave the tag. If you publish a signed one, keep it marked as a pre-release, and run `pnpm release:published` for it too. The notes of `1.2.0` then start with those of its last pre-release.
 
-The app has no updater. People who install the disk image or the `.deb` must download new versions themselves. The Microsoft Store updates the MSIX, and the Snap Store the snap.
+On a Mac the app installs new versions itself. With the `.deb` it only says that there is one. The Microsoft Store updates the MSIX, and the Snap Store the snap.
 
 ### Build by hand
 
