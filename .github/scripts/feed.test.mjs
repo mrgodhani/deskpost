@@ -139,6 +139,15 @@ test('the folder with the recorded update has only these four files, with a publ
   assert.match(Buffer.from(KEY, 'base64').toString(), /^untrusted comment: minisign public key: /)
 })
 
+/** The key itself. The comment beside it can differ. */
+const keyIn = (pubkey) => Buffer.from(pubkey, 'base64').toString().split(/\r?\n/)[1]
+
+test('the app has a key of its own, and not the one of these tests', () => {
+  const { pubkey } = JSON.parse(read('src-tauri/tauri.conf.json')).plugins.updater
+  assert.match(keyIn(pubkey), /^RW[\w+/]{54}$/)
+  assert.notEqual(keyIn(pubkey), keyIn(KEY))
+})
+
 test('stops for each missing file, and leaves no earlier feed behind', (t) => {
   for (const name of [DEB, ARCHIVE, SIGNATURE]) {
     const made = release(t)
