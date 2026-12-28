@@ -121,6 +121,10 @@ impl App {
 pub fn app() -> App {
     let store = Store::open_in_memory().unwrap();
     store.insert_account(&account("a")).unwrap();
+    app_with(store)
+}
+
+pub fn app_with(store: Store) -> App {
     let secrets = Memory::default();
     let events = Arc::new(Mutex::new(Vec::new()));
     let seen = events.clone();

@@ -15,7 +15,7 @@ const STATES = {
   upToDate: { type: 'upToDate', checkedAt: Date.now() - 5 * 60_000 },
   downloading: { type: 'downloading', version, percent: 40 },
   ready: { type: 'ready', version, onQuit: true },
-  /** Downloaded again, after it could not be installed on quit. */
+  /** Downloaded again, after an earlier run could not install it. */
   readyAgain: { type: 'ready', version, onQuit: false },
   waiting: { type: 'waiting', version },
   installing: { type: 'installing', version },
@@ -30,7 +30,7 @@ const STATES = {
   notInstalled: { type: 'notInstalled', version, ready: true, oldApp: null },
   /** The old app is not in its place either, so trying again cannot work. */
   notPutBack: { type: 'notInstalled', version, ready: false, oldApp: '/private/tmp/Sortwren' },
-  /** Found at the next start. */
+  /** Found at this start. After `openMail`, it also says that this was on quit. */
   notInstalledOnQuit: { type: 'notInstalled', version, ready: false, oldApp: null },
   microsoftStore: { type: 'unchecked' },
   snapStore: { type: 'unchecked' },
@@ -71,9 +71,11 @@ export function createUpdates(start: SampleUpdate = 'unchecked', pace: number, m
   const onQuit = start !== 'readyAgain' && start !== 'notInstalledOnQuit'
   let status: T.UpdateStatus = STATES[start]
   let updated = start === 'updated'
+  let failedOnQuit: string | null = null
   let answer: ((restart: T.UpdateRestart) => void) | null = null
 
-  const state = (): T.UpdateState => clone({ place, version: RUNNING, status, updatedTo: null })
+  const state = (): T.UpdateState =>
+    clone({ place, version: RUNNING, status, updatedTo: null, failedOnQuit })
   const set = (next: T.UpdateStatus) => {
     status = next
     mailbox.tell(state())
@@ -150,6 +152,10 @@ export function createUpdates(start: SampleUpdate = 'unchecked', pace: number, m
     mailOpened: () => {
       if (updated) mailbox.tell({ ...state(), updatedTo: RUNNING })
       updated = false
+      if (start === 'notInstalledOnQuit' && !failedOnQuit) {
+        failedOnQuit = version
+        mailbox.tell(state())
+      }
     },
   }
 }

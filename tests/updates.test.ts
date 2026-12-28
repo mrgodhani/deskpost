@@ -57,6 +57,7 @@ describe('updates of the sample mailbox', () => {
       place: 'mac',
       version: '0.1.0',
       updatedTo: null,
+      failedOnQuit: null,
       ...expected,
     })
   })
@@ -80,6 +81,14 @@ describe('updates of the sample mailbox', () => {
     await api.openMail()
     expect(told.map((state) => state.updatedTo)).toEqual(['0.1.0'])
     expect((await api.updateState()).updatedTo).toBeNull()
+  })
+
+  it('says that quitting failed once the mail opened, and keeps it for a late window', async () => {
+    const { api, told } = await sample('notInstalledOnQuit')
+    await api.openMail()
+    await api.openMail()
+    expect(told.map((state) => state.failedOnQuit)).toEqual([version])
+    expect((await api.updateState()).failedOnQuit).toBe(version)
   })
 
   it.each<SampleUpdate>(['microsoftStore', 'snapStore', 'none'])(
@@ -226,7 +235,7 @@ describe('Updates in About', () => {
     ],
     [
       'readyAgain',
-      'Version 0.2.0 is ready. It is installed when you restart Sortwren with the button below.',
+      'Version 0.2.0 is ready. It could not be installed before, so quitting does not install it. Use the button below.',
       [RESTART, NOTES],
       true,
     ],
@@ -827,6 +836,124 @@ describe('after an update', () => {
     expect(open).toHaveBeenCalledOnce()
     await tell({ type: 'checking' })
     expect(text()).not.toContain('Sortwren was updated')
+  })
+})
+
+describe('after an update that could not be installed when the user quit', () => {
+  const message = 'Version 0.2.0 could not be installed when you quit.'
+  const failed = { type: 'notInstalled', version, ready: false, oldApp: null } as const
+  const texts = () => useUi().toasts.map((t) => t.text)
+  const news = () => [...document.querySelectorAll('.sr-only[role=status]')].at(-1)!.textContent
+  /** Rust, which says this when the mail opens and keeps it in its answer. */
+  async function starts(
+    after: Partial<UpdateState>,
+    { listening = true, ...replace }: Partial<Backend> & { listening?: boolean } = {},
+  ) {
+    const sampleApi = createSampleBackend()
+    let state = await sampleApi.updateState()
+    let tell: (state: UpdateState) => void = () => {}
+    if (!listening) state = { ...state, ...after }
+    return start({
+      on: async (event, handler) => {
+        if (event === 'update-state') tell = handler as never
+        return sampleApi.on(event, handler)
+      },
+      updateState: async () => state,
+      openMail: async () => {
+        if (listening) tell((state = { ...state, ...after }))
+      },
+      ...replace,
+    })
+  }
+
+  it('says so once, below on the left, and leads to About', async () => {
+    await start({}, { update: 'notInstalledOnQuit' })
+    expect(texts()).toEqual([message])
+    // Nothing else reads it out, and nothing moves the focus.
+    expect(document.querySelector('[aria-live=polite].fixed')!.textContent).toContain(message)
+    expect(news()).toBe('')
+    expect(document.activeElement).toBe(document.body)
+    // An automatic check follows, and Rust still has it in each state.
+    await tell({ type: 'checking' })
+    await tell({ type: 'ready', version, onQuit: false })
+    expect(texts()).toEqual([message])
+    ;(control('Open About').element as HTMLElement).focus()
+    await click('Open About')
+    expect(texts()).toEqual([])
+    expect(document.querySelector('h1')!.textContent).toBe('About')
+    // The next Tab goes on in the page.
+    expect(document.activeElement).toBe(document.querySelector('main'))
+    expect(words()).toContain('quitting does not install it')
+    await tell(failed)
+    expect(texts()).toEqual([])
+  })
+
+  it('says it also when the window listens late', async () => {
+    await starts({ status: failed, failedOnQuit: version }, { listening: false })
+    expect(texts()).toEqual([message])
+  })
+
+  it('says nothing after a restart that failed, where the user read why', async () => {
+    await starts({ status: failed })
+    expect(texts()).toEqual([])
+    expect(news()).toContain('Version 0.2.0 could not be installed. You still have')
+  })
+
+  it('is read out only once', async () => {
+    await starts({ status: failed, failedOnQuit: version })
+    expect(texts()).toEqual([message])
+    expect(news()).toBe('')
+  })
+
+  it('says it whatever else is known by then', async () => {
+    const status = { type: 'ready', version, onQuit: false } as const
+    await starts({ status, failedOnQuit: version })
+    expect(texts()).toEqual([message])
+  })
+
+  it('still reads out a later failure in the same run', async () => {
+    await start({}, { update: 'notInstalledOnQuit' })
+    await tell({ type: 'installing', version })
+    await tell({ ...failed, ready: true })
+    expect(news()).toContain('Version 0.2.0 could not be installed. You still have')
+  })
+
+  it('waits for the answer to the question, and for the first account', async () => {
+    const settings = { ...(await createSampleBackend().settings()), automaticUpdateChecks: null }
+    const accounts = vi.fn<Backend['accounts']>().mockResolvedValueOnce([])
+    accounts.mockResolvedValue(await createSampleBackend().accounts())
+    const { app } = await start(
+      { settings: async () => settings },
+      { update: 'notInstalledOnQuit' },
+    )
+    expect(document.querySelector('dialog')).not.toBeNull()
+    expect(texts()).toEqual([])
+    await click('Only when I ask')
+    expect(texts()).toEqual([message])
+    app.unmount()
+
+    // There is no About during the first run.
+    const first = await start({ accounts }, { update: 'notInstalledOnQuit' })
+    expect(texts()).toEqual([])
+    first.app.findComponent(Welcome).vm.$emit('done')
+    await settle()
+    expect(texts()).toEqual([message])
+  })
+
+  it('says it once when the mail opens only at the second try', async () => {
+    let fails = true
+    const sampleApi = createSampleBackend()
+    await starts(
+      { status: failed, failedOnQuit: version },
+      {
+        listening: false,
+        settings: () => (fails ? Promise.reject(newer) : sampleApi.settings()),
+      },
+    )
+    expect(texts()).toEqual([])
+    fails = false
+    await click('Try again', document.querySelector('main')!)
+    expect(texts()).toEqual([message])
   })
 })
 

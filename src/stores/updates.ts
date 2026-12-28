@@ -27,6 +27,9 @@ export const useUpdates = defineStore('updates', () => {
   const byHand = ref(false)
   /** What a screen reader reads out: each change. What is known at the start is none. */
   const news = ref('')
+  /** A message on screen says so, which is read out itself. */
+  const saidElsewhere = ({ status, failedOnQuit }: UpdateState) =>
+    !!failedOnQuit && status.type === 'notInstalled' && !status.ready && !status.oldApp
   watch(
     [
       () => state.value && [updateText(state.value), oldAppOf(state.value)].join(' ').trim(),
@@ -35,7 +38,8 @@ export const useUpdates = defineStore('updates', () => {
     ],
     ([now], [before]) => {
       const type = state.value!.status.type
-      if (now && before && (byHand.value || !QUIET.includes(type))) news.value = now
+      const heard = byHand.value || !QUIET.includes(type)
+      if (now && before && heard && !saidElsewhere(state.value!)) news.value = now
       if (!STEPS.includes(type)) byHand.value = false
     },
   )

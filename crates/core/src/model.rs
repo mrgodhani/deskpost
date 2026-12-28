@@ -745,6 +745,9 @@ pub struct UpdateState {
     /// The version Sortwren was just updated to, to say so once. Only in one
     /// `update-state` after the mail opened, never in the answer of `update_state`.
     pub updated_to: Option<String>,
+    /// The version that could not be installed when the user quit, to say so
+    /// once. From when the mail opened until the window is loaded again.
+    pub failed_on_quit: Option<String>,
 }
 
 /// `version` is always the one on offer. In a store and in `None` it stays `Unchecked`.
@@ -768,8 +771,8 @@ pub enum UpdateStatus {
     },
     Ready {
         version: String,
-        /// False when this version could not be installed on an earlier quit. Then
-        /// only `update_restart` installs it.
+        /// False when an earlier run could not install this version, on quit or by
+        /// a restart. Then only `update_restart` installs it.
         on_quit: bool,
     },
     /// Until the message that is still going out has left. Stays until

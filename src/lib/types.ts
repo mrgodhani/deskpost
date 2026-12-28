@@ -353,6 +353,11 @@ export interface UpdateState {
    * the mail opened, never in the answer of `updateState`.
    */
   updatedTo: string | null
+  /**
+   * The version that could not be installed when the user quit, to say so once. From when the mail
+   * opened until the window is loaded again.
+   */
+  failedOnQuit: string | null
 }
 
 /** `version` is always the one on offer. In a store and in `none` it stays `unchecked`. */
@@ -362,7 +367,7 @@ export type UpdateStatus =
   | { type: 'upToDate'; checkedAt: number }
   /** `percent` goes from 0 to 100, and stays 0 when the size is not known. */
   | { type: 'downloading'; version: string; percent: number }
-  /** `onQuit` is false when it could not be installed on an earlier quit. Then only a restart does. */
+  /** `onQuit` is false when an earlier run could not install it. Then only a restart does. */
   | { type: 'ready'; version: string; onQuit: boolean }
   /** Until a message has left. Stays until `installing`, or `ready` if the restart ends. */
   | { type: 'waiting'; version: string }

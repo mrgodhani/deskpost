@@ -17,6 +17,7 @@ use super::updates_install::{Mac, StandIn, installing, ready, with_update};
 use super::{App, app, draft};
 use crate::state::lock;
 use crate::updates::Event;
+use crate::updates::restart::NOTED;
 use crate::{allow_asking, begin, on_load, on_menu, on_run, on_update};
 
 /// Sortwren with an update that is ready, and with its mail open.
@@ -71,6 +72,23 @@ async fn loading_the_window_again_ends_a_restart() {
     on_load(window.tauri.handle(), PageLoadEvent::Started);
     assert_eq!(window.status(), ready());
     assert_eq!(call.await.unwrap().unwrap(), UpdateRestart::Ended);
+}
+
+/// The window before has said it.
+#[tokio::test]
+async fn loading_the_window_again_does_not_repeat_what_failed() {
+    let window = window().await;
+    let store = &window.app.core.store;
+    store.kv_set(NOTED, "99.0.0 on quit").unwrap();
+    begin(window.tauri.handle(), Ok(window.app.core.clone())).unwrap();
+    let says = || window.mac.updates.state().failed_on_quit;
+    on_load(window.tauri.handle(), PageLoadEvent::Finished);
+    assert_eq!(says().as_deref(), Some("99.0.0"));
+    on_load(window.tauri.handle(), PageLoadEvent::Started);
+    assert_eq!(says(), None);
+    begin(window.tauri.handle(), Ok(window.app.core.clone())).unwrap();
+    assert_eq!(says(), None);
+    window.app.core.close().unwrap();
 }
 
 /// Otherwise Sortwren would open again after Cmd+Q.

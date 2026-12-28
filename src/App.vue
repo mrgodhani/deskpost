@@ -234,6 +234,20 @@ function onKey(event: KeyboardEvent) {
   else mail.close()
 }
 
+/**
+ * An update failed when nobody was there to read why. Said where there is an About that explains it,
+ * and not behind the question. Taken from the state, so it is not lost if the window listens late.
+ */
+watch(
+  () => (phase.value === 'ready' && !asking.value && updates.state?.failedOnQuit) || null,
+  (version) =>
+    ui.toast(`Version ${version} could not be installed when you quit.`, {
+      tone: 'error',
+      action: { label: 'Open About', run: () => ui.openSettings('about') },
+    }),
+  { once: true },
+)
+
 watch(
   () => panes.layout,
   () => (ui.drawer = false),

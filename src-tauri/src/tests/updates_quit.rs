@@ -1,5 +1,6 @@
 //! What quitting does with an update, and what the next start says about it.
 
+use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
@@ -14,12 +15,11 @@ use super::updates_install::{
     KEY, Mac, SIGNED, StandIn, available, installing, mac, old_app, plugin, ready, with_update,
 };
 use super::updates_request::{RECORDED, found};
-use super::{App, app, draft};
+use super::{App, account, app, app_with, draft};
 use crate::state::{Core, lock};
 use crate::updates::Updates;
 use crate::updates::install::LAST_INSTALL;
 use crate::updates::restart::NOTED;
-use crate::vault::Vault;
 use crate::{outbox, send_last};
 
 const MOMENT: Duration = Duration::from_secs(1);
@@ -65,15 +65,36 @@ fn ready_again() -> UpdateStatus {
     }
 }
 
+/// One mailbox, from one run of Sortwren to the next.
+struct Runs(tempfile::TempDir);
+
+impl Runs {
+    fn new() -> Self {
+        let runs = Self(tempfile::tempdir().unwrap());
+        let store = Store::create(&runs.path(), &Self::key()).unwrap();
+        store.insert_account(&account("a")).unwrap();
+        runs
+    }
+
+    fn path(&self) -> PathBuf {
+        self.0.path().join("mail.db")
+    }
+
+    fn key() -> FileKey {
+        FileKey::new([1; 16], [2; 32])
+    }
+
+    fn start(&self) -> App {
+        app_with(Store::open(&self.path(), &Self::key()).unwrap())
+    }
+}
+
 // ---------- Quitting ----------
 
 #[tokio::test]
 async fn the_version_is_noted_the_mail_closed_and_then_the_update_installed() {
-    let folder = tempfile::tempdir().unwrap();
-    let path = folder.path().join("mail.db");
-    let key = FileKey::new([1; 16], [2; 32]);
-    let store = Store::create(&path, &key).unwrap();
-    let core = Core::new(store, Vault::new(super::Memory::default()), |_| ());
+    let runs = Runs::new();
+    let App { core, .. } = runs.start();
     let installer = StandIn::default();
     let mac = with_update(&installer).await;
 
@@ -81,11 +102,11 @@ async fn the_version_is_noted_the_mail_closed_and_then_the_update_installed() {
     let closed = core.clone();
     *lock(&installer.during) = Some(Box::new(move || {
         let closed = closed.store.accounts().is_err();
-        let file = Store::open(&path, &key).unwrap();
-        send.send((closed, file.kv_get(NOTED).unwrap())).unwrap();
+        send.send((closed, noted(&runs.start().core))).unwrap();
     }));
     ended(exit(&mac.updates, Some(&core))).await;
-    assert_eq!(seen.recv().unwrap(), (true, Some("99.0.0".into())));
+    let noted = Some("99.0.0 on quit".into());
+    assert_eq!(seen.recv().unwrap(), (true, noted));
     assert_eq!(*lock(&installer.installed), ["99.0.0"]);
     assert_eq!(mac.restarts.load(Ordering::SeqCst), 0);
 }
@@ -219,7 +240,10 @@ struct Middle {
 
 impl Middle {
     async fn new(open: bool, failure: Option<Error>) -> Self {
-        let app = app();
+        Self::of(app(), open, failure).await
+    }
+
+    async fn of(app: App, open: bool, failure: Option<Error>) -> Self {
         let installer = StandIn::default();
         let mac = with_update(&installer).await;
         let (go_on, waits) = mpsc::channel::<()>();
@@ -331,10 +355,10 @@ async fn quitting_still_sends_what_can_be_undone() {
 
 // ---------- The next start ----------
 
-/// Sortwren 0.1.0 opens a mailbox in which this version was noted.
-async fn next_start(version: &str) -> (Mac, StandIn, App) {
+/// Sortwren 0.1.0 opens a mailbox in which this was noted.
+async fn next_start(note: &str) -> (Mac, StandIn, App) {
     let app = app();
-    app.core.store.kv_set(NOTED, version).unwrap();
+    app.core.store.kv_set(NOTED, note).unwrap();
     let installer = StandIn::default();
     let mac = mac(installer.clone(), RECORDED, vec![found(SIGNED)]).await;
     (mac, installer, app)
@@ -343,8 +367,8 @@ async fn next_start(version: &str) -> (Mac, StandIn, App) {
 #[tokio::test]
 async fn an_update_that_worked_is_reported_once() {
     // Also if an even higher one was put there by hand.
-    for version in ["0.1.0", "0.0.9"] {
-        let (mac, _, App { core, .. }) = next_start(version).await;
+    for note in ["0.1.0", "0.0.9", "0.1.0 on quit"] {
+        let (mac, _, App { core, .. }) = next_start(note).await;
         // Again when the window is loaded again.
         for _ in 0..2 {
             mac.updates.mail_opened(&core);
@@ -354,7 +378,7 @@ async fn an_update_that_worked_is_reported_once() {
         assert!(lock(&mac.told).is_empty());
         let state = mac.updates.state();
         assert_eq!(state.status, UpdateStatus::Unchecked);
-        assert_eq!(state.updated_to, None);
+        assert_eq!((state.updated_to, state.failed_on_quit), (None, None));
     }
 }
 
@@ -428,4 +452,144 @@ async fn a_mailbox_that_opens_late_still_says_what_failed() {
     mac.updates.set(failed(true));
     mac.updates.mail_opened(&core);
     assert_eq!(mac.updates.state().status, failed(true));
+}
+
+// ---------- What failed when the user quit ----------
+
+/// What the window hears when it opens the mail, and gets when it asks.
+fn says(mac: &Mac) -> Option<String> {
+    let said = mac.updates.state().failed_on_quit;
+    assert_eq!(*lock(&mac.failed_on_quit), said, "both say the same");
+    said
+}
+
+/// A new page in the window, which has heard nothing yet.
+fn load_again(mac: &Mac, core: &Arc<Core>) {
+    mac.updates.window_loads();
+    *lock(&mac.failed_on_quit) = None;
+    mac.updates.mail_opened(core);
+}
+
+/// Sortwren 0.1.0 starts with this mailbox, and its window opens the mail.
+async fn starts(runs: &Runs) -> (Mac, StandIn, App) {
+    let app = runs.start();
+    let installer = StandIn::default();
+    let mac = mac(installer.clone(), RECORDED, vec![found(SIGNED)]).await;
+    mac.updates.mail_opened(&app.core);
+    (mac, installer, app)
+}
+
+#[tokio::test]
+async fn a_failure_on_quit_is_said_at_the_next_start_and_not_again() {
+    let runs = Runs::new();
+    let (mac, installer, app) = starts(&runs).await;
+    assert_eq!(says(&mac), None);
+    assert_eq!(mac.check().await, ready());
+    *lock(&installer.failure) = Some(Error::BinaryNotFoundInArchive);
+    ended(exit(&mac.updates, Some(&app.core))).await;
+
+    let (mac, _, app) = starts(&runs).await;
+    assert_eq!(*lock(&mac.told), [failed(false)]);
+    assert_eq!(says(&mac).as_deref(), Some("99.0.0"));
+    // An automatic check comes soon, and a window may listen only after it.
+    assert_eq!(mac.check().await, ready_again());
+    assert_eq!(says(&mac).as_deref(), Some("99.0.0"));
+
+    load_again(&mac, &app.core);
+    assert_eq!(says(&mac), None);
+    assert_eq!(noted(&app.core).as_deref(), Some("99.0.0"));
+    ended(exit(&mac.updates, Some(&app.core))).await;
+
+    let (mac, _, _) = starts(&runs).await;
+    assert_eq!(*lock(&mac.told), [failed(false)], "About still shows it");
+    assert_eq!(says(&mac), None);
+}
+
+/// Another version than the one that failed is installed on quit again.
+#[tokio::test]
+async fn the_next_failure_is_said_too() {
+    let runs = Runs::new();
+    runs.start().core.store.kv_set(NOTED, "98.0.0").unwrap();
+    let (mac, installer, app) = starts(&runs).await;
+    assert_eq!(says(&mac), None);
+    assert_eq!(mac.check().await, ready());
+    *lock(&installer.failure) = Some(Error::BinaryNotFoundInArchive);
+    ended(exit(&mac.updates, Some(&app.core))).await;
+    let (mac, ..) = starts(&runs).await;
+    assert_eq!(says(&mac).as_deref(), Some("99.0.0"));
+}
+
+/// The user has read why, and quitting did not try it.
+#[tokio::test]
+async fn a_restart_that_failed_is_not_called_a_failure_on_quit() {
+    let runs = Runs::new();
+    // Also if quitting failed before.
+    for note in [None, Some("99.0.0 on quit")] {
+        let App { core, .. } = runs.start();
+        if let Some(note) = note {
+            core.store.kv_set(NOTED, note).unwrap();
+        }
+        drop(core);
+        let (mac, installer, App { core, .. }) = starts(&runs).await;
+        mac.check().await;
+        *lock(&installer.failure) = Some(Error::BinaryNotFoundInArchive);
+        let mailbox = || Some(core.clone());
+        mac.updates.restart(mailbox, false).await.unwrap();
+        mac.updates.restart(mailbox, true).await.unwrap_err();
+        // A window that is loaded again asks in the same run.
+        load_again(&mac, &core);
+        assert_eq!(says(&mac), None);
+        assert_eq!(mac.updates.state().status, failed(true));
+        ended(exit(&mac.updates, Some(&core))).await;
+        assert!(lock(&installer.installed).is_empty());
+
+        let (mac, ..) = starts(&runs).await;
+        assert_eq!(*lock(&mac.told), [failed(false)]);
+        assert_eq!(says(&mac), None);
+    }
+}
+
+/// Nobody was there to read the error then.
+#[tokio::test]
+async fn a_restart_that_fails_while_the_user_quits_is_one() {
+    let runs = Runs::new();
+    let failure = Some(Error::BinaryNotFoundInArchive);
+    let middle = Middle::of(runs.start(), true, failure).await;
+    middle.mac.updates.close();
+    let exit = exit(&middle.mac.updates, Some(&middle.app.core));
+    while middle.app.core.store.accounts().is_ok() {
+        sleep(MOMENT / 100).await;
+    }
+    drop(middle.go_on);
+    ended(exit).await;
+    let (mac, ..) = starts(&runs).await;
+    assert_eq!(says(&mac).as_deref(), Some("99.0.0"));
+}
+
+/// On the screen that says so, the user may have checked already.
+#[tokio::test]
+async fn a_mailbox_that_opens_late_still_says_that_quitting_failed() {
+    let up_to_date = UpdateStatus::UpToDate { checked_at: 5 };
+    for (before, after) in [
+        (ready(), ready_again()),
+        (up_to_date.clone(), up_to_date),
+        (UpdateStatus::NoAnswer, UpdateStatus::NoAnswer),
+    ] {
+        let (mac, _, App { core, .. }) = next_start("99.0.0 on quit").await;
+        mac.updates.set(before);
+        mac.updates.mail_opened(&core);
+        assert_eq!(mac.updates.state().status, after);
+        assert_eq!(says(&mac).as_deref(), Some("99.0.0"));
+    }
+}
+
+/// Otherwise it would be said at every start.
+#[tokio::test]
+async fn a_failure_is_not_said_when_that_cannot_be_noted() {
+    let (mac, _, App { core, .. }) = next_start("99.0.0 on quit").await;
+    core.store.refuse_writes().unwrap();
+    mac.updates.mail_opened(&core);
+    assert_eq!(*lock(&mac.told), [failed(false)], "About shows it");
+    assert_eq!(says(&mac), None);
+    assert_eq!(mac.check().await, ready_again());
 }

@@ -101,7 +101,7 @@ watch(
       label="Resize sidebar"
       controls="sidebar"
     />
-    <main ref="pane" class="min-w-0 flex-1 overflow-y-auto bg-surface">
+    <main ref="pane" tabindex="-1" class="min-w-0 flex-1 overflow-y-auto bg-surface outline-none">
       <div class="h-10" data-tauri-drag-region />
       <div class="mx-auto max-w-3xl pb-20" :class="slim ? 'px-5' : 'px-10'">
         <h1 class="mb-7 text-xl font-semibold tracking-tight">{{ title }}</h1>
