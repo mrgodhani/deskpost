@@ -42,7 +42,7 @@ Notifications are passed to your operating system, which may display them on the
 
 Remote images are blocked unless you load them for a message or change the setting. Every service you connect to can see your IP address.
 
-On Windows, the interface uses Microsoft's WebView2 component, and the website installer downloads it if it is missing. Microsoft's own terms cover it. If you install from the Microsoft Store, Microsoft handles your data under its privacy statement and may give us summary figures such as install counts.
+On Windows, the interface uses Microsoft's WebView2 component, which is part of Windows 11. Microsoft's own terms cover it. If you install from the Microsoft Store, Microsoft handles your data under its privacy statement and may give us summary figures such as install counts.
 
 ## AI features
 

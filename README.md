@@ -44,7 +44,7 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 pnpm tauri build
 ```
 
-Installers are written to `target/release/bundle`. They are not signed unless you set up signing.
+Packages are written to `target/release/bundle`: a disk image on macOS and a `.deb` on Linux. They are not signed unless you set up signing. The build first makes the list of licences of other software (`pnpm notices`).
 
 ## Where things are
 
@@ -55,6 +55,8 @@ Installers are written to `target/release/bundle`. They are not signed unless yo
 | `crates/core`          | Data model, SQLite store, search, sorting rules, HTML sanitising           |
 | `crates/mail`          | IMAP, SMTP, message parsing and building                                   |
 | `crates/ai`            | AI provider requests and redaction                                         |
+| `scripts/licences`     | The list of licences of other software in the app                          |
+| `packaging/linux`      | Takes out of the `.deb` what Sortwren does not use                         |
 | `packaging/windows`    | MSIX package for the Microsoft Store                                       |
 | `docs/architecture.md` | How the parts fit together, and the rules that must hold                   |
 | `docs/release.md`      | Signing, Store submission, rollback and smoke test                         |
@@ -64,4 +66,4 @@ Installers are written to `target/release/bundle`. They are not signed unless yo
 
 ## Licence
 
-[MIT](LICENSE), Copyright (c) 2026 Meet Godhani.
+[MIT](LICENSE), Copyright (c) 2026 Meet Godhani. The app also contains software by others. About lists it with its licences.
