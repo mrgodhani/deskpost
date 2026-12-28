@@ -619,7 +619,7 @@ describe('accounts', () => {
     await start()
     await show('accounts')
     await click(/sam@okafor\.example/)
-    expect(text()).toContain('Password in your credential store')
+    expect(text()).toContain('Password protected by your credential store')
   })
   it('promises only what can be connected when there is no account yet', async () => {
     await start()
