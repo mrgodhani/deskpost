@@ -2,13 +2,14 @@
 
 A version tag builds a draft release in GitHub Actions. Nothing is public until you publish the draft. External facts below were checked on 26 December 2026.
 
-| Platform                 | File                                | Needs                                               |
-| ------------------------ | ----------------------------------- | --------------------------------------------------- |
-| macOS 13.3 or later      | `Sortwren_<version>_universal.dmg`  | Developer ID certificate and notarisation           |
-| Windows 11, Store only   | `Sortwren_<version>.0_x64.msix`     | Partner Center identity, and version 1.0.0 or later |
-| Linux (Debian, Ubuntu)   | `.deb`                              | Nothing                                             |
-| Linux, Snap Store only   | `sortwren_<version>_amd64.snap`     | Ubuntu account and the name `sortwren`              |
-| All, to read             | `Sortwren-licences.txt`             | Nothing. See "Licences of other software"           |
+| Platform               | File                                      | Needs                                               |
+| ---------------------- | ----------------------------------------- | --------------------------------------------------- |
+| macOS 13.3 or later    | `Sortwren_<version>_universal.dmg`        | Developer ID certificate and notarisation           |
+| macOS, for an updater  | `Sortwren_<version>_universal.app.tar.gz` | The same. It holds the same app                     |
+| Windows 11, Store only | `Sortwren_<version>.0_x64.msix`           | Partner Center identity, and version 1.0.0 or later |
+| Linux (Debian, Ubuntu) | `.deb`                                    | Nothing                                             |
+| Linux, Snap Store only | `sortwren_<version>_amd64.snap`           | Ubuntu account and the name `sortwren`              |
+| All, to read           | `Sortwren-licences.txt`                   | Nothing. See "Licences of other software"           |
 
 Not built, since 28 December 2026:
 
@@ -21,7 +22,7 @@ macOS 13.3 is the minimum because it is the first version whose built-in WebKit 
 
 ## What only the owner can do
 
-- [x] **Publisher name.** `bundle.publisher` in `src-tauri/tauri.conf.json` is "Meet Godhani". It must differ from "Sortwren", or the Store rejects it. The release workflow checks that.
+- [x] **Publisher name.** `bundle.publisher` in `src-tauri/tauri.conf.json` is "Meet Godhani", exactly the name in the Apple certificate, so that all systems show the same one. macOS shows the name in the certificate and does not read this value. It must differ from "Sortwren", or the Store rejects it. The release workflow checks that.
 - [ ] **Privacy policy.** A lawyer has reviewed `docs/privacy.md`. Host it at a public HTTPS address. The Microsoft Store needs the link.
 - [ ] **Apple.** Join the Apple Developer Program (US$99 a year). The Account Holder must create the Developer ID Application certificate.
 - [ ] **Partner Center.** Open an account at <https://storedeveloper.microsoft.com>. There is no registration fee. An individual account cannot be changed to a company account later. Microsoft directs freelancers and developers distributing in the course of a trade to a company account. Reserve the name "Sortwren".
@@ -35,15 +36,34 @@ macOS 13.3 is the minimum because it is the first version whose built-in WebKit 
 
 Create an environment named `release`. Require your approval and limit it to `v*` tags, so that only an approved release can read the signing secrets.
 
-Add these **secrets**. They are for macOS. Set all or none. With none, signing is skipped with a warning and the disk image is named `-unsigned`. With some, the build fails.
+Add these **secrets** to the environment `release`, never to the repository, where every job could read them. They are for macOS. Set all or none:
 
-| Secret                              | Value                                                                                  |
-| ----------------------------------- | -------------------------------------------------------------------------------------- |
-| `APPLE_CERTIFICATE`                 | Developer ID certificate and key as a `.p12`, base64: `openssl base64 -A -in cert.p12` |
-| `APPLE_CERTIFICATE_PASSWORD`        | Password of the `.p12`                                                                 |
-| `APPLE_SIGNING_IDENTITY`            | `Developer ID Application: Name (TEAMID)`                                              |
-| `APPLE_API_ISSUER`, `APPLE_API_KEY` | Issuer ID and key ID of an App Store Connect API key with Developer access             |
-| `APPLE_API_KEY_BASE64`              | The key's `.p8` file, base64. Apple lets you download it once                          |
+- With all, the app and the disk image are signed, notarised and checked.
+- With none, a stable tag fails. A pre-release, such as `v1.2.0-rc.1`, goes on with a warning. It gives one disk image named `-unsigned` and no update archive.
+- With some, every tag fails.
+
+| Secret                              | Value                                                                       |
+| ----------------------------------- | --------------------------------------------------------------------------- |
+| `APPLE_CERTIFICATE`                 | The exported `.p12`, see below, in base64: `openssl base64 -A -in cert.p12` |
+| `APPLE_CERTIFICATE_PASSWORD`        | Password of the `.p12`                                                      |
+| `APPLE_SIGNING_IDENTITY`            | The full name of the certificate: `Developer ID Application: Name (TEAMID)` |
+| `APPLE_API_ISSUER`, `APPLE_API_KEY` | Issuer ID and key ID of a **team** key for the App Store Connect API        |
+| `APPLE_API_KEY_BASE64`              | The key's `.p8` file, base64. Apple lets you download it once               |
+
+The run also needs your Team ID as the variable `APPLE_TEAM_ID` of the **repository**. It compares the certificate and the finished files with it. It is not secret, as anyone can read it in a signed app.
+
+To export the certificate:
+
+1. Open Keychain Access and choose the keychain "login" and the tab "My Certificates".
+2. Find the "Developer ID Application" entry. If two have the same name, compare the end dates and take the later one.
+3. Select only that one row, not the key below it, and choose File > Export Items. Save it as a `.p12` outside the repository, with a new password. If `.p12` is greyed out, the private key is not included: check the tab and the row.
+4. Add the secrets, then delete the file.
+
+The run stops if the `.p12` holds two certificates or none, and lists them with their fingerprints and end dates. It also stops if the certificate has expired, and warns when it has less than 90 days left. Released apps keep working after that date, but a new version needs a new certificate.
+
+To make the key, open Users and Access > Integrations > App Store Connect API > Team Keys and generate one with the role Developer. An individual key does not work here.
+
+The program is compiled on a machine without any secret. GitHub then asks for your approval, and a second machine signs it, sends it to Apple and checks the finished files. Most answers take minutes, but the first can take hours. If the run stops because Apple took too long, choose "Re-run failed jobs" later. That signs again but does not compile again. It works for 7 days, as long as GitHub keeps the compiled program.
 
 Add these **variables** for the MSIX to the **repository**, not to the environment, because the Windows job has no access to the environment. It builds other people's code and needs no secret. Copy them exactly from Partner Center > Product identity: `MSIX_IDENTITY_NAME`, `MSIX_PUBLISHER` (starts with `CN=`) and `MSIX_PUBLISHER_DISPLAY_NAME`.
 
@@ -71,18 +91,28 @@ The app has no updater. People who install the disk image or the `.deb` must dow
 
 ### Build by hand
 
-**macOS** (Xcode command line tools, both Rust targets):
+**macOS** (Xcode command line tools, both Rust targets). Compile first, without any Apple variable set. Delete `out` if it has files of an earlier version:
 
 ```sh
 rustup target add aarch64-apple-darwin x86_64-apple-darwin
-export APPLE_SIGNING_IDENTITY='Developer ID Application: Example Ltd (TEAMID)'
-export APPLE_API_ISSUER=... APPLE_API_KEY=... APPLE_API_KEY_PATH=/path/outside/the/repo.p8
-pnpm tauri build --target universal-apple-darwin --bundles app,dmg
-app=target/universal-apple-darwin/release/bundle/macos/Sortwren.app
-codesign --verify --deep --strict "$app" && xcrun stapler validate "$app" && spctl -a -t exec -vv "$app"
+pnpm tauri build --target universal-apple-darwin --no-bundle
 ```
 
-Tauri signs with the hardened runtime, sends the app to Apple and staples the result. The first notarisation can take hours. No entitlements are needed: the app is not sandboxed and is not built for the Mac App Store.
+Then sign with the scripts of the release:
+
+```sh
+security find-identity -v -p codesigning     # lists each certificate with its 40-digit hash
+export APPLE_SIGNING_IDENTITY=...            # that hash, not the name
+export APPLE_API_ISSUER=... APPLE_API_KEY=... APPLE_API_KEY_PATH=/path/outside/the/repo.p8
+node .github/scripts/macos-bundle.mjs
+node .github/scripts/macos-archive.mjs
+export APPLE_TEAM_ID=...
+node .github/scripts/macos-check.mjs out/*
+```
+
+Leave `APPLE_CERTIFICATE` and `APPLE_CERTIFICATE_PASSWORD` unset, so that the certificate comes from your keychain. Use the hash because `codesign` stops when two certificates have the same name. Without any Apple variable, the same scripts make and check an `-unsigned` image.
+
+`macos-bundle.mjs` lets Tauri sign the app with the hardened runtime, notarise and staple it, and put it into a signed disk image. The script then notarises and staples that image too. `macos-check.mjs` opens the finished files again, and only its result counts: Tauri can report success although stapling failed. No entitlements are needed: the app is not sandboxed and is not built for the Mac App Store.
 
 **Windows** (PowerShell, Visual Studio C++ build tools, and Strawberry Perl, which includes NASM, on the `PATH`):
 
@@ -229,5 +259,7 @@ Installed copies cannot be recalled, so the fix is always a newer version.
 2. **Do not tell people to reinstall an older version** if the bad release changed the database. An older app may not open a newer one. Check the number of `MIGRATIONS` in both versions first. A build from before the database was encrypted cannot open it at all.
 3. **Release a fix.** Revert the change on `main`, raise the version and tag it. The Store only updates to a higher version. Never move a tag or replace a published file.
 4. **Do not tell people to delete Sortwren's entries** from their credential store. One of them is the key to their mail, and nobody can restore it.
-5. **If a credential leaked**, revoke it first: the Apple certificate or API key. Revoking a Developer ID certificate can stop people installing or opening apps already signed with it, so check with Apple first.
+5. **If a credential leaked**, it matters which one:
+   - **The API key:** revoke it at once in App Store Connect, only that one, and set a new one. Released apps are not affected.
+   - **The certificate:** do not revoke it yourself. Ask Apple first, at <product-security@apple.com>. Apps signed with a revoked certificate can no longer be installed, and may no longer open where they are installed.
 6. Say what failed, what is safe and what to do next in the release notes.
