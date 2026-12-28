@@ -177,7 +177,7 @@ Once:
 
 For each release:
 
-1. Upload to the test channel. `snapcraft login` asks for your Ubuntu account.
+1. Upload to the test channel. `snapcraft login` asks for your Ubuntu account. On a Mac, `brew install snapcraft` gives you the command.
 
    ```sh
    snapcraft upload --release=edge sortwren_<version>_amd64.snap
