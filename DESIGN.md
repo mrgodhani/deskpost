@@ -272,7 +272,7 @@ Cool greys with a slight blue cast carry the light theme, and midnight blue carr
 
 - **Wren Violet** (`accent`, #5b5fc7 light, #6266d4 dark): the fill of the main action, a switch that is on, a ticked checkbox (with an `accent-ink` edge, which keeps 3:1 on Violet Wash in dark), and the outline of a focused field. The brand mark in the sidebar uses it in light and `accent-ink` in dark.
 - **Wren Violet, pressed darker** (`accent-hover`, #4d51b6 light, #575bc8 dark): hover on a violet fill. It goes darker in both themes so the white label stays readable.
-- **Wren Violet Ink** (`accent-ink`, #4a4eb8 light, #b1b4f8 dark): violet as text. Inline actions such as "Load images" and "Undo", links, the tick in a menu, and the global focus ring.
+- **Wren Violet Ink** (`accent-ink`, #4a4eb8 light, #b1b4f8 dark): violet as text. Inline actions such as "Load images" and "Undo", links, the tick in a menu, and the global focus ring. It is also the line under a field without a box while you type in it, and a column line that is dragged or has focus.
 - **Violet Wash** (`selected` and `accent-soft`, #ececfa light, #262959 dark): the background of a selected conversation, of the open one while nothing is selected, the focused menu item, the selection bar, the active Ask AI button and the sample-mailbox banner.
 
 ### Neutral
@@ -306,7 +306,7 @@ Eight colours a user can give a category: **violet**, **blue**, **teal**, **gree
 
 **The Named Dot Rule.** A category dot never appears without the category's name in the same row, menu item or accessible label. Test: read the screen in greyscale, and every category must still be clear. The colour picker in the category dialog is the exception: its dots are swatches, named by colour in their tooltip and label.
 
-**The Token Rule.** Components use the semantic names and never raw values. There are three exceptions: the white page behind HTML mail, which senders design for; the 35% black behind a dialog; and the arrow in select fields (#808390 in both themes), because an image in CSS cannot read a token.
+**The Token Rule.** Components use the semantic names and never raw values. There are three exceptions: the white page behind HTML mail, which senders design for; the 35% black behind a dialog and behind the sidebar when it opens over the mail; and the arrow in select fields (#808390 in both themes), because an image in CSS cannot read a token.
 
 ## Typography
 
@@ -346,7 +346,7 @@ The first two columns can be resized, and the widths are kept with the other set
 
 Settings shares the width of the sidebar and centres its content in a 768px column with 40px side padding. Drafts and Outbox take the full width beside the sidebar.
 
-**Fewer pixels.** Zooming in (Ctrl or ⌘ with + or −) leaves less room than the window's minimum size. Below 880px the sidebar moves behind a Mailboxes button and opens over the mail. Below 680px the list and the open conversation take turns, with Back to list above the toolbar. The focus goes along, and the list comes back where it was. While selecting, the list keeps the one column: a click or Enter selects a row instead of opening it, J and K only move as well, and a message or reply that was open waits until the selection ends. Settings names its sections by icon. Below 480px of height a reply takes the whole reading pane.
+**Fewer pixels.** Zooming in (Ctrl or ⌘ with + or −) leaves less room than the window's minimum size. Below 880px the sidebar moves behind a Mailboxes button and opens over the mail at 232px, and the list stays at 280px. Neither can be resized there. Below 680px the list and the open conversation take turns, with Back to list above the toolbar. The focus goes along, and the list comes back where it was. While selecting, the list keeps the one column: a click or Enter selects a row instead of opening it, J and K only move as well, and a message or reply that was open waits until the selection ends. Settings names its sections by icon. Below 480px of height a reply takes the whole reading pane.
 
 **Shared edges.** The sidebar has a 12px gutter. List rows leave 36px on the left for the dot or checkbox and 12px on the right. The reading pane has 32px sides, and plain message text, attachments and the reply row all start at 76px, in line with the sender's name beside the 32px avatar. HTML mail needs the width, so its frame and the blocked-images notice sit 16px from the edges. The docked composer has 20px sides.
 
@@ -362,7 +362,7 @@ Flat at rest, with depth shown by tone. Two grounds sit side by side, Desk Grey 
 
 ### Shadow Vocabulary
 
-- **Pop, light** (`box-shadow: 0 8px 28px rgb(20 21 30 / 0.14), 0 2px 6px rgb(20 21 30 / 0.07)`): menus, dialogs, toasts, tooltips, address suggestions and the floating composer.
+- **Pop, light** (`box-shadow: 0 8px 28px rgb(20 21 30 / 0.14), 0 2px 6px rgb(20 21 30 / 0.07)`): menus, dialogs, toasts, tooltips, address suggestions, the floating composer, and the sidebar when it opens over the mail.
 - **Pop, dark** (`box-shadow: 0 12px 36px rgb(2 4 14 / 0.6), 0 0 0 1px rgb(190 200 255 / 0.07)`): the same surfaces. The second layer is a light edge, because shadow alone disappears on a dark ground.
 - **Segment** (`box-shadow: 0 1px 2px rgb(0 0 0 / 0.05)`): the pressed half of a segmented control. This is the only shadow on something that does not float.
 
@@ -370,11 +370,11 @@ Flat at rest, with depth shown by tone. Two grounds sit side by side, Desk Grey 
 
 **The Flat Until It Floats Rule.** If a surface does not cover other content, it has no shadow. A docked reply is part of the page and gets a firm top line; the same composer opened as a window floats and gets the pop shadow.
 
-Layers, from back to front: address suggestions (20, inside the composer), the floating composer (30), menus (50), toasts and tooltips (60). Dialogs use the browser's top layer.
+Layers, from back to front: the column lines (10), address suggestions (20, inside the composer), the floating composer (30), the sidebar over the mail (40), menus (50), toasts and tooltips (60). Dialogs use the browser's top layer. The sidebar over the mail does not, because the top layer would hide its account menu.
 
 ### Motion
 
-Motion shows where something came from, then gets out of the way. Menus drop in over 140ms; dialogs, toasts, the AI panel and the floating composer rise over 200ms. Both use `cubic-bezier(0.16, 1, 0.3, 1)`. Buttons, fields, switches, mailbox items and list rows change colour over 150ms, and the arrow on an opened settings row turns in the same time. Menu items, segments and small text buttons change at once. Loading and syncing icons turn once a second. Surfaces do not animate on the way out. With reduced motion set in the system, entrances and transitions become instant and the turning icons stand still.
+Motion shows where something came from, then gets out of the way. Menus, and the sidebar when it opens over the mail, drop in over 140ms; dialogs, toasts, the AI panel and the floating composer rise over 200ms. Both use `cubic-bezier(0.16, 1, 0.3, 1)`. Buttons, fields, switches, mailbox items and list rows change colour over 150ms, and the arrow on an opened settings row turns in the same time. Menu items, segments and small text buttons change at once. Loading and syncing icons turn once a second. Surfaces do not animate on the way out. With reduced motion set in the system, entrances and transitions become instant and the turning icons stand still.
 
 ## Shapes
 
@@ -384,11 +384,11 @@ Corners are gently rounded and grow with the size of the object.
 - **6px:** the standard control. Buttons, fields, menu items, sidebar items, chips, notices.
 - **8px:** small floating surfaces and the HTML mail frame. Menus, toasts, suggestions.
 - **12px:** large floating surfaces. Dialogs and the floating composer.
-- **Full:** category dots, sender avatars and switches only.
+- **Full:** category dots, sender avatars, switches and the step numbers when connecting an account, and nothing else.
 
 Columns, list rows and the toolbar are square and run edge to edge. All borders are 1px, except the empty dot for unsorted mail, which is a 1.5px ring.
 
-Icons are Lucide outlines at 16px by default, 14px for small inline ones and 12px inside chips and checkboxes. The stroke is 1.75 for icon buttons, menu items and most icons that stand alone. Icons placed inside a standard button, and small ticks and arrows, keep Lucide's default of 2. The only filled icon is the favourite star. The brand mark is a separate drawing; its rules are in `brand/README.md`.
+Icons are Lucide outlines at 16px by default, 14px for small inline ones and 12px inside chips and checkboxes. The stroke is 1.75 for icon buttons, menu items and most icons that stand alone. Icons placed inside a standard button, and small ticks and arrows, keep Lucide's default of 2. The tick and the minus in the list checkbox use 3, because they are only 12px. The only filled icon is the favourite star. The brand mark is a separate drawing; its rules are in `brand/README.md`.
 
 ## Components
 
@@ -490,8 +490,10 @@ Lifted paper with 8px corners, 4px padding and the pop shadow. Items are at leas
 
 Lifted paper with 12px corners over a 35% black backdrop, 448px wide unless the content needs more.
 
-- **Confirmation:** the title asks the question ("Remove this account?"), the text says what will happen and what will not, and the buttons sit at the bottom right with the safe choice first. Labels name the result ("Keep account", "Remove account"); where nothing is destroyed, the safe choice is "Cancel". What it asks about is fixed when it opens. If some of it no longer applies, the count follows; if none does, the dialog closes and a toast says why.
+- **Confirmation:** the title asks the question ("Remove this account?"), the text says what will happen and what will not, and the buttons sit at the bottom right with the safe choice first. Labels name the result ("Keep account", "Remove account"); where nothing is destroyed, the safe choice is "Cancel", or "Keep it off" when the dialog asks to turn something on. What it asks about is fixed when it opens. If some of it no longer applies, the count follows; if none does, the dialog closes and a toast says why.
+- **Erase everything:** a confirmation with one more step. The danger button works only after the person types ERASE, and the dialog stays open while it erases. If something could not be deleted, a second dialog says what is left, with Continue as its only button.
 - **Form:** a plain title ("New rule"), with Cancel and the primary button at the bottom right. Delete, if there is one, sits alone at the bottom left.
+- **Reading:** for long text, such as the licences in About. 640px wide, with Close at the top right and no buttons at the bottom. Only the text scrolls, under a hairline. Tab reaches it, and its focus ring is drawn inside. The licences of other software are a list with a search field and a count above it. An entry opens in the same dialog, with "Back to the list" above it. Going back returns to the same place in the list, and the focus to the same entry.
 
 ### Command palette
 
@@ -509,17 +511,21 @@ One column, at most three pages, the same on first run and in Settings. Each pag
 
 - **Address:** one field, Continue and, as a ghost, Choose a provider. On first run the logo and the headline stand above it and three facts below it. An Outlook.com, Hotmail, Live or MSN address goes no further than this page, which says why.
 - **Provider:** only when the address does not tell it, or when asked for. After an address that did not tell it, a line above the list says: "Companies often use Google. Mailboxes at Microsoft 365 cannot be connected. If you are not sure, ask whoever set up your email." Rows of 48px with the initial, the name and, in third ink, what it takes to connect. No logos here.
-- **Password:** the heading names the provider, with the address and Change under it. What the person does is numbered: 22px round figures on `active`, the text beside them. The first step opens the provider's own page, the second takes the password.
+- **Password:** the heading names the provider, with the address and Change under it. What the person does is numbered: 22px round figures on `active`, the text beside them. The first step says how to get the password and, where the provider has a page for it, opens that page. The second takes the password.
 - **Focus:** it goes to the first field or button of each page, and a screen reader reads the heading with it. After a refusal it is in the password field, with the reason under it and everything typed still there.
-- **Not possible:** say so, say why, and offer the way on. Server settings stay closed until they are asked for.
+- **Not possible:** say so, say why, and offer the way on. Server settings stay closed until they are asked for. They are open from the start for Proton, because Bridge shows its own username and ports, and for a provider that is not in the list, where they are part of the first step.
 
 ### Settings lists
 
-Sections are a heading, a short note and rows divided by hairlines. A row has its name and note on the left and one control on the right. Accounts and AI providers open in place, below their own row.
+Sections are a heading, a short note and rows divided by hairlines. A section can have one button to the right of its heading, such as "Clear list". A row has its name and note on the left and, on the right, one control or a plain value in second ink. A rule is different: its switch comes first, and its category and Delete are on the right. Accounts, AI providers and the requests listed under Privacy open in place, below their own row.
+
+About starts with the logo, the version and a few lines in second ink. Three rows follow, each with a secondary button: Sortwren's licence, the source code, and the licences of other software. A row that opens the browser says so in its note.
 
 ### Empty, loading and failed states
 
-Empty and failed areas show a centred line at weight 500, one sentence in third ink, and usually a secondary button 16px below that offers the next step. Loading areas show still grey bars in `active` and `hover` with 4px corners, shaped like the content to come.
+In the mail columns, empty and failed areas show a centred line at weight 500, one sentence in third ink, and usually a secondary button 16px below that offers the next step. Loading areas show still grey bars in `active` and `hover` with 4px corners, shaped like the content to come.
+
+An empty list in a settings section is one line in third ink between two hairlines, on the left; only an empty Accounts list is centred. In a dialog or the AI panel, loading is said in words, on the left ("Loading the list").
 
 If the mail cannot be opened, one screen fills the window. Its text is longer, so it is a left-aligned column of at most 448px in the middle: a title, what happened in second ink, the path of a damaged file on Tray, and the buttons. "Start over" stands next to "Try again" only when the key is missing or the file is damaged, and asks first. Opening itself shows nothing for the first second, and then "Opening your mail".
 
@@ -542,7 +548,7 @@ The panel shown before every AI request the user starts. (Automatic AI sorting, 
 
 ### Don't:
 
-- **Don't** use decorative shadows. The pop shadow is only for menus, dialogs, toasts, tooltips, suggestions and the floating composer.
+- **Don't** use decorative shadows. The pop shadow is only for menus, dialogs, toasts, tooltips, suggestions, the floating composer, and the sidebar when it opens over the mail.
 - **Don't** use gradients, glows, glass or background blur anywhere in the interface.
 - **Don't** use Wren Violet for decoration, headings, unread marks or category labels.
 - **Don't** show a category by colour alone.
