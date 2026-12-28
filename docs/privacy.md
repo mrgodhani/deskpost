@@ -1,6 +1,6 @@
-# Privacy policy (draft)
+# Privacy policy
 
-> **Draft of 27 December 2026. Not in force yet.** A lawyer has not reviewed it. Before it is published at <https://sortwren.email/privacy>, this note goes and the date it takes effect is set.
+Last updated 28 December 2026
 
 This policy covers Sortwren, a free and open-source mail app, and its website, sortwren.email. Meet Godhani, an individual in Canada, publishes both and is the person responsible for personal information. "I" means Meet Godhani.
 
@@ -67,7 +67,7 @@ A message may contain other people's information. Send it to AI only if you are 
 
 ## The website
 
-The website sets no cookies, has no analytics and loads nothing from other companies. [Netlify, Inc.](https://www.netlify.com/privacy/), in the United States, hosts it. It receives your IP address and the pages you ask for, to deliver the website and keep it secure, and may keep them in its logs. It names no fixed period. Where the law asks for a legal basis, it is my legitimate interest in running the website. Netlify's policy explains which legal safeguards it uses for data that moves between countries.
+The website sets no cookies, has no analytics and loads nothing from other companies. [Netlify, Inc.](https://www.netlify.com/privacy/) hosts it, and your requests reach it through [Cloudflare, Inc.](https://www.cloudflare.com/privacypolicy/) Both are in the United States. They receive your IP address and the pages you ask for, to deliver the website and keep it secure, and may keep them in their logs. Netlify names no fixed period. If a page fails to load, your browser may also send Cloudflare a report of the error. Where the law asks for a legal basis, it is my legitimate interest in running the website. Their policies explain which legal safeguards they use for data that moves between countries.
 
 ## Your choices and rights
 
