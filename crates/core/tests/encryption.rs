@@ -8,7 +8,13 @@ use sortwren_core::model::*;
 use sortwren_core::{DatabaseFile, FileKey, Store};
 
 /// Words of the message that `filled` stores.
-const WORDS: [&str; 5] = ["zanzibar", "xylophonist", "anna", "client.example", "robin"];
+/// Long ones, as a short one can be in an encrypted file by chance.
+const WORDS: [&str; 4] = [
+    "zanzibar",
+    "xylophonist",
+    "anna@client.example",
+    "robin example",
+];
 
 fn filled(path: &std::path::Path, n: u8) -> Store {
     let store = Store::create(path, &file_key(n)).expect("creates");
