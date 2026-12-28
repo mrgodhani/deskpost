@@ -87,7 +87,19 @@ async fn a_message_stays_in_the_outbox_when_smtp_refuses_the_password() {
 /// Its number then belongs to the first message that is written afterwards.
 #[tokio::test]
 async fn a_message_that_was_erased_while_it_went_out_leaves_the_next_one_alone() {
+    // Without a password the message fails. With one it would have to wait,
+    // because the server cannot be reached.
+    for password in [false, true] {
+        erased_while_it_went_out(password).await;
+    }
+}
+
+async fn erased_while_it_went_out(password: bool) {
     let app = app();
+    if password {
+        let password = Secret("synthetic-password".into());
+        app.core.vault.set(mail_key("a"), password).await.unwrap();
+    }
     for subject in ["Old", "Also old"] {
         app.core.queue_draft(draft(subject), Some(now())).unwrap();
     }
@@ -108,4 +120,62 @@ async fn a_message_that_was_erased_while_it_went_out_leaves_the_next_one_alone()
     assert_eq!((new.id, new.draft.subject.as_str()), (1, "New"));
     assert_eq!(new.status, OutboxStatus::Waiting, "{:?}", new.error);
     assert!(app.notices().is_empty(), "{:?}", app.notices());
+}
+
+#[tokio::test]
+async fn an_account_removed_during_a_send_does_not_hold_up_the_others() {
+    // As above: without a password the message fails, with one it has to wait.
+    for (password, status, said) in [
+        (false, OutboxStatus::Failed, "\"Second\" was not sent."),
+        (
+            true,
+            OutboxStatus::Waiting,
+            "\"Second\" has not been sent yet.",
+        ),
+    ] {
+        let app = app();
+        app.core.store.insert_account(&account("b")).unwrap();
+        for id in ["a", "b"] {
+            if password {
+                let password = Secret("synthetic-password".into());
+                app.core.vault.set(mail_key(id), password).await.unwrap();
+            }
+        }
+        app.core.queue_draft(draft("First"), Some(now())).unwrap();
+        let second = Draft {
+            account_id: "b".into(),
+            ..draft("Second")
+        };
+        app.core.queue_draft(second, Some(now())).unwrap();
+        let core = app.core.clone();
+        let remove = move || core.store.remove_account("a").unwrap();
+        *lock(&app.secrets.during_read) = Some((0, Box::new(remove)));
+        outbox::turn(&app.core, now()).await.unwrap();
+        let kept = app.core.store.outbox().unwrap();
+        let [second] = kept.as_slice() else {
+            panic!("{kept:?}");
+        };
+        assert_eq!(second.draft.subject, "Second");
+        assert_eq!(second.status, status, "{:?}", second.error);
+        let notices = app.notices();
+        let last = notices.last().unwrap();
+        assert!(last.starts_with(said), "{notices:?}");
+        // Nothing waits in the Outbox for an account that is gone.
+        let waits = |notice: &String| notice.starts_with("\"First\" has not been sent yet.");
+        assert!(!notices.iter().any(waits), "{notices:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_message_that_cannot_be_put_back_in_the_queue_is_reported() {
+    let app = app();
+    let password = Secret("synthetic-password".into());
+    app.core.vault.set(mail_key("a"), password).await.unwrap();
+    app.core.queue_draft(draft("Hi"), Some(now())).unwrap();
+    let core = app.core.clone();
+    // The database then refuses everything.
+    let close = move || core.store.close().unwrap();
+    *lock(&app.secrets.during_read) = Some((0, Box::new(close)));
+    let error = outbox::turn(&app.core, now()).await.unwrap_err();
+    assert_eq!(error.code, "database", "{error:?}");
 }
