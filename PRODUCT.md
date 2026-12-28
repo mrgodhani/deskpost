@@ -54,7 +54,7 @@ The combination is the claim. Its parts are not unique, so never write "the only
 - Appearance: light, dark (midnight blue) and follow-system. The sidebar and conversation list can be resized.
 - Platforms: macOS, Windows and Linux. The Windows build must be suitable for Microsoft Store submission. Linux gets a `.deb` and a snap for the Snap Store.
 
-Deferred, and to be stated plainly: calendar, mobile. Snoozed and scheduled mail is handled only while the app is running, or when it next opens.
+Deferred, and to be stated plainly: calendar. There will be no phone app, and the website does not mention one (decided on 28 December 2026). Snoozed and scheduled mail is handled only while the app is running, or when it next opens.
 
 Decided on 27 December 2026: free and open source under the MIT licence, published by Meet Godhani, with GitHub issues as the public contact.
 
