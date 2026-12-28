@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { spawn } from 'node:child_process'
 import { test } from 'node:test'
-import { fileNames, main, releaseVersion, run, said } from './macos-shared.mjs'
+import { fileNames, main, releaseVersion, run, said, unlessBusy } from './macos-shared.mjs'
 import { project, running, until } from './testing/stand-ins.mjs'
 
 test('takes the version from the tag, and outside a tag from package.json', () => {
@@ -26,6 +26,30 @@ test('gives back what a program printed and how it ended', async () => {
   const result = await run('sh', ['-c', 'echo out; echo err >&2; exit 3'])
   assert.deepEqual(result, { status: 3, stdout: 'out\n', stderr: 'err\n' })
   assert.equal(said(result), 'err; out')
+})
+
+test('tries again only when a disk image was busy, and three times at most', async (t) => {
+  const { env } = project(t, { programs: { sleep: '' } })
+  const before = process.env.PATH
+  t.after(() => (process.env.PATH = before))
+  process.env.PATH = env.PATH
+  t.mock.method(console, 'log', () => {})
+  const busy = { status: 1, stdout: '', stderr: 'hdiutil: create failed - Resource busy\n' }
+  const attach = 'hdiutil: attach failed - Resource temporarily unavailable'
+  const done = { status: 0, stdout: attach, stderr: '' }
+  const other = { ...busy, stderr: 'hdiutil: create failed - No space left on device\n' }
+  for (const [results, tries] of [
+    [[done], 1],
+    [[other, done], 1],
+    [[busy, done], 2],
+    [[{ ...busy, stdout: attach, stderr: '' }, other, done], 2],
+    [[busy, busy, done], 3],
+    [[busy, busy, busy, done], 3],
+  ]) {
+    let count = 0
+    assert.equal(await unlessBusy(async () => results[count++]), results[tries - 1])
+    assert.equal(count, tries)
+  }
 })
 
 test('says which program cannot be started', async () => {

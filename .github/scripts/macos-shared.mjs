@@ -18,7 +18,7 @@ export function fileNames(version) {
 
 /**
  * Runs a program to its end, also when it fails. With `show`, its output goes to
- * the log and is not returned. It is stopped together with everything it started
+ * the log too. It is stopped together with everything it started
  * after `minutes`, or when this script is stopped. Then this throws, so that a
  * `finally` can clean up.
  */
@@ -50,16 +50,18 @@ export function run(command, args, { env = process.env, show = false, minutes } 
       reject(new Error(`Cannot start ${command}: ${error.message}`))
     }
 
-    const output = show ? 'inherit' : 'pipe'
     // A group of its own, because stopping only the program leaves its children running.
     try {
-      child = spawn(command, args, { env, detached: true, stdio: ['ignore', output, output] })
+      child = spawn(command, args, { env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
     } catch (error) {
       return cannotStart(error)
     }
     const printed = { stdout: '', stderr: '' }
     for (const name of ['stdout', 'stderr']) {
-      child[name]?.setEncoding('utf8').on('data', (text) => (printed[name] += text))
+      child[name]?.setEncoding('utf8').on('data', (text) => {
+        printed[name] += text
+        if (show) process[name].write(text)
+      })
     }
 
     child.on('error', cannotStart)
@@ -69,6 +71,23 @@ export function run(command, args, { env = process.env, show = false, minutes } 
       else resolve({ status: code ?? signal, ...printed })
     })
   })
+}
+
+const BUSY = /hdiutil: \w+ failed - Resource (busy|temporarily unavailable)/
+
+/**
+ * Runs `work` again when macOS was too busy for a disk image, which passes within
+ * seconds. After any other failure, or the third time, its result is final.
+ */
+export async function unlessBusy(work) {
+  for (const seconds of ['5', '20']) {
+    const result = await work()
+    const busy = BUSY.exec(result.stderr + result.stdout)
+    if (result.status === 0 || !busy) return result
+    console.log(`${busy[0]}. Trying again in ${seconds} seconds.`)
+    await run('sleep', [seconds])
+  }
+  return work()
 }
 
 /** What a program said, in one line for a message. Apple's tools use both outputs for errors. */
