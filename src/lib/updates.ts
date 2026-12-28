@@ -28,7 +28,7 @@ export function updateText({ place, version, status }: UpdateState): string {
         ? `Version ${status.version} is ready. It is installed when you restart Sortwren, or the next time you quit. Afterwards, an older version may not be able to open your mail.`
         : `Version ${status.version} is ready. It is installed when you restart Sortwren with the button below.`
     case 'waiting':
-      return 'Sortwren restarts when your message has left. Until then you can still undo sending.'
+      return 'Sortwren restarts when your message has left. You can undo sending until it goes out.'
     case 'installing':
       return 'Installing. Sortwren restarts by itself.'
     case 'available':

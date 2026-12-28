@@ -227,7 +227,7 @@ describe('Updates in About', () => {
     ],
     [
       'waiting',
-      'Sortwren restarts when your message has left. Until then you can still undo sending.',
+      'Sortwren restarts when your message has left. You can undo sending until it goes out.',
       ['Do not restart'],
       false,
     ],

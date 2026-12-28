@@ -165,7 +165,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-Tests use synthetic mail and never contact a mail server or an AI provider.
+Tests use synthetic mail and never contact a mail server, an AI provider or GitHub.
 
 Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/), for example `fix: keep the draft when sending fails`. `pnpm install` sets up a [husky](https://typicode.github.io/husky/) hook that rejects other messages.
 
@@ -176,7 +176,7 @@ Sortwren is built with [Tauri 2](https://v2.tauri.app/) and Rust, SQLite, [Vue 3
 | Path | What it holds |
 | --- | --- |
 | `src/` | Vue interface. Makes no network requests of its own |
-| `src-tauri/` | Desktop shell: commands, sync, outbox, credential store, app configuration |
+| `src-tauri/` | Desktop shell: commands, sync, outbox, credential store, updates, app configuration |
 | `crates/core` | Data model, SQLite store, search, sorting rules, HTML sanitising |
 | `crates/mail` | IMAP, SMTP, message parsing and building |
 | `crates/ai` | AI provider requests and redaction |
