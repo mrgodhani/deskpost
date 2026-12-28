@@ -116,6 +116,8 @@ function change(root, texts) {
 function nextCommands(version, branch) {
   const tag = `v${version}`
   const release = branch === 'main' ? `release/${tag}` : branch
+  // Only a stable tag needs the Team ID. In the workflow it comes from the same variable.
+  const teamId = isStable(version) ? 'APPLE_TEAM_ID=$(gh variable get APPLE_TEAM_ID) ' : ''
   const steps = [
     'Finish the notes in CHANGELOG.md. Rewrite each [draft] line for users, or delete it. Then:',
     ...(branch === 'main' ? [`  git switch -c ${release}`] : []),
@@ -131,7 +133,7 @@ function nextCommands(version, branch) {
   }
   return [
     ...steps,
-    `  node .github/scripts/check-release.mjs ${tag}`,
+    `  ${teamId}node .github/scripts/check-release.mjs ${tag}`,
     `  git tag ${tag}`,
     `  git push origin ${tag}`,
   ]
