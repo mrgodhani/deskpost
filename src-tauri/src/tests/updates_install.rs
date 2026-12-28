@@ -89,6 +89,8 @@ pub struct Mac {
     pub restarts: Arc<AtomicU32>,
     /// The version it was updated to, each time the window hears of it.
     pub updated: Arc<Mutex<Vec<String>>>,
+    /// The version that the last event said failed when the user quit.
+    pub failed_on_quit: Arc<Mutex<Option<String>>>,
     site: Site,
 }
 
@@ -106,6 +108,8 @@ pub async fn mac(installer: impl Installer + 'static, feed: &str, then: Vec<Repl
     let counted = restarts.clone();
     let updated = Arc::new(Mutex::new(Vec::new()));
     let heard = updated.clone();
+    let failed_on_quit = Arc::new(Mutex::new(None));
+    let last = failed_on_quit.clone();
     let releases = site.releases.clone();
     let mut updates = Updates::new(
         UpdatePlace::Mac,
@@ -113,10 +117,13 @@ pub async fn mac(installer: impl Installer + 'static, feed: &str, then: Vec<Repl
         releases,
         installer,
         move |event| match event {
-            Event::State(state) => match state.updated_to {
-                Some(version) => lock(&heard).push(version),
-                None => lock(&seen).push(state.status),
-            },
+            Event::State(state) => {
+                *lock(&last) = state.failed_on_quit;
+                match state.updated_to {
+                    Some(version) => lock(&heard).push(version),
+                    None => lock(&seen).push(state.status),
+                }
+            }
             Event::Restart => drop(counted.fetch_add(1, Ordering::SeqCst)),
             Event::Asked => {}
         },
@@ -127,6 +134,7 @@ pub async fn mac(installer: impl Installer + 'static, feed: &str, then: Vec<Repl
         told,
         restarts,
         updated,
+        failed_on_quit,
         site,
     }
 }

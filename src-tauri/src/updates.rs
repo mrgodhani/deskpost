@@ -148,6 +148,7 @@ impl Updates {
                 version,
                 status: UpdateStatus::Unchecked,
                 updated_to: None,
+                failed_on_quit: None,
             }),
             releases,
             #[cfg(not(windows))]
@@ -254,6 +255,14 @@ impl Updates {
         #[cfg(target_os = "macos")]
         self.end_any();
         Ok(())
+    }
+
+    /// The window loads, also again. What it was told is no news any more, and it
+    /// knows nothing of a restart.
+    pub fn window_loads(&self) {
+        lock(&self.state).failed_on_quit = None;
+        // Refused where there is never one.
+        let _ = self.cancel();
     }
 
     /// Called each time the window opens the mail.

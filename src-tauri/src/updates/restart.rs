@@ -22,6 +22,9 @@ const TURN: Duration = Duration::from_millis(200);
 const ANSWER: Duration = Duration::from_secs(30);
 /// The version that is being installed, until it runs. The next start compares.
 pub(crate) const NOTED: &str = "update_noted";
+/// Comes after that version if the user quits, until the next start has said
+/// that it failed. A restart notes the version alone: it says so itself.
+pub(super) const ON_QUIT: &str = " on quit";
 
 /// How far a restart is.
 #[derive(Default)]

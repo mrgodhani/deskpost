@@ -16,7 +16,7 @@ use tauri::{AppHandle, Runtime};
 use tauri_plugin_updater::{Error, Result, Update, UpdaterExt};
 
 use super::request::{Answer, Limits, Release, client, fetch};
-use super::restart::NOTED;
+use super::restart::{NOTED, ON_QUIT};
 use super::{Event, Updates};
 use crate::state::{Core, lock};
 
@@ -243,7 +243,7 @@ impl Updates {
         };
         // Without an open mailbox there is no place for it.
         if let Some(core) = core
-            && let Err(error) = core.store.kv_set(NOTED, &version)
+            && let Err(error) = core.store.kv_set(NOTED, &format!("{version}{ON_QUIT}"))
         {
             eprintln!("The update could not be noted: {}", error.message);
             return running;
@@ -272,11 +272,15 @@ impl Updates {
     /// Looks whether the version that was noted before an install is the one
     /// that runs now.
     pub(super) fn look_back(&self, core: &Core) -> Answer<()> {
-        let Some(version) = core.store.kv_get(NOTED)? else {
+        let Some(note) = core.store.kv_get(NOTED)? else {
             return Ok(());
         };
+        let (version, on_quit) = match note.strip_suffix(ON_QUIT) {
+            Some(version) => (version, true),
+            None => (&*note, false),
+        };
         let running = self.state().version;
-        if Version::parse(&version)? <= Version::parse(&running)? {
+        if Version::parse(version)? <= Version::parse(&running)? {
             // First, so that it is said only once.
             core.store.kv_delete(NOTED)?;
             let state = lock(&self.state);
@@ -286,23 +290,39 @@ impl Updates {
             }));
             return Ok(());
         }
+        // Here too, so that it is said only once.
+        let once = match on_quit {
+            true => core.store.kv_set(NOTED, version),
+            false => Ok(()),
+        };
+        let version = version.to_owned();
         let mut failed = lock(&self.failed);
         *failed = Some(version.clone());
-        match self.state().status {
-            UpdateStatus::Unchecked => self.set(UpdateStatus::NotInstalled {
-                version,
-                ready: false,
-                old_app: None,
-            }),
+        let mut state = lock(&self.state);
+        let before = state.clone();
+        if on_quit && once.is_ok() {
+            state.failed_on_quit = Some(version.clone());
+        }
+        match &state.status {
+            UpdateStatus::Unchecked => {
+                state.status = UpdateStatus::NotInstalled {
+                    version,
+                    ready: false,
+                    old_app: None,
+                };
+            }
             // It was downloaded before the mail could be opened.
-            UpdateStatus::Ready { version: ready, .. } if ready == version => {
-                self.set(UpdateStatus::Ready {
+            UpdateStatus::Ready { version: ready, .. } if *ready == version => {
+                state.status = UpdateStatus::Ready {
                     version,
                     on_quit: false,
-                });
+                };
             }
             _ => {}
         }
-        Ok(())
+        if *state != before {
+            (self.emit)(Event::State(state.clone()));
+        }
+        Ok(once?)
     }
 }

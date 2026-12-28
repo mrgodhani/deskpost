@@ -264,11 +264,9 @@ fn window(app: &App) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// A window that is loaded again knows nothing of a restart.
 fn on_load<R: Runtime>(app: &AppHandle<R>, event: PageLoadEvent) {
     if event == PageLoadEvent::Started {
-        // Refused where there is never one.
-        let _ = app.state::<Arc<Updates>>().cancel();
+        app.state::<Arc<Updates>>().window_loads();
     }
 }
 

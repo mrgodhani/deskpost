@@ -237,6 +237,7 @@ fn the_interface_reads_these_names() {
             "version": "1.2.0",
             "status": { "type": "unchecked" },
             "updatedTo": null,
+            "failedOnQuit": null,
         })
     );
     let places = [
