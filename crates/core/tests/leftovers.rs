@@ -252,6 +252,63 @@ fn an_index_that_is_being_merged_keeps_no_deleted_word() {
     }
 }
 
+/// With much to take out of the index, FTS5 would do it in several goes. A shortcut to
+/// the pages of one word that the first go broke then made it miss the word before.
+#[test]
+fn long_mail_that_is_deleted_together_leaves_no_word_in_the_index() {
+    let folder = tempfile::tempdir().expect("temp folder");
+    let path = folder.path().join("mail.db");
+    let store = Store::create(&path, &file_key(1)).expect("creates");
+    add_account(&store, "a", ME, MailProvider::Custom);
+    let one = |uid: u32| {
+        let (text, folder) = match uid {
+            1 => ("secret".into(), "INBOX"),
+            11 => ("secrets ".repeat(12_000), "Trash"),
+            12 => {
+                let others = (0..25_000).map(|n| format!("w{}x ", n * 7_919));
+                let text = "secrets ".repeat(20_000) + &others.collect::<String>();
+                (text, "Trash")
+            }
+            13 => ("secret".into(), "Trash"),
+            _ => (format!("Text of message {uid}."), "INBOX"),
+        };
+        IncomingMessage {
+            text,
+            folder: folder.into(),
+            ..mail(uid, "anna@client.example", &format!("Note {uid}"))
+        }
+    };
+    for batch in 0..18 {
+        ingest(
+            &store,
+            (batch * 50 + 1..=batch * 50 + 50).map(one).collect(),
+        );
+    }
+    let mail_with = |word: &str| {
+        let connection = opened(&path);
+        connection
+            .execute_batch(
+                "CREATE VIRTUAL TABLE temp.words USING fts5vocab(main, message_fts, instance)",
+            )
+            .expect("lists the words");
+        connection
+            .query_row(
+                "SELECT COUNT(DISTINCT doc) FROM temp.words WHERE term = ?1",
+                [word],
+                |row| row.get::<_, i64>(0),
+            )
+            .expect("counts")
+    };
+    assert_eq!((mail_with("secret"), mail_with("secrets")), (2, 2));
+
+    let trash = list(&store, View::Trash);
+    assert_eq!(trash.len(), 3);
+    store
+        .apply(&trash, &ThreadAction::DeleteForever, NOW)
+        .expect("deletes");
+    assert_eq!((mail_with("secret"), mail_with("secrets")), (1, 0));
+}
+
 #[test]
 fn a_removed_account_leaves_no_copies() {
     let left = after(|store| store.remove_account("a").expect("removes"));
