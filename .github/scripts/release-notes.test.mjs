@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { notesFor } from './release-notes.mjs'
+import { notesFor, sectionsOf } from './release-notes.mjs'
 
 const script = fileURLToPath(new URL('release-notes.mjs', import.meta.url))
 
@@ -29,6 +29,16 @@ test('gives the section of a tag without its heading', () => {
   })
   assert.equal(notesFor(text, 'v1.2.0-rc.1').notes, '- The trial')
   assert.equal(notesFor(text.replaceAll('\n', '\r\n'), 'v1.2.0-rc.1').notes, '- The trial')
+})
+
+test('finds every section of a version, up to the next heading of its level', () => {
+  const text = '# Changelog\r\n\r\n##  1.2.0 \r\n### New\r\n- A\r\n## 1.2.0-rc.1\r\n## 1.2.0\r\n- B'
+  assert.deepEqual(sectionsOf(text, '1.2.0'), [
+    { line: 3, below: ['### New', '- A'], next: { title: '1.2.0-rc.1', line: 6 } },
+    { line: 7, below: ['- B'], next: undefined },
+  ])
+  assert.deepEqual(sectionsOf(text, '1.2.0-rc.1')[0].below, [])
+  assert.deepEqual(sectionsOf(text, '1.2'), [])
 })
 
 test('rejects a tag that is not a version', () => {

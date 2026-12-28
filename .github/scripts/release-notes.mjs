@@ -17,45 +17,50 @@ export function versionOf(tag) {
   return tag?.startsWith('v') && VERSION.test(tag.slice(1)) ? tag.slice(1) : undefined
 }
 
+/** The sections of a version, normally one: the line of the heading, the lines below, the next. */
+export function sectionsOf(changelog, version) {
+  const lines = changelog.split(/\r?\n/)
+  const headings = lines.flatMap((line, index) => {
+    const title = /^##\s+(.*?)\s*$/.exec(line)?.[1]
+    return title === undefined ? [] : [{ title, line: index + 1 }]
+  })
+  return headings.flatMap(({ title, line }, index) => {
+    const next = headings[index + 1]
+    return title === version
+      ? [{ line, below: lines.slice(line, next && next.line - 1), next }]
+      : []
+  })
+}
+
 /** The section of a tag without its heading. Problems name the line, never its text. */
 export function notesFor(changelog, tag) {
   const failed = (...problems) => ({ notes: '', problems })
   const version = versionOf(tag)
   if (!version) return failed(`The tag "${tag}" is not a version. Use a tag such as v1.2.0.`)
 
-  const lines = changelog.split(/\r?\n/)
-  const headings = lines.flatMap((line, index) => {
-    const title = /^##\s+(.*?)\s*$/.exec(line)?.[1]
-    return title === undefined ? [] : [{ title, index }]
-  })
-  const [start, again] = headings.filter(({ title }) => title === version)
+  const [start, again] = sectionsOf(changelog, version)
   if (!start) {
     return failed(`CHANGELOG.md has no section "## ${version}". Add one with the notes.`)
   }
   if (again) {
-    const places = `${start.index + 1} and ${again.index + 1}`
+    const places = `${start.line} and ${again.line}`
     return failed(`CHANGELOG.md has two sections "## ${version}", on lines ${places}. Keep one.`)
   }
 
-  const next = headings.find(({ index }) => index > start.index)
-  const section = lines.slice(start.index + 1, next?.index)
-  const problems = section.flatMap((line, index) =>
+  const { line: heading, below, next } = start
+  const problems = below.flatMap((line, index) =>
     UNWANTED.filter(([pattern]) => pattern.test(line)).map(
-      ([, reason]) => `CHANGELOG.md line ${start.index + index + 2} ${reason}`,
+      ([, reason]) => `CHANGELOG.md line ${heading + index + 1} ${reason}`,
     ),
   )
-  if (section.every((line) => /^\s*(#.*)?$/.test(line))) {
-    problems.push(
-      `CHANGELOG.md line ${start.index + 1} starts a section with no notes. Write them.`,
-    )
+  if (below.every((line) => /^\s*(#.*)?$/.test(line))) {
+    problems.push(`CHANGELOG.md line ${heading} starts a section with no notes. Write them.`)
   }
   // Otherwise everything after such a heading would be left out without a word.
   if (next && !VERSION.test(next.title)) {
-    problems.push(
-      `CHANGELOG.md line ${next.index + 1} is not a version. Use a third level heading.`,
-    )
+    problems.push(`CHANGELOG.md line ${next.line} is not a version. Use a third level heading.`)
   }
-  return problems.length > 0 ? failed(...problems) : { notes: section.join('\n').trim(), problems }
+  return problems.length > 0 ? failed(...problems) : { notes: below.join('\n').trim(), problems }
 }
 
 if (import.meta.main) {
