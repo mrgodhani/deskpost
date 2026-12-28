@@ -47,7 +47,7 @@ cargo test --workspace
 
 `docs/architecture.md` has the full list. The ones easiest to break:
 
-- Secrets stay in the OS credential store and in `Secret` values. Never in SQLite, logs, errors or command results.
+- Secrets stay in the OS credential store and in `Secret` values. In the Linux snap they stay in a file encrypted with a secret from the system (`keyfile.rs`). Never in SQLite, logs, errors or command results.
 - The email `<iframe>` never gets `allow-scripts` or `allow-same-origin`. No `v-html`.
 - AI sends only the bytes the user previewed; per-account automatic sorting is the one exception. AI output never sends, deletes or moves mail.
 - The provider privacy controls are constants. Do not turn them into settings.

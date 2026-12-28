@@ -42,7 +42,7 @@ The combination is the claim. Its parts are not unique, so never write "the only
 - Mail: Gmail, iCloud, Yahoo, AOL, Fastmail, Proton, Zoho, GMX and other providers that let mail apps sign in with a password over IMAP and SMTP. Every account signs in with a password or an app password.
 - Outlook.com, Hotmail, Live, MSN and Microsoft 365 mailboxes cannot be connected, because Microsoft does not let mail apps sign in with a password.
 - Core actions: read, categorize, favourite, reply, reply all, forward, compose, archive, delete, mark read/unread, search.
-- Storage: one encrypted SQLite file on the user's machine. Its key, the mail passwords and the API keys live in the operating system's credential store, never in the database or in files. There is no setting for it.
+- Storage: one encrypted SQLite file on the user's machine. Its key, the mail passwords and the API keys live in the operating system's credential store, never in the database or in files. The Linux snap is the exception: there they are in a file that is encrypted with a secret from the system's keyring. There is no setting for it.
 - What the encryption does: a copy of the file alone, for example in a backup, cannot be read. It does not protect against anyone who can use the computer as the user, so never say that nobody else can read the mail. If the key is lost, nobody can open the file. Mail at the provider is downloaded again; drafts, messages waiting to be sent, own categories, rules, settings and the AI log are lost.
 - AI providers: OpenAI, Anthropic Claude, Google Gemini, OpenRouter. Bring your own key only.
 - AI consent: AI reads an email only when the user asks. Automatic AI sorting is a separate per-account opt-in and is off by default. It can also send earlier messages of the same conversation. It leaves out mail that Sortwren recognises as being about sign-in codes or passwords.
@@ -52,7 +52,7 @@ The combination is the claim. Its parts are not unique, so never write "the only
 - Sortwren cannot see or change a user's account settings with a provider, and must say so. So it relies on the user's answer and never says that training is impossible. OpenAI needs Zero Data Retention or Modified Abuse Monitoring, because it may otherwise train its safety systems on what some customers send. Gemini needs active billing outside the Contributor Tier, a user of 18 or older, and use for work.
 - Automatic sorting without AI runs on local rules.
 - Appearance: light, dark (midnight blue) and follow-system. The sidebar and conversation list can be resized.
-- Platforms: macOS, Windows and Linux. The Windows build must be suitable for Microsoft Store submission.
+- Platforms: macOS, Windows and Linux. The Windows build must be suitable for Microsoft Store submission. Linux gets a `.deb` and a snap for the Snap Store.
 
 Deferred, and to be stated plainly: calendar, mobile. Snoozed and scheduled mail is handled only while the app is running, or when it next opens.
 

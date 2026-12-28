@@ -14,7 +14,7 @@ use crate::auth::AI_PROVIDERS;
 use crate::opening::{on_disk, with_new_key};
 use crate::state::Core;
 use crate::sync;
-use crate::vault::{Vault, ai_key, database_key, mail_key};
+use crate::vault::{Vault, ai_key, database_key, in_snap, mail_key};
 
 /// How the names of keys to a mail database begin, and those of passwords.
 const DATABASE: &str = "database:";
@@ -125,6 +125,10 @@ async fn follow_up(store: &Store, vault: &Vault, mut names: Vec<String>) -> Resu
             Err(error) => left.failed = Some((SECRET, error)),
         }
     }
+    // What was set aside may hold a key to an older copy of the mail.
+    if files_gone && let Err(error) = vault.remove_lost().await {
+        left.failed = Some((SECRET, error));
+    }
     left.in_use = in_use;
     Ok(left)
 }
@@ -208,7 +212,12 @@ impl Left {
                 Some(_) => " Also, an",
                 None => "an",
             };
-            text += " older mail file could not be read. Passwords that were saved with it, and its key, may be left in your system's credential store. To check, open it and search for app.sortwren.desktop.";
+            text += " older mail file could not be read.";
+        }
+        if self.unread && in_snap() {
+            text += " Passwords that were saved with it, and its key, may be left in Sortwren's own encrypted password file. Uninstalling Sortwren deletes that file.";
+        } else if self.unread {
+            text += " Passwords that were saved with it, and its key, may be left in your system's credential store. To check, open it and search for app.sortwren.desktop.";
             if let Some(key) = &self.in_use {
                 text += &format!(
                     " You can delete every entry except \"{key}\", which Sortwren still needs."

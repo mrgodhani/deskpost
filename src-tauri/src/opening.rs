@@ -79,7 +79,13 @@ impl Mailbox {
         let store = match self.read(all).await {
             Err(error) if fresh && is_lost(&error) => {
                 let path = self.path.clone();
-                on_disk(move || Store::set_aside(&path, now())).await?;
+                on_disk(move || match DatabaseFile::at(&path) {
+                    Ok(DatabaseFile::Missing) => Ok(()),
+                    _ => Store::set_aside(&path, now()).map(drop),
+                })
+                .await?;
+                let made = self.vault.set_lost_aside().await;
+                made.map_err(|error| without_store(error, KEY_IS_NEW))?;
                 self.read(true).await
             }
             other => other,
@@ -242,13 +248,28 @@ async fn new_key(vault: &Vault) -> Result<FileKey, AppError> {
     let key = FileKey::new(id, bytes);
     let name = database_key(key.id());
     let refused = |error| without_store(error, KEY_IS_NEW);
-    vault
-        .set(name.clone(), key.secret())
-        .await
-        .map_err(refused)?;
-    match vault.get(name).await.map_err(refused)? {
-        Some(saved) if saved.0 == key.secret().0 => Ok(key),
-        _ => Err(locked(KEY_IS_NEW)),
+    if let Err(error) = vault.get(name.clone()).await {
+        return Err(match error.code.as_str() {
+            "credential_damaged" => AppError::retryable(
+                "database_key_missing",
+                "Sortwren saves its passwords and keys in an encrypted file, and your system's keyring no longer gives the secret that opens it. This can happen after a login password was reset.",
+            ),
+            _ => refused(error),
+        });
+    }
+    let saved = match vault.set(name.clone(), key.secret()).await {
+        Ok(()) => vault.get(name).await,
+        Err(error) => Err(error),
+    };
+    match saved {
+        Ok(Some(saved)) if saved.0 == key.secret().0 => Ok(key),
+        Ok(_) => Err(locked(KEY_IS_NEW)),
+        // It could be opened a moment ago.
+        Err(error) if error.code == "credential_damaged" => Err(AppError::retryable(
+            "database_locked",
+            "Your system's keyring gave Sortwren a different secret each time, so your mail could not be opened again later. Nothing was encrypted with it. Restart the computer and try again. If this comes back, your desktop's keyring does not work with snaps. The .deb package of Sortwren does not need this.",
+        )),
+        Err(error) => Err(refused(error)),
     }
 }
 
@@ -297,10 +318,10 @@ pub async fn on_disk<T: Send + 'static>(
 }
 
 const KEY_IS_THERE: &str =
-    "Your mail is encrypted, and its key is in your system's credential store";
+    "Your mail is encrypted, and its key is protected by your system's credential store";
 /// For the first start, and for mail that is not encrypted yet.
 const KEY_IS_NEW: &str =
-    "Sortwren encrypts your mail with a key that it keeps in your system's credential store";
+    "Sortwren encrypts your mail with a key that your system's credential store protects";
 
 /// What the credential store reports is about saving a password. Here nothing
 /// was saved, and the mail is what cannot be reached.

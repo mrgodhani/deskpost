@@ -137,7 +137,7 @@ const keep = () => {
 
   <Section
     title="Your data"
-    note="Mail is stored in one encrypted file. Its key is in your system's credential store, so a copy of the file alone cannot be read. Anyone who can use this computer as you can still open Sortwren. Attachments you save are ordinary files."
+    note="Mail is stored in one encrypted file. Its key is protected by your system's credential store, so a copy of the file alone cannot be read. Anyone who can use this computer as you can still open Sortwren. Attachments you save are ordinary files."
   >
     <Row label="Location"
       ><span class="selectable max-w-96 text-right text-ink-2 [overflow-wrap:anywhere]">{{

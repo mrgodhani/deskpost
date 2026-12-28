@@ -1,6 +1,7 @@
 //! Passwords, API keys and the key to the mail database, kept in the operating system's credential
-//! store: Keychain, Credential Manager or the Secret Service.
+//! store: Keychain, Credential Manager or the Secret Service. A snap has a file of its own instead.
 
+use std::ffi::OsStr;
 use std::sync::Arc;
 
 use sortwren_core::FileId;
@@ -39,6 +40,15 @@ pub trait Backend: Send + Sync + 'static {
     fn write(&self, name: &str, value: &[u8]) -> Result<(), AppError>;
     /// Deleting what is not there counts as done.
     fn delete(&self, name: &str) -> Result<(), AppError>;
+    /// Makes room for new secrets when all that is there is lost. Only for a
+    /// store that is a file of ours, and only when the user starts over.
+    fn set_lost_aside(&self) -> Result<(), AppError> {
+        Ok(())
+    }
+    /// Deletes what was set aside, in case it is not lost after all.
+    fn remove_lost(&self) -> Result<(), AppError> {
+        Ok(())
+    }
 }
 
 /// Credential stores can block, for example while the user unlocks them, so
@@ -100,6 +110,14 @@ impl Vault {
         self.run(move |store| delete_from(store, &name, 0)).await
     }
 
+    pub async fn set_lost_aside(&self) -> Result<(), AppError> {
+        self.run(|store| store.set_lost_aside()).await
+    }
+
+    pub async fn remove_lost(&self) -> Result<(), AppError> {
+        self.run(|store| store.remove_lost()).await
+    }
+
     async fn run<T: Send + 'static>(
         &self,
         work: impl FnOnce(&dyn Backend) -> Result<T, AppError> + Send + 'static,
@@ -129,9 +147,20 @@ fn delete_from(store: &dyn Backend, name: &str, first: usize) -> Result<(), AppE
         .try_for_each(|index| store.delete(&piece_name(name, index)))
 }
 
+/// Another snap's name does not count: Sortwren can be started from one.
+pub fn in_snap() -> bool {
+    cfg!(target_os = "linux") && is_ours(std::env::var_os("SNAP_NAME").as_deref())
+}
+
+fn is_ours(snap: Option<&OsStr>) -> bool {
+    snap.is_some_and(|name| name == "sortwren")
+}
+
 /// What the user can do when the credential store does not answer.
 pub fn advice() -> &'static str {
-    if cfg!(target_os = "macos") {
+    if in_snap() {
+        "Unlock your system's keyring if it asks, then try again. If it does not ask, install GNOME Keyring or KWallet, and xdg-desktop-portal 1.5 or later. Then log out and in again."
+    } else if cfg!(target_os = "macos") {
         "Unlock your login keychain and allow Sortwren to use it, then try again."
     } else if cfg!(windows) {
         "Check that Windows Credential Manager works, then try again."
@@ -141,7 +170,7 @@ pub fn advice() -> &'static str {
     }
 }
 
-fn unavailable() -> AppError {
+pub fn unavailable() -> AppError {
     AppError::retryable(
         "credential_store",
         format!(
@@ -192,5 +221,17 @@ impl Backend for Keychain {
             Ok(()) | Err(keyring_core::Error::NoEntry) => Ok(()),
             Err(_) => Err(unavailable()),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_our_own_snap_keeps_secrets_in_a_file() {
+        assert!(is_ours(Some("sortwren".as_ref())));
+        assert!(!is_ours(Some("code".as_ref())));
+        assert!(!is_ours(None));
     }
 }

@@ -7,6 +7,7 @@ A version tag builds a draft release in GitHub Actions. Nothing is public until 
 | macOS 13.3 or later      | `Sortwren_<version>_universal.dmg`  | Developer ID certificate and notarisation           |
 | Windows 11, Store only   | `Sortwren_<version>.0_x64.msix`     | Partner Center identity, and version 1.0.0 or later |
 | Linux (Debian, Ubuntu)   | `.deb`                              | Nothing                                             |
+| Linux, Snap Store only   | `sortwren_<version>_amd64.snap`     | Ubuntu account and the name `sortwren`              |
 | All, to read             | `Sortwren-licences.txt`             | Nothing. See "Licences of other software"           |
 
 Not built, since 28 December 2026:
@@ -63,9 +64,10 @@ Add the variable `SUPPORT_EMAIL` to the **repository**, not to the environment, 
 4. Download the files from the draft and check them: `shasum -a 256 -c SHA256SUMS`.
 5. Run the smoke test on every platform.
 6. From 1.0.0 on, download `store-msix` from the workflow run and upload the package to Partner Center. It is not in the draft, because Windows installs it only after Microsoft has signed it. When there is no package, the run says why.
-7. Publish the draft. Never publish a file named `-unsigned`.
+7. Download `store-snap` from the workflow run and upload it, see "Snap Store". It is not in the draft either, because a snap from a file gets no updates.
+8. Publish the draft. Never publish a file named `-unsigned`.
 
-The app has no updater. People who install the disk image or the `.deb` must download new versions themselves. The Store updates the MSIX.
+The app has no updater. People who install the disk image or the `.deb` must download new versions themselves. The Microsoft Store updates the MSIX, and the Snap Store the snap.
 
 ### Build by hand
 
@@ -100,6 +102,15 @@ packaging/linux/clean-deb.sh target/release/bundle/deb/*.deb
 ```
 
 The script takes out a media plugin that Tauri adds to every `.deb`. Sortwren plays no media, and Tauri uses the plugin only for apps that turn on its asset protocol. The package is not signed. `SHA256SUMS` covers download errors, not a compromised release page.
+
+The snap is made from the `.deb`, so both have the same program:
+
+```sh
+packaging/linux/pack-snap.sh target/release/bundle/deb/*.deb .
+sudo snap install --dangerous ./sortwren_*.snap
+```
+
+It holds only Sortwren's own files. GTK and WebKit come from Canonical's snap `gnome-46-2404`, a shared download of about 650 MB that many systems already have. `check-snap.sh` stops at any file or permission that nobody has reviewed. Do not add `password-manager-service`: it opens the passwords of every app. The release workflow also installs the snap on a virtual screen, opens the mailbox twice with an update in between, and looks into a snapshot (`try-snap.sh`).
 
 ## Licences of other software
 
@@ -156,6 +167,29 @@ Policy numbers refer to [Microsoft Store Policies](https://learn.microsoft.com/e
 - [ ] Age rating questionnaire, category, at least one screenshot and a 1:1 logo.
 - [ ] MSIX: `.msix` uploaded, `runFullTrust` explained, certification kit passed.
 
+## Snap Store
+
+Once:
+
+1. Read the Store's terms, also for rules about apps written with AI.
+2. Register the name `sortwren` at <https://snapcraft.io/register-snap>. A person at Canonical may check it. The name cannot be changed later.
+3. Enter the description, the screenshots with sample data, the licence MIT, the contact and the privacy policy address. Say first that an email account is needed, and that AI features need a key from another provider.
+
+For each release:
+
+1. Upload to the test channel. `snapcraft login` asks for your Ubuntu account.
+
+   ```sh
+   snapcraft upload --release=edge sortwren_<version>_amd64.snap
+   ```
+
+   The first upload may wait for a reviewer because of the name on the session bus. The answer: it is `app.sortwren.desktop.SingleInstance`, and a second start uses it to bring the first window forward.
+
+2. Install it from there with `sudo snap install --edge sortwren`, and run the smoke test on Ubuntu with GNOME and on a system with KDE.
+3. Release the same revision to `stable`, from 1.0.0 on: `snapcraft release sortwren <revision> stable`.
+
+**Never tell people to run `snap revert`, and do not release an older revision again, if the database changed in between.** The mail is in `~/snap/sortwren/common`, which does not go back with the program, and an older program may not open it. Release a newer version instead.
+
 ## Smoke test
 
 Use the downloaded release file on a clean machine, with a test account that holds only synthetic mail.
@@ -174,6 +208,18 @@ Use the downloaded release file on a clean machine, with a test account that hol
 12. Quit, and open `mail.db` in a text editor or an SQLite viewer. No word of the test mail is in it, and the viewer cannot open it.
 13. Copy `mail.db` into the data folder of another computer and open the app there. It says that the key is missing. Start over. The mailbox is empty, and the copy is still in the folder with the date in its name.
 14. Erase everything. The credential store has one entry left for Sortwren. It begins with `database:`, and it is not the one from before.
+
+Also, for the snap:
+
+1. `snap connections sortwren` shows no `password-manager-service`, `home` or `removable-media`.
+2. Lock the keyring and open the app. It asks for the keyring's password, or says what to do. After unlocking, the mail is there.
+3. Restart the computer. The mail opens and the account connects.
+4. Save an attachment to a USB stick, and attach a file from it. The message names the file.
+5. `sudo snap refresh` to a newer revision keeps accounts, mail and settings.
+6. Try Wayland and X11.
+7. Erase everything, then remove the snap. `snap saved` may list a snapshot. After `sudo snap restore <number>`, the old mail cannot be opened.
+
+In steps 11 and 14 above, the snap has no entries in the credential store. They are in `passwords.keyring`, which cannot be read.
 
 ## Rollback
 

@@ -18,8 +18,9 @@ Sortwren is a desktop mail app published by Meet Godhani ("we"). Contact: the pr
 
 - **In a database file:** messages and attachments that have synced, contact names and addresses found in them, drafts, the outbox, categories, rules, settings, account and server names, and the AI log.
 - **In your operating system's credential store:** mail passwords, AI keys and the key to the database. They are never written to the database or to logs.
+- **In the Linux snap, in an encrypted file instead:** the same passwords and keys. A snap gets no access to your system's keyring, because that would open the passwords of other apps to it too. The file `passwords.keyring` is beside the database. The secret that opens it comes from your system's keyring.
 
-**Sortwren encrypts the database.** The key is made on your computer and kept in your operating system's credential store. A copy of the file alone, for example in a backup, cannot be read.
+**Sortwren encrypts the database.** The key is made on your computer and kept in your operating system's credential store, or in the encrypted file described above. A copy of the file alone, for example in a backup, cannot be read.
 
 This does not protect against someone who can use your computer as you, or against malicious software running there. Attachments you save and notifications are outside the database. We recommend a login password and your computer's disk encryption as well. Backup software may copy stored credentials too, and some systems can copy them between your devices or a work network, depending on how they are set up.
 
@@ -79,6 +80,8 @@ Read the provider's current policy before you use it.
 - **Remove an AI key**, turn off automatic sorting or clear the AI log at any time.
 
 Before you uninstall, erase all local data in Settings. Uninstalling may leave the database or stored credentials behind, depending on your system. A key that stays behind can still open a copy of the database, for example from a backup on the same computer.
+
+**If you use the snap:** your system may keep a snapshot of the data of a snap that is removed, usually for about a month. The snapshot has the encrypted database, but not the file with the passwords and keys. So your mail in it cannot be opened from the snapshot alone. If you want to keep drafts, send them to yourself before you remove the snap.
 
 We hold no copy of your mail, so we cannot look it up, export it, correct it or delete it for you. To use your rights over data held by your mail or AI provider, contact them.
 

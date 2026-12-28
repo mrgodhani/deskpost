@@ -5,6 +5,8 @@ mod ai;
 mod app;
 mod erasing;
 mod failures;
+#[cfg(target_os = "linux")]
+mod keyfile;
 mod opening;
 mod secrets;
 mod sync;

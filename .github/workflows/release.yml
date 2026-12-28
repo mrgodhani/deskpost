@@ -196,9 +196,35 @@ jobs:
           path: out/*
           if-no-files-found: error
 
+  snap:
+    name: Snap for the Snap Store
+    needs: linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-linux
+          path: deb
+      - name: Install what a desktop has
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb imagemagick gnome-keyring dbus-user-session xdg-desktop-portal xdg-desktop-portal-gtk
+      - run: mkdir snap && packaging/linux/pack-snap.sh deb/*.deb snap
+      - run: packaging/linux/try-snap.sh snap/*.snap
+      # Not among the downloads: a snap from a file gets no updates.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: store-snap
+          path: snap/*.snap
+          if-no-files-found: error
+
   draft:
     name: Create the draft release
-    needs: [macos, windows, linux]
+    needs: [macos, windows, linux, snap]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:

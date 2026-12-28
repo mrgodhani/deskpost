@@ -1,0 +1,55 @@
+# Temporary. Removed before the pull request.
+name: Snap trial
+on:
+  push:
+    branches: [feat/snap]
+permissions:
+  contents: read
+concurrency:
+  group: trial
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -q && sudo apt-get install -yq libwebkit2gtk-4.1-dev librsvg2-dev > /dev/null
+      - uses: ./.github/actions/frontend
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: 1.100.1
+      - run: pnpm tauri build --bundles deb
+      - run: packaging/linux/clean-deb.sh target/release/bundle/deb/*.deb
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: deb
+          path: target/release/bundle/deb/*.deb
+  start:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: deb
+      - run: sudo apt-get update -q && sudo apt-get install -yq xvfb imagemagick gnome-keyring dbus-user-session xdg-desktop-portal xdg-desktop-portal-gtk > /dev/null
+      - run: packaging/linux/pack-snap.sh ./*.deb . && ls -l ./*.snap
+      - run: mkdir -p screens && packaging/linux/try-snap.sh ./*.snap screens
+      - name: Links
+        run: |
+          snap run --shell sortwren -c 'command -v xdg-open; readlink -f "$(command -v xdg-open)"' || true
+          sudo journalctl --no-pager -b | grep DENIED | grep -oE 'operation="[^"]*"|name="[^"]*"|path="[^"]*"|member="[^"]*"' | paste -sd ' ' | tr ' ' '\n' | sort | uniq -c | sort -rn | head -40
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: snap
+          path: |
+            screens/*
+            *.snap
+            *.log

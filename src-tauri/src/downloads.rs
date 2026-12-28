@@ -2,7 +2,7 @@
 //! somewhere else, so that the system checks them before they are opened.
 
 use std::io;
-use std::path::Path;
+use std::path::{Component, Path};
 
 use sortwren_core::model::AppError;
 
@@ -15,6 +15,21 @@ pub fn save(path: &Path, data: &[u8]) -> Result<bool, AppError> {
         )
     })?;
     Ok(mark(path).is_ok())
+}
+
+/// Where the file went, in words that help. In a snap the desktop hands over a
+/// stand-in such as /run/user/1000/doc/1a2b3c/invoice.pdf. The real place is not
+/// known then, only the name.
+pub fn shown(path: &Path) -> String {
+    let parts: Vec<_> = path.components().map(Component::as_os_str).collect();
+    match parts.as_slice() {
+        [root, run, user, _, doc, _, .., name]
+            if *root == "/" && *run == "run" && *user == "user" && *doc == "doc" =>
+        {
+            name.to_string_lossy().into_owned()
+        }
+        _ => path.display().to_string(),
+    }
 }
 
 /// Read by Gatekeeper. The fields are flags for a download that has not been
@@ -81,6 +96,18 @@ mod tests {
         std::os::unix::fs::symlink(&file, &link).unwrap();
         assert!(save(&link, b"new").unwrap());
         assert!(xattr::get(&file, "com.apple.quarantine").unwrap().is_some());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_stand_in_from_the_desktop_is_not_shown() {
+        for (path, text) in [
+            ("/run/user/1000/doc/1a2b3c/invoice.pdf", "invoice.pdf"),
+            ("/home/ada/doc/invoice.pdf", "/home/ada/doc/invoice.pdf"),
+            ("/run/user/1000/invoice.pdf", "/run/user/1000/invoice.pdf"),
+        ] {
+            assert_eq!(shown(Path::new(path)), text);
+        }
     }
 
     #[test]

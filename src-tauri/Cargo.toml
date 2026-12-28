@@ -36,6 +36,9 @@ tauri-plugin-window-state = "2.5"
 [target.'cfg(target_os = "macos")'.dependencies]
 xattr = "1.7"
 
+[target.'cfg(target_os = "linux")'.dependencies]
+oo7 = "0.7.3"
+
 [dev-dependencies]
 sortwren-core = { workspace = true, features = ["testing"] }
 sortwren-mail = { workspace = true, features = ["testing"] }
