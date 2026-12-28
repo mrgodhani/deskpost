@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import {
   cpSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -316,6 +317,133 @@ test('stops when a file has no version to change', (t) => {
     assert.ok(stderr.includes(`${path} has no version`), stderr)
     assert.deepEqual(repo.state(), before, path)
   }
+})
+
+/** The notes that the command wrote for a version, without the heading. */
+const notesOf = (repo, version) =>
+  repo.read('CHANGELOG.md').split(`## ${version}\n\n`)[1].split('\n\n## ')[0].trimEnd()
+const hashOf = (repo, subject) =>
+  repo.git('log', '--all', '--fixed-strings', `--grep=${subject}`, '--format=%h').trimEnd()
+
+test('drafts the notes from the commits, and lists the others', (t) => {
+  const repo = repository(t)
+  repo.commit('feat: before the last release')
+  repo.tag('v0.1.0')
+  repo.commit(
+    'perf(core): search in half the time',
+    'fix: keep the draft\n\nWhy it was lost.',
+    'feat(mail): show pictures',
+    'feat: hide pictures',
+    'refactor(ai)!: drop the old key\n\nBREAKING CHANGE: add your key\nagain.',
+    'fix!: ask first',
+    'docs: explain',
+    'Tidy up',
+    'feature: snooze',
+  )
+  const { status, stdout } = repo.prepare()
+  assert.equal(status, 0)
+  const entry = (text, subject = text) => `- [draft] ${text} (${hashOf(repo, subject)})`
+  assert.equal(
+    notesOf(repo, '0.2.0'),
+    [
+      '### Changes you need to act on\n',
+      entry('ask first'),
+      `${entry('add your key again.', 'drop the old key')}\n`,
+      '### New\n',
+      entry('hide pictures'),
+      `${entry('show pictures')}\n`,
+      '### Fixed\n',
+      `${entry('keep the draft')}\n`,
+      '### Faster\n',
+      entry('search in half the time'),
+    ].join('\n'),
+  )
+  const lists = /Not in the notes:\n([^]*?)\n\n.*without a type.*\n([^]*?)\n\n/
+  const [, others, odd] = lists.exec(stdout)
+  assert.equal(others, `  ${hashOf(repo, 'docs: explain')} docs: explain`)
+  const listed = (subject) => `  ${hashOf(repo, subject)} ${subject}`
+  assert.equal(odd, `${listed('feature: snooze')}\n${listed('Tidy up')}`)
+})
+
+test('goes on from the notes of a pre-release, even if its branch was never merged', (t) => {
+  const repo = repository(t)
+  repo.tag('v0.1.0')
+  repo.commit('feat: show pictures')
+  repo.git('switch', '--quiet', '-c', 'release/v0.2.0-rc.1')
+  const finished = '### New\n\n- Pictures.\n\n### Fixed\n\n- A \u001b[31mfault.'
+  for (const [version, notes] of [
+    ['0.2.0-rc.1', 'Too old.'],
+    ['0.2.0-rc.2', finished],
+  ]) {
+    repo.write('CHANGELOG.md', `# Changelog\n\n## ${version}\n\n${notes}\n\n## 0.1.0\n\nOld.\n`)
+    repo.git('add', '.')
+    repo.git('commit', '--quiet', '-m', `chore(release): ${version}`)
+    repo.tag(`v${version}`)
+  }
+  repo.git('switch', '--quiet', 'main')
+  repo.commit('fix: turn pictures')
+
+  const { status, stdout } = repo.prepare()
+  assert.equal(status, 0)
+  const later = `- [draft] turn pictures (${hashOf(repo, 'turn pictures')})`
+  const expected = `${finished.replace('\u001b', '')}\n\n### Fixed\n\n${later}`
+  assert.equal(notesOf(repo, '0.2.0'), expected)
+  assert.match(stdout, /start with those of v0\.2\.0-rc\.2/)
+})
+
+test('says when a pre-release has no notes to go on from', (t) => {
+  const repo = repository(t)
+  repo.tag('v0.1.0')
+  repo.commit('feat: show pictures')
+  repo.tag('v0.2.0-rc.1')
+  const { status, stdout } = repo.prepare()
+  assert.equal(status, 0)
+  assert.match(stdout, /v0\.2\.0-rc\.1 has no notes/)
+  assert.match(notesOf(repo, '0.2.0'), /^### New\n\n- \[draft\] show pictures \(\w+\)$/)
+})
+
+test('text from commits is never run, and cannot steer the terminal', (t) => {
+  const repo = repository(t)
+  repo.tag('v0.1.0')
+  repo.commit(
+    'feat: $(touch x)',
+    'fix: `touch x`; touch x',
+    'perf: \u001b[2J\u0007\u202eleft',
+    'fix: ::error::x\n\nBREAKING CHANGE: one\r\n::error::two\u001b]0;x\u0007',
+    '::error::x',
+    'docs: a\u009b1mb',
+  )
+  const { status, stdout, stderr } = repo.prepare()
+  assert.equal(status, 0)
+  assert.equal(stderr, '')
+  assert.equal(existsSync(join(repo.root, 'x')), false)
+  const changelog = repo.read('CHANGELOG.md')
+  const texts = ['$(touch x)', '`touch x`; touch x', '[2Jleft', 'one ::error::two]0;x']
+  for (const text of texts.map((text) => `- [draft] ${text} (`)) {
+    assert.ok(changelog.includes(text), text)
+  }
+  assert.ok(stdout.includes('docs: a1mb'))
+  for (const text of [changelog, stdout]) {
+    assert.doesNotMatch(text.replaceAll('\n', ''), /[\p{Cc}\u202e]/u)
+    assert.doesNotMatch(text, /^::/m)
+  }
+})
+
+const releaseNotes = new URL('release-notes.mjs', import.meta.url)
+const missing = !existsSync(releaseNotes) && 'release-notes.mjs is not on this branch yet'
+test('drafted notes are refused until every [draft] is gone', { skip: missing }, async (t) => {
+  const { notesFor } = await import(releaseNotes)
+  const repo = repository(t)
+  repo.tag('v0.1.0')
+  repo.commit('feat: show pictures', 'fix: keep the draft')
+  assert.equal(repo.prepare().status, 0)
+  const drafted = repo.read('CHANGELOG.md')
+  const once = drafted.replace('[draft] ', '')
+  assert.equal(notesFor(drafted, 'v0.2.0').problems.length, 2)
+  assert.equal(notesFor(once, 'v0.2.0').problems.length, 1)
+  const { notes, problems } = notesFor(once.replace('[draft] ', ''), 'v0.2.0')
+  assert.deepEqual(problems, [])
+  assert.match(notes, /^### New\n\n- show pictures/)
 })
 
 test('pnpm knows the command', () => {
