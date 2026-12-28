@@ -4,6 +4,7 @@ use rusqlite::{Connection, Row, Transaction, params};
 
 use super::content::attachments_with_data;
 use super::threads::{MESSAGE, read_message};
+use super::wipe::clear_unused;
 use super::{Store, collect, enum_from, exists, first, run};
 use crate::error::{Result, not_found};
 use crate::model::{
@@ -21,6 +22,9 @@ pub struct ReplyContext {
     pub message: Message,
     pub attachments: Vec<(Attachment, Vec<u8>)>,
 }
+
+/// The tables that hold mail being written.
+const WRITING: Option<&[&str]> = Some(&["drafts", "outbox"]);
 
 const DRAFT: &str = "SELECT id, content, source_message_id, updated_at FROM drafts";
 const OUTBOX: &str = "SELECT id, draft, send_at, status, error FROM outbox";
@@ -162,7 +166,10 @@ impl Store {
     }
 
     pub fn delete_draft(&self, id: i64) -> Result<()> {
-        self.write(|tx| run(tx, "DELETE FROM drafts WHERE id = ?1", [id]).map(drop))
+        self.write(|tx| {
+            run(tx, "DELETE FROM drafts WHERE id = ?1", [id])?;
+            clear_unused(tx, WRITING)
+        })
     }
 
     pub fn reply_context(&self, id: MessageId) -> Result<ReplyContext> {
@@ -278,7 +285,10 @@ impl Store {
     }
 
     pub fn finish_send(&self, id: i64) -> Result<()> {
-        self.write(|tx| run(tx, "DELETE FROM outbox WHERE id = ?1", [id]).map(drop))
+        self.write(|tx| {
+            run(tx, "DELETE FROM outbox WHERE id = ?1", [id])?;
+            clear_unused(tx, WRITING)
+        })
     }
 
     pub fn fail_send(&self, id: i64, error: &str) -> Result<()> {

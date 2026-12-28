@@ -8,6 +8,7 @@ use super::ingest::thread_of;
 use super::placement::update_missing;
 use super::removal::delete_messages;
 use super::threads::refresh_thread;
+use super::wipe::clear_unused;
 use super::{
     SYNCED, Store, WEEK, collect, enum_from, enum_text, exists, first, role_bit, role_from_bit, run,
 };
@@ -170,7 +171,8 @@ impl Store {
                 return Err(not_found("account"));
             }
             // Written before the log kept accounts apart. It may be this one's.
-            run(tx, "DELETE FROM ai_log WHERE account_id IS NULL", []).map(drop)
+            run(tx, "DELETE FROM ai_log WHERE account_id IS NULL", [])?;
+            clear_unused(tx, None)
         })
     }
 

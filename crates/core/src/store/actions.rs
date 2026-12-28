@@ -15,6 +15,7 @@ use super::undo::{
     Aspect, CategoryState, FlagState, OpRef, SnoozeState, ThreadUndo, UndoState, forget_undo,
     record,
 };
+use super::wipe::clear_unused;
 use super::{
     ARCHIVE, DRAFTS, INBOX, JUNK, OTHER, SENT, Store, TRASH, collect, first, role_from_bit, run,
 };
@@ -559,6 +560,7 @@ fn delete_forever(tx: &Transaction<'_>, threads: &[Thread], now: Millis) -> Resu
     for thread in threads {
         refresh_thread(tx, thread.id)?;
     }
+    clear_unused(tx, None)?;
     Ok(Applied {
         undo_token: None,
         affected: u32::try_from(threads.len()).unwrap_or(u32::MAX),
