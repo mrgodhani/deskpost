@@ -10,11 +10,12 @@ use sortwren_core::model::{UpdateOffer, UpdatePlace, UpdateStatus};
 use sortwren_mail::testing::{TestCert, tls_accept};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
-use tokio::time::Instant;
+use tokio::time::{Instant, sleep};
 
+use super::app;
 #[cfg(target_os = "macos")]
 use super::updates_install::StandIn;
-use crate::state::lock;
+use crate::state::{Core, lock, now};
 use crate::updates::request::{FEED, Found, Limits, Release, client, fetch, read};
 use crate::updates::{Event, Updates};
 
@@ -116,6 +117,144 @@ fn package(version: &str) -> UpdateStatus {
         offer: UpdateOffer::Package,
     }
 }
+
+// ---------- Automatic checks ----------
+
+const HOUR: i64 = 60 * 60 * 1000;
+
+fn agree(core: &Core, answer: Option<bool>) {
+    let mut settings = core.store.settings().unwrap();
+    settings.automatic_update_checks = answer;
+    core.store.save_settings(&settings).unwrap();
+}
+
+#[tokio::test]
+async fn nothing_is_asked_before_the_user_agreed() {
+    let site = Site::new(|_| vec![found(RECORDED)]).await;
+    let (updates, told) = deb(&site.releases);
+    let core = app().core;
+    assert_eq!(core.store.settings().unwrap().automatic_update_checks, None);
+    let times = [0, now(), now() + 7 * HOUR, now() + 10_000 * HOUR];
+    for answer in [None, Some(false)] {
+        agree(&core, answer);
+        for time in times {
+            updates.check_if_due(&core, time).await;
+        }
+    }
+    // Nor if the answer cannot be read.
+    let closed = app().core;
+    agree(&closed, Some(true));
+    closed.close().unwrap();
+    updates.check_if_due(&closed, now()).await;
+    assert!(site.paths().is_empty());
+    assert!(lock(&told).is_empty());
+
+    agree(&core, Some(true));
+    updates.check_if_due(&core, now()).await;
+    assert_eq!(site.paths().len(), 1);
+}
+
+#[tokio::test]
+async fn the_next_check_comes_six_hours_after_the_last_one() {
+    let broken = || page("500 Internal Server Error", "", b"");
+    let site = Site::new(|_| vec![broken(), found(RECORDED), broken(), found(RECORDED)]).await;
+    let (updates, _) = deb(&site.releases);
+    let core = app().core;
+    agree(&core, Some(true));
+    let asked_at = async |time| {
+        updates.check_if_due(&core, time).await;
+        site.paths().len()
+    };
+    // Also after one that failed.
+    assert_eq!(asked_at(now()).await, 1);
+    assert_eq!(asked_at(now() + 6 * HOUR - 60_000).await, 1);
+    // The computer slept for a long time.
+    assert_eq!(asked_at(now() + 50 * HOUR).await, 2);
+    // One by hand counts too.
+    updates.check().await.unwrap();
+    assert_eq!(asked_at(now() + 5 * HOUR).await, 3);
+    // The clock was set back.
+    assert_eq!(asked_at(now() - HOUR).await, 4);
+}
+
+#[tokio::test]
+async fn no_automatic_check_comes_while_an_update_is_on_its_way() {
+    let site = Site::new(|_| vec![found(RECORDED)]).await;
+    let (updates, _) = deb(&site.releases);
+    let core = app().core;
+    agree(&core, Some(true));
+    let version = || "99.0.0".to_owned();
+    for status in [
+        UpdateStatus::Downloading {
+            version: version(),
+            percent: 1,
+        },
+        UpdateStatus::Ready {
+            version: version(),
+            on_quit: true,
+        },
+        UpdateStatus::Waiting { version: version() },
+        UpdateStatus::Installing { version: version() },
+    ] {
+        updates.set(status.clone());
+        updates.check_if_due(&core, now()).await;
+        assert_eq!(updates.state().status, status);
+    }
+    assert!(site.paths().is_empty());
+}
+
+/// How often a check began. Nobody answers at that address.
+fn begun(told: &Mutex<Vec<UpdateStatus>>) -> usize {
+    let begun = |status: &&UpdateStatus| **status == UpdateStatus::Checking;
+    lock(told).iter().filter(begun).count()
+}
+
+const NOBODY: &str = "http://127.0.0.1:1/a/b/releases";
+
+#[tokio::test(start_paused = true)]
+async fn the_first_check_comes_ten_seconds_after_the_mail_opened() {
+    let (updates, told) = deb(NOBODY);
+    let core = app().core;
+    agree(&core, Some(true));
+    sleep(Duration::from_secs(600)).await;
+    assert_eq!(begun(&told), 0, "the mail is not open");
+    updates.mail_opened(&core);
+    let timers = Arc::strong_count(&updates);
+    sleep(Duration::from_secs(9)).await;
+    assert_eq!(begun(&told), 0);
+    // The window is loaded again.
+    updates.mail_opened(&core);
+    assert_eq!(Arc::strong_count(&updates), timers, "a second timer");
+    sleep(Duration::from_secs(2)).await;
+    assert_eq!(begun(&told), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_changed_answer_counts_within_a_minute() {
+    let (updates, told) = deb(NOBODY);
+    let core = app().core;
+    updates.mail_opened(&core);
+    sleep(Duration::from_secs(630)).await;
+    assert!(lock(&told).is_empty());
+    agree(&core, Some(true));
+    sleep(Duration::from_secs(61)).await;
+    assert_eq!(begun(&told), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn no_timer_runs_where_a_store_or_nobody_updates() {
+    for place in [UpdatePlace::SnapStore, UpdatePlace::None] {
+        let (updates, told) = updates(place, NOBODY);
+        let core = app().core;
+        agree(&core, Some(true));
+        updates.mail_opened(&core);
+        assert_eq!(Arc::strong_count(&updates), 1, "{place:?}");
+        sleep(Duration::from_secs(3600)).await;
+        assert!(lock(&told).is_empty(), "{place:?}");
+    }
+}
+
+// ---------- The request ----------
 
 #[tokio::test]
 async fn a_check_says_nothing_but_the_name_of_the_app() {

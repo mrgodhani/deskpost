@@ -57,8 +57,11 @@ pub async fn account_test(core: Shared<'_>, input: AccountInput) -> Answer<Conne
 }
 
 #[tauri::command]
-pub async fn account_add(core: Shared<'_>, input: AccountInput) -> Answer<Account> {
-    core.add_account(input).await
+pub async fn account_add(app: AppHandle, core: Shared<'_>, input: AccountInput) -> Answer<Account> {
+    let account = core.add_account(input).await?;
+    // The first run is over.
+    crate::allow_asking(&app);
+    Ok(account)
 }
 
 #[tauri::command(async)]
