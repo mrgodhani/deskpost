@@ -44,6 +44,8 @@ jobs:
           APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
         run: node .github/scripts/check-release.mjs "$GITHUB_REF_NAME"
       - name: Check the approval gate
+        # Also after a problem above, so that one run names them all. The job fails anyway.
+        if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
