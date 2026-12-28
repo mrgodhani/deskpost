@@ -495,12 +495,34 @@ pub(crate) mod tests {
         assert_eq!(parsed.attachments[1].mime_type, "application/octet-stream");
     }
 
+    /// The names of all headers, also of the parts, in small letters.
+    fn header_names(raw: &[u8]) -> Vec<String> {
+        let message = mail_parser::MessageParser::new().parse(raw).unwrap();
+        message
+            .parts()
+            .flat_map(|part| part.headers())
+            .map(|header| header.name().as_str().to_lowercase())
+            .collect()
+    }
+
+    /// Looks at the names only: a random ID or boundary may have "bcc" in it.
     #[test]
     fn bcc_is_never_written() {
         let mut input = input(DraftKind::New);
         input.draft.bcc = vec![address("Hidden", "secret@example.com")];
-        let raw = String::from_utf8(compose(&input).unwrap()).unwrap();
-        assert!(!raw.to_lowercase().contains("bcc"));
+        input.attachments = vec![OutgoingAttachment {
+            filename: "a.txt".into(),
+            mime_type: "text/plain".into(),
+            data: b"hello".to_vec(),
+        }];
+        let raw = compose(&input).unwrap();
+        let names = header_names(&raw);
+        // Those of the message and of both parts were looked at.
+        assert!(names.contains(&"to".to_owned()), "{names:?}");
+        let types = names.iter().filter(|name| *name == "content-type");
+        assert_eq!(types.count(), 3, "{names:?}");
+        assert!(!names.iter().any(|name| name.contains("bcc")), "{names:?}");
+        let raw = String::from_utf8(raw).unwrap();
         assert!(!raw.contains("secret@example.com"));
         assert!(!raw.contains("Hidden"));
     }
