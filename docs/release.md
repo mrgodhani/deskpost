@@ -21,7 +21,7 @@ macOS 13.3 is the minimum because it is the first version whose built-in WebKit 
 
 ## What only the owner can do
 
-- [ ] **Publisher name.** Replace `REPLACE ME: legal publisher name` in `src-tauri/tauri.conf.json`. It must differ from "Sortwren", or the Store rejects it. The release workflow stops until this is done.
+- [x] **Publisher name.** `bundle.publisher` in `src-tauri/tauri.conf.json` is "Meet Godhani". It must differ from "Sortwren", or the Store rejects it. The release workflow checks that.
 - [ ] **Privacy policy.** A lawyer has reviewed `docs/privacy.md`. Host it at a public HTTPS address. The Microsoft Store needs the link.
 - [ ] **Apple.** Join the Apple Developer Program (US$99 a year). The Account Holder must create the Developer ID Application certificate.
 - [ ] **Partner Center.** Open an account at <https://storedeveloper.microsoft.com>. There is no registration fee. An individual account cannot be changed to a company account later. Microsoft directs freelancers and developers distributing in the course of a trade to a company account. Reserve the name "Sortwren".
@@ -45,9 +45,9 @@ Add these **secrets**. They are for macOS. Set all or none. With none, signing i
 | `APPLE_API_ISSUER`, `APPLE_API_KEY` | Issuer ID and key ID of an App Store Connect API key with Developer access             |
 | `APPLE_API_KEY_BASE64`              | The key's `.p8` file, base64. Apple lets you download it once                          |
 
-Add these **variables** for the MSIX, copied exactly from Partner Center > Product identity: `MSIX_IDENTITY_NAME`, `MSIX_PUBLISHER` (starts with `CN=`) and `MSIX_PUBLISHER_DISPLAY_NAME`.
+Add these **variables** for the MSIX to the **repository**, not to the environment, because the Windows job has no access to the environment. It builds other people's code and needs no secret. Copy them exactly from Partner Center > Product identity: `MSIX_IDENTITY_NAME`, `MSIX_PUBLISHER` (starts with `CN=`) and `MSIX_PUBLISHER_DISPLAY_NAME`.
 
-Add the variable `SUPPORT_EMAIL` to the **repository**, not to the environment, because every build reads it. It receives reports about AI answers, which Microsoft Store policy 11.16 requires. It ends up inside the app, so anyone who has the app can read it.
+Add the variable `SUPPORT_EMAIL` to the repository as well, because every build reads it. It receives reports about AI answers, which Microsoft Store policy 11.16 requires. It ends up inside the app, so anyone who has the app can read it.
 
 ## Make a release
 
