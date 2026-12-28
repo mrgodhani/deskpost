@@ -39,7 +39,10 @@ jobs:
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
-      - run: node .github/scripts/check-release.mjs "$GITHUB_REF_NAME"
+      - name: Check the versions, the notes and the publisher
+        env:
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+        run: node .github/scripts/check-release.mjs "$GITHUB_REF_NAME"
       - name: Check the approval gate
         env:
           GH_TOKEN: ${{ github.token }}

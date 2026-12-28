@@ -1,6 +1,6 @@
 // Stops a release that is not ready, before anything is built.
-// Run with: node .github/scripts/check-release.mjs v1.2.0
-import { existsSync, readFileSync } from 'node:fs'
+// Run with: APPLE_TEAM_ID=… node .github/scripts/check-release.mjs v1.2.0
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { notesFor, versionOf } from './release-notes.mjs'
 
@@ -23,7 +23,8 @@ function stableProblems({ teamId, workflow }) {
   const found = []
   if (!/^[A-Z0-9]{10}$/.test(teamId?.trim() ?? '')) {
     found.push(
-      'Put your Team ID, ten capital letters and digits from Apple, into .github/apple-team-id.',
+      'Set the repository variable APPLE_TEAM_ID to your Team ID, ten capital letters and digits. ' +
+        'See docs/release.md.',
     )
   }
   if (!hasFeed(workflow)) {
@@ -77,7 +78,6 @@ export function problems(files) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const at = (path) => new URL(`../../${path}`, import.meta.url)
   const read = (path) => readFileSync(at(path), 'utf8')
-  const team = '.github/apple-team-id'
   const found = problems({
     tag: process.argv[2],
     packageJson: read('package.json'),
@@ -85,7 +85,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     cargoLock: read('Cargo.lock'),
     tauriConfig: read('src-tauri/tauri.conf.json'),
     changelog: read('CHANGELOG.md'),
-    teamId: existsSync(at(team)) ? read(team) : undefined,
+    teamId: process.env.APPLE_TEAM_ID,
     workflow: read('.github/workflows/release.yml'),
   })
   for (const problem of found) console.error(process.env.CI ? `::error::${problem}` : problem)
