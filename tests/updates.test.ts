@@ -941,10 +941,13 @@ describe('after an update that could not be installed when the user quit', () =>
     expect(texts()).toEqual([message])
   })
 
-  it('says nothing after a restart that failed, where the user read why', async () => {
+  it('says and reads out nothing that the user knows from an earlier run', async () => {
     await starts({ status: failed })
     expect(texts()).toEqual([])
-    expect(news()).toContain('Version 0.2.0 could not be installed. You still have')
+    expect(news()).toBe('')
+    useUi().openSettings('about')
+    await settle()
+    expect(words()).toContain('Version 0.2.0 could not be installed. You still have')
   })
 
   it('is read out only once', async () => {
