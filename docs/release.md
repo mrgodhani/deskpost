@@ -28,12 +28,29 @@ macOS 13.3 is the minimum because it is the first version whose built-in WebKit 
 - [ ] **Legal reading of the Gemini terms.** They allow only paid services for users in the EEA, Switzerland and the UK, describe the API as "not for consumer use", and bar apps likely to be used by under-18s. Whether that covers an app where each user brings a key is not stated. The app asks each user to confirm billing, their age and use for work, and treats private mail as consumer use. Ask whether that reading is right.
 - [ ] **The providers' training terms.** Read them again before each release, as they change: the pages linked in `crates/ai/src/describe.rs`. If a condition changes, a migration has to ask everyone again.
 - [ ] **Microsoft's runtime.** The Windows program contains Microsoft's C runtime. The Visual Studio 2026 terms for it ask for no notice. They do ask that users agree to terms that protect it as much as Microsoft's own, and that you cover claims against Microsoft over your app. Ask the lawyer whether the Store's standard terms for users are enough.
-- [ ] **Public repository.** About links to <https://github.com/mrgodhani/sortwren>. Make it public just before publishing the first stable release. Look first at what is in its branches and history.
+- [x] **Public repository.** <https://github.com/mrgodhani/sortwren> is public since 28 December 2026, with a new history. About links to it. The approval gate below needs it to be public.
 - [ ] **Download site.** Still undecided in `PRODUCT.md`. The app is free and under the MIT licence (`LICENSE`).
 
 ## Set up GitHub
 
-Create an environment named `release`. Require your approval and limit it to `v*` tags, so that only an approved release can read the signing secrets.
+### The approval gate
+
+With it, no signing secret is used before you approve the run, and a version tag never moves. Set it up before the first signed build, in this order:
+
+1. Keep the repository **public**. On a personal plan, GitHub asks for approval only in public repositories.
+2. Under Settings > Environments, create `release` and `update-key`. GitHub creates a missing environment without protection as soon as a run names it, so check every setting, also if it exists already:
+   - Required reviewers: you.
+   - Prevent self-review: **off**, or you cannot approve your own run.
+   - Allow administrators to bypass configured protection rules: **off**.
+   - Deployment branches and tags: only selected ones, with one rule for **tags** named `v*`, and none for branches.
+3. Put secrets only into these environments, never into the repository. `release` gets the Apple secrets below. `update-key` stays empty until the app has an updater.
+4. Under Settings > Rules > Rulesets, add two **tag** rulesets for `v*`. They have to be two, because a bypass counts for a whole ruleset:
+   - One restricts updates and deletions, with no bypass.
+   - One restricts creations, with repository admins as bypass.
+
+The job `check` stops a stable tag if the repository is private, or if an environment that the workflow uses is missing, has no reviewer or allows more than `v*` tags. For a pre-release it only warns. It also warns if administrators can bypass the approval. It does not look at the rulesets. It catches a forgotten setting, not an attacker: the reviewer and the rulesets are the real protection.
+
+### Secrets
 
 Add these **secrets**. They are for macOS. Set all or none. With none, signing is skipped with a warning and the disk image is named `-unsigned`. With some, the build fails.
 
@@ -45,27 +62,55 @@ Add these **secrets**. They are for macOS. Set all or none. With none, signing i
 | `APPLE_API_ISSUER`, `APPLE_API_KEY` | Issuer ID and key ID of an App Store Connect API key with Developer access             |
 | `APPLE_API_KEY_BASE64`              | The key's `.p8` file, base64. Apple lets you download it once                          |
 
-Add these **variables** for the MSIX to the **repository**, not to the environment, because the Windows job has no access to the environment. It builds other people's code and needs no secret. Copy them exactly from Partner Center > Product identity: `MSIX_IDENTITY_NAME`, `MSIX_PUBLISHER` (starts with `CN=`) and `MSIX_PUBLISHER_DISPLAY_NAME`.
+### Variables
 
-Add the variable `SUPPORT_EMAIL` to the repository as well, because every build reads it. It receives reports about AI answers, which Microsoft Store policy 11.16 requires. It ends up inside the app, so anyone who has the app can read it.
+Add these under Settings > Secrets and variables > Actions > Variables, to the **repository** and not to an environment, because the jobs `check`, `windows` and `linux` have no access to one. None of them is secret.
+
+| Variable                                                              | Value                                                                                                                                            |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `APPLE_TEAM_ID`                                                       | Your Apple Team ID, ten capital letters and digits. A stable tag stops without it. Anyone can read it in a signed app                            |
+| `SUPPORT_EMAIL`                                                       | Receives reports about AI answers, which Microsoft Store policy 11.16 requires. It ends up inside the app, so anyone who has the app can read it |
+| `MSIX_IDENTITY_NAME`, `MSIX_PUBLISHER`, `MSIX_PUBLISHER_DISPLAY_NAME` | Copy them exactly from Partner Center > Product identity. `MSIX_PUBLISHER` starts with `CN=`. Without them there is no Windows package           |
+
+### Merging
+
+Under Settings > General > Pull Requests, allow only squash merging, with "Pull request title and description" as the default message. Each pull request then gives one line in the drafted notes. The commit hook does not see the title of a pull request, so check it when you merge.
 
 ## Make a release
 
-1. On `main` with CI green, set the same version in `package.json` and under `[workspace.package]` in `Cargo.toml`. Run `cargo check` to update `Cargo.lock`, then merge.
-2. Check, then tag:
+A tag such as `v1.2.0` is a stable release. A tag with a suffix, such as `v1.2.0-rc.1`, is a pre-release, to try everything first.
+
+**A stable tag stops until the app has an updater**, because a copy without one would never learn of a newer version. Until then, only pre-releases can be built.
+
+1. On `main` with CI green, prepare the version. This changes the version files and drafts the notes in `CHANGELOG.md`. It never commits, tags or pushes, and it prints the commands for the next two steps.
 
    ```sh
-   node .github/scripts/check-release.mjs v1.2.0
+   pnpm release:prepare          # the next version, worked out from the commits
+   pnpm release:prepare --rc     # the same as a pre-release
+   pnpm release:prepare 0.1.0    # a version you choose, as for the first release
+   ```
+
+2. Rewrite each `[draft]` line for users, or delete it. HTML, images and `@names` are refused. Commit on `release/v1.2.0` as `chore(release): 1.2.0`, and merge its pull request. Merge nothing else before the tag, or it ships without a note.
+3. Update `main`, check, then tag:
+
+   ```sh
+   APPLE_TEAM_ID=$(gh variable get APPLE_TEAM_ID) node .github/scripts/check-release.mjs v1.2.0
    git tag v1.2.0
    git push origin v1.2.0
    ```
 
-3. Approve the `release` environment when GitHub asks.
-4. Download the files from the draft and check them: `shasum -a 256 -c SHA256SUMS`.
-5. Run the smoke test on every platform.
-6. From 1.0.0 on, download `store-msix` from the workflow run and upload the package to Partner Center. It is not in the draft, because Windows installs it only after Microsoft has signed it. When there is no package, the run says why.
-7. Download `store-snap` from the workflow run and upload it, see "Snap Store". It is not in the draft either, because a snap from a file gets no updates.
-8. Publish the draft. Never publish a file named `-unsigned`.
+4. Approve the environment `release` when GitHub asks. The run then makes a draft with your notes, which only you can see. If you run the job `draft` again, it replaces what you changed in the draft.
+5. Download the files from the draft and check them: `shasum -a 256 -c SHA256SUMS`. Run the smoke test on every platform, also over the previous release with its mail.
+6. Try the stores, but release nothing there yet. Both packages are in the workflow run and not in the draft:
+   - `store-snap`: upload it to `edge` and test it, see "Snap Store". A snap from a file would get no updates.
+   - `store-msix`, from 1.0.0 on: submit it in Partner Center with "Don't publish this submission until I select Publish now", and wait for certification. Windows installs it only after Microsoft has signed it. When there is no package, the run says why.
+7. Open the draft on GitHub, tick "Set as the latest release" and click **Publish release**. Never publish a file named `-unsigned`. After this you can change only the title, the notes and the pre-release and latest marks. A wrong or missing file needs a new version.
+8. Run `pnpm release:published v1.2.0`. It checks what a visitor gets. If it fails, stop and see "Rollback".
+9. From 1.0.0 on, release the snap to `stable` and click **Publish now** in Partner Center.
+
+GitHub goes first, because one click stops it. The stores install a new version without asking.
+
+**A pre-release** is tagged on its own branch, `release/v1.2.0-rc.1`, which need not be merged. The command prints the steps. Without the Apple secrets its title ends in "(unsigned, do not publish)". After the test, delete the draft and leave the tag. If you publish a signed one, keep it marked as a pre-release, and run `pnpm release:published` for it too. The notes of `1.2.0` then start with those of its last pre-release.
 
 The app has no updater. People who install the disk image or the `.deb` must download new versions themselves. The Microsoft Store updates the MSIX, and the Snap Store the snap.
 
@@ -225,9 +270,19 @@ In steps 11 and 14 above, the snap has no entries in the credential store. They 
 
 Installed copies cannot be recalled, so the fix is always a newer version.
 
-1. **Stop new installs.** On GitHub, mark the release as a pre-release or return it to draft. In Partner Center, submit the previous package again, or make the product unavailable. This does not change what people already have.
+1. **Stop new installs.** On GitHub, edit the release and mark it as a pre-release. <https://github.com/mrgodhani/sortwren/releases/latest> then leads to the release before it. Check that. The first release has none before it, so the address probably answers "not found". Do not go on in the stores. If they have the version already, submit the previous package again in Partner Center, or make the product unavailable. For the snap, see "Snap Store". None of this changes what people already have.
 2. **Do not tell people to reinstall an older version** if the bad release changed the database. An older app may not open a newer one. Check the number of `MIGRATIONS` in both versions first. A build from before the database was encrypted cannot open it at all.
-3. **Release a fix.** Revert the change on `main`, raise the version and tag it. The Store only updates to a higher version. Never move a tag or replace a published file.
+3. **Release a fix.** Revert the change on `main` and make a release with a higher version. The Store only updates to a higher version. Never move a tag or use its number again.
 4. **Do not tell people to delete Sortwren's entries** from their credential store. One of them is the key to their mail, and nobody can restore it.
 5. **If a credential leaked**, revoke it first: the Apple certificate or API key. Revoking a Developer ID certificate can stop people installing or opening apps already signed with it, so check with Apple first.
 6. Say what failed, what is safe and what to do next in the release notes.
+
+### A tag that failed or was not published
+
+If the code was not the cause, run the failed jobs again. Otherwise delete the draft, leave the tag, and prepare the next number. Count from the last release that people got, and move the finished notes by hand from the old section to the new one:
+
+```sh
+pnpm release:prepare 1.2.1 --since v1.1.0     # v1.2.0 was tagged but never published
+```
+
+If that was the first release, there is no earlier stable tag: leave out `--since`, name the version, and move the notes in the same way.
