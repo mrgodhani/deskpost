@@ -6,12 +6,25 @@ import { test } from 'node:test'
 const scripts = new URL('./', import.meta.url)
 const workflow = readFileSync(new URL('../workflows/release.yml', import.meta.url), 'utf8')
 
+const hasJob = (name) => workflow.split(/^jobs:$/m)[1].includes(`\n  ${name}:\n`)
+
 /** The lines of one job, without the jobs around it. */
 function job(name) {
   const [, jobs] = workflow.split(/^jobs:$/m)
   const found = jobs.split(/^(?= {2}[\w-]+:$)/m).find((text) => text.startsWith(`  ${name}:\n`))
   assert.ok(found, `release.yml has no job "${name}"`)
   return found
+}
+
+/** What the steps of a job run, each with its whole block. */
+function runs(name) {
+  const lines = job(name).split('\n')
+  return lines.flatMap((line, start) => {
+    const key = /^ *(?:- )?(?=run:)/.exec(line)?.[0].length
+    if (key === undefined) return []
+    const length = lines.slice(start + 1).findIndex((next) => /\S/.test(next.slice(0, key + 1)))
+    return [lines.slice(start, length < 0 ? undefined : start + 1 + length).join('\n')]
+  })
 }
 
 test('every script has a test beside it, because coverage does not notice a missing one', () => {
@@ -24,4 +37,38 @@ test('every script has a test beside it, because coverage does not notice a miss
 test('windows builds other people’s code, so it stays out of the environment with the secrets', () => {
   assert.doesNotMatch(job('windows'), /^ {4}environment:/m)
   assert.doesNotMatch(job('windows'), /\bsecrets\b/)
+})
+
+test('draft waits for every build, also when a pre-release skips the job feed', () => {
+  const needs = /^ {4}needs: \[(.*)\]$/m.exec(job('draft'))?.[1].split(', ')
+  const feed = hasJob('feed') ? ['feed'] : []
+  assert.deepEqual(needs.toSorted(), ['linux', 'macos', 'snap', 'windows', ...feed].toSorted())
+  assert.match(job('draft'), /^ {4}if: \$\{\{ !failure\(\) && !cancelled\(\) \}\}$/m)
+})
+
+test('only draft may write, and only releases', () => {
+  const writes = /^.*(?::\s*['"]?write\b|write-all).*$/gm
+  assert.deepEqual(job('draft').match(writes), ['      contents: write'])
+  assert.equal(workflow.replace(job('draft'), '').match(writes), null)
+})
+
+test('draft builds nothing: no project packages and no cache', () => {
+  const draft = job('draft')
+  assert.doesNotMatch(draft, /pnpm|npm |npx|yarn|corepack|cargo|actions\/frontend/)
+  assert.doesNotMatch(draft, /actions\/cache|rust-cache|^ *cache:/m)
+  assert.match(draft, /package-manager-cache: false/)
+})
+
+test('no text from GitHub becomes part of a command in draft', () => {
+  assert.ok(runs('draft').length > 0)
+  for (const run of runs('draft')) assert.doesNotMatch(run, /\$\{\{/)
+})
+
+test('the notes go from file to file, never into the log or an argument', () => {
+  const commands = runs('draft').join('\n').split('\n')
+  const about = commands.filter((line) => /notes/i.test(line)).map((line) => line.trim())
+  assert.deepEqual(about, [
+    'node .github/scripts/release-notes.mjs "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"',
+    'node .github/scripts/draft-release.mjs "$GITHUB_REF_NAME" files "$RUNNER_TEMP/notes.md"',
+  ])
 })
