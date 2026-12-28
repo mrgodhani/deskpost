@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed, ref } from 'vue'
+import { computed, onScopeDispose, ref } from 'vue'
 import { useBackend } from '@/lib/api'
 import type { Address, Draft, DraftKind, Message, OutboxItem } from '@/lib/types'
 import { useMail } from './mail'
@@ -33,6 +33,7 @@ export const useCompose = defineStore('compose', () => {
   /** Set when a message is called back or moves, so that typing can carry on in it. */
   const recalled = ref(false)
   let timer: ReturnType<typeof setTimeout> | undefined
+  onScopeDispose(() => clearTimeout(timer))
   let chain: Promise<unknown> = Promise.resolve()
 
   const scheduled = computed(() => outbox.value.filter((o) => o.status !== 'sending'))

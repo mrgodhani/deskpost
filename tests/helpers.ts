@@ -1,6 +1,7 @@
 import { flushPromises, mount, type DOMWrapper, type VueWrapper } from '@vue/test-utils'
-import { createPinia, setActivePinia } from 'pinia'
+import { createPinia, disposePinia, setActivePinia } from 'pinia'
 import { DOMWrapper as Wrapper } from '@vue/test-utils'
+import { onTestFinished } from 'vitest'
 import App from '@/App.vue'
 // Loaded here already, as the app loads them only when they are needed.
 import '@/components/CannotOpen.vue'
@@ -16,6 +17,8 @@ export async function start(replace: Partial<Backend> = {}, options: { empty?: b
   const api = { ...createSampleBackend(Date.now(), options), ...replace } as Backend
   setBackend(api)
   const pinia = createPinia()
+  // A timer left over could make it the active one again in the middle of a later test.
+  onTestFinished(() => disposePinia(pinia))
   setActivePinia(pinia)
   const app = mount(App, { global: { plugins: [pinia] }, attachTo: document.body })
   await settle()
