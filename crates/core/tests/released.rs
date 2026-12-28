@@ -8,17 +8,32 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use common::*;
+use rusqlite::Connection;
 use serde_json::{Value, json};
 use sortwren_core::model::*;
 use sortwren_core::{FileKey, Store};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-type Change = fn(&Store);
+type Change = fn(&Store, &Connection);
 
-/// Made up, like the mail. Every recorded database has it, so it never changes.
+/// Made up, like the mail. Every recorded database has them, so they never
+/// change.
+const ID: [u8; 16] = *b"an earlier mail!";
+const KEY: [u8; 32] = [0x5a; 32];
+
 fn key() -> FileKey {
-    FileKey::new(*b"an earlier mail!", [0x5a; 32])
+    FileKey::new(ID, KEY)
+}
+
+/// For what the store does not hand out as it is stored.
+fn raw(path: &Path) -> Connection {
+    let connection = Connection::open(path).expect("opens");
+    let digits: String = KEY.iter().chain(&ID).map(|b| format!("{b:02x}")).collect();
+    connection
+        .pragma_update(None, "key", format!("x'{digits}'"))
+        .expect("takes the key");
+    connection
 }
 
 fn released() -> PathBuf {
@@ -147,8 +162,9 @@ fn fill(store: &Store) {
     store.save_ai_settings(&ai).expect("saves");
 }
 
-/// What the present code finds in a database.
-fn content(store: &Store) -> Value {
+/// What the present code finds in a database. The HTML is read as it is stored,
+/// because a later version may clean it in another way.
+fn content(store: &Store, raw: &Connection) -> Value {
     use View::{Archive, Favourites, Inbox, Junk, Sent, Snoozed, Trash};
     let mail: BTreeMap<String, Vec<ThreadDetail>> =
         [Inbox, Favourites, Snoozed, Sent, Archive, Trash, Junk]
@@ -160,9 +176,27 @@ fn content(store: &Store) -> Value {
                 (format!("{view:?}"), threads.collect())
             })
             .collect();
+    let messages = mail.values().flatten().flat_map(|thread| &thread.messages);
+    let attachments: BTreeMap<MessageId, Vec<Vec<u8>>> = messages
+        .map(|message| {
+            let context = store.reply_context(message.id).expect("reads");
+            let data = context.attachments.into_iter().map(|(_, data)| data);
+            (message.id, data.collect())
+        })
+        .collect();
+    let html: BTreeMap<MessageId, Option<String>> = raw
+        .prepare("SELECT message_id, html FROM bodies")
+        .expect("reads")
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .expect("reads")
+        .collect::<Result<_, _>>()
+        .expect("reads");
     json!({
         "accounts": store.accounts().expect("reads"),
         "messages": mail,
+        "attachments": attachments,
+        "html": html,
+        "contacts": store.contacts("", 50).expect("reads"),
         "drafts": store.drafts().expect("reads"),
         "outbox": store.outbox().expect("reads"),
         "categories": store.categories().expect("reads"),
@@ -207,7 +241,7 @@ fn write(folder: &Path, version: &str) -> Result<(), String> {
     }
     let store = Store::create(&database, &key()).expect("creates");
     fill(&store);
-    let content = serde_json::to_string_pretty(&content(&store)).expect("is JSON");
+    let content = serde_json::to_string_pretty(&content(&store, &raw(&database))).expect("is JSON");
     store.close().expect("closes");
     std::fs::write(expected, content + "\n").expect("writes");
     Ok(())
@@ -215,7 +249,11 @@ fn write(folder: &Path, version: &str) -> Result<(), String> {
 
 /// Opens a copy, because opening one from an earlier version changes it. Then
 /// does `work` and returns what is not as recorded.
-fn differences_after(folder: &Path, version: &str, work: impl FnOnce(&Store)) -> Vec<String> {
+fn differences_after(
+    folder: &Path,
+    version: &str,
+    work: impl FnOnce(&Store, &Connection),
+) -> Vec<String> {
     let expected = std::fs::read_to_string(expected(folder, version))
         .unwrap_or_else(|error| panic!("{version}.json: {error}"));
     let expected = serde_json::from_str(&expected).expect("is JSON");
@@ -224,10 +262,17 @@ fn differences_after(folder: &Path, version: &str, work: impl FnOnce(&Store)) ->
     std::fs::copy(database(folder, version), &copy)
         .unwrap_or_else(|error| panic!("{version}.db: {error}"));
     let store = Store::open(&copy, &key()).unwrap_or_else(|error| panic!("{version}.db: {error}"));
-    work(&store);
-    let found = content(&store);
+    let raw = raw(&copy);
+    work(&store, &raw);
+    let found = content(&store, &raw);
+    drop(raw);
     store.close().expect("closes");
     differences("", &expected, &found)
+}
+
+/// Makes a loss that no method of the store makes.
+fn change(raw: &Connection, sql: &str) {
+    assert_ne!(raw.execute(sql, []).expect("changes"), 0, "{sql}");
 }
 
 /// The versions that have at least one of the two files.
@@ -258,7 +303,7 @@ fn missing(changelog: &str, recorded: &BTreeSet<String>, current: &str) -> Vec<S
 fn databases_of_earlier_releases_open_with_everything_in_them() {
     let folder = released();
     for version in recorded(&folder) {
-        let lost = differences_after(&folder, &version, |_| {});
+        let lost = differences_after(&folder, &version, |_, _| {});
         assert!(lost.is_empty(), "{version}: {lost:#?}");
     }
 }
@@ -271,43 +316,53 @@ fn a_database_made_now_passes_and_every_loss_is_noticed() {
     write(folder, "1.2.0").expect("writes");
     assert_eq!(names(folder), ["1.2.0.db", "1.2.0.json"], "and no log");
     assert_eq!(recorded(folder), BTreeSet::from(["1.2.0".into()]));
-    let lost = differences_after(folder, "1.2.0", |_| {});
+    let lost = differences_after(folder, "1.2.0", |_, _| {});
     assert!(lost.is_empty(), "{lost:#?}");
 
-    let losses: [(&str, Change); 8] = [
-        ("/accounts", |store| {
+    let losses: [(&str, Change); 11] = [
+        ("/accounts", |store, _| {
             store.remove_account("b").expect("removes");
         }),
-        ("/messages", |store| {
+        ("/messages", |store, _| {
             let favourite = list(store, View::Favourites)[0];
             act(store, favourite, ThreadAction::Unfavourite);
         }),
-        ("/drafts", |store| {
+        ("/drafts", |store, _| {
             let id = store.drafts().expect("reads")[0].id;
             store.delete_draft(id).expect("deletes");
         }),
-        ("/outbox", |store| {
+        ("/outbox", |store, _| {
             let id = store.outbox().expect("reads")[0].id;
             store.finish_send(id).expect("deletes");
         }),
-        ("/categories", |store| {
+        ("/categories", |store, _| {
             store.delete_category("travel").expect("deletes");
         }),
-        ("/rules", |store| {
+        ("/rules", |store, _| {
             // The other one has sorted mail, which would change too.
             let id = store.rules().expect("reads")[1].id;
             store.delete_rule(id).expect("deletes");
         }),
-        ("/settings", |store| {
+        ("/settings", |store, _| {
             store.save_settings(&Settings::default()).expect("saves");
         }),
-        ("/aiSettings", |store| {
+        ("/aiSettings", |store, _| {
             let ai = store.ai_settings(AiProvider::Anthropic).expect("reads");
             let ai = AiProviderSettings {
                 conditions_confirmed: false,
                 ..ai.expect("is saved")
             };
             store.save_ai_settings(&ai).expect("saves");
+        }),
+        ("/attachments", |_, raw| {
+            change(raw, "UPDATE attachments SET data = x''");
+        }),
+        ("/html", |_, raw| {
+            let sql = "UPDATE bodies SET html = '<p>x</p>' WHERE html IS NOT NULL";
+            change(raw, sql);
+        }),
+        ("/contacts", |_, raw| {
+            change(raw, "DELETE FROM correspondents");
         }),
     ];
     for (part, lose) in losses {
