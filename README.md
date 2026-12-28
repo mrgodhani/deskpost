@@ -75,18 +75,10 @@ What a provider does with a request is up to its own terms. The [privacy details
 
 ## Where your mail goes
 
-```mermaid
-flowchart LR
-  subgraph computer["Your computer"]
-    app["Sortwren"]
-    db[("Encrypted<br>mail database")]
-    keys["System credential store<br>passwords and keys"]
-    app <--> db
-    app <--> keys
-  end
-  app <-->|"IMAP and SMTP"| mail["Your mail provider"]
-  app -.->|"only if you set it up,<br>with your own key"| ai["The AI provider you chose"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/mail-path-dark.svg">
+  <img src="docs/images/mail-path-light.svg" alt="On your computer, Sortwren uses an encrypted mail database and the system's credential store. It connects straight to your mail provider over IMAP and SMTP, and to an AI provider only if you set one up with your own key" width="100%">
+</picture>
 
 A sender's server is contacted only if you load remote images, unsubscribe or open a link. The [privacy details](docs/privacy-details.md) explain each connection.
 
