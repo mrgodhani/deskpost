@@ -260,9 +260,52 @@ jobs:
           path: snap/*.snap
           if-no-files-found: error
 
+  feed:
+    name: Sign and list the update
+    needs: [macos, windows, linux, snap]
+    # Nobody is offered a pre-release, so it does not ask for the key.
+    if: ${{ !contains(github.ref_name, '-') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # This job has the update key, so it runs no code of a package except Tauri's.
+    # Do not add a build, an install script or a cache.
+    environment: update-key
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: pnpm --dir .github/update-tools install --frozen-lockfile --ignore-scripts --ignore-workspace
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-*
+          path: files
+          merge-multiple: true
+      - name: Sign the update
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          : "${TAURI_SIGNING_PRIVATE_KEY:?is missing in the environment update-key}"
+          : "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:?is missing in the environment update-key}"
+          version=${GITHUB_REF_NAME#v}
+          .github/update-tools/node_modules/.bin/tauri signer sign --app-version "$version" "files/Sortwren_${version}_universal.app.tar.gz"
+      - name: Check the signature and write the feed
+        run: node .github/scripts/feed.mjs "$GITHUB_REF_NAME" files
+      # Last, so that nothing unchecked reaches the draft.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-feed
+          path: files/latest.json
+          if-no-files-found: error
+
   draft:
     name: Create the draft release
-    needs: [macos, windows, linux, snap]
+    needs: [macos, windows, linux, snap, feed]
     # Runs also when a job was skipped on purpose, but not after one that failed.
     if: ${{ !failure() && !cancelled() }}
     runs-on: ubuntu-24.04
