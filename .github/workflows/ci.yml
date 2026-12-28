@@ -155,6 +155,10 @@ jobs:
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
+      # The tests of prepare-release.mjs run the real Cargo.
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
       - run: node --test --experimental-test-coverage --test-coverage-lines=80 .github/scripts/
 
   macos-tools:
