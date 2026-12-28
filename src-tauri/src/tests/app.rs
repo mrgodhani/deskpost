@@ -79,6 +79,25 @@ async fn a_message_that_cannot_be_sent_is_kept_and_reported() {
     assert!(app.notices()[0].starts_with("\"Invoice\" was not sent."));
 }
 
+/// As the Outbox lists it, so that it can be found there.
+#[tokio::test]
+async fn a_message_without_a_subject_has_a_name_too() {
+    for (password, said) in [
+        (false, "\"No subject\" was not sent."),
+        (true, "\"No subject\" has not been sent yet."),
+    ] {
+        let app = app();
+        if password {
+            let password = Secret("p".into());
+            app.core.vault.set(mail_key("a"), password).await.unwrap();
+        }
+        app.core.queue_draft(draft(" "), Some(now())).unwrap();
+        outbox::turn(&app.core, now()).await.unwrap();
+        let notices = app.notices();
+        assert!(notices[0].starts_with(said), "{notices:?}");
+    }
+}
+
 #[tokio::test]
 async fn a_missing_attachment_stops_the_message() {
     let app = app();

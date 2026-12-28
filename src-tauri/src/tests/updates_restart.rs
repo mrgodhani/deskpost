@@ -297,6 +297,29 @@ async fn a_message_that_fails_ends_it() {
     assert_eq!(desk.core().store.outbox().unwrap().len(), 1);
 }
 
+#[tokio::test]
+async fn a_message_without_a_subject_is_named_as_in_the_outbox() {
+    let desk = Desk::new().await;
+    let message = desk.send("");
+    let first = desk.click(false);
+    sleep(MOMENT).await;
+    desk.goes_out(&message);
+    desk.core().store.fail_send(message.id, "No.").unwrap();
+    let error = answer(first).await.unwrap_err();
+    let says = error.message;
+    assert!(says.starts_with("\"No subject\" was not sent"), "{says}");
+
+    // One that nobody waited for, because it came late.
+    let sending = desk.core().sending.lock().await;
+    let first = desk.click(false);
+    sleep(MOMENT).await;
+    let late = desk.send("");
+    desk.goes_out(&late);
+    let says = answer(first).await.unwrap_err().message;
+    assert!(says.starts_with("Sending \"No subject\" takes"), "{says}");
+    drop(sending);
+}
+
 /// It was due long before the click, and still gets 45 seconds.
 #[tokio::test]
 async fn a_message_that_was_going_out_already_is_waited_for() {
