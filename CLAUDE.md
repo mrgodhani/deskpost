@@ -10,6 +10,7 @@ Desktop mail app: Tauri 2 (Rust), SQLite, Vue 3 with Pinia, Tailwind CSS 4, Type
 | Anything visible | `DESIGN.md` |
 | Features, user-facing wording, claims about other apps | `PRODUCT.md` |
 | Signing, packaging, release | `docs/release.md` |
+| Any code | `CONSTRAINTS.md`: the performance budgets and the rules for tests. Never weaken it to make a change pass |
 | What is stored, sent, connected to or erased | `docs/privacy.md` and `docs/privacy-details.md`. They promise to change before the app does: update them, with their date, in the same change |
 
 ## Commands
@@ -22,6 +23,8 @@ pnpm app                # the desktop app
 pnpm lint && pnpm typecheck && pnpm test
 pnpm test:coverage      # what CI runs; line coverage must stay at 80% or more
 pnpm build
+pnpm check:size         # the budget for the size of the built interface, after pnpm build. CI runs it
+pnpm check:speed        # the budgets for the mail database, in a release build. CI runs it
 pnpm notices            # the list of licences of other software; needs the exact Rust in choices.json. CI runs it
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings

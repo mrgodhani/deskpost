@@ -1,6 +1,6 @@
 //! Ingests 20,000 synthetic messages into a file and times what the interface
-//! waits for. See the numbers with
-//! `cargo test --release -p sortwren-core --test performance -- --nocapture`.
+//! waits for. The limits of a release build are the budgets in `CONSTRAINTS.md`:
+//! change them there too. See the numbers with `pnpm check:speed`.
 
 mod common;
 
@@ -80,6 +80,24 @@ fn slowest(mut work: impl FnMut()) -> Duration {
         .unwrap_or_default()
 }
 
+/// Fails when something took longer than its budget. SQLite is not optimised in a
+/// debug build, so the limit there only catches work that grew out of hand.
+fn within(name: &str, time: Duration, release_ms: u64, debug_ms: u64) {
+    let budget = if cfg!(debug_assertions) {
+        debug_ms
+    } else {
+        release_ms
+    };
+    println!("{name}: {time:.1?} of {budget} ms");
+    assert!(time < Duration::from_millis(budget), "{name} took {time:?}");
+}
+
+fn timed(work: impl FnOnce()) -> Duration {
+    let started = Instant::now();
+    work();
+    started.elapsed()
+}
+
 #[test]
 fn twenty_thousand_messages_stay_fast() {
     let folder = tempfile::tempdir().expect("temp folder");
@@ -121,28 +139,25 @@ fn twenty_thousand_messages_stay_fast() {
     assert_eq!(ids(&store, &rare).len(), 1);
     assert_eq!(ids(&store, &common).len(), 50);
 
-    println!("ingest {MESSAGES} messages: {ingest:?}");
-    // Debug builds run SQLite unoptimised, so the limit there only catches a
-    // scan or a sort of the whole mailbox.
-    let limit = Duration::from_millis(if cfg!(debug_assertions) { 1_500 } else { 150 });
+    println!("ingest {MESSAGES} messages: {ingest:.1?}");
+    let letter = ThreadQuery {
+        search: Some("r".into()),
+        ..query(View::Inbox)
+    };
     for (name, query) in [
         ("inbox, first page", query(View::Inbox)),
         ("inbox, 15,000 threads down", deep),
         ("one category", newsletters),
         ("search, one match", rare),
         ("search, common words", common),
+        ("search, one letter", letter),
         ("search, sender", sender),
     ] {
         let time = slowest(|| drop(store.threads(&query, NOW).expect("lists")));
-        println!("{name}: {time:?}");
-        assert!(time < limit, "{name} took {time:?}");
+        within(name, time, 50, 1_500);
     }
     let time = slowest(|| drop(store.counts(None, NOW).expect("counts")));
-    println!("counts: {time:?}");
-    assert!(time < limit, "counts took {time:?}");
-    let started = Instant::now();
-    store.resort_inbox(NOW).expect("sorts");
-    println!("sort the whole inbox again: {:?}", started.elapsed());
+    within("counts", time, 50, 1_500);
 
     // Sync stores 50 at a time, and the window waits while it does.
     let mut next = MESSAGES;
@@ -151,16 +166,69 @@ fn twenty_thousand_messages_stay_fast() {
         store.ingest(batch, NOW).expect("ingests");
         next += 50;
     });
-    println!("store 50 more: {time:?}");
-    let limit = Duration::from_millis(if cfg!(debug_assertions) { 1_000 } else { 100 });
-    assert!(time < limit, "storing 50 took {time:?}");
+    within("store 50 more", time, 100, 1_000);
+
+    // Compared at every check of a folder, mostly without a difference.
+    let flags: Vec<_> = (1..=next)
+        .map(|uid| FlagState {
+            uid,
+            seen: !uid.is_multiple_of(5),
+            flagged: false,
+        })
+        .collect();
+    let time = slowest(|| store.apply_flags("a", "INBOX", &flags).expect("compares"));
+    within("compare flags", time, 30, 1_000);
+
+    for n in 0..500 {
+        let rule = Rule {
+            id: 0,
+            field: RuleField::Sender,
+            op: RuleOp::Is,
+            value: format!("nobody{n}@y.example"),
+            category_id: "money".into(),
+            enabled: true,
+            position: 0,
+        };
+        store.save_rule(rule).expect("saves");
+    }
+    let time = timed(|| {
+        store.resort_inbox(NOW).expect("sorts");
+    });
+    within("sort the inbox with 500 rules", time, 3_000, 60_000);
 
     drop(store);
     let time = slowest(|| drop(Store::open(&path, &file_key(1)).expect("opens")));
     println!("open: {time:?}");
 
-    // The window waits for this too. Unindexing one message at a time took minutes.
+    // Taking messages out of the index one at a time took up to minutes.
     let store = Store::open(&path, &file_key(1)).expect("opens");
+    let mut page = ThreadQuery {
+        limit: 200,
+        ..query(View::Inbox)
+    };
+    let mut going = Vec::new();
+    while going.len() < 600 {
+        let found = store.threads(&page, NOW).expect("lists");
+        going.extend(found.items.iter().map(|thread| thread.id));
+        page.cursor = found.next_cursor;
+    }
+    store
+        .apply(&going, &ThreadAction::Delete, NOW)
+        .expect("moves");
+    let time = timed(|| {
+        let action = ThreadAction::DeleteForever;
+        store.apply(&going, &action, NOW).expect("deletes");
+    });
+    within("delete 600 conversations for good", time, 2_500, 30_000);
+
+    // Mail the server no longer has goes after a week.
+    let left: Vec<_> = (3_001..=next).collect();
+    store.retain_uids("a", "INBOX", &left, 1).expect("notes");
+    store.ingest(Vec::new(), NOW).expect("waits");
+    let week = 8 * 24 * 60 * MINUTE;
+    let time = timed(|| drop(store.ingest(Vec::new(), NOW + week).expect("forgets")));
+    within("forget 3,000 messages", time, 2_500, 30_000);
+
     add_account(&store, "b", "b@studio.example", MailProvider::Custom);
     let other = |uid| IncomingMessage {
         account_id: "b".into(),
@@ -169,10 +237,6 @@ fn twenty_thousand_messages_stay_fast() {
     store
         .ingest((1..=1_000).map(other).collect(), NOW)
         .expect("ingests");
-    let started = Instant::now();
-    store.remove_account("a").expect("removes");
-    let time = started.elapsed();
-    println!("remove an account with {next} messages: {time:?}");
-    let limit = Duration::from_secs(if cfg!(debug_assertions) { 30 } else { 5 });
-    assert!(time < limit, "removing an account took {time:?}");
+    let time = timed(|| store.remove_account("a").expect("removes"));
+    within("remove an account", time, 4_000, 30_000);
 }
