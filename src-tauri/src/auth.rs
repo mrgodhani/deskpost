@@ -133,7 +133,18 @@ impl Core {
         // The secret goes first. If that fails the account is still listed, so
         // the user can try again and no secret is left behind unseen.
         let removed = match self.vault.delete(mail_key(id)).await {
-            Ok(()) => self.store.remove_account(id),
+            Ok(()) => {
+                // A large mailbox takes seconds, which must not hold up other work.
+                let (store, id) = (self.store.clone(), id.to_owned());
+                tauri::async_runtime::spawn_blocking(move || store.remove_account(&id))
+                    .await
+                    .unwrap_or_else(|_| {
+                        Err(AppError::retryable(
+                            "interrupted",
+                            "Removing the account was interrupted. Try again.",
+                        ))
+                    })
+            }
             Err(error) => Err(error),
         };
         if let Err(error) = removed {

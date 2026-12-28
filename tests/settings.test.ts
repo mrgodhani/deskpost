@@ -643,6 +643,27 @@ describe('accounts', () => {
     await click('Remove account', document.querySelector('dialog')!)
     expect(await api.accounts()).toHaveLength(1)
   })
+  it('shows that an account is gone as soon as it is, and cannot stop halfway', async () => {
+    const { api } = await start()
+    const mail = useMail()
+    await show('accounts')
+    await click(/sam@okafor\.example/)
+    await click('Remove account')
+    let done = () => {}
+    vi.spyOn(api, 'removeAccount').mockReturnValue(new Promise((ok) => (done = () => ok())))
+    // Whatever is loaded again afterwards is held up, as by a sync.
+    vi.spyOn(api, 'accounts').mockReturnValue(new Promise(() => {}))
+    const dialog = document.querySelector('dialog')!
+    await click('Remove account', dialog)
+    await click('Close', dialog)
+    expect(document.querySelector('dialog')).not.toBeNull()
+    expect(mail.accounts).toHaveLength(2)
+    done()
+    await settle()
+    expect(document.querySelector('dialog')).toBeNull()
+    expect(mail.accounts).toHaveLength(1)
+    expect(text()).toContain('sam@okafor.example removed')
+  })
 })
 
 describe('sorting', () => {

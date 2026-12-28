@@ -64,19 +64,26 @@ async function patch(account: Account, change: AccountPatch) {
 }
 
 async function remove() {
-  if (!removing.value) return
+  const account = removing.value
+  if (!account) return
   busy.value = true
   try {
-    await useBackend().removeAccount(removing.value.id)
-    await mail.loadBasics()
-    await mail.refresh()
-    ui.toast(`${removing.value.email} removed`)
+    await useBackend().removeAccount(account.id)
+    // Shown at once. Loading everything again can wait for a sync.
+    mail.accounts = mail.accounts.filter((a) => a.id !== account.id)
     removing.value = null
+    ui.toast(`${account.email} removed`)
+    await mail.loadBasics()
+    void mail.changed()
   } catch (error) {
     ui.reportError(error)
   } finally {
     busy.value = false
   }
+}
+/** Removing cannot be stopped once it has begun. */
+const keep = () => {
+  if (!busy.value) removing.value = null
 }
 </script>
 
@@ -156,13 +163,13 @@ async function remove() {
       </div>
     </Section>
   </template>
-  <Modal v-if="removing" title="Remove this account?" @close="removing = null">
+  <Modal v-if="removing" title="Remove this account?" @close="keep">
     <p class="px-5 pt-2 text-ink-2">
       Mail from {{ removing.email }} and its saved sign-in will be erased from this computer. Drafts
       and messages waiting to send are erased too. Nothing changes at your provider.
     </p>
     <div class="flex justify-end gap-2 p-5">
-      <Btn @click="removing = null">Keep account</Btn
+      <Btn :disabled="busy" @click="keep">Keep account</Btn
       ><Btn variant="danger" :loading="busy" @click="remove">Remove account</Btn>
     </div>
   </Modal>
