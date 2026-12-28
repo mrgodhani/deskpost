@@ -12,7 +12,7 @@ It is in early development and has not been released.
 - The [Tauri 2 system packages](https://v2.tauri.app/start/prerequisites/) for your platform
 - On Windows, [Strawberry Perl](https://strawberryperl.com/) on your `PATH`, which includes the assembler NASM. On Linux, Perl with its core modules, and `make`. They are needed to build OpenSSL
 
-The app needs macOS 13.3 or later, Windows with the WebView2 runtime, or Linux with WebKitGTK 4.1 and a Secret Service such as GNOME Keyring or KWallet.
+The app needs macOS 13.3 or later, Windows with the WebView2 runtime, or Linux with WebKitGTK 4.1 and a Secret Service such as GNOME Keyring or KWallet. The snap also needs xdg-desktop-portal.
 
 ## Run
 
@@ -56,7 +56,7 @@ Packages are written to `target/release/bundle`: a disk image on macOS and a `.d
 | `crates/mail`          | IMAP, SMTP, message parsing and building                                   |
 | `crates/ai`            | AI provider requests and redaction                                         |
 | `scripts/licences`     | The list of licences of other software in the app                          |
-| `packaging/linux`      | Takes out of the `.deb` what Sortwren does not use                         |
+| `packaging/linux`      | Takes out of the `.deb` what Sortwren does not use, and makes the snap     |
 | `packaging/windows`    | MSIX package for the Microsoft Store                                       |
 | `docs/architecture.md` | How the parts fit together, and the rules that must hold                   |
 | `docs/release.md`      | Signing, Store submission, rollback and smoke test                         |
