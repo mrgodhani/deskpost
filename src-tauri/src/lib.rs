@@ -119,13 +119,8 @@ pub fn run() {
                 api.prevent_exit();
                 quit(app);
             }
-            // Leaves one file. Otherwise the newest mail would be in a log beside
-            // it, which is easily forgotten when the file is copied or renamed.
-            RunEvent::Exit => {
-                if let Some(Err(error)) = core(app).map(|core| core.close()) {
-                    eprintln!("The mail database was not closed: {}", error.message);
-                }
-            }
+            // Quitting, closing the window, a restart and the system all end here.
+            RunEvent::Exit => app.state::<Arc<Updates>>().exit(core(app).as_deref()),
             _ => {}
         }),
         // There is no window to show this in, so it goes to the terminal.
@@ -181,12 +176,6 @@ fn updates(app: &App) -> Result<Arc<Updates>, &'static str> {
     )))
 }
 
-/// Sortwren stays as it is, and the update stays ready.
-fn end_restart(app: &AppHandle) {
-    // Refused where there is never one.
-    let _ = app.state::<Arc<Updates>>().cancel();
-}
-
 /// The window comes first and asks for the mail. Until this is done, and after
 /// it failed, there is no `Core`.
 pub(crate) async fn open_mail(app: &AppHandle) -> Result<(), AppError> {
@@ -206,7 +195,9 @@ pub(crate) async fn start_over(app: &AppHandle) -> Result<(), AppError> {
 /// started.
 fn begin(app: &AppHandle, core: Arc<Core>) -> Result<(), AppError> {
     app.manage(core.clone());
-    core.start()
+    core.start()?;
+    app.state::<Arc<Updates>>().mail_opened(&core);
+    Ok(())
 }
 
 /// The mailbox, once it is open.
@@ -251,7 +242,8 @@ fn window(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         // A window that is loaded again knows nothing of a restart.
         .on_page_load(|window, load| {
             if load.event() == PageLoadEvent::Started {
-                end_restart(window.app_handle());
+                // Refused where there is never one.
+                let _ = window.state::<Arc<Updates>>().cancel();
             }
         })
         .build()?;
@@ -306,23 +298,29 @@ fn focus(app: &AppHandle) {
 
 /// Sends what the user already sent, then closes.
 fn quit(app: &AppHandle) {
+    let updates = app.state::<Arc<Updates>>().inner().clone();
     // Or it would open again.
-    end_restart(app);
+    updates.close();
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         if let Some(core) = core(&app) {
             core.forget_previews();
-            if outbox::has_unsent(&core)
-                && !matches!(
-                    tokio::time::timeout(LAST_SEND, outbox::flush(&core)).await,
-                    Ok(Ok(()))
-                )
-            {
-                eprintln!("A message could not be sent before closing. It is in the outbox.");
-            }
+            send_last(&core, &updates).await;
         }
         app.exit(0);
     });
+}
+
+async fn send_last(core: &Arc<Core>, updates: &Updates) {
+    // A restart has seen to the messages before it installs. It keeps the
+    // outbox locked, so waiting for that would take the whole time.
+    if updates.installs() || !outbox::has_unsent(core) {
+        return;
+    }
+    let sent = tokio::time::timeout(LAST_SEND, outbox::flush(core)).await;
+    if !matches!(sent, Ok(Ok(()))) {
+        eprintln!("A message could not be sent before closing. It is in the outbox.");
+    }
 }
 
 /// The standard Mac menu, with a Quit that waits for the last message. The

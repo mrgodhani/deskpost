@@ -20,7 +20,7 @@ use crate::{LAST_SEND, outbox, sync};
 const TURN: Duration = Duration::from_millis(200);
 /// How long the interface may take to save the draft.
 const ANSWER: Duration = Duration::from_secs(30);
-/// The version that is being installed, for the next start.
+/// The version that is being installed, until it runs. The next start compares.
 pub(crate) const NOTED: &str = "update_noted";
 
 /// How far a restart is.
@@ -32,6 +32,8 @@ pub(super) struct Restart {
     before: Option<UpdateStatus>,
     /// The user ended the last one.
     ended: bool,
+    /// Sortwren is about to end, and must not start again.
+    closing: bool,
 }
 
 /// A message that a restart waits for.
@@ -73,6 +75,9 @@ impl Updates {
     /// the restart since the last one.
     fn called(&self, saved: bool) -> Result<Option<(u32, String)>, AppError> {
         let mut restart = lock(&self.restart);
+        if restart.closing {
+            return Ok(None);
+        }
         let going = restart.before.clone();
         let before = going.clone().unwrap_or_else(|| self.state().status);
         let (UpdateStatus::Ready { version, .. }
@@ -98,6 +103,7 @@ impl Updates {
             call: restart.call.wrapping_add(1),
             before: Some(before),
             ended: false,
+            closing: false,
         };
         Ok(Some((restart.call, version)))
     }
@@ -119,7 +125,18 @@ impl Updates {
 
     /// Ends it for the user. Once the update is being installed, nothing does.
     pub(super) fn end_any(&self) {
+        self.end_now(&mut lock(&self.restart));
+    }
+
+    /// Ends it for good, because Sortwren is about to end. One that installs
+    /// goes on, but starts nothing afterwards.
+    pub(super) fn never_restart(&self) {
         let mut restart = lock(&self.restart);
+        restart.closing = true;
+        self.end_now(&mut restart);
+    }
+
+    fn end_now(&self, restart: &mut Restart) {
         if let Some(before) = restart.before.take() {
             restart.ended = true;
             self.stop_waiting(before);
@@ -127,7 +144,10 @@ impl Updates {
     }
 
     fn stop_waiting(&self, before: UpdateStatus) {
-        if matches!(self.state().status, UpdateStatus::Waiting { .. }) {
+        if matches!(
+            self.state().status,
+            UpdateStatus::Waiting { .. } | UpdateStatus::Installing { .. }
+        ) {
             self.set(before);
         }
     }
@@ -232,7 +252,7 @@ impl Updates {
         version: String,
     ) -> Result<UpdateRestart, AppError> {
         let Some(core) = mailbox() else {
-            if self.commit(call).is_none() {
+            if self.commit(call, &version).is_none() {
                 return Ok(UpdateRestart::Ended);
             }
             self.install_now(version).await?;
@@ -252,7 +272,7 @@ impl Updates {
             return Ok(UpdateRestart::Again);
         }
         let accounts = core.store.accounts()?;
-        let Some(before) = self.commit(call) else {
+        let Some(before) = self.commit(call, &version) else {
             return Ok(UpdateRestart::Ended);
         };
         // It reads the keychain, which may not know the program any more once
@@ -275,13 +295,17 @@ impl Updates {
     }
 
     /// From here on, only a failure ends the restart. Nothing if it is over.
-    fn commit(&self, call: u32) -> Option<UpdateStatus> {
+    fn commit(&self, call: u32, version: &str) -> Option<UpdateStatus> {
         let mut restart = lock(&self.restart);
-        if restart.call == call {
-            restart.before.take()
-        } else {
-            None
+        if restart.call != call {
+            return None;
         }
+        let before = restart.before.take()?;
+        // Quitting looks at this, and lets the install finish.
+        self.set(UpdateStatus::Installing {
+            version: version.to_owned(),
+        });
+        Some(before)
     }
 
     async fn install_now(self: &Arc<Self>, version: String) -> Result<(), AppError> {
@@ -304,7 +328,14 @@ impl Updates {
 
     /// Never comes back, so that what the caller holds stays held.
     async fn start_again(&self) -> Result<UpdateRestart, AppError> {
-        (self.emit)(Event::Restart);
+        {
+            // Locked until it is sent, as it cannot be taken back. If the user
+            // quits meanwhile, Sortwren stays closed.
+            let restart = lock(&self.restart);
+            if !restart.closing {
+                (self.emit)(Event::Restart);
+            }
+        }
         std::future::pending().await
     }
 

@@ -23,9 +23,9 @@ use crate::updates::install::{ARCHIVE, Installer, Plugin};
 use crate::updates::request::{Limits, Release, client, fetch};
 use crate::updates::{Event, Updates};
 
-const SIGNED: &[u8] = include_bytes!("updates/Sortwren_99.0.0_universal.app.tar.gz");
+pub const SIGNED: &[u8] = include_bytes!("updates/Sortwren_99.0.0_universal.app.tar.gz");
 const SIGNATURE: &str = include_str!("updates/Sortwren_99.0.0_universal.app.tar.gz.sig");
-const KEY: &str = include_str!("updates/test-key.pub");
+pub const KEY: &str = include_str!("updates/test-key.pub");
 /// A real key, but another one.
 const OTHER_KEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEM1QzFBMzg5MzFDRUI3RDgKUldUWXQ4NHhpYVBCeGM1c0FVUFVEaW5JK20rUERZNkhCQ08vQm5QR2FzZXJSZnN5SE9TZ3JTUUoK";
 
@@ -62,7 +62,7 @@ impl Installer for StandIn {
 }
 
 /// An app in a folder of its own, which only says "old".
-fn old_app(folder: &Path) -> PathBuf {
+pub fn old_app(folder: &Path) -> PathBuf {
     let program = folder.join("Sortwren.app/Contents/MacOS/sortwren");
     fs::create_dir_all(program.parent().unwrap()).unwrap();
     fs::write(&program, "old").unwrap();
@@ -70,7 +70,7 @@ fn old_app(folder: &Path) -> PathBuf {
 }
 
 /// The real plugin, without a window. The running version is 0.1.0.
-fn plugin(program: PathBuf, key: &str) -> Plugin<MockRuntime> {
+pub fn plugin(program: PathBuf, key: &str) -> Plugin<MockRuntime> {
     let mut context = mock_context(noop_assets());
     context.config_mut().plugins.0.insert(
         "updater".into(),
@@ -87,11 +87,13 @@ pub struct Mac {
     pub told: Arc<Mutex<Vec<UpdateStatus>>>,
     /// How often it was asked to start again.
     pub restarts: Arc<AtomicU32>,
+    /// The version it was updated to, each time the window hears of it.
+    pub updated: Arc<Mutex<Vec<String>>>,
     site: Site,
 }
 
 /// Sortwren 0.1.0 on a Mac, and a site that has a feed and what comes after it.
-async fn mac(installer: impl Installer + 'static, feed: &str, then: Vec<Reply>) -> Mac {
+pub async fn mac(installer: impl Installer + 'static, feed: &str, then: Vec<Reply>) -> Mac {
     let site = Site::new(|releases| {
         let mut replies = vec![found(feed.replace(RELEASES, releases))];
         replies.extend(then);
@@ -102,6 +104,8 @@ async fn mac(installer: impl Installer + 'static, feed: &str, then: Vec<Reply>) 
     let seen = told.clone();
     let restarts = Arc::new(AtomicU32::new(0));
     let counted = restarts.clone();
+    let updated = Arc::new(Mutex::new(Vec::new()));
+    let heard = updated.clone();
     let releases = site.releases.clone();
     let mut updates = Updates::new(
         UpdatePlace::Mac,
@@ -109,7 +113,10 @@ async fn mac(installer: impl Installer + 'static, feed: &str, then: Vec<Reply>) 
         releases,
         installer,
         move |event| match event {
-            Event::State(state) => lock(&seen).push(state.status),
+            Event::State(state) => match state.updated_to {
+                Some(version) => lock(&heard).push(version),
+                None => lock(&seen).push(state.status),
+            },
             Event::Restart => drop(counted.fetch_add(1, Ordering::SeqCst)),
             Event::Asked => {}
         },
@@ -119,13 +126,20 @@ async fn mac(installer: impl Installer + 'static, feed: &str, then: Vec<Reply>) 
         updates: Arc::new(updates),
         told,
         restarts,
+        updated,
         site,
     }
 }
 
 impl Mac {
+    /// As a restart does it.
+    pub fn install(&self) -> bool {
+        self.updates.set(installing());
+        self.updates.install()
+    }
+
     /// Checks, and waits for the end of the download.
-    async fn check(&self) -> UpdateStatus {
+    pub async fn check(&self) -> UpdateStatus {
         self.updates.check().await.unwrap();
         loop {
             match self.updates.state().status {
@@ -160,6 +174,12 @@ pub fn ready() -> UpdateStatus {
     }
 }
 
+pub fn installing() -> UpdateStatus {
+    UpdateStatus::Installing {
+        version: "99.0.0".into(),
+    }
+}
+
 pub fn available(offer: UpdateOffer) -> UpdateStatus {
     UpdateStatus::Available {
         version: "99.0.0".into(),
@@ -175,14 +195,12 @@ async fn the_real_plugin_replaces_the_app() {
     assert_eq!(mac.check().await, ready());
     assert_eq!(fs::read(&program).unwrap(), b"old", "not before it is told");
 
-    let updates = mac.updates.clone();
-    let install = move || updates.install();
-    assert!(tokio::task::spawn_blocking(install).await.unwrap());
+    assert!(mac.install());
     let new = fs::read_to_string(&program).unwrap();
     assert!(new.starts_with("#!"), "{new}");
     assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 1);
     // Done once.
-    assert!(!mac.updates.install());
+    assert!(!mac.install());
 }
 
 #[tokio::test]
@@ -243,7 +261,7 @@ async fn a_download_that_breaks_off_is_no_answer() {
     for reply in [cut_off, page("404 Not Found", "", SIGNED)] {
         let mac = mac(StandIn::default(), RECORDED, vec![reply]).await;
         assert_eq!(mac.check().await, UpdateStatus::NoAnswer);
-        assert!(!mac.updates.install());
+        assert!(!mac.install());
     }
 }
 
@@ -297,7 +315,7 @@ async fn what_is_not_ours_is_dropped() {
         let program = old_app(folder.path());
         let mac = mac(plugin(program.clone(), key), &feed, vec![found(archive)]).await;
         assert_eq!(mac.check().await, UpdateStatus::NotGenuine, "{what}");
-        assert!(!mac.updates.install(), "{what}");
+        assert!(!mac.install(), "{what}");
         assert_eq!(fs::read(&program).unwrap(), b"old", "{what}");
     }
 }
@@ -334,7 +352,7 @@ async fn without_a_signature_only_the_page_is_offered() {
     let mac = mac(StandIn::default(), &feed, vec![found(SIGNED)]).await;
     assert_eq!(mac.check().await, available(UpdateOffer::Unsigned));
     assert_eq!(mac.site.paths().len(), 1);
-    assert!(!mac.updates.install());
+    assert!(!mac.install());
 }
 
 #[tokio::test]
@@ -354,11 +372,11 @@ async fn it_looks_again_right_before_an_install() {
     let mac = mac(installer.clone(), RECORDED, vec![found(SIGNED)]).await;
     assert_eq!(mac.check().await, ready());
     *lock(&installer.obstacle) = Some(UpdateOffer::Rights);
-    assert!(!mac.updates.install());
+    assert!(!mac.install());
     assert_eq!(mac.updates.state().status, available(UpdateOffer::Rights));
     // The download is gone too.
     *lock(&installer.obstacle) = None;
-    assert!(!mac.updates.install());
+    assert!(!mac.install());
     assert!(lock(&installer.installed).is_empty());
 }
 
@@ -374,7 +392,7 @@ async fn an_app_that_was_changed_on_the_disk_is_never_replaced() {
     fs::rename(&app, folder.path().join("before.app")).unwrap();
     old_app(folder.path());
     fs::write(&program, "newer").unwrap();
-    assert!(!mac.updates.install());
+    assert!(!mac.install());
     assert_eq!(fs::read(&program).unwrap(), b"newer");
     assert_eq!(mac.updates.state().status, available(UpdateOffer::Location));
 
@@ -392,19 +410,18 @@ async fn an_install_that_failed_can_be_tried_again() {
     let mac = mac(installer.clone(), RECORDED, vec![found(SIGNED)]).await;
     mac.check().await;
     *lock(&installer.failure) = Some(Error::BinaryNotFoundInArchive);
-    assert!(!mac.updates.install());
+    assert!(!mac.install());
     let failed = UpdateStatus::NotInstalled {
         version: "99.0.0".into(),
         ready: true,
         old_app: None,
     };
     assert_eq!(mac.updates.state().status, failed);
-    assert!(mac.updates.install());
+    // Only by a restart, not by whoever has waited for this one.
+    assert!(!mac.updates.install());
+    assert!(mac.install());
     assert_eq!(*lock(&installer.installed), ["99.0.0"]);
-    let installing = UpdateStatus::Installing {
-        version: "99.0.0".into(),
-    };
-    assert_eq!(mac.updates.state().status, installing);
+    assert_eq!(mac.updates.state().status, installing());
 }
 
 /// A second try would find no app in its place, and forget where the old one is.
@@ -414,7 +431,7 @@ async fn nothing_is_tried_again_once_the_old_app_is_elsewhere() {
     let mac = mac(installer.clone(), RECORDED, vec![found(SIGNED)]).await;
     mac.check().await;
     *lock(&installer.failure) = Some(Error::PreviousAppNotRestored("/old".into()));
-    assert!(!mac.updates.install());
+    assert!(!mac.install());
     let elsewhere = UpdateStatus::NotInstalled {
         version: "99.0.0".into(),
         ready: false,

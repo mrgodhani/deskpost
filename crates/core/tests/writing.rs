@@ -444,4 +444,9 @@ fn settings_and_logs_round_trip() {
     store.kv_set("client", "1").expect("saves");
     store.kv_set("client", "2").expect("saves");
     assert_eq!(store.kv_get("client").expect("reads").as_deref(), Some("2"));
+    store.kv_set("other", "3").expect("saves");
+    store.kv_delete("client").expect("deletes");
+    store.kv_delete("client").expect("finds nothing to do");
+    assert_eq!(store.kv_get("client").expect("reads"), None);
+    assert_eq!(store.kv_get("other").expect("reads").as_deref(), Some("3"));
 }

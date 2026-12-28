@@ -13,6 +13,8 @@ mod sync;
 mod updates;
 #[cfg(target_os = "macos")]
 mod updates_install;
+#[cfg(target_os = "macos")]
+mod updates_quit;
 #[cfg(not(windows))]
 mod updates_request;
 #[cfg(target_os = "macos")]

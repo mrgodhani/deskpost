@@ -4,18 +4,21 @@
 use std::fs;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, mpsc};
+use std::thread;
 use std::time::Duration;
 
 use objc2_foundation::{NSArray, NSFileManager, NSNumber, NSString, NSURL};
+use semver::Version;
 use serde_json::json;
-use sortwren_core::model::{UpdateOffer, UpdateStatus};
+use sortwren_core::model::{UpdateOffer, UpdateState, UpdateStatus};
 use tauri::{AppHandle, Runtime};
 use tauri_plugin_updater::{Error, Result, Update, UpdaterExt};
 
-use super::Updates;
 use super::request::{Answer, Limits, Release, client, fetch};
-use crate::state::lock;
+use super::restart::NOTED;
+use super::{Event, Updates};
+use crate::state::{Core, lock};
 
 pub(crate) const ARCHIVE: Limits = Limits {
     accept: "application/octet-stream",
@@ -24,6 +27,12 @@ pub(crate) const ARCHIVE: Limits = Limits {
     total: Duration::from_secs(30 * 60),
     bytes: 200 * 1024 * 1024,
 };
+
+/// How long quitting waits for an install, which rarely takes a second. Not for
+/// ever: it holds the main thread. If the plugin asked for a password after all,
+/// it would need that thread, and Sortwren would hang. An install that is cut
+/// off leaves the old or the new app, because the two are swapped in one step.
+pub(crate) const LAST_INSTALL: Duration = Duration::from_secs(30);
 
 /// What only the plugin and the system can do. Tests have a stand-in.
 pub(crate) trait Installer: Send + Sync {
@@ -164,10 +173,9 @@ impl Updates {
         }
         let version = release.version.clone();
         *lock(&self.ready) = Some((release, archive));
-        self.set(UpdateStatus::Ready {
-            version,
-            on_quit: true,
-        });
+        let failed = lock(&self.failed);
+        let on_quit = failed.as_ref() != Some(&version);
+        self.set(UpdateStatus::Ready { version, on_quit });
     }
 
     /// Stays in memory: another program could change a file.
@@ -178,10 +186,14 @@ impl Updates {
     }
 
     /// Replaces the app on the disk with the update that is ready, and says
-    /// whether it did. If not, the state says why. Blocks, also while another
-    /// call installs, and does nothing once that one is done.
+    /// whether it did. If not, the state says why. The caller sets `Installing`
+    /// first. Blocks, also while another call installs, and does nothing once
+    /// that one is done, however it went.
     pub(crate) fn install(&self) -> bool {
         let mut ready = lock(&self.ready);
+        if !self.installs() {
+            return false;
+        }
         let Some((release, archive)) = &*ready else {
             return false;
         };
@@ -190,9 +202,6 @@ impl Updates {
             *ready = None;
             return false;
         }
-        self.set(UpdateStatus::Installing {
-            version: version.clone(),
-        });
         if let Err(error) = self.installer.install(release, archive) {
             eprintln!("Could not install the update: {error}");
             let old_app = match error {
@@ -212,5 +221,82 @@ impl Updates {
         }
         *ready = None;
         true
+    }
+
+    /// Whether quitting installs an update, or has to wait for one. Notes the
+    /// version, as nobody is there to read an error.
+    pub(super) fn installs_at_exit(&self, core: Option<&Core>) -> bool {
+        self.never_restart();
+        let (version, running) = match self.state().status {
+            UpdateStatus::Installing { version } => (version, true),
+            UpdateStatus::Ready {
+                version,
+                on_quit: true,
+            } => (version, false),
+            _ => return false,
+        };
+        // Without an open mailbox there is no place for it.
+        if let Some(core) = core
+            && let Err(error) = core.store.kv_set(NOTED, &version)
+        {
+            eprintln!("The update could not be noted: {}", error.message);
+            return running;
+        }
+        if !running {
+            self.set(UpdateStatus::Installing { version });
+        }
+        true
+    }
+
+    /// Installs, or waits for the restart that does. On a thread of its own, so
+    /// that this comes back in any case.
+    pub(crate) fn install_within(self: &Arc<Self>, limit: Duration) {
+        let (done, over) = mpsc::channel();
+        let updates = self.clone();
+        thread::spawn(move || {
+            updates.install();
+            // Too late for whoever has waited.
+            let _ = done.send(());
+        });
+        if over.recv_timeout(limit).is_err() {
+            eprintln!("The update was not installed before Sortwren ended.");
+        }
+    }
+
+    /// Looks whether the version that was noted before an install is the one
+    /// that runs now.
+    pub(super) fn look_back(&self, core: &Core) -> Answer<()> {
+        let Some(version) = core.store.kv_get(NOTED)? else {
+            return Ok(());
+        };
+        let running = self.state().version;
+        if Version::parse(&version)? <= Version::parse(&running)? {
+            // First, so that it is said only once.
+            core.store.kv_delete(NOTED)?;
+            let state = lock(&self.state);
+            (self.emit)(Event::State(UpdateState {
+                updated_to: Some(running),
+                ..state.clone()
+            }));
+            return Ok(());
+        }
+        let mut failed = lock(&self.failed);
+        *failed = Some(version.clone());
+        match self.state().status {
+            UpdateStatus::Unchecked => self.set(UpdateStatus::NotInstalled {
+                version,
+                ready: false,
+                old_app: None,
+            }),
+            // It was downloaded before the mail could be opened.
+            UpdateStatus::Ready { version: ready, .. } if ready == version => {
+                self.set(UpdateStatus::Ready {
+                    version,
+                    on_quit: false,
+                });
+            }
+            _ => {}
+        }
+        Ok(())
     }
 }
