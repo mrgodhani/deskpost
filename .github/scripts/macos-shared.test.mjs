@@ -30,6 +30,10 @@ test('gives back what a program printed and how it ended', async () => {
 
 test('says which program cannot be started', async () => {
   await assert.rejects(run('sortwren-no-such-program', []), /Cannot start sortwren-no-such-program/)
+  // Node refuses this one at once, instead of reporting it later.
+  const listeners = process.listenerCount('SIGTERM')
+  await assert.rejects(run('sh', ['\0'], { minutes: 1 }), /Cannot start sh/)
+  assert.equal(process.listenerCount('SIGTERM'), listeners)
 })
 
 test('prints each problem in one line, and marks it as an error in CI', async (t) => {
@@ -58,7 +62,17 @@ test('stops what it started when it is stopped itself, and still cleans up', asy
   program('bin/slow', 'sleep 20 & echo $! >> "$project/calls.log"\nwait')
   const script = write(
     'script.mjs',
-    `import { main, run } from ${JSON.stringify(new URL('macos-shared.mjs', import.meta.url).href)}
+    `import childProcess from 'node:child_process'
+     import { syncBuiltinESMExports } from 'node:module'
+     // Holds the script right after each start, so that the signal comes at the worst moment.
+     const { spawn } = childProcess
+     childProcess.spawn = (...args) => {
+       const child = spawn(...args)
+       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000)
+       return child
+     }
+     syncBuiltinESMExports()
+     const { main, run } = await import(${JSON.stringify(new URL('macos-shared.mjs', import.meta.url).href)})
      await main(async () => {
        try { await run('${folder}/bin/slow', []) } finally { console.log('cleaned up') }
      })`,
