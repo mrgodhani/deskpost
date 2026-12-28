@@ -28,6 +28,19 @@ This does not protect against someone who can use your computer as you, or again
 
 **If the key is lost, nobody can open the database, and I cannot restore it.** This can happen when a login password is reset or the file is moved to another computer. Once you add your accounts again, mail that is still at your provider is downloaded again, as far back as Settings says. That is 90 days unless you change it. Drafts, messages waiting to be sent, categories you chose, rules, signatures, settings and the AI log are lost. If you start over in Sortwren, the old file stays on your computer until you delete it or erase everything.
 
+### If someone gets into your credential store
+
+Your credential store holds the key to the database, your mail passwords and your AI keys. Someone who gets into it can sign in to your mail and use your AI keys at your cost. If they also have a copy of the database, they can read everything in it. Sortwren cannot notice this.
+
+If you think it has happened:
+
+1. **Cancel the passwords and keys first, from a device you trust.** Delete the app password on your mail provider's site, or change your password if you did not use an app password. Delete the AI keys on the AI provider's site.
+2. **Make the computer safe.** Remove any malicious software and change your login password before you type a new mail password or AI key on it.
+3. **Erase everything on this computer,** in Sortwren's Settings. This deletes the old passwords and keys, and makes a new key for the database. Drafts, messages waiting to be sent, categories you chose, rules, signatures, settings and the AI log are lost.
+4. **Add your accounts again,** with new passwords and new AI keys. Mail that is still at your provider is downloaded again.
+
+This does not take back what someone has already copied. A copy of the old database can still be opened with the old key.
+
 ### Notifications and the clipboard
 
 Notifications are on unless you turn them off in Settings. When one conversation has new mail or comes back from snooze, a notification shows its subject and the name or address of the person who started it. For several, it shows only how many. Your system may display notifications on the lock screen and keep them in its history.
