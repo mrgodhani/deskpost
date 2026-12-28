@@ -161,8 +161,8 @@ async fn only_the_state_answers_where_a_store_or_nobody_updates() {
         let (updates, events) = updates(place);
         let refused = [
             updates.check().await.unwrap_err(),
-            updates.restart(false).await.unwrap_err(),
-            updates.restart(true).await.unwrap_err(),
+            updates.restart(|| None, false).await.unwrap_err(),
+            updates.restart(|| None, true).await.unwrap_err(),
             updates.cancel().unwrap_err(),
             updates.page().unwrap_err(),
         ];
@@ -183,7 +183,7 @@ async fn nothing_restarts_without_an_update() {
     for place in [UpdatePlace::Mac, UpdatePlace::Deb] {
         let (updates, _) = updates(place);
         for saved in [false, true] {
-            let error = updates.restart(saved).await.unwrap_err();
+            let error = updates.restart(|| None, saved).await.unwrap_err();
             assert_eq!(error.code, "update_not_ready");
         }
         updates.cancel().unwrap();

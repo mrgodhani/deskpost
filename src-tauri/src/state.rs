@@ -54,6 +54,9 @@ pub struct Core {
     /// The user knows that messages are waiting for a connection. Set until
     /// one goes out, so that a long time offline is reported once.
     pub(crate) told_waiting: AtomicBool,
+    /// Messages that the user took back. In the outbox they look like those that
+    /// were sent, and a restart has to tell.
+    pub(crate) taken_back: Mutex<HashSet<i64>>,
     /// Sends the outbox. The background work runs while this is set.
     sender: Mutex<Option<JoinHandle<()>>>,
     erasures: AtomicU32,
@@ -76,6 +79,7 @@ impl Core {
             outbox: Notify::new(),
             sending: tokio::sync::Mutex::default(),
             told_waiting: AtomicBool::new(false),
+            taken_back: Mutex::default(),
             sender: Mutex::default(),
             erasures: AtomicU32::new(0),
         })
@@ -109,6 +113,7 @@ impl Core {
         lock(&self.states).clear();
         lock(&self.previews).clear();
         lock(&self.remote_allowed).clear();
+        lock(&self.taken_back).clear();
     }
 
     /// How often everything was erased. Whoever waits for something in between

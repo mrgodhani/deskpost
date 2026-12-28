@@ -15,6 +15,8 @@ mod updates;
 mod updates_install;
 #[cfg(not(windows))]
 mod updates_request;
+#[cfg(target_os = "macos")]
+mod updates_restart;
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};

@@ -127,13 +127,22 @@ fn movable(app: &Path) -> bool {
 impl Updates {
     /// Starts the download, if Sortwren can replace itself.
     pub(super) fn offer(self: &Arc<Self>, release: Release) {
-        let version = release.version.clone();
-        if let Some(offer) = self.installer.obstacle() {
-            return self.set(UpdateStatus::Available { version, offer });
+        if self.offers_only_page(&release.version) {
+            return;
         }
         self.downloading(&release, 0);
         let updates = self.clone();
         tauri::async_runtime::spawn(async move { updates.download(release).await });
+    }
+
+    /// True, and the state says why, if Sortwren cannot replace itself.
+    pub(super) fn offers_only_page(&self, version: &str) -> bool {
+        let Some(offer) = self.installer.obstacle() else {
+            return false;
+        };
+        let version = version.to_owned();
+        self.set(UpdateStatus::Available { version, offer });
+        true
     }
 
     fn downloading(&self, release: &Release, percent: u8) {
@@ -171,16 +180,14 @@ impl Updates {
     /// Replaces the app on the disk with the update that is ready, and says
     /// whether it did. If not, the state says why. Blocks, also while another
     /// call installs, and does nothing once that one is done.
-    #[cfg_attr(not(test), expect(dead_code, reason = "nothing restarts yet"))]
     pub(crate) fn install(&self) -> bool {
         let mut ready = lock(&self.ready);
         let Some((release, archive)) = &*ready else {
             return false;
         };
         let version = release.version.clone();
-        if let Some(offer) = self.installer.obstacle() {
+        if self.offers_only_page(&version) {
             *ready = None;
-            self.set(UpdateStatus::Available { version, offer });
             return false;
         }
         self.set(UpdateStatus::Installing {

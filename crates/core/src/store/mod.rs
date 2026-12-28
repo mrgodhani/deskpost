@@ -111,6 +111,15 @@ impl Store {
         Ok(())
     }
 
+    /// As if the disk were full, for tests.
+    #[cfg(any(test, feature = "testing"))]
+    pub fn refuse_writes(&self) -> Result<()> {
+        self.lock()
+            .connection
+            .execute_batch("PRAGMA query_only = ON")?;
+        Ok(())
+    }
+
     /// Never touches the disk, so it is not encrypted.
     pub fn open_in_memory() -> Result<Self> {
         Ok(Self::with(Self::prepare(in_memory()?)?, None))

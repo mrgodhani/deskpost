@@ -23,7 +23,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use sortwren_core::model::AppError;
-use tauri::webview::NewWindowResponse;
+use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::{App, AppHandle, LogicalSize, Manager, RunEvent, Url, WebviewWindowBuilder};
 use tauri_plugin_notification::NotificationExt;
 
@@ -168,6 +168,8 @@ fn updates(app: &App) -> Result<Arc<Updates>, &'static str> {
     let emit = move |event| match event {
         updates::Event::State(state) => tell(&handle, "update-state", state),
         updates::Event::Asked => tell(&handle, "update-asked", ()),
+        #[cfg(target_os = "macos")]
+        updates::Event::Restart => handle.request_restart(),
     };
     Ok(Arc::new(Updates::new(
         updates::here(),
@@ -177,6 +179,12 @@ fn updates(app: &App) -> Result<Arc<Updates>, &'static str> {
         updates::install::Plugin::new(app.handle().clone(), updates::program()),
         emit,
     )))
+}
+
+/// Sortwren stays as it is, and the update stays ready.
+fn end_restart(app: &AppHandle) {
+    // Refused where there is never one.
+    let _ = app.state::<Arc<Updates>>().cancel();
 }
 
 /// The window comes first and asks for the mail. Until this is done, and after
@@ -240,6 +248,12 @@ fn window(app: &App) -> Result<(), Box<dyn std::error::Error>> {
             clicked(&url);
             NewWindowResponse::Deny
         })
+        // A window that is loaded again knows nothing of a restart.
+        .on_page_load(|window, load| {
+            if load.event() == PageLoadEvent::Started {
+                end_restart(window.app_handle());
+            }
+        })
         .build()?;
     // Building also restores the size of the last run, and macOS lets that be
     // smaller than the minimum. Setting the minimum again corrects the window.
@@ -292,6 +306,8 @@ fn focus(app: &AppHandle) {
 
 /// Sends what the user already sent, then closes.
 fn quit(app: &AppHandle) {
+    // Or it would open again.
+    end_restart(app);
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         if let Some(core) = core(&app) {
