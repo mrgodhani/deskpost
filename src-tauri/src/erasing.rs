@@ -62,22 +62,14 @@ pub async fn finish(store: &Store, vault: &Vault) -> Result<(), AppError> {
         return Ok(());
     }
     // The mail is gone by now, so no failure may sound as if it were not.
-    match follow_up(store, vault, names).await {
-        Ok(None) => Ok(()),
-        Ok(Some(left)) => Err(left.report()),
-        Err(error) => Err(Left::Secret(error).report()),
-    }
+    let left = follow_up(store, vault, names).await;
+    left.unwrap_or_else(Left::secret).report()
 }
 
-/// Goes on after a failure where it can, and returns the last one. An error
-/// means that the rest was not tried.
-async fn follow_up(
-    store: &Store,
-    vault: &Vault,
-    mut names: Vec<String>,
-) -> Result<Option<Left>, AppError> {
-    let mut failed = None;
-    let mut unknown = false;
+/// Goes on after a failure where it can. An error means that the rest was not
+/// tried.
+async fn follow_up(store: &Store, vault: &Vault, mut names: Vec<String>) -> Result<Left, AppError> {
+    let mut left = Left::default();
     // Keys to files that still have to be read.
     let mut needed = Vec::new();
     let mut in_use = None;
@@ -89,7 +81,7 @@ async fn follow_up(
             let open = store.clone();
             let changed = with_new_key(&path, vault, move |_, key| open.change_key(key)).await;
             if let Err(error) = changed {
-                failed = Some(Left::Secret(error));
+                left = Left::secret(error);
                 shrink(store).await;
             }
             in_use = key_of(&path)?;
@@ -97,20 +89,27 @@ async fn follow_up(
         for file in Store::files_set_aside(&path)? {
             // Nothing else knows the names of the passwords that were saved with
             // it, so they are noted before it goes.
-            let (found, damaged) = match secrets_of(&file, vault).await {
+            let (found, all) = match secrets_of(&file, vault).await {
                 Ok(found) => found,
                 Err(error) => {
-                    needed.extend(key_of(&file).unwrap_or_default());
-                    failed = Some(Left::File(error));
+                    match key_of(&file) {
+                        Ok(key) => needed.extend(key),
+                        // Any of them can be the one.
+                        Err(_) => {
+                            needed.extend(names.iter().filter(|n| n.starts_with(DATABASE)).cloned())
+                        }
+                    }
+                    left.failed = Some((FILE, error));
+                    left.unread = true;
                     files_gone = false;
                     continue;
                 }
             };
             store.note_secrets(&found)?;
             names.extend(found);
-            unknown |= damaged;
+            left.unread |= !all;
             if let Err(error) = on_disk(move || Store::remove(&file)).await {
-                failed = Some(Left::File(error));
+                left.failed = Some((FILE, error));
                 files_gone = false;
             }
         }
@@ -123,42 +122,44 @@ async fn follow_up(
             // Its name stays as the reminder that there is a file to delete.
             Ok(()) if name.starts_with(DATABASE) && !files_gone => {}
             Ok(()) => store.secret_done(&name)?,
-            Err(error) => failed = Some(Left::Secret(error)),
+            Err(error) => left.failed = Some((SECRET, error)),
         }
     }
-    // Everything else is tried again. This can only be said once.
-    Ok(if unknown { Some(Left::Unknown) } else { failed })
+    left.in_use = in_use;
+    Ok(left)
 }
 
-/// The names of the secrets that a file that was set aside belongs with, and
-/// whether there may be more, because part of it cannot be read.
+/// The names of the secrets that a file that was set aside belongs with, its
+/// key included, and whether these are all.
 async fn secrets_of(file: &Path, vault: &Vault) -> Result<(Vec<String>, bool), AppError> {
+    let mut names = Vec::new();
     let key = match DatabaseFile::at(file) {
         Ok(DatabaseFile::Encrypted(id)) => {
+            names.push(database_key(id));
             let saved = match vault.get(database_key(id)).await {
                 Err(error) if error.code != "credential_damaged" => return Err(error),
                 saved => saved.ok().flatten(),
             };
             match saved.and_then(|digits| FileKey::saved(id, &digits)) {
-                // Its passwords were lost in the same way.
-                None => return Ok((Vec::new(), false)),
+                // It is lost, or these bytes are damaged and name another one.
+                None => return Ok((names, false)),
                 key => key,
             }
         }
         Ok(DatabaseFile::Unencrypted) => None,
         // Only its log is there.
-        Ok(DatabaseFile::Missing) => return Ok((Vec::new(), false)),
-        Err(error) if error.code == "database_corrupt" => return Ok((Vec::new(), true)),
+        Ok(DatabaseFile::Missing) => return Ok((names, true)),
+        Err(error) if error.code == "database_corrupt" => return Ok((names, false)),
         Err(error) => return Err(error),
     };
     let file = file.to_owned();
     let found = on_disk(move || Store::remains(&file, key.as_ref())).await?;
-    let mut names: Vec<String> = found.accounts.iter().map(|id| mail_key(id)).collect();
+    names.extend(found.accounts.iter().map(|id| mail_key(id)));
     // Not the AI keys: they have the same name in every mailbox, and one that
     // was noted there may have been entered again since.
     let noted = found.secrets.into_iter();
     names.extend(noted.filter(|name| name.starts_with(DATABASE) || name.starts_with(MAIL)));
-    Ok((names, found.damaged))
+    Ok((names, !found.damaged))
 }
 
 /// The erased file stays in use, so what is left in its log has to go.
@@ -172,33 +173,56 @@ async fn shrink(store: &Store) {
     }
 }
 
-/// What could not be deleted, and why.
-enum Left {
-    Secret(AppError),
-    File(AppError),
-    /// Passwords whose names were only in a file that cannot be read.
-    Unknown,
+const SECRET: &str = "a saved password or key could not be removed";
+const FILE: &str = "an older mail file could not be removed";
+
+/// What an erasure left behind.
+#[derive(Default)]
+struct Left {
+    /// What could not be deleted, and why. The next start tries again.
+    failed: Option<(&'static str, AppError)>,
+    /// A file that was set aside did not say which passwords were saved with
+    /// it. The next start may not find out either, and nobody would hear of it.
+    unread: bool,
+    /// The name of the key that has to stay.
+    in_use: Option<String>,
 }
 
 impl Left {
-    fn report(self) -> AppError {
-        let (what, reason) = match self {
-            Left::Secret(error) => ("a saved password or key could not be removed", error),
-            Left::File(error) => ("an older mail file could not be removed", error),
-            Left::Unknown => {
-                return AppError::new(
-                    "erase_incomplete",
-                    "Your mail and settings were erased, but an older mail file was too damaged to show which passwords were saved with it. Some may be left in your system's credential store. To remove them, open it, search for app.sortwren.desktop, and delete the entries that contain \"mail:\".",
+    fn secret(error: AppError) -> Self {
+        Self {
+            failed: Some((SECRET, error)),
+            ..Self::default()
+        }
+    }
+
+    fn report(self) -> Result<(), AppError> {
+        let mut text = "Your mail and settings were erased, but ".to_owned();
+        if let Some((what, reason)) = &self.failed {
+            eprintln!("Erasing is not complete: {}", reason.message);
+            text += what;
+            text += ". Sortwren tries again each time it starts.";
+        }
+        if self.unread {
+            text += match self.failed {
+                Some(_) => " Also, an",
+                None => "an",
+            };
+            text += " older mail file could not be read. Passwords that were saved with it, and its key, may be left in your system's credential store. To check, open it and search for app.sortwren.desktop.";
+            if let Some(key) = &self.in_use {
+                text += &format!(
+                    " You can delete every entry except \"{key}\", which Sortwren still needs."
                 );
             }
-        };
-        eprintln!("Erasing is not complete: {}", reason.message);
-        AppError::new(
-            "erase_incomplete",
-            format!(
-                "Your mail and settings were erased, but {what}. Sortwren tries again each time it starts."
-            ),
-        )
+            // Only a developer has them, and one of them can be for real mail.
+            if cfg!(debug_assertions) {
+                text += " Keep those of other data folders too.";
+            }
+        }
+        if self.failed.is_none() && !self.unread {
+            return Ok(());
+        }
+        Err(AppError::new("erase_incomplete", text))
     }
 }
 
