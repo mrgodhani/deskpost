@@ -659,6 +659,15 @@ describe('writing', () => {
     await click('Undo')
     expect(useCompose().draft!.body).toBe('First')
   })
+  it('does not save by itself any more once its store is gone', async () => {
+    const saveDraft = vi.fn(() => Promise.reject(offline))
+    await start({ saveDraft })
+    await press('c')
+    await fill('Message', 'On my way')
+    useCompose().$dispose()
+    await new Promise((done) => setTimeout(done, 1000))
+    expect(saveDraft).not.toHaveBeenCalled()
+  })
   it('never replaces a message that could not be saved', async () => {
     const { api } = await start({ saveDraft: () => Promise.reject(offline) })
     await press('c')
