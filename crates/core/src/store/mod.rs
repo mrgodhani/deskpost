@@ -9,6 +9,7 @@ mod ingest;
 mod placement;
 mod queue;
 mod reading;
+mod removal;
 mod settings;
 mod threads;
 mod undo;
@@ -39,6 +40,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("005.sql"),
     include_str!("006.sql"),
     include_str!("007.sql"),
+    include_str!("008.sql"),
 ];
 
 /// How long something that cannot be found on the server is kept.
@@ -431,10 +433,10 @@ mod tests {
         let store = prepared(connection).unwrap();
         let open = |name, role| store.open_folder("a", name, role, 7, 90).unwrap();
         let inbox = open("INBOX", FolderRole::Inbox);
-        assert_eq!((inbox.new_after, inbox.days_after), (Some(40), None));
+        assert_eq!((inbox.new_after, inbox.days_before), (Some(40), None));
         assert_eq!(store.followed_from(&inbox).unwrap(), Some(12));
         let sent = open("Sent", FolderRole::Sent);
-        assert_eq!((sent.new_after, sent.days_after), (None, Some(0)));
+        assert_eq!((sent.new_after, sent.days_before), (None, Some(u32::MAX)));
         let left = store
             .read(|c| {
                 collect(c, "SELECT key FROM kv", [], |row| {

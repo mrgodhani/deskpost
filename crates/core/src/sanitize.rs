@@ -227,18 +227,8 @@ pub(crate) fn render(
     Ok(SafeHtml {
         html: document(&body),
         blocked_remote: u32::try_from(blocked).unwrap_or(u32::MAX),
+        remote,
     })
-}
-
-/// The remote images of a message. A position in this list is the index used
-/// in `{asset_base}/remote/{message}/{index}`.
-pub(crate) fn remote_images(html: &str) -> Result<Vec<String>> {
-    let assets = Assets {
-        base: String::new(),
-        message: 0,
-        allow_remote: true,
-    };
-    clean(html, assets).map(|(_, remote)| remote)
 }
 
 pub(crate) fn render_plain(text: &str) -> String {
@@ -707,15 +697,15 @@ mod tests {
         assert!(!blocked.html.contains("a.example"));
         assert!(blocked.html.contains("alt=\"One\""));
 
-        let urls = remote_images(html).expect("lists");
         let shown = render(html, 7, true, "mailview://localhost/").expect("renders");
+        assert_eq!(blocked.remote, shown.remote);
         assert_eq!(shown.blocked_remote, 0);
         assert!(
             !shown.html.contains("a.example"),
             "the page never names the sender's server"
         );
         assert_eq!(
-            urls,
+            shown.remote,
             [
                 "https://a.example/1.png",
                 "https://b.example/2.png",

@@ -256,6 +256,10 @@ pub struct ThreadDetail {
 pub struct SafeHtml {
     pub html: String,
     pub blocked_remote: u32,
+    /// The addresses of the remote images, blocked or not. A position in this
+    /// list is the index used in `{asset_base}/remote/{message}/{index}`.
+    #[serde(skip)]
+    pub remote: Vec<String>,
 }
 
 /// Where the interface finds a message's formatted content.

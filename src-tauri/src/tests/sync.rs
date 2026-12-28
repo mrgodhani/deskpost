@@ -1,12 +1,20 @@
 //! Reading folders and sending changes, against a scripted mail server.
 
+use sortwren_core::Store;
 use sortwren_core::model::*;
 use sortwren_mail::testing::{Script, Step, TestCert, serve, signed_in, step};
 use sortwren_mail::{Endpoint, ImapSession, RemoteFolder};
 
-use super::{App, account, app, open_inbox, receive};
+use std::ops::RangeInclusive;
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+
+use tokio::time::{Instant, sleep, timeout};
+
+use super::{App, account, app, app_with, open_inbox, receive};
 use crate::state::{Event, lock, now};
-use crate::sync::{send_changes, sync_folder};
+use crate::sync::{Signal, connect_and_watch, send_changes, something_to_do, sync_folder};
+use crate::vault::mail_key;
 
 const OK: &str = "{tag} OK done\r\n";
 const NONE: &str = "* SEARCH\r\n{tag} OK done\r\n";
@@ -34,24 +42,46 @@ fn select(validity: u32, uid_next: u32) -> Step {
 
 /// The steps that find and download one message.
 fn download(after: u32, uid: u32) -> Vec<Step> {
-    let message = format!(
-        "Message-ID: <{uid}@them.example>\r\nFrom: them@them.example\r\nSubject: Mail {uid}\r\n\r\nHi\r\n"
-    );
-    vec![
+    let mut steps = vec![search(after, &uid.to_string())];
+    steps.extend(fetch(uid..=uid));
+    steps
+}
+
+fn search(after: u32, found: &str) -> Step {
+    step(
+        &format!("UID SEARCH UNDELETED UNDRAFT UID {}:*", after + 1),
+        format!("* SEARCH {found}\r\n{{tag}} OK done\r\n"),
+    )
+}
+
+/// The steps that download messages which were found before.
+fn fetch(uids: RangeInclusive<u32>) -> [Step; 2] {
+    let (first, last) = (uids.start(), uids.end());
+    let set = if first == last {
+        first.to_string()
+    } else {
+        format!("{first}:{last}")
+    };
+    let mut sizes = String::new();
+    let mut bodies = String::new();
+    for uid in uids {
+        let message = format!(
+            "Message-ID: <{uid}@them.example>\r\nFrom: them@them.example\r\nSubject: Mail {uid}\r\n\r\nHi\r\n"
+        );
+        sizes += &format!("* 1 FETCH (UID {uid} RFC822.SIZE 90)\r\n");
+        bodies += &format!(
+            "* 1 FETCH (UID {uid} FLAGS () BODY[] {{{}}}\r\n{message})\r\n",
+            message.len()
+        );
+    }
+    [
         step(
-            &format!("UID SEARCH UNDELETED UNDRAFT UID {}:*", after + 1),
-            format!("* SEARCH {uid}\r\n{{tag}} OK done\r\n"),
+            &format!("UID FETCH {set} (UID RFC822.SIZE)"),
+            sizes + "{tag} OK done\r\n",
         ),
         step(
-            &format!("UID FETCH {uid} (UID RFC822.SIZE)"),
-            format!("* 1 FETCH (UID {uid} RFC822.SIZE 90)\r\n{{tag}} OK done\r\n"),
-        ),
-        step(
-            &format!("UID FETCH {uid} (UID FLAGS BODY.PEEK[])"),
-            format!(
-                "* 1 FETCH (UID {uid} FLAGS () BODY[] {{{}}}\r\n{message})\r\n{{tag}} OK done\r\n",
-                message.len()
-            ),
+            &format!("UID FETCH {set} (UID FLAGS BODY.PEEK[])"),
+            bodies + "{tag} OK done\r\n",
         ),
     ]
 }
@@ -97,51 +127,76 @@ fn mark_read(app: &App, thread: ThreadId) -> String {
     applied.unwrap().undo_token.unwrap()
 }
 
+fn stored(app: &App) -> Vec<String> {
+    let query = ThreadQuery {
+        view: View::Inbox,
+        account_id: None,
+        category_id: None,
+        search: None,
+        unread_only: false,
+        cursor: None,
+        limit: 200,
+    };
+    let page = app.core.store.threads(&query, now()).unwrap();
+    page.items.into_iter().map(|t| t.subject).collect()
+}
+
 #[tokio::test]
-async fn a_first_reading_that_is_cut_off_goes_on_where_it_stopped() {
+async fn a_first_reading_starts_with_the_newest_and_goes_on_where_it_stopped() {
     let app = app();
-    let mut steps = vec![select(7, 10), select(7, 10)];
-    steps.extend(download(0, 4));
-    steps.push(step("SELECT", "").then_close());
+    let every: Vec<String> = (1..=60).map(|uid| uid.to_string()).collect();
+    let every = every.join(" ");
+    let mut steps = vec![select(7, 70), select(7, 70), search(0, &every)];
+    steps.extend(fetch(11..=60));
+    steps.push(step("UID FETCH 1:10", "").then_close());
     let (mut session, script) = connect(steps).await;
     let error = read_inbox(&app, &mut session).await.unwrap_err();
     assert_eq!(error.code, "connection_lost");
     script.finish().await;
-    assert_eq!(inbox_state(&app).last_uid, 0, "not finished");
+    let subjects = stored(&app);
+    assert_eq!(subjects.len(), 50);
+    assert!(subjects.contains(&"Mail 60".to_owned()));
+    assert!(!subjects.contains(&"Mail 10".to_owned()));
+    // Mail 61 to 69 is older than the days asked for, so it is not news later.
+    assert_eq!(inbox_state(&app).last_uid, 69);
 
-    let mut steps = vec![select(7, 10), select(7, 10)];
-    steps.extend(download(4, 6));
-    steps.extend([
-        select(7, 10),
-        step("UID SEARCH UNDELETED UNDRAFT UID 7:*", NONE),
-        select(7, 10),
-        flags(4, &[4, 6]),
-    ]);
-    // From now on only what is new, whatever its age.
-    steps.extend([select(7, 11), select(7, 11)]);
-    steps.extend(download(9, 10));
-    steps.extend([
-        select(7, 11),
-        step("UID SEARCH UNDELETED UNDRAFT UID 11:*", NONE),
-        select(7, 11),
-        flags(4, &[4, 6, 10]),
-    ]);
+    // 70 has come in the meantime. It is news, and the rest is not.
+    let mut steps = vec![select(7, 71), select(7, 71)];
+    steps.extend(download(69, 70));
+    steps.extend([select(7, 71), search(70, "")]);
+    steps.extend([select(7, 71), search(0, &format!("{every} 70"))]);
+    steps.extend(fetch(1..=10));
+    steps.extend([select(7, 71), search(70, "")]);
+    let still: Vec<u32> = (1..=60).chain([70]).collect();
+    steps.extend([select(7, 71), flags(1, &still)]);
     let (mut session, script) = connect(steps).await;
     read_inbox(&app, &mut session).await.unwrap();
-    assert_eq!(inbox_state(&app).last_uid, 9, "older mail is not new later");
-    assert_eq!(new_mail(&app), 0, "catching up is not news");
-    read_inbox(&app, &mut session).await.unwrap();
-    assert_eq!(inbox_state(&app).last_uid, 10);
-    assert_eq!(new_mail(&app), 1);
     drop(session);
-    let searches: Vec<bool> = script
-        .finish()
-        .await
-        .iter()
-        .filter(|line| line.starts_with("UID SEARCH"))
-        .map(|line| line.contains("SINCE"))
-        .collect();
-    assert_eq!(searches, [true, true, false, false]);
+    script.finish().await;
+    assert_eq!(stored(&app).len(), 61);
+    assert_eq!(new_mail(&app), 1);
+    assert_eq!(inbox_state(&app).last_uid, 70);
+}
+
+#[tokio::test]
+async fn mail_that_comes_during_the_first_reading_is_found_at_its_end() {
+    let app = app();
+    let mut steps = vec![select(7, 10), select(7, 10)];
+    steps.extend(download(0, 6));
+    // From now on only what is new, whatever its age.
+    steps.push(select(7, 11));
+    steps.extend(download(9, 10));
+    steps.extend([select(7, 11), search(10, "")]);
+    steps.extend([select(7, 11), flags(6, &[6, 10])]);
+    let (mut session, script) = connect(steps).await;
+    read_inbox(&app, &mut session).await.unwrap();
+    drop(session);
+    let said = script.finish().await;
+    let searches = said.iter().filter(|line| line.starts_with("UID SEARCH"));
+    let limited: Vec<bool> = searches.map(|line| line.contains("SINCE")).collect();
+    assert_eq!(limited, [true, false, false]);
+    assert_eq!(new_mail(&app), 1, "catching up is not news");
+    assert_eq!(inbox_state(&app).last_uid, 10);
 }
 
 #[tokio::test]
@@ -240,23 +295,12 @@ async fn new_mail_does_not_wait_while_older_mail_is_fetched() {
     set_days(&app, 90);
     let mut steps = vec![select(1, 102)];
     steps.extend(nothing_after(101));
-    steps.extend(nothing_after(0));
     steps.extend([select(1, 102), flags(10, &[100, 101])]);
     let (mut session, script) = connect(steps).await;
     read_inbox(&app, &mut session).await.unwrap();
     drop(session);
     script.finish().await;
-    let query = ThreadQuery {
-        view: View::Inbox,
-        account_id: None,
-        category_id: None,
-        search: None,
-        unread_only: false,
-        cursor: None,
-        limit: 50,
-    };
-    let inbox = app.core.store.threads(&query, now()).unwrap().items;
-    let mut subjects: Vec<_> = inbox.into_iter().map(|thread| thread.subject).collect();
+    let mut subjects = stored(&app);
     subjects.sort();
     assert_eq!(subjects, ["Known", "Mail 101"]);
 }
@@ -359,4 +403,208 @@ async fn a_failed_round_of_ai_sorting_does_not_claim_to_have_ended() {
         notices[0]
     );
     assert!(app.core.store.account("a").unwrap().ai_auto_sort);
+}
+
+/// An app whose account "a" signs in to a server that plays `steps`.
+async fn app_on_a_server(steps: Vec<Step>) -> (App, Script) {
+    let folders = concat!(
+        "* LIST () \"/\" \"INBOX\"\r\n",
+        "* LIST (\\Sent) \"/\" \"Sent\"\r\n",
+        "* LIST (\\Archive) \"/\" \"Archive\"\r\n",
+        "{tag} OK done\r\n",
+    );
+    let mut all = vec![step("STARTTLS", OK).then_tls()];
+    all.extend(signed_in("MOVE UIDPLUS IDLE", vec![step("LIST", folders)]));
+    all.extend(steps);
+    let cert = TestCert::self_signed("localhost");
+    let script = serve(&cert, TlsMode::Loopback, "* OK ready\r\n", all).await;
+    let mut me = account("a");
+    me.imap.port = script.port;
+    let store = Store::open_in_memory().unwrap();
+    store.insert_account(&me).unwrap();
+    let app = app_with(store);
+    let password = Secret("p".into());
+    app.core.vault.set(mail_key("a"), password).await.unwrap();
+    (app, script)
+}
+
+fn select_empty(folder: &str) -> Step {
+    step(
+        &format!("SELECT \"{folder}\""),
+        "* 0 EXISTS\r\n* OK [UIDVALIDITY 1] ok\r\n* OK [UIDNEXT 1] ok\r\n{tag} OK done\r\n",
+    )
+}
+
+/// The steps that look into empty folders, each opened to see and to search.
+fn look_into(folders: &[&str]) -> Vec<Step> {
+    let twice = folders.iter().flat_map(|name| [*name, *name]);
+    twice.map(select_empty).collect()
+}
+
+/// As after an earlier check of every folder.
+fn opened_before(app: &App) {
+    for (name, role) in [
+        ("INBOX", FolderRole::Inbox),
+        ("Sent", FolderRole::Sent),
+        ("Archive", FolderRole::Archive),
+    ] {
+        let store = &app.core.store;
+        let reading = store.open_folder("a", name, role, 1, 30).unwrap();
+        store.finish_days(&reading, 1).unwrap();
+    }
+}
+
+/// Runs one connection until the server closes it.
+async fn watch(app: &App, signal: &Signal, checked_all: &mut Option<Instant>) {
+    let mut failures = 0;
+    let watching = connect_and_watch(&app.core, "a", signal, &mut failures, checked_all);
+    let ended = timeout(Duration::from_secs(5), watching).await;
+    let error = ended.expect("does not wait for its turn").unwrap_err();
+    assert_eq!(error.code, "connection_lost");
+}
+
+#[tokio::test]
+async fn a_new_connection_does_not_check_every_folder_again() {
+    // One more than for a first reading: it also looks for new mail.
+    let mut steps = vec![select_empty("INBOX"); 4];
+    steps.push(step("IDLE", "").then_close());
+    let (app, script) = app_on_a_server(steps).await;
+    opened_before(&app);
+    let earlier = Instant::now();
+    let mut checked_all = Some(earlier);
+    watch(&app, &Signal::default(), &mut checked_all).await;
+    script.finish().await;
+    assert_eq!(checked_all, Some(earlier));
+}
+
+#[tokio::test]
+async fn an_undone_move_is_looked_for_without_checking_every_folder() {
+    let mut steps = vec![select_empty("INBOX"); 4];
+    steps.push(step("SELECT \"Archive\"", "").then_close());
+    let (app, script) = app_on_a_server(steps).await;
+    opened_before(&app);
+    let store = &app.core.store;
+    let thread = receive(&app.core, 4, "Lunch", None);
+    let moved = store.apply(&[thread], &ThreadAction::Archive, now() - 10_000);
+    for change in store.remote_ops("a", now(), 9).unwrap() {
+        store.finish_op(change.id).unwrap();
+    }
+    // Its number in Archive is not known, so the way back has to find it there.
+    let token = moved.unwrap().undo_token.unwrap();
+    store.undo(&token, now()).unwrap();
+    watch(&app, &Signal::default(), &mut Some(Instant::now())).await;
+    script.finish().await;
+}
+
+#[tokio::test]
+async fn a_folder_that_was_never_opened_does_not_wait_for_a_full_check() {
+    let mut steps = look_into(&["INBOX"]);
+    steps.push(step("SELECT \"Sent\"", "").then_close());
+    let (app, script) = app_on_a_server(steps).await;
+    watch(&app, &Signal::default(), &mut Some(Instant::now())).await;
+    script.finish().await;
+}
+
+#[tokio::test]
+async fn a_full_check_that_is_cut_off_is_made_up_for() {
+    let mut steps = look_into(&["INBOX"]);
+    steps.push(step("SELECT \"Sent\"", "").then_close());
+    let (app, script) = app_on_a_server(steps).await;
+    let signal = Signal::default();
+    signal.full.store(true, Ordering::Relaxed);
+    let mut checked_all = Some(Instant::now());
+    watch(&app, &signal, &mut checked_all).await;
+    script.finish().await;
+    assert_eq!(checked_all, None, "the next connection checks every folder");
+}
+
+#[tokio::test]
+async fn sync_now_ends_the_wait_and_keeps_the_connection() {
+    let every = ["INBOX", "Sent", "Archive"];
+    let mut steps = look_into(&every);
+    steps.extend([
+        select_empty("INBOX"),
+        step("IDLE", "+ idling\r\n"),
+        step("~DONE", OK),
+    ]);
+    steps.extend(look_into(&every));
+    steps.push(step("SELECT \"INBOX\"", "").then_close());
+    let (app, script) = app_on_a_server(steps).await;
+    let signal = Signal::default();
+    let ask = async {
+        sleep(Duration::from_millis(500)).await;
+        signal.full.store(true, Ordering::Relaxed);
+        signal.wake.notify_one();
+    };
+    let mut checked_all = None;
+    tokio::join!(watch(&app, &signal, &mut checked_all), ask);
+    script.finish().await;
+    assert!(checked_all.is_some());
+}
+
+#[tokio::test]
+async fn a_change_in_another_account_does_not_wake_this_one() {
+    let app = app();
+    let thread = receive(&app.core, 4, "Lunch", None);
+    let signal = Signal::default();
+    let brief = Duration::from_millis(50);
+    signal.wake.notify_one();
+    let woken = timeout(brief, something_to_do(&app.core, "a", &signal)).await;
+    assert!(woken.is_err(), "nothing waits to be sent");
+    // Not due yet, as it can still be undone.
+    let action = ThreadAction::MarkRead;
+    app.core.store.apply(&[thread], &action, now()).unwrap();
+    signal.wake.notify_one();
+    let woken = timeout(brief, something_to_do(&app.core, "a", &signal)).await;
+    woken.unwrap().unwrap();
+}
+
+#[tokio::test]
+async fn a_full_check_that_was_asked_for_survives_a_failed_change() {
+    let steps = vec![step("SELECT \"INBOX\"", "").then_close()];
+    let (app, script) = app_on_a_server(steps).await;
+    let store = &app.core.store;
+    let thread = receive(&app.core, 4, "Lunch", None);
+    store
+        .apply(&[thread], &ThreadAction::Archive, now() - 10_000)
+        .unwrap();
+    let signal = Signal::default();
+    signal.full.store(true, Ordering::Relaxed);
+    let mut checked_all = Some(Instant::now());
+    watch(&app, &signal, &mut checked_all).await;
+    script.finish().await;
+    assert_eq!(checked_all, None);
+}
+
+#[tokio::test]
+async fn mail_that_comes_before_older_mail_is_listed_is_news() {
+    // With older mail to read, and with none.
+    for older in [Some(51..=100), None] {
+        let app = app();
+        receive(&app.core, 100, "Known", None);
+        let read = open_inbox(&app.core);
+        app.core.store.finish_days(&read, 101).unwrap();
+        set_days(&app, 365);
+        let first = older.as_ref().map_or(100, |uids| *uids.start());
+        let listed: Vec<_> = (first..=101).map(|uid| uid.to_string()).collect();
+        let listed = match older {
+            Some(_) => listed.join(" "),
+            None => "101".to_owned(),
+        };
+        let mut steps = vec![select(1, 101)];
+        steps.extend(nothing_after(100));
+        steps.extend([select(1, 102), search(0, &listed)]);
+        if let Some(uids) = older {
+            steps.extend(fetch(uids));
+        }
+        steps.push(select(1, 102));
+        steps.extend(download(100, 101));
+        steps.extend(nothing_after(101));
+        steps.extend([select(1, 102), flags(first, &[100, 101])]);
+        let (mut session, script) = connect(steps).await;
+        read_inbox(&app, &mut session).await.unwrap();
+        drop(session);
+        script.finish().await;
+        assert_eq!(new_mail(&app), 1);
+    }
 }

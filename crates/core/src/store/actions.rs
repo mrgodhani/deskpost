@@ -9,6 +9,7 @@ use super::accounts::{AccountFacts, facts, folder_for_role};
 use super::categories::{category_exists, learn_sender};
 use super::placement::{Placement, add_placement, placements, remove_placement, update_missing};
 use super::queue::{Target, enqueue};
+use super::removal::delete_messages;
 use super::threads::refresh_thread;
 use super::undo::{
     Aspect, CategoryState, FlagState, OpRef, SnoozeState, ThreadUndo, UndoState, forget_undo,
@@ -526,6 +527,7 @@ fn delete_forever(tx: &Transaction<'_>, threads: &[Thread], now: Millis) -> Resu
             "Mail can only be deleted for good from Trash or Junk. Nothing was deleted. Move it to Trash first.",
         ));
     }
+    let mut gone = Vec::new();
     for thread in threads {
         for mail in load_mail(tx, thread)? {
             let discarded: Vec<&Placement> = mail
@@ -544,7 +546,7 @@ fn delete_forever(tx: &Transaction<'_>, threads: &[Thread], now: Millis) -> Resu
                 remove_placement(tx, mail.id, place.folder_id, place.uid)?;
             }
             if discarded.len() == mail.places.len() {
-                run(tx, "DELETE FROM messages WHERE id = ?1", [mail.id])?;
+                gone.push(mail.id);
             }
         }
         run(
@@ -552,6 +554,9 @@ fn delete_forever(tx: &Transaction<'_>, threads: &[Thread], now: Millis) -> Resu
             "DELETE FROM undo_threads WHERE thread_id = ?1",
             [thread.id],
         )?;
+    }
+    delete_messages(tx, &gone)?;
+    for thread in threads {
         refresh_thread(tx, thread.id)?;
     }
     Ok(Applied {

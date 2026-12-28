@@ -46,8 +46,9 @@ pub struct Core {
     pub(crate) workers: Mutex<HashMap<AccountId, Worker>>,
     /// Requests waiting for the user's answer, by token.
     pub(crate) previews: Mutex<HashMap<String, Request>>,
-    /// Messages whose remote images the user chose to load since start-up.
-    pub(crate) remote_allowed: Mutex<HashSet<MessageId>>,
+    /// Messages whose remote images the user chose to load since start-up, and
+    /// the addresses of those images.
+    pub(crate) remote_allowed: Mutex<HashMap<MessageId, Vec<String>>>,
     pub(crate) outbox: Notify,
     /// Held while messages go out, so quitting can wait for them.
     pub(crate) sending: tokio::sync::Mutex<()>,
