@@ -10,6 +10,7 @@ use super::placement::{add_placement, placements, update_missing};
 use super::queue::{has_queued_change, is_leaving, resolve_waiting};
 use super::removal::delete_messages;
 use super::threads::refresh_thread;
+use super::wipe::clear_unused;
 use super::{INBOX, JUNK, SENT, Store, WEEK, collect, exists, first, run};
 use crate::error::Result;
 use crate::model::{FlagState, IncomingMessage, Millis, ThreadId};
@@ -264,6 +265,7 @@ fn forget_missing(tx: &Transaction<'_>, now: Millis) -> Result<()> {
         for thread in threads {
             refresh_thread(tx, thread)?;
         }
+        clear_unused(tx, None)?;
     }
     Ok(())
 }

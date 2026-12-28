@@ -13,6 +13,7 @@ mod removal;
 mod settings;
 mod threads;
 mod undo;
+mod wipe;
 mod writing;
 
 use std::sync::{Arc, Mutex, MutexGuard, Once, PoisonError};
