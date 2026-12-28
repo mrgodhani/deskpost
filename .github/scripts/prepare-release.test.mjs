@@ -202,7 +202,7 @@ test('changes the versions and the notes, and nothing else', (t) => {
     'git push -u origin release/v0.2.0',
     'merge',
     'git switch main && git pull --ff-only',
-    'node .github/scripts/check-release.mjs v0.2.0',
+    'APPLE_TEAM_ID=$(gh variable get APPLE_TEAM_ID) node .github/scripts/check-release.mjs v0.2.0',
     'git tag v0.2.0',
     'git push origin v0.2.0',
   ].map((step) => next.indexOf(step))
@@ -226,8 +226,9 @@ test('a pre-release is tagged on its own branch', (t) => {
   assert.equal(status, 0)
   assert.match(repo.read('package.json'), /"0\.1\.0-rc\.1"/)
   assert.equal(repo.read('Cargo.lock'), lock('0.1.0-rc.1'))
+  assert.match(stdout, /^ {2}node \.github\/scripts\/check-release\.mjs v0\.1\.0-rc\.1$/m)
   assert.match(stdout, /git tag v0\.1\.0-rc\.1/)
-  assert.doesNotMatch(stdout, /git switch|merge the/)
+  assert.doesNotMatch(stdout, /git switch|merge the|APPLE_TEAM_ID/)
 })
 
 test('goes on with a lower version than the commits suggest, but says so', (t) => {
