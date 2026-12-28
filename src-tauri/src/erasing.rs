@@ -114,20 +114,23 @@ async fn follow_up(store: &Store, vault: &Vault, mut names: Vec<String>) -> Resu
             }
         }
     }
+    // What was set aside may hold a key to an older copy of the mail. This comes
+    // before the names go, because without one the next start would not try again.
+    let mut nothing_aside = files_gone;
+    if files_gone && let Err(error) = vault.remove_lost().await {
+        left.failed = Some((SECRET, error));
+        nothing_aside = false;
+    }
     for name in names {
         if in_use.as_ref() == Some(&name) || needed.contains(&name) {
             continue;
         }
         match vault.delete(name.clone()).await {
             // Its name stays as the reminder that there is a file to delete.
-            Ok(()) if name.starts_with(DATABASE) && !files_gone => {}
+            Ok(()) if name.starts_with(DATABASE) && !nothing_aside => {}
             Ok(()) => store.secret_done(&name)?,
             Err(error) => left.failed = Some((SECRET, error)),
         }
-    }
-    // What was set aside may hold a key to an older copy of the mail.
-    if files_gone && let Err(error) = vault.remove_lost().await {
-        left.failed = Some((SECRET, error));
     }
     left.in_use = in_use;
     Ok(left)

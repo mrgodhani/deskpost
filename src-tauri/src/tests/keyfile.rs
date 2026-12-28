@@ -164,9 +164,33 @@ async fn starting_over_keeps_the_old_secrets_until_everything_is_erased() {
     assert!(core.store.accounts().unwrap().is_empty());
     assert_eq!(names(folder.path()).iter().filter(is_old).count(), 1);
 
+    std::fs::write(folder.path().join(".tmpkeyring0011"), b"cut off").unwrap();
     // It says that the older file could not be read. Its key is gone all the same.
     let _ = core.erase_all().await;
     assert_eq!(names(folder.path()).iter().filter(is_old).count(), 0);
+    assert!(!folder.path().join(".tmpkeyring0011").exists());
+}
+
+#[tokio::test]
+async fn an_old_password_file_that_stays_is_removed_at_the_next_start() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("mail.db");
+    let answer = Arc::new(AtomicU8::new(1));
+    let mailbox = || Mailbox::new(path.clone(), Vault::new(file(folder.path(), &answer)));
+    let first = mailbox();
+    let core = first.open(|_| {}).await.unwrap();
+    // A folder cannot be deleted as a file.
+    let old = folder.path().join("passwords.keyring.1");
+    std::fs::create_dir(&old).unwrap();
+    let error = core.erase_all().await.unwrap_err();
+    assert_eq!(error.code, "erase_incomplete");
+    drop((core, first));
+
+    std::fs::remove_dir(&old).unwrap();
+    std::fs::write(&old, b"old").unwrap();
+    let core = mailbox().open(|_| {}).await.unwrap();
+    assert!(!old.exists());
+    assert!(core.store.secrets_to_delete().unwrap().is_empty());
 }
 
 #[tokio::test]
