@@ -3,7 +3,7 @@
 import { setTimeout as wait } from 'node:timers/promises'
 import { clean, isStable, parse } from './version.mjs'
 
-const REPOSITORY = 'https://github.com/mrgodhani/sortwren'
+export const REPOSITORY = 'https://github.com/mrgodhani/sortwren'
 
 /** Asks as anybody can. A download is stopped as soon as it begins. */
 async function ask(url, read = (response) => response.body?.cancel()) {
