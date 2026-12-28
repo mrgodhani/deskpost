@@ -1,0 +1,133 @@
+# Temporary: tries jobs of the release workflow that have never run. Removed before merging.
+name: Release trial
+
+on: pull_request
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-trial-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_VERSION: 1.100.1
+  VITE_SUPPORT_EMAIL: ${{ vars.SUPPORT_EMAIL }}
+
+jobs:
+  windows:
+    name: Windows MSIX for the Store
+    # No environment: this job builds other people's code and needs no secret.
+    runs-on: windows-2025
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: See whether the Store can take this version
+        id: msix
+        env:
+          MSIX_IDENTITY_NAME: ${{ vars.MSIX_IDENTITY_NAME }}
+          MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
+          MSIX_PUBLISHER_DISPLAY_NAME: ${{ vars.MSIX_PUBLISHER_DISPLAY_NAME }}
+        run: |
+          if [ -z "$MSIX_IDENTITY_NAME$MSIX_PUBLISHER$MSIX_PUBLISHER_DISPLAY_NAME" ]; then
+            echo '::notice title=No Windows package::The Partner Center identity variables are not set. See docs/release.md.'
+          elif [[ "$GITHUB_REF_NAME" == v0.* || "$GITHUB_REF_NAME" == *-* ]]; then
+            echo '::notice title=No Windows package::The Store needs a version of 1.0.0 or later without a prerelease suffix.'
+          else
+            echo 'wanted=true' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/frontend
+        with:
+          cache: ''
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+      - name: Pick the Perl that OpenSSL's build needs
+        # Git Bash has its own, which lacks modules. This one also brings NASM.
+        run: echo 'OPENSSL_SRC_PERL=C:\Strawberry\perl\bin\perl.exe' >> "$GITHUB_ENV"
+      - name: Build the app
+        # Also without a package, so that a release never comes from code that Windows cannot build.
+        run: pnpm tauri build --no-bundle
+      - name: Pack the MSIX
+        if: steps.msix.outputs.wanted == 'true'
+        env:
+          MSIX_IDENTITY_NAME: ${{ vars.MSIX_IDENTITY_NAME }}
+          MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
+          MSIX_PUBLISHER_DISPLAY_NAME: ${{ vars.MSIX_PUBLISHER_DISPLAY_NAME }}
+        run: pwsh -NoProfile -File packaging/windows/pack-msix.ps1
+      # Not named release-*, so it stays out of the draft: Windows installs it
+      # only after the Store has signed it.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.msix.outputs.wanted == 'true'
+        with:
+          name: store-msix
+          path: target/release/bundle/msix/*.msix
+          if-no-files-found: error
+          retention-days: 1
+
+  linux:
+    name: Linux deb
+    # The oldest runner with WebKitGTK 4.1, so the package runs on older systems.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Linux libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev
+      - uses: ./.github/actions/frontend
+        with:
+          cache: ''
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+      - run: pnpm tauri build --bundles deb
+      - run: packaging/linux/clean-deb.sh target/release/bundle/deb/*.deb
+      - name: Collect the packages
+        run: |
+          mkdir -p out
+          mv target/release/bundle/deb/*.deb out/
+          # One list for all systems, to read before installing.
+          cp licences/Sortwren-licences.txt out/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-linux
+          path: out/*
+          if-no-files-found: error
+          retention-days: 1
+
+  snap:
+    name: Snap for the Snap Store
+    needs: linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-linux
+          path: deb
+      - name: Install what a desktop has
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb imagemagick gnome-keyring dbus-user-session xdg-desktop-portal xdg-desktop-portal-gtk
+      - run: mkdir snap && packaging/linux/pack-snap.sh deb/*.deb snap
+      - run: packaging/linux/try-snap.sh snap/*.snap
+      # Not among the downloads: a snap from a file gets no updates.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: store-snap
+          path: snap/*.snap
+          if-no-files-found: error
+          retention-days: 1
