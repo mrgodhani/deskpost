@@ -4,6 +4,7 @@ use tauri::http::{Request, StatusCode};
 
 use super::{app, draft, receive};
 use crate::auth::preset_for_address;
+use crate::state::lock;
 use crate::state::now;
 use crate::vault::mail_key;
 use crate::{mailview, outbox};
@@ -198,6 +199,10 @@ async fn the_mail_frame_serves_clean_pages_and_holds_back_images() {
     app.core.message_frame(id, true).unwrap();
     let agreed = get(format!("message/{id}/all")).await.into_body();
     assert!(String::from_utf8(agreed).unwrap().contains("/remote/"));
+    let kept = || lock(&app.core.remote_allowed).get(&id).cloned();
+    assert_eq!(kept().unwrap(), ["https://track.example/p.png"]);
+    app.core.message_frame(id, false).unwrap();
+    assert_eq!(kept(), None);
 }
 
 #[test]

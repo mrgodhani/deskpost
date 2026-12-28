@@ -391,7 +391,7 @@ fn deleted_words_do_not_stay_in_the_file() {
 /// Removing an account goes one of two ways, depending on how much mail stays.
 #[test]
 fn a_removed_account_leaves_no_words_and_the_rest_can_be_searched() {
-    for (going, staying) in [(3, 2), (1, 60)] {
+    for (going, staying) in [(3, 2), (1, 250)] {
         let folder = tempfile::tempdir().expect("temp folder");
         let path = folder.path().join("mail.db");
         let store = Store::create(&path, &file_key(1)).expect("creates");
@@ -429,6 +429,84 @@ fn a_removed_account_leaves_no_words_and_the_rest_can_be_searched() {
         let pages = decrypted(&path, 1);
         assert!(!contains(&pages, b"xylophonist") && !contains(&pages, b"zanzibar"));
     }
+}
+
+/// Deleting goes one of two ways, depending on how much of the mail goes.
+#[test]
+fn mail_deleted_for_good_leaves_no_words() {
+    for (going, staying) in [(30, 20), (1, 450)] {
+        let folder = tempfile::tempdir().expect("temp folder");
+        let path = folder.path().join("mail.db");
+        let store = Store::create(&path, &file_key(1)).expect("creates");
+        add_account(&store, "a", ME, MailProvider::Custom);
+        // Every message has a word of its own, in letters only.
+        let own = |uid: u32| {
+            let letter = |n: u32| char::from(b'a' + u8::try_from(n % 26).expect("a letter"));
+            let tail = [letter(uid), letter(uid / 26), letter(uid * 7)];
+            format!("xylophonist{}", tail.iter().collect::<String>())
+        };
+        let trash = |uid| IncomingMessage {
+            text: format!("The word is {}.", own(uid)),
+            folder: "Trash".into(),
+            ..mail(uid, "anna@client.example", "Hello")
+        };
+        let stay = |uid| IncomingMessage {
+            text: "The word is zanzibar.".into(),
+            ..mail(uid, "anna@client.example", "Hello")
+        };
+        ingest(&store, (1..=going).map(trash).collect());
+        ingest(&store, (1001..=1000 + staying).map(stay).collect());
+        let forever = |threads: &[ThreadId]| {
+            store
+                .apply(threads, &ThreadAction::DeleteForever, NOW)
+                .expect("deletes")
+        };
+        let threads = list(&store, View::Trash);
+        assert_eq!(threads.len(), going as usize);
+        forever(&threads);
+        assert!(list(&store, View::Trash).is_empty());
+        assert!(search(&store, "xylophonist").is_empty());
+        assert_eq!(search(&store, "zanzibar").len(), (staying as usize).min(50));
+
+        // The index still forgets words when one message goes on its own.
+        ingest(&store, vec![trash(900)]);
+        forever(&list(&store, View::Trash));
+        assert!(search(&store, "xylophonist").is_empty());
+
+        store.close().expect("closes");
+        let pages = decrypted(&path, 1);
+        assert!(!contains(&pages, b"xylophonist"));
+        // The index leaves out what a word shares with the one before it.
+        for uid in 1..=going {
+            let word = own(uid);
+            assert!(!contains(&pages, &word.as_bytes()[4..]), "{word}");
+        }
+        assert!(contains(&pages, b"zanzibar"));
+    }
+}
+
+/// The words of mail that expires go the same way.
+#[test]
+fn expired_mail_leaves_no_words() {
+    let folder = tempfile::tempdir().expect("temp folder");
+    let path = folder.path().join("mail.db");
+    let store = Store::create(&path, &file_key(1)).expect("creates");
+    add_account(&store, "a", ME, MailProvider::Custom);
+    let word = |uid, word: &str| IncomingMessage {
+        text: format!("The word is {word}."),
+        ..mail(uid, "anna@client.example", "Hello")
+    };
+    ingest(&store, (1..=30).map(|n| word(n, "xylophonist")).collect());
+    ingest(&store, vec![word(31, "zanzibar")]);
+    store.retain_uids("a", "INBOX", &[31], 1).expect("follows");
+    let days = |n: i64| NOW + n * 24 * 60 * MINUTE;
+    store.ingest(Vec::new(), days(0)).expect("notes the time");
+    store.ingest(Vec::new(), days(6)).expect("waits");
+    store.ingest(Vec::new(), days(8)).expect("deletes");
+    assert_eq!(search(&store, "zanzibar").len(), 1);
+    store.close().expect("closes");
+    let pages = decrypted(&path, 1);
+    assert!(!contains(&pages, b"xylophonist") && contains(&pages, b"zanzibar"));
 }
 
 fn auto_sort(on: bool, provider: Option<AiProvider>) -> AccountPatch {
@@ -622,4 +700,21 @@ fn keeps_where_answers_should_go() {
         detail.messages[0].reply_to,
         [address("list@studio.example")]
     );
+}
+
+#[test]
+fn copies_with_different_flags_do_not_change_back_and_forth() {
+    let store = store();
+    let one = mail(5, "anna@client.example", "Hello");
+    let two = in_folder(one.clone(), "INBOX", 6);
+    let id = ingest(&store, vec![one, two])[0];
+    let flags = [(5, true), (6, false)].map(|(uid, seen)| FlagState {
+        uid,
+        seen,
+        flagged: false,
+    });
+    for _ in 0..4 {
+        store.apply_flags("a", "INBOX", &flags).expect("applies");
+        assert!(summary(&store, id).unread, "the last copy counts");
+    }
 }

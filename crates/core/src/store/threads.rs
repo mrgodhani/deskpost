@@ -181,8 +181,12 @@ fn build_query(
         View::Junk => filters.push("t.in_junk = 1".into()),
     }
     if let Some(account) = &query.account_id {
+        // Only the plain inbox has an index that starts with the account. The
+        // plus keeps the others on the index of their view.
+        let plain_inbox = matches!(query.view, View::Inbox) && !search.is_filtering();
         filters.push(format!(
-            "t.account_id = {}",
+            "{}t.account_id = {}",
+            if plain_inbox { "" } else { "+" },
             place(Value::Text(account.clone()))
         ));
     }
@@ -203,8 +207,11 @@ fn build_query(
     }
     if let Some(fts) = search.fts {
         let fts = place(Value::Text(fts));
+        // The plus makes SQLite walk the view by date and stop at a full page.
+        // Without it, every match is read and sorted first, which for a common
+        // word is most of the mailbox.
         filters.push(format!(
-            "t.id IN (SELECT m.thread_id FROM message_fts f JOIN messages m ON m.id = f.rowid
+            "+t.id IN (SELECT m.thread_id FROM message_fts f JOIN messages m ON m.id = f.rowid
              WHERE message_fts MATCH {fts} AND m.missing_since IS NULL)"
         ));
     }
@@ -457,9 +464,15 @@ mod tests {
     fn search_reads_the_word_index_and_never_scans_messages() {
         let mut search = query(View::Inbox);
         search.search = Some("quarterly report".into());
-        let plan = plan(&search);
-        assert!(plan.contains("VIRTUAL TABLE INDEX"), "{plan}");
-        assert!(!plan.contains("SCAN m"), "{plan}");
+        for account in [None, Some("a".to_owned())] {
+            search.account_id = account;
+            let plan = plan(&search);
+            assert!(plan.contains("VIRTUAL TABLE INDEX"), "{plan}");
+            assert!(!plan.contains("SCAN m"), "{plan}");
+            // By date from the start, so a common word needs no sort.
+            assert!(plan.contains("threads_live"), "{plan}");
+            assert!(!plan.contains("ORDER BY"), "{plan}");
+        }
     }
 
     #[test]

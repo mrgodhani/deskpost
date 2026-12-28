@@ -91,6 +91,7 @@ fn plain(text: &str) -> SafeHtml {
     SafeHtml {
         html: sanitize::render_plain(text),
         blocked_remote: 0,
+        remote: Vec::new(),
     }
 }
 
@@ -138,21 +139,6 @@ impl Store {
                 |row| Ok((row.get(0)?, row.get(1)?)),
             )
         })
-    }
-
-    pub fn remote_image_url(&self, id: MessageId, index: usize) -> Result<Option<String>> {
-        let html = self.read(|c| {
-            first(
-                c,
-                "SELECT html FROM bodies WHERE message_id = ?1",
-                [id],
-                |row| Ok(row.get::<_, Option<String>>(0)?),
-            )
-        })?;
-        match html.flatten() {
-            Some(html) => Ok(sanitize::remote_images(&html)?.into_iter().nth(index)),
-            None => Ok(None),
-        }
     }
 
     pub fn attachment(&self, id: i64) -> Result<(Attachment, Vec<u8>)> {

@@ -520,7 +520,7 @@ async fn damage_has_a_way_out_in_an_app_that_is_running() {
     let mailbox = Mailbox::new(path.clone(), vault);
     let core = mailbox.open(|_| {}).await.unwrap();
     core.start().unwrap();
-    lock(&core.remote_allowed).insert(1);
+    lock(&core.remote_allowed).insert(1, Vec::new());
     read_message(&core);
     let error = mailbox.open(|_| {}).await.err().unwrap();
     assert_eq!(error.code, "database_corrupt");

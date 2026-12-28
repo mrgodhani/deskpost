@@ -6,6 +6,7 @@ use rusqlite::{Connection, Row, Transaction, params};
 
 use super::ingest::thread_of;
 use super::placement::update_missing;
+use super::removal::delete_messages;
 use super::threads::refresh_thread;
 use super::{
     SYNCED, Store, WEEK, collect, enum_from, enum_text, exists, first, role_bit, role_from_bit, run,
@@ -71,36 +72,6 @@ pub(super) fn facts(connection: &Connection, id: &str) -> Result<AccountFacts> {
         },
     )?
     .ok_or_else(|| not_found("account"))
-}
-
-/// Taking a message out of the search index, so that none of its words stay in
-/// the file, takes about as long as adding this many.
-const ADDED_PER_REMOVED: i64 = 50;
-
-/// Whether removing an account is quicker by indexing all other mail again.
-fn quicker_to_rebuild_index(tx: &Transaction<'_>, account_id: &str) -> Result<bool> {
-    let count =
-        |sql: &str| -> Result<i64> { Ok(tx.query_row(sql, [account_id], |row| row.get(0))?) };
-    let going = count("SELECT COUNT(*) FROM messages WHERE account_id = ?1")?;
-    let staying = count("SELECT COUNT(*) FROM messages WHERE account_id <> ?1")?;
-    Ok(staying < going * ADDED_PER_REMOVED)
-}
-
-/// Empties the search index and fills it from the mail that is stored.
-fn rebuild_index(tx: &Transaction<'_>) -> Result<()> {
-    run(
-        tx,
-        "INSERT INTO message_fts (message_fts) VALUES ('delete-all')",
-        [],
-    )?;
-    run(
-        tx,
-        "INSERT INTO message_fts (rowid, subject, sender, recipients, body)
-         SELECT m.id, m.subject, b.sender, b.recipients, b.text
-         FROM messages m JOIN bodies b ON b.message_id = m.id",
-        [],
-    )
-    .map(drop)
 }
 
 impl Store {
@@ -188,21 +159,15 @@ impl Store {
     /// Nothing changes on the server.
     pub fn remove_account(&self, id: &str) -> Result<()> {
         self.write(|tx| {
-            let rebuild = quicker_to_rebuild_index(tx, id)?;
-            if rebuild {
-                // Without its body, a message is not taken out of the index one
-                // word at a time.
-                run(
-                    tx,
-                    "DELETE FROM bodies WHERE message_id IN (SELECT id FROM messages WHERE account_id = ?1)",
-                    [id],
-                )?;
-            }
+            let messages: Vec<i64> = collect(
+                tx,
+                "SELECT id FROM messages WHERE account_id = ?1",
+                [id],
+                |row| Ok(row.get(0)?),
+            )?;
+            delete_messages(tx, &messages)?;
             if run(tx, "DELETE FROM accounts WHERE id = ?1", [id])? == 0 {
                 return Err(not_found("account"));
-            }
-            if rebuild {
-                rebuild_index(tx)?;
             }
             // Written before the log kept accounts apart. It may be this one's.
             run(tx, "DELETE FROM ai_log WHERE account_id IS NULL", []).map(drop)

@@ -56,7 +56,7 @@ fn read_rule(row: &Row<'_>) -> Result<Rule> {
     })
 }
 
-fn all_rules(connection: &Connection) -> Result<Vec<Rule>> {
+pub(super) fn all_rules(connection: &Connection) -> Result<Vec<Rule>> {
     collect(
         connection,
         &format!("SELECT {RULE} FROM rules ORDER BY position, id"),
@@ -178,19 +178,22 @@ pub(super) fn revert_rule(tx: &Transaction<'_>, change: &RuleChange) -> Result<(
             params![id, after.category_id],
             |row| Ok(row.get(0)?),
         )?;
+        let rules = all_rules(tx)?;
         for thread in sorted {
-            sort_thread(tx, thread, Unmatched::Clear)?;
+            sort_thread(tx, thread, Unmatched::Clear, &rules)?;
         }
     }
     Ok(())
 }
 
 /// Sorts an inbox thread by its newest received message. The user's own choice
-/// is never touched, and an AI suggestion gives way only to a match.
+/// is never touched, and an AI suggestion gives way only to a match. `rules` is
+/// `all_rules`, read once for all the threads that are sorted together.
 pub(super) fn sort_thread(
     tx: &Transaction<'_>,
     thread: ThreadId,
     unmatched: Unmatched,
+    rules: &[Rule],
 ) -> Result<bool> {
     let current = first(
         tx,
@@ -213,7 +216,7 @@ pub(super) fn sort_thread(
         return Ok(false);
     }
     let next = match signals_for(tx, thread)? {
-        Some(signals) => decide(tx, &signals)?,
+        Some(signals) => decide(tx, &signals, rules)?,
         None => None,
     };
     let next = match next {
@@ -241,13 +244,18 @@ pub(super) fn sort_thread(
 
 type Decision = (String, &'static str, String, Option<i64>);
 
-fn decide(connection: &Connection, signals: &Signals) -> Result<Option<Decision>> {
-    if let Some(rule) = all_rules(connection)?
-        .into_iter()
+fn decide(connection: &Connection, signals: &Signals, rules: &[Rule]) -> Result<Option<Decision>> {
+    if let Some(rule) = rules
+        .iter()
         .find(|rule| sorter::rule_matches(rule, signals))
     {
-        let reason = sorter::rule_reason(&rule);
-        return Ok(Some((rule.category_id, "rule", reason, Some(rule.id))));
+        let reason = sorter::rule_reason(rule);
+        return Ok(Some((
+            rule.category_id.clone(),
+            "rule",
+            reason,
+            Some(rule.id),
+        )));
     }
     for (category, reason) in sorter::builtin(signals) {
         if category_exists(connection, category)? {
@@ -419,9 +427,10 @@ impl Store {
                 [],
                 |row| Ok(row.get(0)?),
             )?;
+            let rules = all_rules(tx)?;
             let mut changed = 0;
             for thread in threads {
-                changed += u32::from(sort_thread(tx, thread, Unmatched::Clear)?);
+                changed += u32::from(sort_thread(tx, thread, Unmatched::Clear, &rules)?);
             }
             Ok(changed)
         })

@@ -274,15 +274,8 @@ fn html_attachments_and_images_are_served_safely() {
             .contains(&format!("mailview://localhost/remote/{}/1", shown.id))
     );
 
-    assert_eq!(
-        store
-            .remote_image_url(shown.id, 1)
-            .expect("reads")
-            .as_deref(),
-        Some("https://t.example/b.png")
-    );
-    assert_eq!(store.remote_image_url(shown.id, 2).expect("reads"), None);
-    assert_eq!(store.remote_image_url(999, 0).expect("reads"), None);
+    assert_eq!(page.remote.len(), 2);
+    assert_eq!(page.remote[1], "https://t.example/b.png");
     let image = store.inline_image(shown.id, "logo@press").expect("reads");
     assert_eq!(image, Some(("image/png".into(), vec![9; 4])));
     assert_eq!(

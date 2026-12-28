@@ -19,18 +19,22 @@ pub struct Reading {
     folder: i64,
     uid_validity: u32,
     days: u32,
-    /// Read what came after this UID, whatever its age. `None` until the folder
-    /// has been read once: until then nothing in it is news.
+    /// Read what came after this UID, whatever its age. `None` until the first
+    /// reading has begun: what it finds is not news.
     pub new_after: Option<u32>,
-    /// Read the days asked for, after this UID. `None` when that is done.
-    pub days_after: Option<u32>,
+    /// Read the days asked for, from the newest message down to the oldest, below
+    /// this UID. `None` when that is done.
+    pub days_before: Option<u32>,
 }
 
 /// Which of the two a batch belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Part {
     New,
-    Days,
+    /// `uid_next` is what the server gave when the folder was opened, or 0.
+    Days {
+        uid_next: u32,
+    },
 }
 
 struct Progress {
@@ -39,6 +43,7 @@ struct Progress {
     last_uid: u32,
     days_read: Option<u32>,
     window_days: Option<u32>,
+    /// The lowest UID reached with those days.
     window_uid: u32,
 }
 
@@ -84,12 +89,12 @@ impl Store {
 
             let more_days = days > known.days_read.unwrap_or(0);
             let unfinished = known.window_days.is_some();
-            let days_after = (known.days_read.is_none() || more_days || unfinished).then(|| {
+            let days_before = (known.days_read.is_none() || more_days || unfinished).then(|| {
                 // What was reached with other days is of no use.
                 if known.window_days == Some(days) {
                     known.window_uid
                 } else {
-                    0
+                    u32::MAX
                 }
             });
             Ok(Reading {
@@ -98,7 +103,7 @@ impl Store {
                 days,
                 new_after: (known.days_read.is_some() || known.last_uid > 0)
                     .then_some(known.last_uid),
-                days_after,
+                days_before,
             })
         })
     }
@@ -131,10 +136,18 @@ impl Store {
                     "UPDATE folders SET last_uid = MAX(last_uid, ?2) WHERE id = ?1",
                     params![reading.folder, highest],
                 )?,
-                Part::Days => run(
+                // In a first reading, everything after its first batch is new. That
+                // is noted at once, or mail that comes while it is cut off is lost.
+                Part::Days { uid_next } => run(
                     tx,
-                    "UPDATE folders SET window_days = ?2, window_uid = ?3 WHERE id = ?1",
-                    params![reading.folder, reading.days, highest],
+                    "UPDATE folders SET window_days = ?2, window_uid = ?3,
+                       last_uid = CASE last_uid WHEN 0 THEN ?4 ELSE last_uid END WHERE id = ?1",
+                    params![
+                        reading.folder,
+                        reading.days,
+                        lowest,
+                        highest.max(uid_next.saturating_sub(1)),
+                    ],
                 )?,
             };
             ingest_batch(tx, &messages, now)
@@ -147,10 +160,7 @@ impl Store {
     pub fn finish_days(&self, reading: &Reading, uid_next: u32) -> Result<()> {
         self.write(|tx| {
             let known = still_open(tx, reading)?;
-            let last_uid = known
-                .last_uid
-                .max(known.window_uid)
-                .max(uid_next.saturating_sub(1));
+            let last_uid = known.last_uid.max(uid_next.saturating_sub(1));
             // Nothing found and no number given: the folder may hold old mail,
             // which would all look new if it counted as read.
             let read = last_uid > 0 || uid_next > 0;
