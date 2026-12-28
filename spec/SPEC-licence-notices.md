@@ -1,6 +1,6 @@
 # Spec: Every build carries the licence notices of what it ships — V1
 
-Status: proposed (2026-12-27), waiting for approval
+Status: approved (2026-12-28), with both recommendations: no AppImage, no Store EXE
 
 Module `licence-notices` in `spec/capability-map.md`. Covers risk 2 of the legal risk assessment. Written from `main` at `2750f47`, which holds `encrypted-store`.
 
