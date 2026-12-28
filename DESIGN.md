@@ -453,6 +453,8 @@ Desk Grey with 30px items: a 16px icon or a category dot, the name, and a count 
 
 **An update** gets one line at the foot, above the time of the last check, only while there is something to do about it: it is ready, it can be downloaded, or the restart waits for a message. 13px, the words in second ink and one text button in full ink, underlined and at weight 500. It is not violet, because New message is. The button goes below the words when the column is narrow. Nothing opens and the focus does not move. Every change is read out from one place in the window, also in Settings and while the sidebar is closed, but not each step of a download.
 
+**A restart for an update** saves the open message first. From then on nothing takes input, not even an open dialog or menu, so any new layer has to follow `blocked` in the ui store. The window looks as before, and a toast with Undo stays where it is. If the restart ends, a toast says why, and the focus is back where it was. After an update, one toast says so and offers the release notes.
+
 ### Column lines
 
 The hairline to the right of the sidebar and of the list is also the handle that resizes it. It looks like any other hairline until it is used. The area that takes the pointer is 8px wide, centred on the line.
@@ -510,7 +512,7 @@ A 576px dialog with no visible title. A 48px search row with 15px text and no bo
 
 A toast waits while the pointer or focus is on it, except Sending, which ends when the message leaves. Z takes back the newest of these offers. Clicking a button on a toast leaves the focus where it was; after a key, the focus goes back to the open conversation or its pane.
 
-Bottom left, over the list column and at most 356px wide, so they stay clear of the reply and AI buttons in the reading pane. While the floating composer is open they sit 80px from the bottom, above its Send button. Lifted paper with 8px corners and the pop shadow, an optional action in violet ink, and a dismiss button. Errors add a red icon and use the same neutral surface.
+Bottom left, over the list column and at most 356px wide, so they stay clear of the reply and AI buttons in the reading pane. While the floating composer is open they sit 80px from the bottom, above its Send button. While the sidebar is open over the mail they sit 128px from the bottom, above its foot, so that Undo and "Do not restart" can both be reached. Lifted paper with 8px corners and the pop shadow, an optional action in violet ink, and a dismiss button. Errors add a red icon and use the same neutral surface.
 
 ### Connecting an account
 

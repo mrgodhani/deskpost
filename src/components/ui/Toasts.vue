@@ -15,13 +15,14 @@ onFocusLost(() => !!root.value?.contains(document.activeElement), restoreFocus)
 
 <!--
   Sits over the list column, never over the reply or AI buttons in the reading pane. It moves up
-  while a message is written in the floating window, whose Send button can reach over the list.
+  while a message is written in the floating window, whose Send button can reach over the list, and
+  while the mailboxes are open over the mail, whose foot can offer an update or end a restart.
 -->
 <template>
   <div
     ref="root"
     class="pointer-events-none fixed left-[calc(var(--sidebar-width)+0.75rem)] z-60 flex w-[min(calc(var(--list-width)-1.5rem),22.25rem)] flex-col gap-2"
-    :class="compose.draft && !compose.docked ? 'bottom-20' : 'bottom-4'"
+    :class="ui.drawer ? 'bottom-32' : compose.draft && !compose.docked ? 'bottom-20' : 'bottom-4'"
     role="status"
     aria-live="polite"
   >

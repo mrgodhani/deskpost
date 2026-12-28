@@ -1,5 +1,6 @@
 import { mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { h } from 'vue'
 import CategoryMenu from '@/components/mail/CategoryMenu.vue'
 import TimeMenu from '@/components/mail/TimeMenu.vue'
@@ -242,6 +243,7 @@ describe('a menu at a point', () => {
     vi.stubGlobal('innerHeight', height)
     vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(content)
   }
+  beforeEach(() => void setActivePinia(createPinia()))
   afterEach(() => {
     vi.restoreAllMocks()
     vi.unstubAllGlobals()

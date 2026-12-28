@@ -28,8 +28,8 @@ const STATES = {
   noAnswer: { type: 'noAnswer' },
   notGenuine: { type: 'notGenuine' },
   notInstalled: { type: 'notInstalled', version, ready: true, oldApp: null },
-  /** The old app is not in its place either. */
-  notPutBack: { type: 'notInstalled', version, ready: true, oldApp: '/private/tmp/Sortwren' },
+  /** The old app is not in its place either, so trying again cannot work. */
+  notPutBack: { type: 'notInstalled', version, ready: false, oldApp: '/private/tmp/Sortwren' },
   /** Found at the next start. */
   notInstalledOnQuit: { type: 'notInstalled', version, ready: false, oldApp: null },
   microsoftStore: { type: 'unchecked' },

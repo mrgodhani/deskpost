@@ -5,10 +5,11 @@ import Welcome from '@/components/Welcome.vue'
 import { createSampleBackend } from '@/lib/sample/backend'
 import { type SampleUpdate, updateFrom } from '@/lib/sample/updates'
 import type { AppError, UpdateRestart, UpdateState } from '@/lib/types'
+import { useCompose } from '@/stores/compose'
 import { useUpdates } from '@/stores/updates'
 import { useSettings } from '@/stores/settings'
 import { useUi } from '@/stores/ui'
-import { click, control, press, region, settle, start, text } from './helpers'
+import { click, control, fill, press, region, settle, start, text } from './helpers'
 
 const version = '0.2.0'
 
@@ -40,7 +41,7 @@ describe('updates of the sample mailbox', () => {
     ['notInstalled', { status: { type: 'notInstalled', version, ready: true, oldApp: null } }],
     [
       'notPutBack',
-      { status: { type: 'notInstalled', version, ready: true, oldApp: expect.any(String) } },
+      { status: { type: 'notInstalled', version, ready: false, oldApp: expect.any(String) } },
     ],
     [
       'notInstalledOnQuit',
@@ -289,7 +290,8 @@ describe('Updates in About', () => {
     expect(words()).toContain('Version 0.2.0 could not be installed')
     expect(words()).toContain('/private/tmp/Sortwren')
     expect(words()).not.toContain('You still have version')
-    expect(buttons()).toEqual([RESTART, 'Download'])
+    // Trying again cannot work, as the app is not in its place.
+    expect(buttons()).toEqual(['Download'])
   })
 
   it('has no such group in a build that nobody updates', async () => {
@@ -388,6 +390,10 @@ describe('the line in the sidebar', () => {
     await click('Mailboxes')
     await click(RESTART, line())
     expect(line()).toBeTruthy()
+    // Above the foot, so that Undo and "Do not restart" can both be reached.
+    useUi().toast('Sending')
+    await settle()
+    expect(document.querySelector('[aria-live=polite].fixed')!.className).toContain('bottom-32')
   })
 
   it('leaves the focus alone, and keeps it when its own button changes', async () => {
@@ -478,6 +484,232 @@ describe('restarting for an update', () => {
     expect(useUi().toasts).toEqual([])
     await click('Restart to update')
     expect(restartToUpdate).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('saving before a restart', () => {
+  const RESTART = 'Restart to update'
+  const failure = { code: 'x', message: 'It did not work.', retryable: true }
+  const root = () => document.querySelector('[style*="--sidebar-width"]')!
+  /** jsdom does not know `inert`, so Vue writes the value as text. A browser is asked by hand. */
+  const inert = (el: Element) => el.getAttribute('inert') === 'true'
+  const blocked = () => inert(root())
+  const message = () => region('Message') as HTMLTextAreaElement
+  /** A call that is answered when the test says so. */
+  function later<T>() {
+    let resolve: (value: T) => void = () => {}
+    let reject: (error: unknown) => void = () => {}
+    const promise = new Promise<T>((done, fail) => ([resolve, reject] = [done, fail]))
+    return {
+      call: vi.fn(() => promise),
+      resolve: (value: T) => resolve(value),
+      reject: (error: unknown) => reject(error),
+    }
+  }
+  /** A message is being written, and the typing goes on in it. */
+  async function writing(replace: Partial<Backend> = {}) {
+    const restartToUpdate = vi.fn<Backend['restartToUpdate']>(async (saved) => {
+      if (saved) throw failure
+      return 'save'
+    })
+    const all = await start({ restartToUpdate, ...replace }, { update: 'ready' })
+    await press('c')
+    await fill('Message', 'Not finished')
+    message().focus()
+    return { ...all, restartToUpdate, cancel: vi.spyOn(all.api, 'cancelRestart') }
+  }
+  /** Without a click, which would move the focus in a browser too. */
+  const restart = async () => {
+    void useUpdates().restart()
+    await settle()
+  }
+
+  it('saves what was typed last, and takes no input until it is over', async () => {
+    const save = later<never>()
+    const saveDraft = vi.fn<Backend['saveDraft']>()
+    const { api, restartToUpdate } = await writing()
+    const store = api.saveDraft
+    api.saveDraft = saveDraft.mockImplementation(async (draft) => {
+      await save.call().catch(() => {})
+      return store(draft)
+    })
+    message().value = 'Not finished yet'
+    message().dispatchEvent(new Event('input'))
+    await restart()
+
+    expect(blocked()).toBe(true)
+    expect(document.activeElement).toBe(document.body)
+    expect(saveDraft).toHaveBeenCalledOnce()
+    expect(restartToUpdate.mock.calls.flat()).toEqual([false])
+    for (const key of ['Escape', 'k', '?']) await press(key, { ctrlKey: key === 'k' })
+    expect(useUi().palette || useUi().shortcuts).toBe(false)
+    expect(useCompose().draft).not.toBeNull()
+
+    save.reject(null)
+    await settle()
+    expect(restartToUpdate.mock.calls.flat()).toEqual([false, true])
+    expect((await api.drafts())[0]!.body).toBe('Not finished yet')
+    expect(text()).toContain('It did not work.')
+    expect(blocked()).toBe(false)
+    expect(document.activeElement).toBe(message())
+    await press('k', { ctrlKey: true })
+    expect(useUi().palette).toBe(true)
+  })
+
+  it('stays without input while it installs', async () => {
+    const install = later<UpdateRestart>()
+    await writing({
+      restartToUpdate: (saved) => (saved ? install.call() : Promise.resolve('save')),
+    })
+    await restart()
+    expect(install.call).toHaveBeenCalledOnce()
+    expect(blocked()).toBe(true)
+  })
+
+  it('also blocks an open dialog and an open menu', async () => {
+    const install = later<UpdateRestart>()
+    await writing({
+      restartToUpdate: (saved) => (saved ? install.call() : Promise.resolve('save')),
+    })
+    await click('Send later')
+    useUi().shortcuts = true
+    await settle()
+    const dialog = document.querySelector('dialog')!
+    const menu = document.querySelector('body > [role=dialog]')!
+    expect([dialog, menu].map(inert)).toEqual([false, false])
+    await restart()
+    expect([dialog, menu].map(inert)).toEqual([true, true])
+    install.reject(failure)
+    await settle()
+    expect([dialog, menu].map(inert)).toEqual([false, false])
+  })
+
+  it('waits for a message that is just being sent, and keeps its Undo on screen', async () => {
+    const queue = later<void>()
+    const answers: UpdateRestart[] = ['save', 'again']
+    const restartToUpdate = vi.fn(async () => answers.shift() ?? new Promise<never>(() => {}))
+    const { api } = await writing({ restartToUpdate })
+    const send = api.send
+    api.send = async (...all) => {
+      await queue.call()
+      return send(...all)
+    }
+    await fill('To', 'ada@lovelace.example')
+    await fill('Subject', 'Lunch')
+    await click('Send')
+    await restart()
+    expect(restartToUpdate).toHaveBeenCalledOnce()
+    queue.resolve()
+    await settle()
+    // Rust found the message, so it starts over and waits for it.
+    expect(restartToUpdate.mock.calls.flat()).toEqual([false, true, false])
+    expect(blocked()).toBe(false)
+    await tell({ type: 'waiting', version })
+    await click('Undo')
+    expect(await api.outbox()).toEqual([])
+    expect(useCompose().draft!.subject).toBe('Lunch')
+  })
+
+  it('ends when that message could not be sent', async () => {
+    const queue = later<never>()
+    const { restartToUpdate, cancel } = await writing({ send: queue.call })
+    await fill('To', 'ada@lovelace.example')
+    await fill('Subject', 'Lunch')
+    await click('Send')
+    await restart()
+    queue.reject(failure)
+    await settle()
+    expect(text()).toContain('It did not work.')
+    expect(text()).toContain('did not restart, because your message could not be sent.')
+    expect(restartToUpdate.mock.calls.flat()).toEqual([false])
+    expect(cancel).toHaveBeenCalledOnce()
+    expect(blocked()).toBe(false)
+  })
+
+  it('ends when the draft cannot be saved, but not for an earlier failure alone', async () => {
+    const saveDraft = vi.fn<Backend['saveDraft']>().mockRejectedValue(failure)
+    const { api, restartToUpdate, cancel } = await writing({ saveDraft })
+    await restart()
+    expect(text()).toContain('did not restart, because your draft could not be saved.')
+    expect(restartToUpdate.mock.calls.flat()).toEqual([false])
+    expect(cancel).toHaveBeenCalledOnce()
+    expect(blocked()).toBe(false)
+    expect(document.activeElement).toBe(message())
+    expect(message().value).toBe('Not finished')
+
+    api.saveDraft = async (draft) => ({ ...draft, id: 7 })
+    expect(useCompose().saved).toBe('failed')
+    await restart()
+    expect(restartToUpdate.mock.calls.flat()).toEqual([false, false, true])
+    expect(cancel).toHaveBeenCalledOnce()
+  })
+
+  it.each(['To', 'Cc', 'Bcc'])('ends for an unfinished address in %s', async (field) => {
+    const { restartToUpdate, cancel } = await writing()
+    await click('Cc and Bcc')
+    await fill(field, 'ada@lovelace.example, grace@')
+    ;(control(field).element as HTMLElement).focus()
+    await restart()
+    expect(text()).toContain(
+      `did not restart, because "grace@" in ${field} is not an email address yet.`,
+    )
+    expect(restartToUpdate.mock.calls.flat()).toEqual([false])
+    expect(cancel).toHaveBeenCalledOnce()
+    expect((control(field).element as HTMLInputElement).value).toBe('grace@')
+    expect(document.activeElement).toBe(control(field).element)
+    await fill(field, '')
+    await restart()
+    expect(restartToUpdate.mock.calls.flat()).toEqual([false, false, true])
+  })
+
+  it('saves an address that is complete but was still in the field', async () => {
+    const { api } = await writing()
+    await fill('To', 'ada@lovelace.example')
+    ;(control('To').element as HTMLElement).focus()
+    await restart()
+    expect((await api.drafts())[0]!.to.map((a) => a.email)).toEqual(['ada@lovelace.example'])
+  })
+
+  it('gives the input back when saving never ends', async () => {
+    const { restartToUpdate, cancel } = await writing({ saveDraft: () => new Promise(() => {}) })
+    vi.useFakeTimers()
+    try {
+      void useUpdates().restart()
+      await vi.advanceTimersByTimeAsync(24_000)
+      expect(blocked()).toBe(true)
+      // Rust would give up after 30 seconds.
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect(blocked()).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(text()).toContain('did not restart, because saving took too long.')
+    expect(restartToUpdate.mock.calls.flat()).toEqual([false])
+    expect(cancel).toHaveBeenCalledOnce()
+  })
+
+  it('works without the mail', async () => {
+    const restartToUpdate = vi
+      .fn<Backend['restartToUpdate']>()
+      .mockResolvedValueOnce('save')
+      .mockRejectedValueOnce(failure)
+    await start({ restartToUpdate, openMail: () => Promise.reject(newer) }, { update: 'ready' })
+    await click(RESTART)
+    expect(restartToUpdate.mock.calls.flat()).toEqual([false, true])
+    expect(text()).toContain('It did not work.')
+    expect(blocked()).toBe(false)
+  })
+})
+
+describe('after an update', () => {
+  it('says so once, with the release notes', async () => {
+    const { api } = await start({}, { update: 'updated' })
+    const open = vi.spyOn(api, 'openUpdatePage')
+    expect(useUi().toasts.map((t) => t.text)).toEqual(['Sortwren was updated to 0.1.0'])
+    await click('Release notes')
+    expect(open).toHaveBeenCalledOnce()
+    await tell({ type: 'checking' })
+    expect(text()).not.toContain('Sortwren was updated')
   })
 })
 
