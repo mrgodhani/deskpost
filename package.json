@@ -11,6 +11,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vue-tsc --noEmit && vite build",
+    "notices": "node scripts/licences/make.mjs",
     "tauri": "tauri",
     "app": "tauri dev",
     "test": "vitest run",

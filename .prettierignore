@@ -1,6 +1,7 @@
 dist
 coverage
 target
+/licences
 src-tauri
 crates
 pnpm-lock.yaml
