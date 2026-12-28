@@ -76,6 +76,13 @@ test('check looks at the release and at the gate, with the history and rights it
   )
 })
 
+test('check names the faults of both scripts in one run, and still fails', () => {
+  const [, gate] = job('check').split('- name: Check the approval gate\n')
+  assert.match(gate, /^ {8}if: \$\{\{ !cancelled\(\) \}\}$/m)
+  // This would turn a failed step into a passing job.
+  assert.doesNotMatch(workflow, /continue-on-error/)
+})
+
 test('the notes go from file to file, never into the log or an argument', () => {
   const commands = runs('draft').join('\n').split('\n')
   const about = commands.filter((line) => /notes/i.test(line)).map((line) => line.trim())
