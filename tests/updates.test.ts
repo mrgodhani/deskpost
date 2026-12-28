@@ -113,6 +113,11 @@ describe('updates of the sample mailbox', () => {
     await deb.api.checkForUpdate()
     await deb.api.checkForUpdate()
     expect(deb.kinds()).toEqual(['checking', 'available'])
+
+    // A new download could not help, and the folder has to stay known.
+    const elsewhere = await sample('notPutBack')
+    await elsewhere.api.checkForUpdate()
+    expect(elsewhere.told).toEqual([])
   })
 
   it('has nothing to install and no page to open', async () => {
@@ -779,6 +784,40 @@ describe('saving before a restart', () => {
   })
 })
 
+describe('when the old app could not be put back', () => {
+  beforeEach(() => void vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] }))
+  afterEach(() => void vi.useRealTimers())
+  const texts = () => useUi().toasts.map((t) => t.text)
+
+  it('says where it is until that is closed, as it has to be done before quitting', async () => {
+    const message = 'Before you quit, move Sortwren back from this folder: /old/place'
+    const failed = { code: 'update_not_put_back', message, retryable: false }
+    const usual = { ...failed, code: 'update_not_installed', message: 'It did not work.' }
+    for (const error of [usual, failed]) {
+      const restartToUpdate = async (saved: boolean) => {
+        if (saved) throw error
+        return 'save' as const
+      }
+      const started = start({ restartToUpdate }, { update: 'ready' })
+      await vi.advanceTimersByTimeAsync(1000)
+      await started
+      void useUpdates().restart()
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(texts()).toEqual([error.message])
+      await vi.advanceTimersByTimeAsync(3_600_000)
+      expect(texts()).toEqual(error === usual ? [] : [message])
+    }
+    const pointer = (type: string) =>
+      document.querySelector('[role=status] > div')!.dispatchEvent(new Event(type))
+    pointer('pointerenter')
+    pointer('pointerleave')
+    await vi.advanceTimersByTimeAsync(3_600_000)
+    expect(texts()).toEqual([message])
+    ;(control('Dismiss').element as HTMLElement).click()
+    expect(texts()).toEqual([])
+  })
+})
+
 describe('after an update', () => {
   it('says so once, with the release notes', async () => {
     const { api } = await start({}, { update: 'updated' })
@@ -823,6 +862,15 @@ describe('asking for a check', () => {
     await click('Check for updates')
     expect(document.querySelector('h1')!.textContent).toBe('About')
     expect(words()).toContain('Version 0.2.0 is ready.')
+  })
+
+  it('keeps the folder of an app that could not be put back', async () => {
+    await start({}, { update: 'notPutBack' })
+    expect(await offered()).toBe(true)
+    await click('Check for updates')
+    expect(document.querySelector('h1')!.textContent).toBe('About')
+    expect(words()).toContain('/private/tmp/Sortwren')
+    expect(buttons()).toEqual(['Download'])
   })
 
   it.each<SampleUpdate>(['microsoftStore', 'snapStore', 'none'])(

@@ -82,7 +82,8 @@ export interface Backend {
    * 2. With `true`. If it works, Sortwren restarts and there is no answer. `again`: a message
    *    came late, so take input again and start over with the first call.
    *
-   * An error ends the restart and says why. Show it, and take input again.
+   * An error ends the restart and says why. Show it, and take input again. One with the code
+   * `update_not_put_back` has to stay on screen: the user must act on it before quitting.
    */
   restartToUpdate(saved: boolean): Promise<T.UpdateRestart>
   /** Ends a restart that waits. Does nothing without one. */

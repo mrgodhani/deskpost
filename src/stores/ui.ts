@@ -13,6 +13,7 @@ export interface Toast {
 }
 
 export type ToastOptions = Partial<Omit<Toast, 'id' | 'text'>> & {
+  /** `Infinity` keeps it until the user closes it. */
   ms?: number
   /** The offer ends on time, so holding the pointer on it must not keep it up. */
   deadline?: boolean
@@ -93,7 +94,8 @@ export const useUi = defineStore('ui', () => {
     // One undo at a time: a newer action replaces the older offer.
     for (const old of toasts.value) if (old.action && item.action) dismiss(old.id)
     toasts.value = [...toasts.value, item].slice(-3)
-    arm(item.id, ms ?? (item.tone === 'error' ? 9000 : 6000), deadline)
+    const stay = ms ?? (item.tone === 'error' ? 9000 : 6000)
+    if (stay !== Infinity) arm(item.id, stay, deadline)
     return item.id
   }
 

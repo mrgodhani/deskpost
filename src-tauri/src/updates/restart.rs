@@ -348,6 +348,7 @@ impl Updates {
             version: running,
             ..
         } = self.state();
+        let mut code = "update_not_installed";
         let text = match status {
             UpdateStatus::Available {
                 version,
@@ -362,15 +363,19 @@ impl Updates {
                 version,
                 old_app: Some(folder),
                 ..
-            } => format!(
-                "Version {version} could not be installed, and version {running} could not be put back in its place. Your mail has not changed. Before you quit, move Sortwren back from this folder: {folder}"
-            ),
+            } => {
+                // The interface does not let this text go by itself.
+                code = "update_not_put_back";
+                format!(
+                    "Version {version} could not be installed, and version {running} could not be put back in its place. Your mail has not changed. Before you quit, move Sortwren back from this folder: {folder}"
+                )
+            }
             UpdateStatus::NotInstalled { version, .. } => format!(
                 "Version {version} could not be installed. You still have version {running}, and your mail has not changed."
             ),
             _ => return not_ready(),
         };
-        AppError::new("update_not_installed", text)
+        AppError::new(code, text)
     }
 }
 
