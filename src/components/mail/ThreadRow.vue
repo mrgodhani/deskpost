@@ -73,11 +73,15 @@ const spoken = computed(() =>
       @click="click($event)"
     />
 
-    <!-- The dot turns into a checkbox on hover, focus, or while selecting. -->
+    <!-- The dot turns into a checkbox on hover, when the checkbox has keyboard focus, or while selecting. -->
     <span class="absolute top-0 left-0 flex w-9 justify-center" :class="compact ? 'pt-3' : 'pt-4'">
       <Dot
         :color="category?.color ?? null"
-        :class="selecting ? 'opacity-0' : 'group-focus-within:opacity-0 group-hover:opacity-0'"
+        :class="
+          selecting
+            ? 'opacity-0'
+            : 'group-hover:opacity-0 group-has-[[role=checkbox]:focus-visible]:opacity-0'
+        "
       />
     </span>
     <button
