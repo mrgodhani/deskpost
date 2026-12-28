@@ -406,7 +406,7 @@ export const useMail = defineStore('mail', () => {
         const run = token ? () => undo(token, before) : null
         if (run) ui.offerUndo(run)
         ui.toast(describe(action, result.affected), {
-          action: run ? { label: 'Undo', run } : undefined,
+          action: run ? { label: 'Undo', run, undoes: true } : undefined,
         })
       }
       await refresh()

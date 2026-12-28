@@ -206,7 +206,7 @@ export const useCompose = defineStore('compose', () => {
       if (!(await start({ ...discarded, id: 0 }))) offerBack(discarded)
     }
     ui.offerUndo(run)
-    ui.toast('Draft discarded', { action: { label: 'Undo', run } })
+    ui.toast('Draft discarded', { action: { label: 'Undo', run, undoes: true } })
   }
 
   async function discard() {
@@ -245,7 +245,7 @@ export const useCompose = defineStore('compose', () => {
       ui.toast(sendAt ? 'Message scheduled' : 'Sending', {
         ms: sendAt ? 8000 : Math.max(wait, 3000),
         deadline: !sendAt,
-        action: run ? { label: 'Undo', run } : undefined,
+        action: run ? { label: 'Undo', run, undoes: true } : undefined,
       })
       await load()
       return true
