@@ -78,6 +78,10 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-15, windows-2025, ubuntu-24.04]
+    env:
+      # Enough to name the line in a backtrace. The rest is for a debugger, and
+      # makes linking slower and the cache larger.
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
     defaults:
       run:
         # Git Bash on Windows, as in the release workflow.
