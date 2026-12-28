@@ -19,6 +19,8 @@ mod updates_quit;
 mod updates_request;
 #[cfg(target_os = "macos")]
 mod updates_restart;
+#[cfg(target_os = "macos")]
+mod updates_window;
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};

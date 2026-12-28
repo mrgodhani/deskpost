@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use sortwren_core::model::*;
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Runtime, State};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
@@ -434,7 +434,11 @@ pub(crate) fn open(app: &AppHandle, url: &str) -> Answer<()> {
 }
 
 /// A window that is closing cannot be told anything, and that is fine.
-pub(crate) fn tell(app: &AppHandle, event: &str, payload: impl serde::Serialize + Clone) {
+pub(crate) fn tell<R: Runtime>(
+    app: &AppHandle<R>,
+    event: &str,
+    payload: impl serde::Serialize + Clone,
+) {
     if let Err(error) = app.emit(event, payload) {
         eprintln!("Could not tell the window about {event}: {error}");
     }
