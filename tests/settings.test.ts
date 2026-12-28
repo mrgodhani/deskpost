@@ -65,8 +65,18 @@ describe('AI consent', () => {
     await click('Summarise')
     expect(text()).toContain('What goes to OpenAI')
     expect(text()).toContain('2 email addresses, 1 phone number. Sortwren can miss some.')
+    // The way to the text stays in view beside Send, and the text opens above that bar.
+    const read = control('Read the full text')
+    expect(read.element.closest('.sticky')).toBe(
+      control('Send and summarise').element.closest('.sticky'),
+    )
+    const shown = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
     await click('Read the full text')
-    expect(document.querySelector('pre')!.textContent).not.toContain('priya@nairlegal.example')
+    const request = document.querySelector('pre')!
+    expect(shown.mock.contexts).toEqual([request])
+    shown.mockRestore()
+    expect(control('Hide the full text').attributes('aria-controls')).toBe(request.id)
+    expect(request.textContent).not.toContain('priya@nairlegal.example')
     expect(run).not.toHaveBeenCalled()
     await click('Send and summarise')
     expect(run).toHaveBeenCalledOnce()
