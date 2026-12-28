@@ -156,3 +156,21 @@ jobs:
           node-version-file: .nvmrc
           package-manager-cache: false
       - run: node --test --experimental-test-coverage --test-coverage-lines=80 .github/scripts/
+
+  macos-tools:
+    name: Mac release scripts
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      # As in the release: the job that signs runs no install scripts either.
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      # With Apple's real tools and Tauri, on a stub and without a certificate.
+      - run: node --test .github/scripts/macos-*.test.mjs
