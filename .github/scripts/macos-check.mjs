@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } fr
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { archiveProblems } from './macos-archive.mjs'
-import { APP, fileNames, main, releaseVersion, run, said } from './macos-shared.mjs'
+import { APP, fileNames, main, releaseVersion, run, said, unlessBusy } from './macos-shared.mjs'
 
 const IDENTIFIER = 'app.sortwren.desktop'
 const ARCHITECTURES = ['arm64', 'x86_64']
@@ -155,7 +155,7 @@ async function check(files) {
       }
       mkdirSync(mount)
       const options = ['-nobrowse', '-readonly', '-mountpoint', mount]
-      const attach = await run('hdiutil', ['attach', ...options, image])
+      const attach = await unlessBusy(() => run('hdiutil', ['attach', ...options, image]))
       mounted = attach.status === 0
       if (mounted) apps.push(['The app in the disk image', join(mount, APP)])
       else problems.push(`The disk image could not be opened: ${said(attach)}`)

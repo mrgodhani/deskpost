@@ -565,7 +565,17 @@ fn obstacle_on(image: &[&str], attach: &[&str]) -> Option<UpdateOffer> {
     let hdiutil = |arguments: &[&str]| {
         let mut command = Command::new("hdiutil");
         command.current_dir(folder.path()).args(arguments);
-        let done = command.output().unwrap();
+        let mut done = command.output().unwrap();
+        // macOS can be too busy for a disk image, which passes within seconds.
+        for seconds in [2, 5] {
+            let said = String::from_utf8_lossy(&done.stderr);
+            let busy = ["Resource busy", "Resource temporarily unavailable"];
+            if done.status.success() || !busy.iter().any(|text| said.contains(text)) {
+                break;
+            }
+            std::thread::sleep(Duration::from_secs(seconds));
+            done = command.output().unwrap();
+        }
         assert!(done.status.success(), "{done:?}");
     };
     old_app(&folder.path().join("files"));

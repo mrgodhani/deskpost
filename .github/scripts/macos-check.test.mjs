@@ -54,6 +54,7 @@ const programs = (fault) => {
       *-dvv*) cat "$project/signature" >&2;;
     esac`),
     spctl: tool(`printf '%s\\n' 'Sortwren: accepted' 'source=Notarized Developer ID' >&2`),
+    sleep: '',
     stapler: tool('echo "The validate action worked!"'),
     lipo: tool('echo "x86_64 arm64"'),
     hdiutil: tool(`case $1 in
@@ -198,6 +199,16 @@ test('refuses the image itself when one of Apple’s tools does', (t) => {
     assert.equal(status, 1)
     assertOnly(problems, expected, fault)
   }
+})
+
+test('opens the image again when macOS was busy', (t) => {
+  const busy = 'echo "hdiutil: attach failed - Resource temporarily unavailable" >&2; exit 1'
+  const once = `[ -e "$project/tried" ] || { touch "$project/tried"; ${busy}; }`
+  const only = (fault) => `case "$tool $*" in 'hdiutil attach'*) ${fault};; esac`
+  const { status, problems } = finished(t, { fault: only(once) })
+  assert.deepEqual(problems, [])
+  assert.equal(status, 0)
+  assertOnly(finished(t, { fault: only(busy) }).problems, [/could not be opened: .*unavailable/])
 })
 
 test('refuses a wrong version, a wrong identifier and a program that cannot start', (t) => {

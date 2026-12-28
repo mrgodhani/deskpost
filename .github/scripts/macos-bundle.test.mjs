@@ -33,6 +33,7 @@ function compiled(t, { submit = `echo '${answer('Accepted')}'`, log = 'echo "{}"
   const made = project(t, {
     programs: {
       notarytool: `case $1 in submit) ${submit};; log) ${log};; esac`,
+      sleep: '',
       stapler: more.stapler ?? 'echo "The staple and validate action worked!"',
     },
   })
@@ -196,6 +197,28 @@ test('stops when Tauri fails, and deletes the key', (t) => {
   assert.equal(calls().length, 1)
   assert.deepEqual(out(), [])
   assert.deepEqual(left(), [])
+})
+
+test('runs Tauri again when the image was busy, and shows what each run said', (t) => {
+  const busy = 'echo "bundle_dmg.sh: hdiutil: create failed - Resource busy" >&2; exit 1'
+  const once = `[ -e "$project/tried" ] || { touch "$project/tried"; ${busy}; }${TAURI}\necho packed`
+  const made = compiled(t, { tauri: once })
+  const { status, stdout, stderr } = made.run('macos-bundle.mjs', { env: secrets })
+  assert.equal(status, 0, stderr)
+  assert.match(stderr, /bundle_dmg\.sh: hdiutil: create failed - Resource busy/)
+  assert.match(stdout, /Trying again in 5 seconds\.\n(.*\n)*packed/)
+  const names = made.calls().map((call) => call.split(' ', 2).join(' '))
+  const run = 'tauri bundle'
+  assert.deepEqual(names, [run, 'sleep 5', run, 'notarytool submit', 'stapler staple'])
+  assert.deepEqual(made.out(), ['Sortwren_1.2.0_universal.dmg'])
+
+  const always = compiled(t, { tauri: busy })
+  const failed = always.run('macos-bundle.mjs', { env: secrets })
+  assert.equal(failed.status, 1)
+  assert.match(failed.stderr, /Tauri failed with 1/)
+  assert.equal(always.calls().filter((call) => call.startsWith('tauri')).length, 3)
+  assert.deepEqual(always.out(), [])
+  assert.deepEqual(always.left(), [])
 })
 
 test('stops when Tauri made an image for another version', (t) => {

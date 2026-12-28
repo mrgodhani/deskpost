@@ -15,7 +15,16 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
-import { LATER, RELEASE, fileNames, main, releaseVersion, run, said } from './macos-shared.mjs'
+import {
+  LATER,
+  RELEASE,
+  fileNames,
+  main,
+  releaseVersion,
+  run,
+  said,
+  unlessBusy,
+} from './macos-shared.mjs'
 
 const TAURI_MINUTES = 120
 const CERTIFICATE = ['APPLE_CERTIFICATE', 'APPLE_CERTIFICATE_PASSWORD']
@@ -115,10 +124,12 @@ export async function bundle(given = process.env, options = []) {
     // Never with --verbose, which logs the certificate's password.
     const args = ['bundle', '--target', 'universal-apple-darwin', '--bundles', 'app,dmg']
     if (config !== undefined) args.push('--config', config)
-    const tauri = await run('node_modules/.bin/tauri', args, {
-      env,
-      show: true,
-      minutes: TAURI_MINUTES,
+    // Trying again also signs and notarises the app again. The time is for all of it.
+    const start = performance.now()
+    const tauri = await unlessBusy(() => {
+      const spent = Math.floor((performance.now() - start) / 60_000)
+      const minutes = Math.max(TAURI_MINUTES - spent, 1)
+      return run('node_modules/.bin/tauri', args, { env, show: true, minutes })
     })
     if (tauri.status !== 0) return [`Tauri failed with ${tauri.status}. Its messages are above.`]
     if (!existsSync(image)) return [`Tauri made no ${names.image}. Is this the right version?`]

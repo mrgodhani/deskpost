@@ -157,7 +157,7 @@ node .github/scripts/macos-check.mjs out/*
 
 Leave `APPLE_CERTIFICATE` and `APPLE_CERTIFICATE_PASSWORD` unset, so that the certificate comes from your keychain. Use the hash because `codesign` stops when two certificates have the same name. Without any Apple variable, the same scripts make and check an `-unsigned` image.
 
-`macos-bundle.mjs` lets Tauri sign the app with the hardened runtime, notarise and staple it, and put it into a signed disk image. The script then notarises and staples that image too. `macos-check.mjs` opens the finished files again, and only its result counts: Tauri can report success although stapling failed. No entitlements are needed: the app is not sandboxed and is not built for the Mac App Store.
+`macos-bundle.mjs` lets Tauri sign the app with the hardened runtime, notarise and staple it, and put it into a signed disk image. The script then notarises and staples that image too. When macOS is too busy to make the image, it runs Tauri again, twice at most, and the app is then signed and notarised again. `macos-check.mjs` opens the finished files again, and only its result counts: Tauri can report success although stapling failed. No entitlements are needed: the app is not sandboxed and is not built for the Mac App Store.
 
 **Windows** (PowerShell, Visual Studio C++ build tools, and Strawberry Perl, which includes NASM, on the `PATH`):
 
