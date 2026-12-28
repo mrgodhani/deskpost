@@ -13,6 +13,7 @@ use crate::auth::preset_for_address;
 use crate::mailview::check_external;
 use crate::opening::Mailbox;
 use crate::state::{Core, Event, lock, now};
+use crate::updates::Updates;
 use crate::{downloads, sync};
 
 type Shared<'a> = State<'a, Arc<Core>>;
@@ -20,7 +21,8 @@ type Answer<T> = Result<T, AppError>;
 
 // ---------- Starting ----------
 
-/// Comes before every other command. They fail until this has succeeded.
+/// Comes before the other commands. They fail until this has succeeded, except
+/// `data_info`, `account_presets` and those for updates.
 #[tauri::command]
 pub async fn mail_open(app: AppHandle) -> Answer<()> {
     crate::open_mail(&app).await
@@ -338,6 +340,38 @@ pub fn ai_log(core: Shared<'_>, before: Option<i64>) -> Answer<Vec<AiLogEntry>> 
 #[tauri::command(async)]
 pub fn ai_log_clear(core: Shared<'_>) -> Answer<()> {
     core.store.clear_ai_log()
+}
+
+// ---------- Updates ----------
+// They work without an open mailbox. All but `update_state` fail with
+// `updates_elsewhere` where a store or nobody updates this copy.
+
+#[tauri::command(async)]
+pub fn update_state(updates: State<'_, Updates>) -> UpdateState {
+    updates.state()
+}
+
+/// Comes back when the check is over. How it went is in the state.
+#[tauri::command]
+pub async fn update_check(updates: State<'_, Updates>) -> Answer<()> {
+    updates.check().await
+}
+
+/// See `UpdateRestart` for the two calls.
+#[tauri::command]
+pub async fn update_restart(updates: State<'_, Updates>, saved: bool) -> Answer<UpdateRestart> {
+    updates.restart(saved).await
+}
+
+#[tauri::command(async)]
+pub fn update_cancel(updates: State<'_, Updates>) -> Answer<()> {
+    updates.cancel()
+}
+
+/// Opens the release page of the version on offer, or of this one.
+#[tauri::command(async)]
+pub fn update_page(app: AppHandle, updates: State<'_, Updates>) -> Answer<()> {
+    open(&app, &updates.page()?)
 }
 
 // ---------- App ----------

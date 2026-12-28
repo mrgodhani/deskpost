@@ -35,10 +35,12 @@ describe('desktop backend', () => {
     await desktopBackend.messageFrame(7, false)
     await desktopBackend.setAiKey('openai', 'k')
     await desktopBackend.updateAccount('a', { displayName: 'A' })
+    await desktopBackend.restartToUpdate(true)
     expect(invoke.mock.calls).toEqual([
       ['message_frame', { id: 7, allowRemote: false }],
       ['ai_key_set', { provider: 'openai', key: 'k' }],
       ['account_update', { id: 'a', patch: { displayName: 'A' } }],
+      ['update_restart', { saved: true }],
     ])
   })
   it('asks for the servers of an address, with or without a provider', async () => {

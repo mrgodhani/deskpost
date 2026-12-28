@@ -336,7 +336,60 @@ export interface Settings {
   listWidth: number | null
   /** Shortcuts without Ctrl or ⌘. */
   singleKeyShortcuts: boolean
+  /** `null` until the user has answered. A check by hand does not read it. */
+  automaticUpdateChecks: boolean | null
 }
+
+/** Who keeps this copy of Sortwren up to date. `none` is a development build, for example. */
+export type UpdatePlace = 'microsoftStore' | 'snapStore' | 'deb' | 'mac' | 'none'
+
+export interface UpdateState {
+  place: UpdatePlace
+  /** The version that is running. */
+  version: string
+  status: UpdateStatus
+  /**
+   * The version Sortwren was just updated to, to say so once. Only in one `update-state` after
+   * the mail opened, never in the answer of `updateState`.
+   */
+  updatedTo: string | null
+}
+
+/** `version` is always the one on offer. In a store and in `none` it stays `unchecked`. */
+export type UpdateStatus =
+  | { type: 'unchecked' }
+  | { type: 'checking' }
+  | { type: 'upToDate'; checkedAt: number }
+  /** `percent` goes from 0 to 100, and stays 0 when the size is not known. */
+  | { type: 'downloading'; version: string; percent: number }
+  /** `onQuit` is false when it could not be installed on an earlier quit. Then only a restart does. */
+  | { type: 'ready'; version: string; onQuit: boolean }
+  /** Until a message has left. Stays until `installing`, or `ready` if the restart ends. */
+  | { type: 'waiting'; version: string }
+  | { type: 'installing'; version: string }
+  /** The user has to download it. The `.deb` stays here during a new check and after a failed one. */
+  | { type: 'available'; version: string; offer: UpdateOffer }
+  /** `needs` is a version of macOS, such as "15" or "15.4". */
+  | { type: 'macTooOld'; version: string; needs: string }
+  /** The check or the download failed. */
+  | { type: 'noAnswer' }
+  /** The signature does not fit, so the download was dropped. */
+  | { type: 'notGenuine' }
+  /**
+   * `ready`: it failed in this run, and `restartToUpdate` tries again. Otherwise this start found
+   * it, and `checkForUpdate` downloads it again. `oldApp` is the folder with the old app, if it
+   * could not be put back in its place.
+   */
+  | { type: 'notInstalled'; version: string; ready: boolean; oldApp: string | null }
+
+/**
+ * Why the user has to download it: a `.deb` is installed by hand, Sortwren runs from where it
+ * cannot be replaced, this user may not replace it, or the feed has no signature for it.
+ */
+export type UpdateOffer = 'package' | 'location' | 'rights' | 'unsigned'
+
+/** See `restartToUpdate` in api.ts. */
+export type UpdateRestart = 'save' | 'ended' | 'again'
 
 export interface DataInfo {
   path: string

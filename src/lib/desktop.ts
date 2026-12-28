@@ -53,6 +53,12 @@ export const desktopBackend: Backend = {
   aiLog: (before) => invoke('ai_log', { before }),
   clearAiLog: () => invoke('ai_log_clear'),
 
+  updateState: () => invoke('update_state'),
+  checkForUpdate: () => invoke('update_check'),
+  restartToUpdate: (saved) => invoke('update_restart', { saved }),
+  cancelRestart: () => invoke('update_cancel'),
+  openUpdatePage: () => invoke('update_page'),
+
   settings: () => invoke('settings_get'),
   saveSettings: (settings) => invoke('settings_save', { settings }),
   dataInfo: () => invoke('data_info'),

@@ -685,6 +685,9 @@ pub struct Settings {
     pub list_width: Option<u32>,
     /// Shortcuts without Ctrl or ⌘. People who use voice input turn them off.
     pub single_key_shortcuts: bool,
+    /// Whether Sortwren may look for updates by itself. `None` until the user
+    /// has answered, which counts as no. A check by hand does not read it.
+    pub automatic_update_checks: Option<bool>,
 }
 
 impl Default for Settings {
@@ -702,8 +705,136 @@ impl Default for Settings {
             sidebar_width: None,
             list_width: None,
             single_key_shortcuts: true,
+            automatic_update_checks: None,
         }
     }
+}
+
+// ---------- Updates ----------
+
+/// Who keeps this copy of Sortwren up to date. It never changes while the app runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum UpdatePlace {
+    MicrosoftStore,
+    SnapStore,
+    /// Says that there is a new version, and installs nothing.
+    Deb,
+    /// Replaces itself.
+    Mac,
+    /// Nobody, for example a development build.
+    None,
+}
+
+impl UpdatePlace {
+    /// Everywhere else each update command except `update_state` refuses, and
+    /// no request is made.
+    pub fn updates_here(self) -> bool {
+        matches!(self, Self::Deb | Self::Mac)
+    }
+}
+
+/// The answer of `update_state`, and what the event `update-state` carries.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateState {
+    pub place: UpdatePlace,
+    /// The version that is running.
+    pub version: String,
+    pub status: UpdateStatus,
+    /// The version Sortwren was just updated to, to say so once. Only in one
+    /// `update-state` after the mail opened, never in the answer of `update_state`.
+    pub updated_to: Option<String>,
+}
+
+/// `version` is always the one on offer. In a store and in `None` it stays `Unchecked`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum UpdateStatus {
+    /// Not since Sortwren started.
+    Unchecked,
+    Checking,
+    UpToDate {
+        checked_at: Millis,
+    },
+    Downloading {
+        version: String,
+        /// 0 to 100. Stays 0 when the server does not say how large the file is.
+        percent: u8,
+    },
+    Ready {
+        version: String,
+        /// False when this version could not be installed on an earlier quit. Then
+        /// only `update_restart` installs it.
+        on_quit: bool,
+    },
+    /// Until the message that is still going out has left. Stays until
+    /// `Installing`, or `Ready` if the restart ends.
+    Waiting {
+        version: String,
+    },
+    Installing {
+        version: String,
+    },
+    /// The user has to download it. The `.deb` stays in this state during a new
+    /// check and after one that failed.
+    Available {
+        version: String,
+        offer: UpdateOffer,
+    },
+    MacTooOld {
+        version: String,
+        /// The macOS it needs, such as "15" or "15.4".
+        needs: String,
+    },
+    /// The check or the download failed.
+    NoAnswer,
+    /// The signature does not fit, so the download was dropped.
+    NotGenuine,
+    NotInstalled {
+        version: String,
+        /// True in the run in which it failed: `update_restart` tries again. False
+        /// when the next start found it: `update_check` has to download it again.
+        ready: bool,
+        /// The folder with the old app, if it could not be put back in its place.
+        old_app: Option<String>,
+    },
+}
+
+/// Why the user has to download a version.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum UpdateOffer {
+    /// A `.deb` is always installed by hand.
+    Package,
+    /// Sortwren runs from where it cannot be replaced, such as a disk image.
+    Location,
+    /// This user may not replace Sortwren.
+    Rights,
+    /// The feed has no signature for it.
+    Unsigned,
+}
+
+/// The answer of `update_restart`. The interface calls it twice: with `saved`
+/// false, and with true once the open draft is saved. If the second call works,
+/// Sortwren restarts and there is no answer. A failure is an error, and the
+/// restart is over.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum UpdateRestart {
+    /// To the first call: no message is waiting. Save the draft, take no more
+    /// input, and call again within 30 seconds. If that cannot be done, call
+    /// `update_cancel`.
+    Save,
+    /// The user ended it, with `update_cancel` or by taking the message back.
+    Ended,
+    /// To the second call: a message came late. Take input again, and start over
+    /// with the first call.
+    Again,
 }
 
 /// Every command fails with this shape, so the interface can always say what

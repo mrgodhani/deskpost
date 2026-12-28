@@ -15,6 +15,7 @@ mod state;
 mod sync;
 #[cfg(test)]
 mod tests;
+mod updates;
 mod vault;
 
 use std::path::{Path, PathBuf};
@@ -30,6 +31,7 @@ use crate::commands::{open, tell};
 use crate::mailview::{Destination, destination};
 use crate::opening::Mailbox;
 use crate::state::{Core, Event};
+use crate::updates::Updates;
 use crate::vault::{Keychain, Vault};
 
 /// How long closing waits for a message that is still going out.
@@ -97,6 +99,11 @@ pub fn run() {
             commands::ai_run,
             commands::ai_log,
             commands::ai_log_clear,
+            commands::update_state,
+            commands::update_check,
+            commands::update_restart,
+            commands::update_cancel,
+            commands::update_page,
             commands::settings_get,
             commands::settings_save,
             commands::data_info,
@@ -143,9 +150,19 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     let path = data_folder(app)?.join("mail.db");
     let vault = vault(&path);
     app.manage(Mailbox::new(path, vault));
+    app.manage(updates(app));
     #[cfg(target_os = "macos")]
     menu(app)?;
     window(app)
+}
+
+fn updates(app: &App) -> Updates {
+    let handle = app.handle().clone();
+    let version = app.package_info().version.to_string();
+    Updates::new(updates::here(), version, move |event| match event {
+        updates::Event::State(state) => tell(&handle, "update-state", state),
+        updates::Event::Asked => tell(&handle, "update-asked", ()),
+    })
 }
 
 /// The window comes first and asks for the mail. Until this is done, and after

@@ -17,6 +17,7 @@ const DEFAULTS: Settings = {
   sidebarWidth: null,
   listWidth: null,
   singleKeyShortcuts: true,
+  automaticUpdateChecks: null,
 }
 
 export const useSettings = defineStore('settings', () => {
