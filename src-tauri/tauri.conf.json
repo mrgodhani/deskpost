@@ -54,7 +54,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["app", "dmg", "nsis", "deb", "appimage"],
+    "targets": ["app", "dmg", "deb"],
     "publisher": "REPLACE ME: legal publisher name",
     "category": "Productivity",
     "shortDescription": "Private sorting for all your email",
@@ -69,19 +69,13 @@
     "macOS": {
       "minimumSystemVersion": "13.3"
     },
-    "windows": {
-      "webviewInstallMode": {
-        "type": "downloadBootstrapper",
-        "silent": true
-      },
-      "nsis": {
-        "installMode": "currentUser"
-      }
-    },
     "linux": {
       "deb": {
         "section": "mail",
-        "recommends": ["gnome-keyring | kwalletmanager"]
+        "recommends": ["gnome-keyring | kwalletmanager"],
+        "files": {
+          "/usr/share/doc/sortwren/copyright": "../licences/Sortwren-licences.txt"
+        }
       }
     }
   }
