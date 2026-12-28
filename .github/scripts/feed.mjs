@@ -2,6 +2,7 @@
 // checks that the app will accept the signed archive.
 // Run with: node .github/scripts/feed.mjs v1.2.0 files
 // Only a rehearsal adds --config <file>, which gives it another key and feed address.
+import { isUtf8 } from 'node:buffer'
 import { spawnSync } from 'node:child_process'
 import { createHash, createPublicKey, verify } from 'node:crypto'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -31,9 +32,18 @@ export function merge(base, over) {
   return merged
 }
 
-const decode = (text = '') => Buffer.from(text, 'base64')
+const NOTHING = Buffer.alloc(0)
+/** Takes only exact Base64, as the app does. Node itself would skip spaces and line breaks. */
+function decode(text = '') {
+  const bytes = Buffer.from(text, 'base64')
+  return bytes.toString('base64') === text ? bytes : NOTHING
+}
+
 /** Tauri packs the text files of minisign into Base64 once more. */
-const lines = (text) => decode(text).toString().split('\n')
+function lines(text) {
+  const bytes = decode(text)
+  return isUtf8(bytes) ? bytes.toString().split(/\r?\n/) : []
+}
 
 /** The ID and the key itself, or undefined if it is not a public key. */
 function readKey(pubkey) {
@@ -87,7 +97,10 @@ function configProblems({ endpoints, address, key, minimumMac }, file, rehearsal
     const wanted = rehearsal ? 'the address of a feed on GitHub' : ADDRESS
     found.push(`${file} needs ${wanted} as its only entry in plugins.updater.endpoints.`)
   }
-  if (!key) found.push(`${file} has no public key from Tauri in plugins.updater.pubkey.`)
+  if (!key) {
+    const hint = 'It may have no space or line break.'
+    found.push(`${file} has no public key from Tauri in plugins.updater.pubkey. ${hint}`)
+  }
   if (!minimumMac) found.push(`${file} has no bundle.macOS.minimumSystemVersion.`)
   return found
 }
