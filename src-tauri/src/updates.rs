@@ -2,15 +2,24 @@
 //! Knows nothing about windows, and works without an open mailbox: an update may
 //! be what makes the mail open again.
 
+#[cfg(not(windows))]
+pub(crate) mod request;
+
 use std::path::Path;
 use std::sync::Mutex;
 
+#[cfg(not(windows))]
+use sortwren_core::model::UpdateOffer;
 use sortwren_core::model::{AppError, UpdatePlace, UpdateRestart, UpdateState, UpdateStatus};
+use tauri::Config;
 use tauri::utils::config::BundleType;
 use tauri::utils::platform::bundle_type;
 
 use crate::state::lock;
 use crate::vault::in_snap;
+
+/// The end of the feed's address. GitHub leads it to the newest stable release.
+const FEED: &str = "/latest/download/latest.json";
 
 /// What the window hears. `lib.rs` gives each its name there.
 #[derive(Debug, Clone)]
@@ -56,8 +65,23 @@ fn in_app(program: &Path) -> bool {
         .is_some_and(|extension| extension == "app")
 }
 
+/// The address of the releases, from the one of the feed in `tauri.conf.json`.
+/// No other place names the repository: a rehearsal has one of its own.
+pub fn releases(config: &Config) -> Option<String> {
+    let updater = config.plugins.0.get("updater")?;
+    let feed = updater.pointer("/endpoints/0")?.as_str()?;
+    feed.strip_suffix(FEED).map(str::to_owned)
+}
+
 pub struct Updates {
     state: Mutex<UpdateState>,
+    releases: String,
+    /// Held during a check.
+    #[cfg(not(windows))]
+    checking: tokio::sync::Mutex<()>,
+    /// Only for tests, see `request::client`.
+    #[cfg(not(windows))]
+    pub(crate) local: bool,
     emit: Box<dyn Fn(Event) + Send + Sync>,
 }
 
@@ -65,6 +89,7 @@ impl Updates {
     pub fn new(
         place: UpdatePlace,
         version: String,
+        releases: String,
         emit: impl Fn(Event) + Send + Sync + 'static,
     ) -> Self {
         Self {
@@ -74,6 +99,11 @@ impl Updates {
                 status: UpdateStatus::Unchecked,
                 updated_to: None,
             }),
+            releases,
+            #[cfg(not(windows))]
+            checking: tokio::sync::Mutex::default(),
+            #[cfg(not(windows))]
+            local: false,
             emit: Box::new(emit),
         }
     }
@@ -86,8 +116,47 @@ impl Updates {
     /// back when that is known, before a download. How it went is in the state.
     pub async fn check(&self) -> Result<(), AppError> {
         self.allowed()?;
-        // TODO: ask GitHub. Until then this says that it cannot, and asks nobody.
-        Err(unfinished())
+        #[cfg(not(windows))]
+        self.ask().await;
+        Ok(())
+    }
+
+    #[cfg(not(windows))]
+    async fn ask(&self) {
+        let Ok(_checking) = self.checking.try_lock() else {
+            drop(self.checking.lock().await);
+            return;
+        };
+        let state = self.state();
+        let keep = match state.status {
+            UpdateStatus::Downloading { .. }
+            | UpdateStatus::Ready { .. }
+            | UpdateStatus::Waiting { .. }
+            | UpdateStatus::Installing { .. }
+            | UpdateStatus::NotInstalled { ready: true, .. } => return,
+            UpdateStatus::Available { offer, .. } => offer == UpdateOffer::Package,
+            _ => false,
+        };
+        if !keep {
+            self.set(UpdateStatus::Checking);
+        }
+        match self.newest(&state).await {
+            Ok(status) => self.set(status),
+            Err(error) => {
+                eprintln!("Could not look for an update: {error}");
+                if !keep {
+                    self.set(UpdateStatus::NoAnswer);
+                }
+            }
+        }
+    }
+
+    #[cfg(not(windows))]
+    async fn newest(&self, state: &UpdateState) -> request::Answer<UpdateStatus> {
+        let client = request::client(&request::FEED, self.local).build()?;
+        let url = format!("{}{FEED}", self.releases);
+        let feed = request::fetch(&client, &url, &request::FEED).await?;
+        request::read(&feed, state.place, &state.version, &request::system())
     }
 
     /// Installs the update that is ready. See `UpdateRestart` for the two calls.
@@ -106,14 +175,30 @@ impl Updates {
     }
 
     /// The address of the release page: of the version on offer, or of this one.
+    /// Made here, so never one from the feed.
     pub fn page(&self) -> Result<String, AppError> {
         self.allowed()?;
-        // TODO: make it from the address of the feed, which is not set yet.
-        Err(unfinished())
+        let UpdateState {
+            status, version, ..
+        } = self.state();
+        let version = match status {
+            UpdateStatus::Downloading { version, .. }
+            | UpdateStatus::Ready { version, .. }
+            | UpdateStatus::Waiting { version }
+            | UpdateStatus::Installing { version }
+            | UpdateStatus::Available { version, .. }
+            | UpdateStatus::MacTooOld { version, .. }
+            | UpdateStatus::NotInstalled { version, .. } => version,
+            _ => version,
+        };
+        Ok(format!("{}/tag/v{version}", self.releases))
     }
 
     /// The window hears of the changes in the order in which they happen.
-    #[cfg_attr(not(test), expect(dead_code, reason = "nothing changes the state yet"))]
+    #[cfg_attr(
+        all(windows, not(test)),
+        expect(dead_code, reason = "a store updates the app there")
+    )]
     pub(crate) fn set(&self, status: UpdateStatus) {
         let mut state = lock(&self.state);
         state.status = status;
@@ -129,11 +214,4 @@ impl Updates {
             "This copy of Sortwren does not look for updates itself.",
         ))
     }
-}
-
-fn unfinished() -> AppError {
-    AppError::new(
-        "update_unfinished",
-        "This build of Sortwren cannot look for updates yet.",
-    )
 }
