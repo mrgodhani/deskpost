@@ -1,98 +1,87 @@
 # Privacy policy (draft)
 
-> **Draft. Not legal advice and not ready to publish.** A lawyer must review this, and the owner must replace every item in [square brackets]. It describes the design in `PRODUCT.md` and `docs/architecture.md`. Check it against the finished app before each release.
+> **Draft of 27 December 2026. Not in force yet.** A lawyer has not reviewed it. Before it is published at <https://sortwren.email/privacy>, this note goes and the date it takes effect is set.
 
-Effective date: [date]
+This policy covers Sortwren, a free and open-source mail app, and its website, sortwren.email. Meet Godhani, an individual in Canada, publishes both and is the person responsible for personal information. "I" means Meet Godhani.
 
-Sortwren is a desktop mail app published by Meet Godhani ("we"). Contact: the project's [GitHub issues](https://github.com/mrgodhani/sortwren/issues), which are public.
+**Contact:** [support@sortwren.email](mailto:support@sortwren.email)
+
+The [privacy details](https://sortwren.email/privacy-details) explain more: each connection, what the encryption does, and what AI providers say. The [terms of use](https://sortwren.email/terms) are separate.
 
 ## In short
 
-- Your mail is kept in an encrypted database on your computer. We do not run a server that receives it.
-- We do not receive your mail, passwords, AI keys or usage data.
-- Sortwren connects to your mail provider. It connects to other services only for the reasons listed below.
-- AI is optional. It reads an email only when you ask, unless you turn on automatic AI sorting for an account.
-- We do not train AI models on your mail, sell your data or show adverts.
+- Your mail is kept in an encrypted database on your computer. There is no Sortwren server.
+- The app sends me nothing by itself: no mail, passwords, AI keys or usage data.
+- AI is off until you set it up. You confirm each request, unless you turn on automatic AI sorting.
+- I do not sell personal information, show adverts, or use your mail to train AI models.
 
-## What is stored on your computer
+## What stays on your computer
 
-- **In a database file:** messages and attachments that have synced, contact names and addresses found in them, drafts, the outbox, categories, rules, settings, account and server names, and the AI log.
-- **In your operating system's credential store:** mail passwords, AI keys and the key to the database. They are never written to the database or to logs.
-- **In the Linux snap, in an encrypted file instead:** the same passwords and keys. A snap gets no access to your system's keyring, because that would open the passwords of other apps to it too. The file `passwords.keyring` is beside the database. The secret that opens it comes from your system's keyring.
+The database holds your synced mail and attachments, contacts found in your mail, drafts, rules, settings and a log of AI requests. Sortwren uses this only to work as your mail app: to fetch, show, search, sort and send mail, and for the AI features you use. Your mail passwords, AI keys and the key to the database are in your system's credential store, or in an encrypted file if you use the Linux snap.
 
-**Sortwren encrypts the database.** The key is made on your computer and kept in your operating system's credential store, or in the encrypted file described above. A copy of the file alone, for example in a backup, cannot be read.
-
-This does not protect against someone who can use your computer as you, or against malicious software running there. Attachments you save and notifications are outside the database. We recommend a login password and your computer's disk encryption as well. Backup software may copy stored credentials too, and some systems can copy them between your devices or a work network, depending on how they are set up.
-
-**If the key is lost, nobody can open the database, and we cannot restore it.** This can happen when a login password is reset or the file is moved to another computer. Mail that is still at your provider is downloaded again. Drafts, messages waiting to be sent, categories you chose, rules, settings and the AI log are lost. If you then start over in Sortwren, the old file stays on your computer until you delete it or erase all local data.
-
-Notifications are passed to your operating system, which may display them on the lock screen and keep them in its history. You can turn them off in Sortwren.
+The encryption does not protect against someone who can use your computer as you. Attachments you save are ordinary files. If the key is lost, I cannot restore the database.
 
 ## What leaves your computer
 
-| When                                      | Who receives it                              | What they receive                                                                       |
-| ----------------------------------------- | -------------------------------------------- | --------------------------------------------------------------------------------------- |
-| Mail syncs or you act on it               | Your mail provider                           | Your sign-in details, and changes such as read, archived or deleted                     |
-| You send mail                             | Your mail provider, then the recipients      | The message and its attachments. Bcc recipients are not shown to the others             |
-| You use an AI feature                     | The AI provider you chose                    | The text shown in the preview, under your own key                                       |
-| Automatic AI sorting is on for an account | The AI provider you agreed to for it         | Text of the conversation that got new mail, without a preview each time                 |
-| You check an AI key or list models        | That AI provider                             | The key                                                                                 |
-| You load remote images                    | The servers hosting them, often the sender's | Your IP address, and that the message was opened. No cookies or referring page are sent |
-| You use one-click unsubscribe             | The address the sender gave                  | The unsubscribe request and your IP address                                             |
-| You open a link                           | That website, in your browser                | Whatever your browser sends                                                             |
+- **Your mail provider** receives your sign-in details, the mail you send, and changes such as read, archived or deleted.
+- **An AI provider** receives your key with every request, and also when you check the key or open that provider in Settings. It receives mail as described below.
+- **Senders and the companies working for them** can learn that you opened a message if you load its remote images, which are blocked by default. If you unsubscribe, they receive that request.
+- **Websites** receive what your browser sends when you open a link.
+- **Microsoft,** on Windows, receives diagnostic data from the WebView2 component that displays the app.
+- **The service you download the app from** (GitHub, the Microsoft Store or the Snap Store) handles your data under its own policy.
 
-Remote images are blocked unless you load them for a message or change the setting. Every service you connect to can see your IP address.
-
-On Windows, the interface uses Microsoft's WebView2 component, which is part of Windows 11. Microsoft's own terms cover it. If you install from the Microsoft Store, Microsoft handles your data under its privacy statement and may give us summary figures such as install counts.
+Every service you connect to can see your IP address. Connections to mail and AI providers are encrypted.
 
 ## AI features
 
-AI stays unavailable until you add your own key for OpenAI, Anthropic, Google Gemini or OpenRouter and confirm that provider's conditions. They are about your account with the provider, which Sortwren cannot check, and it asks again for each new key.
+AI needs your own key for OpenAI, Anthropic, Google Gemini or OpenRouter, and you have to confirm that provider's conditions first.
 
-- **You see it first.** Before a request, Sortwren shows the provider, the model and the full text to be sent. Nothing is sent until you confirm.
-- **Automatic sorting is the exception.** It is off by default and set for each account. You agree to one provider, and mail never goes to another one instead. While it is on, mail that arrives in that account and that your rules do not sort is sent without a preview. Earlier messages in the same conversation can go with it. A conversation that Sortwren recognises as being about sign-in codes or passwords is left out. It ends if you remove that provider's key. Each request is recorded in the AI log. You can turn it off at any time.
-- **Hiding details.** Before a request, Sortwren replaces the details below with placeholders where it recognises them. This happens on your computer, also for automatic sorting.
-  - Always: card numbers, bank accounts, identity numbers such as a SIN or passport number, dates of birth, passwords, keys, sign-in codes, and the parts of links that may give access to something.
-  - Unless you turn it off in Settings: email addresses and phone numbers.
-  - Still sent: names, postal addresses, health details and all other content. Attachments are never sent, but their names are.
+**When you ask,** Sortwren shows a summary of the request, and you can open the full text. Nothing is sent until you confirm. A request can contain the text of the conversation, names, dates, subjects, the names of attachments, your name, your instruction and your categories.
 
-  Sortwren finds these details by their form and by the words next to them, in English and French. It can miss some, so read the preview before you send.
-- **The AI log** keeps a copy of what was sent, on your computer only. You can clear it.
-- **AI never sends, deletes or moves mail.** It suggests. With automatic sorting on, it also puts a conversation in a category without asking, which you can change.
+**Automatic AI sorting** is off by default. If you turn it on for an account, mail that arrives there and is not yet sorted goes to the provider you agreed to, without asking each time. Earlier messages of the conversation and your categories can go with it. You can turn it off at any time.
 
-The message you send may contain other people's information. Make sure you are allowed to share it.
+**Some details are hidden first,** where Sortwren recognises them: card and bank numbers, identity numbers, dates of birth, passwords, keys and sign-in codes, and, unless you turn it off, email addresses and phone numbers. It can miss some. Names, postal addresses, health details and everything else are sent.
 
-Your use of a provider is between you and that provider. On every request Sortwren sets the privacy controls that the provider offers: OpenAI and Gemini are told not to store the request, and OpenRouter is told to use only services that do not collect data and that offer zero retention. Anthropic offers no such control for a single request.
+**The provider's own terms apply** to what it does with a request. It may keep data for a time, for example to detect abuse, and your account settings may allow it to use your data. Sortwren cannot see or change that. The [privacy details](https://sortwren.email/privacy-details) say what each provider states.
 
-**These controls have limits.** Sortwren cannot see or change your account settings with a provider, which may allow it to use your data. Providers may also keep data for a time to detect abuse, even when told not to store it. When we last checked, on 26 and 27 December 2026:
+A message may contain other people's information. Send it to AI only if you are allowed to share it.
 
-- **OpenAI** kept abuse-monitoring logs for up to 30 days. It did not train on API data unless the account had opted in, but said it may use some customers' content to train safety classifiers, without an opt-in. Sortwren therefore asks you to confirm that your organisation has Zero Data Retention or Modified Abuse Monitoring.
-- **Anthropic** deleted API data within 30 days, or kept flagged content for up to 2 years. It did not train on it by default.
-- **Google Gemini** kept abuse logs for 55 days on paid projects. On its unpaid tier, and in its Contributor Tier, content is used to improve its products and may be read by people. Its terms ask users to be 18 or older and rule out consumer use. Sortwren therefore asks you to confirm active billing outside that tier, your age and use for work, and stores only that you confirmed.
-- **OpenRouter** passes requests to other companies, whose policies differ. Some may keep data to prevent abuse unless you choose "ZDR only" in your OpenRouter account.
+## If you write to me
 
-Read the provider's current policy before you use it.
+**What I receive:** your name, your address and what you write. "Report this answer" in the app prepares an email that you can change before you send it. It names the AI provider, model and task, and not the answer or your mail. Please do not send private mail, passwords or keys.
 
-## Your choices
+**Why I use it:** to answer you and to fix problems in Sortwren, never for newsletters or advertising. Where the law asks for a legal basis, it is my legitimate interest in doing this. For privacy requests, it is my legal duty to answer them. You do not have to give me anything, but I cannot answer without an address. No decision about you is made by automated means.
 
-- **Remove an account** in Settings to delete its local mail, its entries in the AI log and its stored sign-in details. Mail on the server is not affected.
-- **Erase all local data** in Settings. This also deletes the key to the database, so older copies of it on this computer can no longer be opened with it.
-- **Remove an AI key**, turn off automatic sorting or clear the AI log at any time.
+**Who handles it:** [Cloudflare, Inc.](https://www.cloudflare.com/privacypolicy/) forwards the message and keeps its sender, recipient and subject for about a month. [Google LLC](https://policies.google.com/privacy) hosts the mailbox, a Gmail account. Both are in the United States, so your message may be stored outside your country, where authorities may be able to obtain it under local law. [Cloudflare](https://www.cloudflare.com/privacypolicy/) and [Google](https://policies.google.com/privacy/frameworks) explain which legal safeguards they use for this. I share it with no one else, unless the law requires it, or I need it to get legal advice or to deal with a legal claim.
 
-Before you uninstall, erase all local data in Settings. Uninstalling may leave the database or stored credentials behind, depending on your system. A key that stays behind can still open a copy of the database, for example from a backup on the same computer.
+**How long I keep it:** once a month, I delete conversations whose last message is more than 12 months old. I keep one longer only if the law requires it or while I need it for a legal claim. Google may take about 2 months to remove deleted mail, and up to 6 months from its backups.
 
-**If you use the snap:** your system may keep a snapshot of the data of a snap that is removed, usually for about a month. The snapshot has the encrypted database, but not the file with the passwords and keys. So your mail in it cannot be opened from the snapshot alone. If you want to keep drafts, send them to yourself before you remove the snap.
+**How it is protected:** I give no one else the sign-in to the mailbox. If someone gets in who should not, I tell the people affected and the authorities where the law requires it.
 
-We hold no copy of your mail, so we cannot look it up, export it, correct it or delete it for you. To use your rights over data held by your mail or AI provider, contact them.
+**Crash reports from a store:** a store may show me these, and figures such as the number of installations. I use them only to fix and improve Sortwren, which is my legitimate interest where the law asks for a legal basis, and delete personal information in them within 30 days.
 
-## If you contact us
+[GitHub issues](https://github.com/mrgodhani/sortwren/issues) are public, so never post anything private there.
 
-If you write to us, we receive your address and what you send, and use it to reply. We keep it for [period]. Please do not send us private mail. [Add the legal basis, your rights and the authority to complain to.]
+## The website
 
-## Children
+The website sets no cookies, has no analytics and loads nothing from other companies. [Netlify, Inc.](https://www.netlify.com/privacy/), in the United States, hosts it. It receives your IP address and the pages you ask for, to deliver the website and keep it secure, and may keep them in its logs. It names no fixed period. Where the law asks for a legal basis, it is my legitimate interest in running the website. Netlify's policy explains which legal safeguards it uses for data that moves between countries.
 
-Sortwren is not intended for anyone under [18]. [Lawyer: confirm the age. Google's Gemini terms bar apps likely to be used by under-18s.]
+## Your choices and rights
+
+**In the app** you can see your mail and the log of AI requests, remove an account or an AI key, turn off AI sorting, and choose "Erase everything on this computer". Do that before you uninstall Sortwren. The [privacy details](https://sortwren.email/privacy-details) say what stays behind.
+
+**I hold no copy of your mail.** For data held by your mail or AI provider, contact them.
+
+**For what I hold,** write to support@sortwren.email. You can see it or get a copy, learn how I used it and who received it, have it corrected or deleted, or ask me to limit its use. I reply within 30 days. If I need longer or cannot do it, I tell you why within that time.
+
+**You can object at any time** to my use of your information, for reasons that concern you. I then stop, unless the law allows or requires me to go on.
+
+**To complain,** write to me first if you like. I confirm it within 30 days and tell you the result. You can also turn to the privacy authority where you live. In Canada, that is the [Office of the Privacy Commissioner of Canada](https://www.priv.gc.ca/) or the authority of your province.
+
+## Age
+
+Sortwren is not intended for anyone under 18. If you believe that someone younger has written to me, tell me. I will look into it and delete the message, unless the law requires me to keep it.
 
 ## Changes
 
-We will change this page when Sortwren changes how it handles data, and update the date above. [Say how people will be told. Sortwren has no way to announce changes by itself.]
+When Sortwren changes how it handles information, I change this policy and its date first, and say so in the notes of the release. The app does not announce changes by itself. Earlier versions are in the project's [public history](https://github.com/mrgodhani/sortwren/commits/main/docs/privacy.md).

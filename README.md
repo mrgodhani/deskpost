@@ -61,6 +61,7 @@ Packages are written to `target/release/bundle`: a disk image on macOS and a `.d
 | `docs/architecture.md` | How the parts fit together, and the rules that must hold                   |
 | `docs/release.md`      | Signing, Store submission, rollback and smoke test                         |
 | `docs/privacy.md`      | Draft privacy policy                                                       |
+| `docs/privacy-details.md` | The details behind it: connections, AI providers, what stays after deleting |
 | `brand/`               | Logo files and how to use them                                             |
 | `PRODUCT.md`           | What Sortwren is for                                                       |
 
