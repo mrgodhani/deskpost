@@ -1,6 +1,8 @@
 //! Downloads an update on a Mac, and replaces Sortwren with it. The plugin
 //! verifies and replaces. It makes no request of its own.
 
+use std::fs;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -35,12 +37,25 @@ pub(crate) trait Installer: Send + Sync {
 }
 
 pub(crate) struct Plugin<R: Runtime> {
-    pub app: AppHandle<R>,
+    app: AppHandle<R>,
     /// The one that runs, in the app that is replaced.
-    pub program: PathBuf,
+    program: PathBuf,
+    /// What it was at the start.
+    file: Option<(u64, u64)>,
+}
+
+/// The device and the number of a file. Another one in its place has others.
+fn identity(path: &Path) -> Option<(u64, u64)> {
+    let file = fs::metadata(path).ok()?;
+    Some((file.dev(), file.ino()))
 }
 
 impl<R: Runtime> Plugin<R> {
+    pub fn new(app: AppHandle<R>, program: PathBuf) -> Self {
+        let file = identity(&program);
+        Self { app, program, file }
+    }
+
     fn update(&self, release: &Release) -> Result<Update> {
         let builder = self.app.updater_builder().executable_path(&self.program);
         // Only what was looked at. The feed could name another file for the
@@ -63,9 +78,11 @@ impl<R: Runtime> Installer for Plugin<R> {
         let (Some(app), Some(folder)) = (above.next(), above.next()) else {
             return Some(UpdateOffer::Location);
         };
-        if on_read_only_volume(app) {
+        // Another program may have put a newer version there.
+        let changed = self.file.is_none() || identity(&self.program) != self.file;
+        if changed || on_read_only_volume(app) {
             Some(UpdateOffer::Location)
-        } else if !writable(folder) || !writable(app) {
+        } else if !writable(folder) || !writable(app) || !movable(app) {
             Some(UpdateOffer::Rights)
         } else {
             None
@@ -99,6 +116,12 @@ fn on_read_only_volume(path: &Path) -> bool {
 fn writable(path: &Path) -> bool {
     let path = NSString::from_str(&path.to_string_lossy());
     NSFileManager::defaultManager().isWritableFileAtPath(&path)
+}
+
+/// The system calls an app writable that a flag or an access list keeps in its
+/// place. Moving it to where it is changes nothing, and is refused then.
+fn movable(app: &Path) -> bool {
+    fs::rename(app, app).is_ok()
 }
 
 impl Updates {
@@ -169,9 +192,13 @@ impl Updates {
                 Error::PreviousAppNotRestored(path) => Some(path.display().to_string()),
                 _ => None,
             };
+            // Without an app in its place, a second try cannot work.
+            if old_app.is_some() {
+                *ready = None;
+            }
             self.set(UpdateStatus::NotInstalled {
                 version,
-                ready: true,
+                ready: old_app.is_none(),
                 old_app,
             });
             return false;

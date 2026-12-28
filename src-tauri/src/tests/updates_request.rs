@@ -317,8 +317,6 @@ fn only_a_higher_version_is_offered_and_no_pre_release() {
         ("1.2.0", "1.3.0-rc.1"),
         ("1.3.0", "1.3.0-rc.1"),
         ("1.3.0-rc.2", "1.3.0-rc.1"),
-        // The same version, built again.
-        ("1.2.0", "1.2.0+2"),
     ] {
         let status = read(running, offered);
         assert!(
@@ -355,7 +353,10 @@ fn a_mac_that_is_too_old_is_told_so() {
         let found = read(needs, &system).unwrap();
         assert!(matches!(found, Found::Release(_)), "{needs}: {found:?}");
     }
-    for needs in ["", "new", "15.", "15 "] {
+    let long = "0".repeat(1000) + "15";
+    for needs in [
+        "", "new", "15.", "15 ", "+15", "-5.+07", "15.0.0.0", "1500", &long,
+    ] {
         assert!(read(needs, &[15, 0, 0]).is_err(), "{needs:?}");
     }
 }
@@ -379,6 +380,12 @@ fn a_feed_that_lacks_something_is_no_answer() {
         (UpdatePlace::Deb, without("", "platforms")),
         (UpdatePlace::Deb, without("", "version")),
         (UpdatePlace::Deb, whole.replace("2.0.0", "two")),
+        // It could have words for the user in it. No release of ours has one.
+        (
+            UpdatePlace::Deb,
+            whole.replace("2.0.0", "2.0.0+get-it-elsewhere"),
+        ),
+        (UpdatePlace::Mac, whole.replace("2.0.0", "2.0.0+2")),
         (UpdatePlace::Deb, whole[..whole.len() - 1].to_owned()),
         (UpdatePlace::Deb, "<html>".to_owned()),
     ] {
@@ -515,6 +522,11 @@ async fn nothing_is_asked_once_an_update_is_on_its_way() {
             version: version(),
             ready: true,
             old_app: None,
+        },
+        UpdateStatus::NotInstalled {
+            version: version(),
+            ready: false,
+            old_app: Some("/old".into()),
         },
     ] {
         updates.set(status.clone());

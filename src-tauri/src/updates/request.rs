@@ -119,6 +119,10 @@ pub(crate) fn read(
     system: &[isize],
 ) -> Answer<Found> {
     let mut feed: Feed = serde_json::from_slice(feed)?;
+    // No release has one, and the user would read whatever it says.
+    if !feed.version.build.is_empty() {
+        return Err("its version has a build part".into());
+    }
     let mac = place == UpdatePlace::Mac;
     let name = if mac {
         format!("darwin-{}", std::env::consts::ARCH)
@@ -171,9 +175,15 @@ fn is_file_of(releases: &str, version: &str, url: &str) -> bool {
         })
 }
 
+/// Such as "15" or "15.4.1", and nothing else.
 fn numbers(version: &str) -> Answer<Vec<isize>> {
-    Ok(version
-        .split('.')
+    let parts: Vec<_> = version.split('.').collect();
+    let plain = |part: &&str| part.len() <= 3 && part.bytes().all(|byte| byte.is_ascii_digit());
+    if parts.len() > 3 || !parts.iter().all(plain) {
+        return Err("the macOS it needs is not a version".into());
+    }
+    Ok(parts
+        .into_iter()
         .map(str::parse)
         .collect::<Result<_, _>>()?)
 }
