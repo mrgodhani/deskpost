@@ -44,6 +44,13 @@ describe('column widths', () => {
       expect(window - now.sidebar - now.list).toBeGreaterThanOrEqual(READER_MIN)
     }
   })
+  it('fits at its widest in the smallest window, and the app opens no smaller', () => {
+    const [main] = JSON.parse(readFileSync('src-tauri/tauri.conf.json', 'utf8')).app.windows
+    const wide = { sidebarWidth: 320, listWidth: 560 }
+    expect(paneWidths(wide, main.minWidth)).toEqual({ sidebar: 320, list: 560 })
+    expect(main.width).toBeGreaterThanOrEqual(main.minWidth)
+    expect(main.height).toBeGreaterThanOrEqual(main.minHeight)
+  })
   it('brings a saved width that makes no sense back into range', () => {
     expect(paneWidths({ sidebarWidth: 0, listWidth: 99_999 }, 1600)).toEqual({
       sidebar: 200,

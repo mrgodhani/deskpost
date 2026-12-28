@@ -144,7 +144,7 @@ jobs:
         run: pnpm audit --audit-level=high
 
   release-check:
-    name: Release script
+    name: Release scripts
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -155,4 +155,4 @@ jobs:
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
-      - run: node --test .github/scripts/check-release.test.mjs
+      - run: node --test --experimental-test-coverage --test-coverage-lines=80 .github/scripts/
