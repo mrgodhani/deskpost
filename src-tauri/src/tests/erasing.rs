@@ -418,18 +418,77 @@ async fn passwords_that_can_no_longer_be_found_are_said_to_be_left() {
     let page = tokio::task::spawn_blocking(move || page_of_accounts(&path, &vault));
     let page = page.await.unwrap();
     let (here, _) = started_over(|bytes| bytes[page * 4096 + 100] ^= 1).await;
-    let error = here.core.erase_all().await.unwrap_err();
-    assert_eq!(error.code, "erase_incomplete");
-    assert!(
-        error.message.contains("Some may be left"),
-        "{}",
-        error.message
-    );
+    says_what_may_be_left(&here).await;
     // Everything else is gone, and it is not said again.
     let mut expected = [key_name(&here.path), mail_key("a")];
     expected.sort();
     assert_eq!(here.secrets.names(), expected);
     here.core.erase_all().await.unwrap();
+}
+
+/// Erases, and expects the advice to keep only what is in use.
+async fn says_what_may_be_left(here: &OnDisk) -> String {
+    let error = here.core.erase_all().await.unwrap_err();
+    assert_eq!(error.code, "erase_incomplete");
+    let keep = format!("every entry except \"{}\"", key_name(&here.path));
+    assert!(error.message.contains(&keep), "{}", error.message);
+    error.message
+}
+
+/// The first bytes are the name of the key. When they are damaged, the key
+/// seems to be missing, and it stays with the passwords.
+#[tokio::test]
+async fn a_file_that_names_another_key_is_not_taken_for_one_without_passwords() {
+    let (here, old) = started_over(|bytes| bytes[3] ^= 1).await;
+    let text = says_what_may_be_left(&here).await;
+    assert!(!text.contains("tries again"), "{text}");
+    let mut expected = [key_name(&here.path), old, mail_key("a")];
+    expected.sort();
+    assert_eq!(here.secrets.names(), expected);
+}
+
+/// The next start may find the older file damaged, and has nobody to tell.
+#[tokio::test]
+async fn what_cannot_be_found_out_yet_is_said_together_with_what_is_tried_again() {
+    let (here, _) = started_over(|bytes| bytes[2000] ^= 1).await;
+    here.secrets.locked.store(true, Ordering::SeqCst);
+    let text = says_what_may_be_left(&here).await;
+    assert!(text.contains("tries again each time it starts"), "{text}");
+}
+
+/// For example while another program has it open.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_file_that_cannot_be_opened_at_one_start_keeps_its_key() {
+    use std::fs::{Permissions, set_permissions};
+    use std::os::unix::fs::PermissionsExt;
+
+    // Refused at the erasure itself, and only at the start after it.
+    for at_once in [true, false] {
+        let (here, old) = started_over(|bytes| {
+            let last = bytes.len() - 100;
+            bytes[last] ^= 1;
+        })
+        .await;
+        let aside = Store::files_set_aside(&here.path).unwrap().remove(0);
+        let refuse = |refused| {
+            let mode = if refused { 0 } else { 0o600 };
+            set_permissions(&aside, Permissions::from_mode(mode)).unwrap();
+        };
+        refuse(at_once);
+        here.secrets.locked.store(!at_once, Ordering::SeqCst);
+        here.core.erase_all().await.unwrap_err();
+        here.secrets.locked.store(false, Ordering::SeqCst);
+        here.core.close().unwrap();
+        refuse(true);
+        start(&here.path, &here.secrets).await.close().unwrap();
+        assert!(here.secrets.names().contains(&old), "{at_once}");
+
+        refuse(false);
+        start(&here.path, &here.secrets).await.close().unwrap();
+        assert_eq!(here.secrets.names(), [key_name(&here.path)], "{at_once}");
+        assert_eq!(names(here.folder.path()), ["mail.db"]);
+    }
 }
 
 #[tokio::test]
