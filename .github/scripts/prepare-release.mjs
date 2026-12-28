@@ -1,12 +1,28 @@
-// Prepares a release: raises the version in every file and starts its notes in CHANGELOG.md.
+// Prepares a release: raises the version in every file and drafts its notes in CHANGELOG.md.
 // It never commits, tags or pushes. Run with: pnpm release:prepare [version] [--rc] [--since tag]
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
-import { clean, isStable, nextVersion, readCommit, versionsOf } from './version.mjs'
+import {
+  clean,
+  isStable,
+  nextVersion,
+  readCommit,
+  versionsOf,
+  withoutControls,
+} from './version.mjs'
 
 const FILES = ['CHANGELOG.md', 'Cargo.lock', 'Cargo.toml', 'package.json']
+
+// A commit goes under the first heading that fits.
+const HEADINGS = [
+  ['Changes you need to act on', ({ breaking }) => breaking],
+  ['New', ({ type }) => type === 'feat'],
+  ['Fixed', ({ type }) => type === 'fix'],
+  ['Faster', ({ type }) => type === 'perf'],
+]
+const headingOf = (commit) => HEADINGS.find(([, fits]) => fits(commit))?.[0]
 
 /** Runs a program without a shell, so that nothing in an argument is interpreted. */
 function run(command, args, cwd) {
@@ -36,16 +52,51 @@ function setVersion(path, text, pattern, version) {
   return text.replace(pattern, (_, before, after) => before + version + after)
 }
 
-const hasSection = (changelog, version) =>
-  changelog.split(/\r?\n/).some((line) => line.trimEnd() === `## ${version}`)
+/** The text below the heading of a version, or undefined without such a heading. */
+function sectionOf(changelog, version) {
+  const lines = changelog.split(/\r?\n/)
+  const start = lines.findIndex((line) => /^##\s+(.*?)\s*$/.exec(line)?.[1] === version)
+  if (start < 0) return undefined
+  const below = lines.slice(start + 1)
+  const end = below.findIndex((line) => /^##\s/.test(line))
+  return below.slice(0, end < 0 ? undefined : end).join('\n').trim()
+}
 
 /** Puts a section on top, below the title. */
 function addSection(changelog, version, notes) {
-  const first = changelog.search(/^## /m)
+  const first = changelog.search(/^##\s/m)
   const title = first < 0 ? changelog : changelog.slice(0, first)
   const older = first < 0 ? '' : changelog.slice(first)
   const parts = [title.trimEnd(), `## ${version}`, notes, older.trimEnd()]
   return parts.filter(Boolean).join('\n\n') + '\n'
+}
+
+function draftNotes(commits) {
+  return HEADINGS.map(([heading]) => {
+    const entries = commits
+      .filter((commit) => headingOf(commit) === heading)
+      .map(({ text, hash }) => `- [draft] ${text} (${hash})`)
+    return entries.length > 0 ? `### ${heading}\n\n${entries.join('\n')}` : ''
+  })
+    .filter(Boolean)
+    .join('\n\n')
+}
+
+/** Names the commits that are not in the notes, so that none is lost. */
+function listOthers(commits) {
+  const others = commits.filter((commit) => !headingOf(commit))
+  const list = (title, found) =>
+    found.length > 0 ? ['', title, ...found.map(({ hash, subject }) => `  ${hash} ${subject}`)] : []
+  return [
+    ...list(
+      'Not in the notes:',
+      others.filter(({ type }) => type),
+    ),
+    ...list(
+      'Not in the notes, because they are without a type such as "fix:". Users may need to know:',
+      others.filter(({ type }) => !type),
+    ),
+  ]
 }
 
 /** Writes the files and updates Cargo.lock. If anything fails, all files are put back. */
@@ -92,11 +143,8 @@ function nextCommands(version, branch) {
   ]
 }
 
-function prepare() {
-  const { named, rc, since } = readArguments()
-  const root = run('git', ['rev-parse', '--show-toplevel']).trimEnd()
-  const git = (...args) => run('git', args, root)
-
+/** Stops unless this is what is on origin, and says which branch it is. */
+function checkRepository(git) {
   git('fetch', '--tags', 'origin', '+refs/heads/main:refs/remotes/origin/main')
   if (git('status', '--porcelain', '--untracked-files=normal')) {
     throw new Error('There are changes that are not committed. Commit or remove them first.')
@@ -109,7 +157,23 @@ function prepare() {
   if (git('rev-parse', 'HEAD') !== git('rev-parse', 'refs/remotes/origin/main')) {
     throw new Error('This branch is not at the same commit as origin/main. Bring it up to date.')
   }
+  return branch
+}
 
+/** The finished notes of a pre-release, read from its tag. Its branch may never be merged. */
+function notesOfTag(git, tag) {
+  const commit = `refs/tags/${tag}`
+  if (!git('ls-tree', '--name-only', commit, 'CHANGELOG.md')) return undefined
+  const notes = sectionOf(git('show', `${commit}:CHANGELOG.md`), tag.slice(1))
+  return notes && withoutControls(notes)
+}
+
+function prepare() {
+  const { named, rc, since } = readArguments()
+  const root = run('git', ['rev-parse', '--show-toplevel']).trimEnd()
+  const git = (...args) => run('git', args, root)
+
+  const branch = checkRepository(git)
   const tags = versionsOf(git('tag', '--list').split('\n')).map((version) => `v${version}`)
   if (since !== undefined && !tags.includes(since)) {
     throw new Error(`There is no version tag "${since}" for --since.`)
@@ -127,10 +191,23 @@ function prepare() {
 
   const read = (file) => readFileSync(join(root, file), 'utf8')
   const changelog = existsSync(join(root, 'CHANGELOG.md')) ? read('CHANGELOG.md') : '# Changelog\n'
-  if (hasSection(changelog, version)) {
+  if (sectionOf(changelog, version) !== undefined) {
     throw new Error(`CHANGELOG.md already has a section for ${version}. Remove it first.`)
   }
-  const notes = from ? '' : '- [draft] Say what Sortwren does'
+
+  const remarks = hint ? [hint] : []
+  const trial = tags.find((tag) => tag.startsWith(`v${version.split('-')[0]}-`))
+  const finished = trial && notesOfTag(git, trial)
+  if (trial) {
+    remarks.push(
+      finished
+        ? `The notes start with those of ${trial}. Only later commits are drafted.`
+        : `${trial} has no notes in its CHANGELOG.md to go on from.`,
+    )
+  }
+  const later = finished ? commitsSince(trial) : commits
+  const first = finished || from ? '' : '- [draft] Say what Sortwren does'
+  const notes = [finished, first, draftNotes(later)].filter(Boolean).join('\n\n')
 
   change(root, {
     'package.json': setVersion(
@@ -150,7 +227,8 @@ function prepare() {
 
   return [
     `Prepared ${version}. Nothing is committed yet.`,
-    ...(hint ? [hint] : []),
+    ...remarks,
+    ...listOthers(later),
     '',
     'Next:',
     ...nextCommands(version, branch),

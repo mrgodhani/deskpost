@@ -14,13 +14,12 @@ const FOOTER = /^BREAKING[ -]CHANGE:(.*(?:\n(?![\w-]+(?:: | #)|BREAKING CHANGE:|
 const LEVELS = ['none', 'fix', 'feature', 'breaking']
 const LEVEL_OF = { feat: 'feature', fix: 'fix', perf: 'fix' }
 
-/** Text from a commit on one line, without anything that could steer a terminal. */
-export function clean(text) {
-  return text
-    .replace(/\s+/g, ' ')
-    .replace(/[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, '')
-    .trim()
-}
+/** Takes out what could steer a terminal or turn the reading direction. */
+export const withoutControls = (text) =>
+  text.replace(/[^\P{Cc}\n\t]|[\u202a-\u202e\u2066-\u2069]/gu, '')
+
+/** Text from outside on one line, without control characters. */
+export const clean = (text) => withoutControls(text.replace(/\s+/g, ' ')).trim()
 
 /** The three numbers and the parts of the suffix, or undefined if it is not a version. */
 export function parse(version) {
