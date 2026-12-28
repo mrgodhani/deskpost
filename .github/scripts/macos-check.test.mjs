@@ -77,7 +77,6 @@ function finished(t, { fault = '', change, files = [IMAGE, ARCHIVE], team = TEAM
   made.write('image/Sortwren.app/Contents/MacOS/sortwren', 'program', 0o755)
   chmodSync(join(app, 'Contents/MacOS/sortwren'), 0o755)
   made.write('signature', SIGNED)
-  if (team) made.write('.github/apple-team-id', `${team}\n`)
   for (const file of files) made.write(`out/${file}`, 'image')
   const archived = join(made.folder, 'archived')
   cpSync(app, join(archived, 'Sortwren.app'), { recursive: true })
@@ -95,6 +94,7 @@ function finished(t, { fault = '', change, files = [IMAGE, ARCHIVE], team = TEAM
   }
   const { status, stdout, stderr } = made.run('macos-check.mjs', {
     args: files.map((file) => `out/${file}`),
+    env: { APPLE_TEAM_ID: team },
   })
   assert.equal(existsSync(join(made.folder, 'mounted')), false, 'still mounted')
   assert.deepEqual(readdirSync(join(made.folder, 'tmp')), ['.keep'])
@@ -313,11 +313,11 @@ test('uses force when the image is busy, and says so when that fails too', (t) =
   assert.match(stderr, /could not be unmounted.*busy/)
 })
 
-test('asks for the Team ID while the file has none', (t) => {
+test('asks for the Team ID when the variable has none', (t) => {
   for (const team of ['', 'REPLACE ME']) {
     const { status, problems } = finished(t, { team })
     assert.equal(status, 1)
-    assert.match(problems[0], /Team ID.*\.github\/apple-team-id/)
+    assert.match(problems[0], /^Set APPLE_TEAM_ID/)
   }
 })
 
