@@ -21,20 +21,16 @@ defaults:
     shell: bash
 
 jobs:
-  # Compiled twice on two machines, so that the second is a real comparison.
   macos-build:
-    name: Compile (${{ matrix.artifact }})
+    name: Compile
     runs-on: macos-15
     timeout-minutes: 90
-    strategy:
-      matrix:
-        include:
-          - artifact: macos-program
-            options: --no-bundle
-            result: sortwren
-          - artifact: macos-full-app
-            options: --bundles app
-            result: bundle/macos/Sortwren.app
+    env:
+      RELEASE: target/universal-apple-darwin/release
+      # Apple's linker gives one of two files at random, which differ in which of
+      # two equal pointers to objc_msgSend they use. So both builds have to share
+      # one link run, and a rebuilt interface would start a second one.
+      SAME_INTERFACE: '{"build":{"beforeBuildCommand":""}}'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -46,11 +42,23 @@ jobs:
         with:
           toolchain: ${{ env.RUST_VERSION }}
           targets: aarch64-apple-darwin,x86_64-apple-darwin
-      - run: pnpm tauri build --target universal-apple-darwin ${{ matrix.options }}
+      - run: pnpm notices && pnpm build
+      - run: pnpm tauri build --config "$SAME_INTERFACE" --target universal-apple-darwin --no-bundle
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ matrix.artifact }}
-          path: target/universal-apple-darwin/release/${{ matrix.result }}
+          name: macos-program
+          path: ${{ env.RELEASE }}/sortwren
+          if-no-files-found: error
+          retention-days: 1
+      - name: Make the app here as well, to compare with
+        run: |
+          shasum -a 256 "$RELEASE/sortwren"
+          pnpm tauri build --config "$SAME_INTERFACE" --target universal-apple-darwin --bundles app
+          shasum -a 256 "$RELEASE/sortwren"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-full-app
+          path: ${{ env.RELEASE }}/bundle/macos/Sortwren.app
           if-no-files-found: error
           retention-days: 1
 
