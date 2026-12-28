@@ -19,6 +19,8 @@ use crate::state::{lock, now};
 use crate::vault::{Backend, unavailable};
 
 const LABEL: &str = "Sortwren";
+/// How oo7 names a file until all of it is written.
+const UNFINISHED: &str = ".tmpkeyring";
 
 type Source = dyn Fn() -> Result<Bytes, AppError> + Send + Sync;
 
@@ -56,6 +58,7 @@ impl KeyFile {
         wait(UnlockedKeyring::load(&self.path, Some(secret))).map_err(|error| failed(&error))
     }
 
+    /// Also a copy that a cut-off write left. It opens with the same secret.
     fn lost_files(&self) -> std::io::Result<Vec<PathBuf>> {
         let (Some(folder), Some(name)) = (self.path.parent(), self.path.file_name()) else {
             return Ok(Vec::new());
@@ -64,7 +67,9 @@ impl KeyFile {
         let mut found = Vec::new();
         for entry in std::fs::read_dir(folder)? {
             let entry = entry?;
-            if entry.file_name().to_string_lossy().starts_with(&start) {
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if name.starts_with(&start) || name.starts_with(UNFINISHED) {
                 found.push(entry.path());
             }
         }
