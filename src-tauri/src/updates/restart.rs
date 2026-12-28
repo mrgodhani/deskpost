@@ -206,7 +206,7 @@ impl Updates {
                 let Some(item) = items.iter().find(|item| item.id == message.id) else {
                     continue;
                 };
-                let subject = &item.draft.subject;
+                let subject = outbox::title(&item.draft.subject);
                 match item.status {
                     OutboxStatus::Failed => return Err(unsent(subject)),
                     OutboxStatus::Waiting if item.send_at != message.send_at => {
@@ -225,7 +225,9 @@ impl Updates {
                     // Another message, or only the copy of one that was sent.
                     let mut items = items.iter();
                     let going = items.find(|item| item.status == OutboxStatus::Sending);
-                    return Err(going.map_or_else(copying, |item| slow(&item.draft.subject)));
+                    return Err(
+                        going.map_or_else(copying, |item| slow(outbox::title(&item.draft.subject)))
+                    );
                 }
             }
             drop(quiet);

@@ -14,7 +14,7 @@ use crate::mailview::check_external;
 use crate::opening::Mailbox;
 use crate::state::{Core, Event, lock, now};
 use crate::updates::Updates;
-use crate::{downloads, sync};
+use crate::{downloads, outbox, sync};
 
 type Shared<'a> = State<'a, Arc<Core>>;
 type Answer<T> = Result<T, AppError>;
@@ -484,11 +484,7 @@ impl Core {
                 let name = sender.map_or("New mail".to_owned(), |person| {
                     person.name.clone().unwrap_or_else(|| person.email.clone())
                 });
-                let subject = match one.subject.trim() {
-                    "" => "No subject",
-                    subject => subject,
-                };
-                Some((name, subject.to_owned()))
+                Some((name, outbox::title(&one.subject).to_owned()))
             }
             many => Some((
                 "New mail".to_owned(),
