@@ -1,6 +1,6 @@
 # Privacy details
 
-> **Draft of 27 December 2026.** It will be published at <https://sortwren.email/privacy-details>.
+Last updated 27 December 2026
 
 This page explains the [privacy policy](https://sortwren.email/privacy) in more detail: what Sortwren stores, each connection it makes, and what stays behind when you delete something. "I" means Meet Godhani, who publishes Sortwren.
 

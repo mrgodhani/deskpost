@@ -22,7 +22,7 @@ macOS 13.3 is the minimum because it is the first version whose built-in WebKit 
 ## What only the owner can do
 
 - [ ] **Publisher name.** Replace `REPLACE ME: legal publisher name` in `src-tauri/tauri.conf.json`. It must differ from "Sortwren", or the Store rejects it. The release workflow stops until this is done.
-- [ ] **Privacy policy.** Have `docs/privacy.md` reviewed by a lawyer, fill in its placeholders and host it at a public HTTPS address. The Microsoft Store needs the link.
+- [ ] **Privacy policy.** A lawyer has reviewed `docs/privacy.md`. Host it at a public HTTPS address. The Microsoft Store needs the link.
 - [ ] **Apple.** Join the Apple Developer Program (US$99 a year). The Account Holder must create the Developer ID Application certificate.
 - [ ] **Partner Center.** Open an account at <https://storedeveloper.microsoft.com>. There is no registration fee. An individual account cannot be changed to a company account later. Microsoft directs freelancers and developers distributing in the course of a trade to a company account. Reserve the name "Sortwren".
 - [ ] **Legal reading of the Gemini terms.** They allow only paid services for users in the EEA, Switzerland and the UK, describe the API as "not for consumer use", and bar apps likely to be used by under-18s. Whether that covers an app where each user brings a key is not stated. The app asks each user to confirm billing, their age and use for work, and treats private mail as consumer use. Ask whether that reading is right.
