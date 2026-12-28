@@ -365,7 +365,11 @@ async fn without_a_signature_only_the_page_is_offered() {
 
 #[tokio::test]
 async fn where_the_app_cannot_be_replaced_only_the_page_is_offered() {
-    for offer in [UpdateOffer::Location, UpdateOffer::Rights] {
+    for offer in [
+        UpdateOffer::Location,
+        UpdateOffer::Changed,
+        UpdateOffer::Rights,
+    ] {
         let installer = StandIn::default();
         *lock(&installer.obstacle) = Some(offer);
         let mac = mac(installer, RECORDED, vec![found(SIGNED)]).await;
@@ -402,13 +406,29 @@ async fn an_app_that_was_changed_on_the_disk_is_never_replaced() {
     fs::write(&program, "newer").unwrap();
     assert!(!mac.install());
     assert_eq!(fs::read(&program).unwrap(), b"newer");
-    assert_eq!(mac.updates.state().status, available(UpdateOffer::Location));
+    assert_eq!(mac.updates.state().status, available(UpdateOffer::Changed));
+}
 
-    let gone = Plugin::new(mock_app().handle().clone(), program);
-    assert_eq!(gone.obstacle(), None);
+/// Nobody knows then whether opening it again would help.
+#[test]
+fn an_app_that_is_gone_or_cannot_be_read_was_not_replaced() {
+    let folder = tempfile::tempdir().unwrap();
+    let program = old_app(folder.path());
+    let app = folder.path().join("Sortwren.app");
+    let start = || Plugin::new(mock_app().handle().clone(), program.clone());
+    let running = start();
+    assert_eq!(running.obstacle(), None);
+    {
+        let inside = app.join("Contents");
+        let _locked = Locked::new(&["chmod", "000"], ["chmod", "755"], &inside);
+        assert_eq!(running.obstacle(), Some(UpdateOffer::Location));
+    }
+    assert_eq!(running.obstacle(), None);
     fs::remove_dir_all(&app).unwrap();
-    assert_eq!(gone.obstacle(), Some(UpdateOffer::Location));
-    let unknown = Plugin::new(mock_app().handle().clone(), folder.path().join("a/b/c/d"));
+    assert_eq!(running.obstacle(), Some(UpdateOffer::Location));
+    // It was gone at the start already, so it cannot be compared.
+    let unknown = start();
+    old_app(folder.path());
     assert_eq!(unknown.obstacle(), Some(UpdateOffer::Location));
 }
 

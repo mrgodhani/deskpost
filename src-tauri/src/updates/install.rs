@@ -37,8 +37,8 @@ pub(crate) const LAST_INSTALL: Duration = Duration::from_secs(30);
 
 /// What only the plugin and the system can do. Tests have a stand-in.
 pub(crate) trait Installer: Send + Sync {
-    /// Why Sortwren cannot replace itself where it is, if that is so. The plugin
-    /// would ask for the password of an administrator then.
+    /// Why Sortwren cannot or must not replace itself now, if that is so. The
+    /// plugin would go on, or ask for the password of an administrator.
     fn obstacle(&self) -> Option<UpdateOffer>;
     /// An error unless our key signed this archive for this version.
     fn verify(&self, release: &Release, archive: &[u8]) -> Result<()>;
@@ -88,11 +88,17 @@ impl<R: Runtime> Installer for Plugin<R> {
         let (Some(app), Some(folder)) = (above.next(), above.next()) else {
             return Some(UpdateOffer::Location);
         };
+        // Gone, or it cannot be read now or could not at the start.
+        let (Some(now), Some(before)) = (identity(&self.program), self.file) else {
+            return Some(UpdateOffer::Location);
+        };
         // Another program may have put a newer version there.
-        let changed = self.file.is_none() || identity(&self.program) != self.file;
+        if now != before {
+            return Some(UpdateOffer::Changed);
+        }
         let fixed = volume_is(app, "NSURLVolumeIsReadOnlyKey") != Some(false)
             || volume_is(app, "NSURLVolumeSupportsSwapRenamingKey") != Some(true);
-        if changed || fixed {
+        if fixed {
             Some(UpdateOffer::Location)
         } else if !writable(folder) || !writable(app) || !movable(app) {
             Some(UpdateOffer::Rights)

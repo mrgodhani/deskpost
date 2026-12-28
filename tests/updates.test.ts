@@ -33,6 +33,7 @@ describe('updates of the sample mailbox', () => {
     ['installing', { status: { type: 'installing', version } }],
     ['deb', { place: 'deb', status: { type: 'available', version, offer: 'package' } }],
     ['location', { place: 'mac', status: { type: 'available', version, offer: 'location' } }],
+    ['changed', { place: 'mac', status: { type: 'available', version, offer: 'changed' } }],
     ['rights', { place: 'mac', status: { type: 'available', version, offer: 'rights' } }],
     ['unsigned', { place: 'mac', status: { type: 'available', version, offer: 'unsigned' } }],
     ['macTooOld', { status: { type: 'macTooOld', version, needs: '15' } }],
@@ -122,6 +123,12 @@ describe('updates of the sample mailbox', () => {
     await deb.api.checkForUpdate()
     await deb.api.checkForUpdate()
     expect(deb.kinds()).toEqual(['checking', 'available'])
+
+    // Sortwren still cannot replace itself, so nothing is downloaded.
+    const changed = await sample('changed')
+    await changed.api.checkForUpdate()
+    await settle()
+    expect(changed.kinds()).toEqual(['checking', 'available'])
 
     // A new download could not help, and the folder has to stay known.
     const elsewhere = await sample('notPutBack')
@@ -259,6 +266,12 @@ describe('Updates in About', () => {
       true,
     ],
     [
+      'changed',
+      'Sortwren was replaced on this Mac while it was running. Quit it and open it again.',
+      [],
+      false,
+    ],
+    [
       'rights',
       'Version 0.2.0 is available, but your user account may not replace Sortwren. Ask an administrator of this Mac to install it.',
       ['Download'],
@@ -386,6 +399,7 @@ describe('the line in the sidebar', () => {
     'upToDate',
     'downloading',
     'installing',
+    'changed',
     'macTooOld',
     'noAnswer',
     'notGenuine',

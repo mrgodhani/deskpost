@@ -1,13 +1,18 @@
 import { relative } from './format'
 import type { UpdateOffer, UpdateState } from './types'
 
-const OFFERS: Record<UpdateOffer, string> = {
-  package: ' is available. Download the package and install it as you did this one.',
-  location:
-    ' is available, but Sortwren cannot replace itself where it is now. Move it to the Applications folder and open it there.',
-  rights:
-    ' is available, but your user account may not replace Sortwren. Ask an administrator of this Mac to install it.',
-  unsigned: ' is available. Download it and replace Sortwren yourself.',
+const OFFERS: Record<UpdateOffer, (version: string) => string> = {
+  package: (version) =>
+    `Version ${version} is available. Download the package and install it as you did this one.`,
+  location: (version) =>
+    `Version ${version} is available, but Sortwren cannot replace itself where it is now. Move it to the Applications folder and open it there.`,
+  // Names no version, as it may be there already.
+  changed: () =>
+    'Sortwren was replaced on this Mac while it was running. Quit it and open it again.',
+  rights: (version) =>
+    `Version ${version} is available, but your user account may not replace Sortwren. Ask an administrator of this Mac to install it.`,
+  unsigned: (version) =>
+    `Version ${version} is available. Download it and replace Sortwren yourself.`,
 }
 
 /** What is known about updates, in words. The same for each step of a download. */
@@ -32,7 +37,7 @@ export function updateText({ place, version, status }: UpdateState): string {
     case 'installing':
       return 'Installing. Sortwren restarts by itself.'
     case 'available':
-      return `Version ${status.version}${OFFERS[status.offer]}`
+      return OFFERS[status.offer](status.version)
     case 'macTooOld':
       return `Version ${status.version} needs macOS ${status.needs} or later. You can go on using the version you have, but it gets no more fixes.`
     case 'noAnswer':

@@ -281,6 +281,7 @@ fn the_interface_reads_these_names() {
         UpdateStatus::Installing { version: version() },
         available(UpdateOffer::Package),
         available(UpdateOffer::Location),
+        available(UpdateOffer::Changed),
         available(UpdateOffer::Rights),
         available(UpdateOffer::Unsigned),
         UpdateStatus::MacTooOld {
@@ -306,6 +307,7 @@ fn the_interface_reads_these_names() {
             { "type": "installing", "version": "1.3.0" },
             { "type": "available", "version": "1.3.0", "offer": "package" },
             { "type": "available", "version": "1.3.0", "offer": "location" },
+            { "type": "available", "version": "1.3.0", "offer": "changed" },
             { "type": "available", "version": "1.3.0", "offer": "rights" },
             { "type": "available", "version": "1.3.0", "offer": "unsigned" },
             { "type": "macTooOld", "version": "1.3.0", "needs": "15" },

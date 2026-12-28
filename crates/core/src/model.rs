@@ -783,8 +783,8 @@ pub enum UpdateStatus {
     Installing {
         version: String,
     },
-    /// The user has to download it. The `.deb` stays in this state during a new
-    /// check and after one that failed.
+    /// Sortwren does not install it itself, and `offer` says why. The `.deb` stays
+    /// in this state during a new check and after one that failed.
     Available {
         version: String,
         offer: UpdateOffer,
@@ -809,7 +809,7 @@ pub enum UpdateStatus {
     },
 }
 
-/// Why the user has to download a version.
+/// Why Sortwren does not install a version itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum UpdateOffer {
@@ -818,6 +818,9 @@ pub enum UpdateOffer {
     /// Sortwren runs from where it cannot be replaced, such as a disk image, or
     /// a volume that cannot swap the old app for the new one in one step.
     Location,
+    /// Another app was put in the place of the running one. A download does not
+    /// help: the user has to quit Sortwren and open it again.
+    Changed,
     /// This user may not replace Sortwren.
     Rights,
     /// The feed has no signature for it.
