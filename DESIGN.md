@@ -380,7 +380,7 @@ Motion shows where something came from, then gets out of the way. Menus, and the
 
 Corners are gently rounded and grow with the size of the object.
 
-- **4px:** things inside a control. Segments, key caps, the list checkbox, the remove button in a chip, and bare text buttons such as Edit.
+- **4px:** things inside a control. Segments, key caps, the list checkbox, the remove button in a chip, and bare text buttons such as Edit. Also the progress bar.
 - **6px:** the standard control. Buttons, fields, menu items, sidebar items, chips, notices.
 - **8px:** small floating surfaces and the HTML mail frame. Menus, toasts, suggestions.
 - **12px:** large floating surfaces. Dialogs and the floating composer.
@@ -442,6 +442,10 @@ One tooltip serves the main window: 28px tall, 6px corners, 13px text at weight 
 
 - **Switch:** 36 by 20px. Off is a field line with a grey knob on `active`; on is solid Wren Violet with a white knob. The knob slides for 150ms.
 - **Segmented control:** two or three choices on a Tray track with 2px padding. The chosen one is lifted paper with full ink. It is neutral, because it shows a setting and not a selection to act on.
+
+### Progress bar
+
+6px tall and at most 384px wide: third ink on `active`, below the words that say what goes on. It is neutral, because it shows how far something is and nothing to press. In forced colours it gets an edge, and its fill is the colour of the text.
 
 ### Sidebar
 
@@ -519,7 +523,7 @@ One column, at most three pages, the same on first run and in Settings. Each pag
 
 Sections are a heading, a short note and rows divided by hairlines. A section can have one button to the right of its heading, such as "Clear list". A row has its name and note on the left and, on the right, one control or a plain value in second ink. A rule is different: its switch comes first, and its category and Delete are on the right. Accounts, AI providers and the requests listed under Privacy open in place, below their own row.
 
-About starts with the logo, the version and a few lines in second ink. Three rows follow, each with a secondary button: Sortwren's licence, the source code, and the licences of other software. A row that opens the browser says so in its note.
+About starts with the logo and the version. The section Updates comes next, so that it is in view when a check opens the page: what is known in one or two sentences, and up to two buttons under them. When a button goes because it was pressed, the focus stays with the sentences. A store that updates Sortwren is named there, without a button. A few lines in second ink and three rows follow, each with a secondary button: Sortwren's licence, the source code, and the licences of other software. A row that opens the browser says so in its note.
 
 ### Empty, loading and failed states
 
@@ -527,7 +531,7 @@ In the mail columns, empty and failed areas show a centred line at weight 500, o
 
 An empty list in a settings section is one line in third ink between two hairlines, on the left; only an empty Accounts list is centred. In a dialog or the AI panel, loading is said in words, on the left ("Loading the list").
 
-If the mail cannot be opened, one screen fills the window. Its text is longer, so it is a left-aligned column of at most 448px in the middle: a title, what happened in second ink, the path of a damaged file on Tray, and the buttons. "Start over" stands next to "Try again" only when the key is missing or the file is damaged, and asks first. Opening itself shows nothing for the first second, and then "Opening your mail".
+If the mail cannot be opened, one screen fills the window. Its text is longer, so it is a left-aligned column of at most 448px in the middle: a title, what happened in second ink, the path of a damaged file on Tray, and the buttons. "Start over" stands next to "Try again" only when the key is missing or the file is damaged, and asks first. Under a hairline is the same status of updates as in About. "Try again" is the primary button, unless the mail is from a newer version: then only an update helps, and its button is the primary one. Opening itself shows nothing for the first second, and then "Opening your mail".
 
 ### Request review
 
