@@ -91,3 +91,14 @@ test('the notes go from file to file, never into the log or an argument', () => 
     'node .github/scripts/draft-release.mjs "$GITHUB_REF_NAME" files "$RUNNER_TEMP/notes.md"',
   ])
 })
+
+test('docs/release.md names everything that has to be set up on GitHub', () => {
+  const guide = readFileSync(new URL('../../docs/release.md', import.meta.url), 'utf8')
+  const settings = [...workflow.matchAll(/\b(?:vars|secrets)\.([A-Z_\d]+)\b/g)].map(
+    ([, name]) => name,
+  )
+  const environments = [...workflow.matchAll(/^ {4}environment: (\S+)$/gm)].map(([, name]) => name)
+  assert.ok(settings.length > 0 && environments.length > 0)
+  const missing = [...settings, ...environments].filter((name) => !guide.includes(`\`${name}\``))
+  assert.deepEqual([...new Set(missing)], [])
+})
