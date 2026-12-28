@@ -150,19 +150,22 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     let path = data_folder(app)?.join("mail.db");
     let vault = vault(&path);
     app.manage(Mailbox::new(path, vault));
-    app.manage(updates(app));
+    app.manage(updates(app)?);
     #[cfg(target_os = "macos")]
     menu(app)?;
     window(app)
 }
 
-fn updates(app: &App) -> Updates {
+fn updates(app: &App) -> Result<Updates, &'static str> {
     let handle = app.handle().clone();
     let version = app.package_info().version.to_string();
-    Updates::new(updates::here(), version, move |event| match event {
+    let releases = updates::releases(app.config())
+        .ok_or("the address of the updates is missing from tauri.conf.json")?;
+    let emit = move |event| match event {
         updates::Event::State(state) => tell(&handle, "update-state", state),
         updates::Event::Asked => tell(&handle, "update-asked", ()),
-    })
+    };
+    Ok(Updates::new(updates::here(), version, releases, emit))
 }
 
 /// The window comes first and asks for the mail. Until this is done, and after

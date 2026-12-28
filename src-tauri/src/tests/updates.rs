@@ -5,10 +5,11 @@ use std::sync::{Arc, Mutex};
 
 use serde_json::json;
 use sortwren_core::model::{UpdateOffer, UpdatePlace, UpdateRestart, UpdateStatus};
+use tauri::Config;
 use tauri::utils::config::BundleType;
 
 use crate::state::lock;
-use crate::updates::{Event, Updates, place};
+use crate::updates::{Event, Updates, place, releases};
 
 const APP: &str = "/Applications/Sortwren.app/Contents/MacOS/sortwren";
 const DEB: Option<BundleType> = Some(BundleType::Deb);
@@ -18,7 +19,10 @@ const MAC: Option<BundleType> = Some(BundleType::App);
 fn updates(place: UpdatePlace) -> (Updates, Arc<Mutex<Vec<Event>>>) {
     let events = Arc::new(Mutex::new(Vec::new()));
     let seen = events.clone();
-    let updates = Updates::new(place, "1.2.0".into(), move |event| lock(&seen).push(event));
+    let releases = "https://github.com/a/b/releases".into();
+    let updates = Updates::new(place, "1.2.0".into(), releases, move |event| {
+        lock(&seen).push(event);
+    });
     (updates, events)
 }
 
@@ -110,6 +114,34 @@ fn the_place_is_where_the_program_runs() {
         let found = place(system, snap, bundle, Path::new(program));
         assert_eq!(found, expected, "{system} {program}");
     }
+}
+
+/// Nothing else names the repository, because a rehearsal has one of its own.
+#[test]
+fn the_releases_are_where_the_configured_feed_is() {
+    let real = include_str!("../../tauri.conf.json");
+    let config: Config = serde_json::from_str(real).unwrap();
+    assert_eq!(
+        releases(&config).unwrap(),
+        "https://github.com/mrgodhani/sortwren/releases"
+    );
+    let with = |feed: &str| {
+        let updater = json!({ "endpoints": [feed] });
+        let config = json!({ "identifier": "a", "plugins": { "updater": updater } });
+        releases(&serde_json::from_value(config).unwrap())
+    };
+    assert_eq!(
+        with("https://github.com/a/b/releases/latest/download/latest.json").unwrap(),
+        "https://github.com/a/b/releases"
+    );
+    assert_eq!(with("https://github.com/a/b/latest.json"), None);
+    assert_eq!(releases(&Config::default()), None);
+
+    let (updates, _) = updates(UpdatePlace::Deb);
+    assert_eq!(
+        updates.page().unwrap(),
+        "https://github.com/a/b/releases/tag/v1.2.0"
+    );
 }
 
 #[tokio::test]

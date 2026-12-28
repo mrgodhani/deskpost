@@ -11,6 +11,8 @@ mod opening;
 mod secrets;
 mod sync;
 mod updates;
+#[cfg(not(windows))]
+mod updates_request;
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
