@@ -8,6 +8,8 @@ coverage/
 target/
 src-tauri/gen/schemas/
 *.tsbuildinfo
+# The list of other people's software, made anew by each release build
+/licences/
 
 # Local environment and secrets
 .env
