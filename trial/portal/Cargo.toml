@@ -1,0 +1,11 @@
+[package]
+name = "portal-trial"
+version = "0.0.0"
+edition = "2024"
+publish = false
+[dependencies]
+oo7 = "0.7.3"
+ashpd = { version = "0.14.2", default-features = false }
+sha2 = "0.11"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+[workspace]
