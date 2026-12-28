@@ -410,7 +410,11 @@ fn menu(app: &App) -> tauri::Result<()> {
 fn on_menu<R: Runtime>(app: &AppHandle<R>, item: &str) {
     match item {
         "quit" => quit(app),
-        "updates" => app.state::<Arc<Updates>>().asked(),
+        "updates" => {
+            // The answer comes in the window, which may be in the Dock.
+            focus(app);
+            app.state::<Arc<Updates>>().asked();
+        }
         _ => {}
     }
 }
