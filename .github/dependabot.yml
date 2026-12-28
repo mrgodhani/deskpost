@@ -1,0 +1,68 @@
+# Weekly pull requests for newer versions of what Sortwren is built with.
+#
+# - "Licences of other software" in CI may stop one of these. A person then has
+#   to look at the package: see "Licences of other software" in docs/release.md.
+# - Dependabot does not see RUST_VERSION in the workflows or the version in
+#   .nvmrc. Change those by hand.
+
+version: 2
+
+updates:
+  - package-ecosystem: npm # also reads pnpm-lock.yaml
+    directory: /
+    schedule:
+      interval: weekly
+    # Harmful versions are often found within days. Security updates do not wait.
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: build
+      include: scope
+    ignore:
+      # These describe the Node version in .nvmrc, so they change together with it.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
+    groups:
+      # Each of these belongs together, also when the major version changes.
+      # Tauri needs the same minor version here and in Cargo.lock, or its build
+      # stops. CI does not run that build, so merge both Tauri updates together.
+      tauri:
+        patterns: ['@tauri-apps/*']
+      vitest:
+        patterns: ['vitest', '@vitest/*']
+      tailwind:
+        patterns: ['tailwindcss', '@tailwindcss/*']
+      # Any other major version gets a pull request of its own.
+      npm-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: build
+      include: scope
+    groups:
+      tauri:
+        patterns: ['tauri', 'tauri-*']
+      cargo-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    # "/" covers .github/workflows only, so our own action is named as well.
+    directories:
+      - /
+      - /.github/actions/frontend
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: ci
+      include: scope
+    groups:
+      actions:
+        patterns: ['*']
