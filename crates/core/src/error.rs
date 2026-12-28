@@ -16,6 +16,7 @@ impl From<rusqlite::Error> for AppError {
                 "Sortwren could not read part of its mail database. Your mail on the server is safe. Restart Sortwren, and if this happens again remove and re-add the account.",
             );
         };
+        let extended = error.sqlite_error().map_or(0, |error| error.extended_code);
         match code {
             ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked => AppError::retryable(
                 "database_busy",
@@ -29,27 +30,25 @@ impl From<rusqlite::Error> for AppError {
                 )
             }
             ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase => damaged(),
-            // The disk does not give back what was written, as with a bad
-            // sector. For the user that is the same.
-            ErrorCode::SystemIoFailure
-                if error.sqlite_error().is_some_and(|error| {
-                    matches!(
-                        error.extended_code,
-                        SQLITE_IOERR_READ | SQLITE_IOERR_CORRUPTFS
-                    )
-                }) =>
-            {
-                damaged()
-            }
-            _ => AppError::new(
-                "database",
-                format!(
-                    "The mail database refused the change, so nothing was saved (SQLite code {}). Try again, and restart Sortwren if it keeps happening.",
-                    error.sqlite_error().map_or(0, |e| e.extended_code)
-                ),
-            ),
+            ErrorCode::SystemIoFailure => match extended {
+                // The disk has lost what was written, as with a bad sector. For
+                // the user that is the same.
+                SQLITE_IOERR_CORRUPTFS => damaged(),
+                SQLITE_IOERR_READ => unread(),
+                _ => refused(extended),
+            },
+            _ => refused(extended),
         }
     }
+}
+
+fn refused(code: i32) -> AppError {
+    AppError::new(
+        "database",
+        format!(
+            "The mail database refused the change, so nothing was saved (SQLite code {code}). Try again, and restart Sortwren if it keeps happening."
+        ),
+    )
 }
 
 impl From<serde_json::Error> for AppError {
@@ -75,6 +74,14 @@ pub(crate) fn damaged() -> AppError {
     )
 }
 
+/// The file may be sound, so nothing may be done about it that cannot be undone.
+pub(crate) fn unread() -> AppError {
+    AppError::retryable(
+        "database_unread",
+        "Your mail file could not be read just now. If it is on a network or external drive, check the connection. Then try again.",
+    )
+}
+
 pub(crate) fn not_found(what: &str) -> AppError {
     AppError::new(
         "not_found",
@@ -89,13 +96,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn what_the_disk_cannot_read_is_damaged_and_what_it_cannot_write_is_not() {
+    fn only_what_the_disk_has_lost_is_damaged() {
         let code = |extended| {
             let error = rusqlite::Error::SqliteFailure(Error::new(extended), None);
             AppError::from(error).code
         };
-        assert_eq!(code(SQLITE_IOERR_READ), "database_corrupt");
         assert_eq!(code(SQLITE_IOERR_CORRUPTFS), "database_corrupt");
+        assert_eq!(code(SQLITE_IOERR_READ), "database_unread");
         assert_eq!(code(SQLITE_IOERR_WRITE), "database");
     }
 }

@@ -69,18 +69,21 @@ impl Database {
     /// Damage can be in a part of the file that no start reads. It is noted, so
     /// that the next one looks at all of it.
     fn noting<T>(&self, result: Result<T>) -> Result<T> {
-        let (Err(error), Some(path)) = (&result, encryption::file_of(&self.connection)) else {
+        if result.is_ok() {
+            return result;
+        }
+        let Some(path) = encryption::file_of(&self.connection) else {
             return result;
         };
-        match error.code.as_str() {
-            "database_corrupt" => encryption::note_damage(&path),
-            // SQLCipher then refuses everything, and gives other reasons for it.
-            "database" | "database_access" if encryption::damage_noted(&path) => {
-                return Err(damaged());
+        encryption::judge(&path, result).map_err(|error| match error.code.as_str() {
+            "database_corrupt" => {
+                encryption::note_damage(&path);
+                error
             }
-            _ => {}
-        }
-        result
+            // SQLCipher then refuses everything, and gives other reasons for it.
+            "database" | "database_access" if encryption::damage_noted(&path) => damaged(),
+            _ => error,
+        })
     }
 }
 

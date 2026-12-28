@@ -24,8 +24,8 @@ pub struct Mailbox {
     /// The same one until the app ends. If its file has to be opened again, or
     /// another one takes its place, everyone who has this goes on with that.
     core: Mutex<Option<Arc<Core>>>,
-    /// The last answer was that the file is damaged. Whoever asks again after it
-    /// wants what can still be read.
+    /// The last answer was that not all of the file can be read. Whoever asks
+    /// again after it wants what can.
     told: AtomicBool,
 }
 
@@ -84,8 +84,10 @@ impl Mailbox {
             }
             other => other,
         };
-        let damaged = matches!(&store, Err(error) if error.code == "database_corrupt");
-        self.told.store(damaged, Ordering::SeqCst);
+        let told = store.as_ref().is_err_and(|error| {
+            matches!(error.code.as_str(), "database_corrupt" | "database_unread")
+        });
+        self.told.store(told, Ordering::SeqCst);
         let store = store?;
         if let Some(core) = &*opened {
             core.store.take_over(store);
@@ -100,16 +102,22 @@ impl Mailbox {
     /// at the start.
     async fn read(&self, all: bool) -> Result<Store, AppError> {
         let store = open(&self.path, &self.vault).await?;
-        if all {
-            let file = store.clone();
-            on_disk(move || file.check()).await.map_err(|error| {
+        let file = store.clone();
+        match on_disk(move || file.check()).await {
+            Ok(()) => Ok(store),
+            Err(error) if all => {
                 let mut error = damaged(error, "Part of the file is damaged.");
-                error.message +=
-                    " To open what can still be read, for example to copy your drafts, try again.";
-                error
-            })?;
+                if error.code == "database_corrupt" {
+                    error.message += " To open what can still be read, for example to copy your drafts, try again.";
+                }
+                Err(error)
+            }
+            Err(_) => {
+                // Finding the damage has made this one useless.
+                drop(store);
+                open(&self.path, &self.vault).await
+            }
         }
-        Ok(store)
     }
 }
 

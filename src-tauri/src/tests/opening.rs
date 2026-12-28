@@ -482,9 +482,10 @@ async fn damage_that_shows_later_has_a_way_out_at_the_next_start() {
     );
     assert!(error.message.starts_with("Part of the file is damaged."));
     assert!(error.message.ends_with("to copy your drafts, try again."));
-    // Trying again opens the rest, until the next start.
+    // Trying again opens the rest, to read and to save, until the next start.
     let core = mailbox.open(|_| {}).await.unwrap();
     assert_eq!(core.store.accounts().unwrap().len(), 1);
+    core.store.insert_account(&account("c")).unwrap();
     drop((core, mailbox));
 
     let mailbox = Mailbox::new(path.clone(), vault.clone());
@@ -590,23 +591,52 @@ async fn nothing_is_fetched_into_a_damaged_file() {
     core.close().unwrap();
 }
 
-/// The disk does not even give back the first bytes. A folder in this place
-/// stands in for that: it is there, and cannot be read.
+/// The reason can pass, as with a network drive, so the file may be sound. A
+/// folder in its place stands in for that: it is there, and cannot be read.
 #[tokio::test]
-async fn a_file_that_the_disk_cannot_read_has_a_way_out_too() {
+async fn a_file_that_cannot_be_read_just_now_is_never_set_aside() {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("mail.db");
     std::fs::create_dir(&path).unwrap();
     let mailbox = Mailbox::new(path, Vault::new(Memory::default()));
-    let error = mailbox.open(|_| {}).await.err().unwrap();
-    if cfg!(windows) {
-        // A folder cannot be opened there, which is not the same.
-        assert_eq!(error.code, "database_access");
-        return;
+    // Windows does not even open it.
+    let expected = if cfg!(windows) {
+        "database_access"
+    } else {
+        "database_unread"
+    };
+    let opened = mailbox.open(|_| {}).await;
+    let started_over = mailbox.start_over(|_| {}).await;
+    for answer in [opened, started_over] {
+        assert_eq!(answer.err().unwrap().code, expected);
     }
+    let left: Vec<_> = std::fs::read_dir(folder.path()).unwrap().collect();
+    assert_eq!(left.len(), 1, "{left:?}");
+}
+
+/// What failed for a moment was noted as damage. Trying again finds the file
+/// sound, so mail is fetched again, without a restart.
+#[tokio::test]
+async fn trying_again_ends_the_pause_when_the_file_is_sound() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("mail.db");
+    let vault = Vault::new(Memory::default());
+    let page = with_a_long_message(&path, &vault).await;
+    let sound = std::fs::read(&path).unwrap();
+    damage(&path, &sound, page);
+    std::fs::write(path.with_extension("db.damaged"), "").unwrap();
+    let mailbox = Mailbox::new(path.clone(), vault);
+    let error = mailbox.open(|_| {}).await.err().unwrap();
     assert_eq!(error.code, "database_corrupt");
-    let core = mailbox.start_over(|_| {}).await.unwrap();
-    assert!(core.store.accounts().unwrap().is_empty());
+    std::fs::write(&path, sound).unwrap();
+    let core = mailbox.open(|_| {}).await.unwrap();
+    assert!(!core.store.damage_noted());
+    core.start().unwrap();
+    assert_eq!(
+        lock(&core.workers).len(),
+        core.store.accounts().unwrap().len()
+    );
+    core.close().unwrap();
 }
 
 #[tokio::test]

@@ -11,10 +11,11 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use rusqlite::config::DbConfig;
+use rusqlite::ffi::SQLITE_IOERR_READ;
 use rusqlite::{Connection, OpenFlags};
 
 use super::{Database, Store};
-use crate::error::{Result, damaged, disk_full};
+use crate::error::{Result, damaged, disk_full, unread};
 use crate::model::{AccountId, AppError, Millis, Secret};
 
 /// What every unencrypted SQLite file begins with.
@@ -97,11 +98,10 @@ impl DatabaseFile {
     pub fn at(path: &Path) -> Result<Self> {
         let mut start = Vec::with_capacity(16);
         match File::open(path) {
-            // The file is there, but the disk does not give back its start.
-            Ok(file) => file
-                .take(16)
-                .read_to_end(&mut start)
-                .map_err(|_| damaged())?,
+            Ok(file) => {
+                let read = file.take(16).read_to_end(&mut start);
+                read.map_err(|error| if is_lost(&error) { damaged() } else { unread() })?
+            }
             Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Self::Missing),
             Err(error) => return Err(file_error(error)),
         };
@@ -141,17 +141,15 @@ impl Store {
     /// Encrypts a database that is not, and opens it. If this is cut off or
     /// fails, the original is still there and complete, so it can be repeated.
     pub fn encrypt(path: &Path, key: &FileKey) -> Result<Self> {
-        convert(path, key, &|_| {})?;
+        judge(path, convert(path, key, &|_| {}))?;
         Self::open(path, key)
     }
 
     /// Opens a database that is there. A wrong key and a damaged file cannot be
     /// told apart here, so ask `DatabaseFile` for the key's name first.
     pub fn open(path: &Path, key: &FileKey) -> Result<Self> {
-        Ok(Self::with(
-            Self::prepare(unlock(path, key)?)?,
-            Some(key.clone()),
-        ))
+        let opened = unlock(path, key).and_then(Self::prepare);
+        Ok(Self::with(judge(path, opened)?, Some(key.clone())))
     }
 
     /// Closes the file for everyone who shares this store. Its log goes into it,
@@ -375,7 +373,7 @@ impl Store {
             found.secrets = super::settings::noted_secrets(&connection)?;
             Ok(())
         });
-        match read {
+        match judge(path, read) {
             Err(error) if error.code == "database_corrupt" => found.damaged = true,
             other => other?,
         }
@@ -487,7 +485,7 @@ fn fill_copy(original: &Connection, version: usize, reached: &dyn Fn(Step)) -> R
     if contents(original, "main")? == contents(original, COPY)? {
         Ok(())
     } else {
-        Err(incomplete())
+        Err(or_original(original, incomplete()))
     }
 }
 
@@ -530,24 +528,42 @@ fn copy(original: &Connection) -> Result<()> {
         } else if text.contains("malformed") || text.contains("not a database") {
             damaged()
         } else {
-            // Either file can be the reason. The original is worse, and says so
-            // when it is read again.
-            match sound(original, "PRAGMA main.quick_check(1)") {
-                Err(unreadable) if unreadable.code == "database_corrupt" => unreadable,
-                _ => error.into(),
-            }
+            or_original(original, error.into())
         }
     })
 }
 
-/// Runs a check that answers "ok" when it finds nothing.
-fn sound(connection: &Connection, check: &str) -> Result<()> {
-    let found: String = connection.query_row(check, [], |row| row.get(0))?;
-    if found == "ok" {
-        Ok(())
-    } else {
-        Err(damaged())
+/// Either file can be the reason why copying failed. The original is worse, and
+/// says so when it is read again.
+fn or_original(original: &Connection, error: AppError) -> AppError {
+    match sound(original, "PRAGMA main.quick_check(1)") {
+        Err(found) if ["database_corrupt", "database_unread"].contains(&found.code.as_str()) => {
+            found
+        }
+        _ => error,
     }
+}
+
+/// Runs one of SQLite's own checks.
+fn sound(connection: &Connection, check: &str) -> Result<()> {
+    let answer: String = connection.query_row(check, [], |row| row.get(0))?;
+    verdict(&answer)
+}
+
+/// The answer is "ok" when nothing was found. A check does not fail when it
+/// cannot read a page, and answers "unable to get the page. error code=266".
+fn verdict(answer: &str) -> Result<()> {
+    if answer == "ok" {
+        return Ok(());
+    }
+    let code = answer
+        .split_once("error code=")
+        .and_then(|(_, rest)| rest.split(|c: char| !c.is_ascii_digit()).next())
+        .and_then(|digits| digits.parse().ok());
+    Err(match code {
+        Some(SQLITE_IOERR_READ) => unread(),
+        _ => damaged(),
+    })
 }
 
 /// Everything that is defined, and how many rows each table has.
@@ -669,6 +685,38 @@ fn remove_file(path: &Path) -> Result<()> {
 }
 
 /// Taken by value to fit `map_err`. The path stays out of the message.
+/// Windows has one SQLite code for a bad sector and for a drive that does not
+/// answer just now. Reading the file again tells which it is. Elsewhere SQLite
+/// tells them apart itself.
+pub(super) fn judge<T>(path: &Path, result: Result<T>) -> Result<T> {
+    match result {
+        Err(error) if cfg!(windows) && error.code == "database_unread" => {
+            let read = File::open(path)
+                .and_then(|mut file| std::io::copy(&mut file, &mut std::io::sink()));
+            Err(match read {
+                Err(reason) if is_lost(&reason) => damaged(),
+                _ => error,
+            })
+        }
+        other => other,
+    }
+}
+
+/// Whether the disk says that what was written there is gone. Any other reason
+/// can pass.
+fn is_lost(error: &std::io::Error) -> bool {
+    let reasons: &[i32] = if cfg!(windows) {
+        // Data error, sector not found, device error, file corrupt, disk corrupt.
+        &[23, 27, 1117, 1392, 1393]
+    } else {
+        // EIO and ENXIO, as in SQLite.
+        &[5, 6]
+    };
+    error
+        .raw_os_error()
+        .is_some_and(|reason| reasons.contains(&reason))
+}
+
 fn file_error(error: std::io::Error) -> AppError {
     match error.kind() {
         ErrorKind::StorageFull | ErrorKind::QuotaExceeded => disk_full(),

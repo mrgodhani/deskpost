@@ -562,3 +562,65 @@ fn a_file_of_the_first_version_says_it_too() {
         (vec!["a".to_owned()], false)
     );
 }
+
+#[test]
+fn only_some_reasons_mean_that_the_disk_has_lost_something() {
+    let lost = |reason| is_lost(&std::io::Error::from_raw_os_error(reason));
+    // A bad sector, and a drive that did not answer in time.
+    let (gone, late) = if cfg!(windows) { (23, 121) } else { (5, 60) };
+    assert!(lost(gone));
+    assert!(!lost(late));
+    assert!(!is_lost(&ErrorKind::TimedOut.into()));
+}
+
+/// A page was not written, for example in a power cut, and the older one is
+/// still there. Every page looks right by itself.
+#[test]
+fn an_original_that_lacks_a_write_is_damaged_and_not_a_copy_to_try_again() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("mail.db");
+    drop(fill(&path));
+    let before = std::fs::read(&path).unwrap();
+    let store = Store::open_unencrypted(&path).unwrap();
+    let draft = store.drafts().unwrap().remove(0);
+    store.enqueue(draft, NOW).unwrap();
+    drop(store);
+    let after = std::fs::read(&path).unwrap();
+    let mut seen = Vec::new();
+    for page in 1..before.len() / 4096 {
+        let place = page * 4096..(page + 1) * 4096;
+        if before[place.clone()] == after[place.clone()] {
+            continue;
+        }
+        let mut mixed = after.clone();
+        mixed[place.clone()].copy_from_slice(&before[place]);
+        std::fs::write(&path, &mixed).unwrap();
+        // Some pages are only a little out of date, and still fit the others.
+        let Err(error) = Store::encrypt(&path, &file_key(3)) else {
+            continue;
+        };
+        seen.push(error.code);
+        assert_eq!(std::fs::read(&path).unwrap(), mixed);
+    }
+    assert!(!seen.is_empty());
+    assert!(
+        seen.iter().all(|code| code == "database_corrupt"),
+        "{seen:?}"
+    );
+}
+
+#[test]
+fn a_check_that_could_not_read_a_page_does_not_mean_damage() {
+    let code = |answer: &str| verdict(answer).unwrap_err().code;
+    let page =
+        |number| format!("Tree 5 page 7: unable to get the page. error code={number}\nand so on");
+    assert_eq!(code(&page(266)), "database_unread");
+    // What the disk has lost, and what the encryption refuses.
+    assert_eq!(code(&page(8458)), "database_corrupt");
+    assert_eq!(code(&page(1)), "database_corrupt");
+    assert_eq!(
+        code("wrong # of entries in index outbox_due"),
+        "database_corrupt"
+    );
+    assert!(verdict("ok").is_ok());
+}
