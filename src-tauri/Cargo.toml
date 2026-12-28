@@ -39,7 +39,10 @@ reqwest = { version = "0.13.5", default-features = false, features = ["rustls", 
 semver = { version = "1", features = ["serde"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-objc2-foundation = { version = "0.3.2", default-features = false, features = ["NSProcessInfo"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["NSArray", "NSDictionary", "NSError", "NSFileManager", "NSProcessInfo", "NSString", "NSURL", "NSValue", "std"] }
+# Exactly this version: another one needs a new rehearsal of an update.
+# Without its features, which would change the TLS library of the whole app.
+tauri-plugin-updater = { version = "=2.14.1", default-features = false }
 xattr = "1.7"
 
 [target.'cfg(target_os = "linux")'.dependencies]
@@ -48,5 +51,6 @@ oo7 = "0.7.3"
 [dev-dependencies]
 sortwren-core = { workspace = true, features = ["testing"] }
 sortwren-mail = { workspace = true, features = ["testing"] }
+tauri = { version = "2.13", features = ["test"] }
 tempfile = "3"
 tokio = { workspace = true, features = ["test-util"] }

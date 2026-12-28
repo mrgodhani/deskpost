@@ -150,13 +150,17 @@ fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     let path = data_folder(app)?.join("mail.db");
     let vault = vault(&path);
     app.manage(Mailbox::new(path, vault));
+    // Only for our own code. The interface has no permission for it.
+    #[cfg(target_os = "macos")]
+    app.handle()
+        .plugin(tauri_plugin_updater::Builder::new().build())?;
     app.manage(updates(app)?);
     #[cfg(target_os = "macos")]
     menu(app)?;
     window(app)
 }
 
-fn updates(app: &App) -> Result<Updates, &'static str> {
+fn updates(app: &App) -> Result<Arc<Updates>, &'static str> {
     let handle = app.handle().clone();
     let version = app.package_info().version.to_string();
     let releases = updates::releases(app.config())
@@ -165,7 +169,17 @@ fn updates(app: &App) -> Result<Updates, &'static str> {
         updates::Event::State(state) => tell(&handle, "update-state", state),
         updates::Event::Asked => tell(&handle, "update-asked", ()),
     };
-    Ok(Updates::new(updates::here(), version, releases, emit))
+    Ok(Arc::new(Updates::new(
+        updates::here(),
+        version,
+        releases,
+        #[cfg(target_os = "macos")]
+        updates::install::Plugin {
+            app: app.handle().clone(),
+            program: updates::program(),
+        },
+        emit,
+    )))
 }
 
 /// The window comes first and asks for the mail. Until this is done, and after

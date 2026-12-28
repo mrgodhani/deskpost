@@ -12,8 +12,10 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio::time::Instant;
 
+#[cfg(target_os = "macos")]
+use super::updates_install::StandIn;
 use crate::state::lock;
-use crate::updates::request::{FEED, Limits, client, fetch, read};
+use crate::updates::request::{FEED, Found, Limits, Release, client, fetch, read};
 use crate::updates::{Event, Updates};
 
 /// Made and checked by `.github/scripts/feed.mjs`.
@@ -79,11 +81,9 @@ impl Site {
     }
 }
 
-/// The recorded feed with another version in it.
+/// The recorded feed, as if it were for another version.
 fn feed(version: &str) -> Value {
-    let mut feed: Value = serde_json::from_str(RECORDED).unwrap();
-    feed["version"] = version.into();
-    feed
+    serde_json::from_str(&RECORDED.replace("99.0.0", version)).unwrap()
 }
 
 /// Sortwren 1.2.0, installed from the `.deb`.
@@ -94,11 +94,18 @@ fn deb(releases: &str) -> (Arc<Updates>, Arc<Mutex<Vec<UpdateStatus>>>) {
 fn updates(place: UpdatePlace, releases: &str) -> (Arc<Updates>, Arc<Mutex<Vec<UpdateStatus>>>) {
     let told = Arc::new(Mutex::new(Vec::new()));
     let seen = told.clone();
-    let mut updates = Updates::new(place, "1.2.0".into(), releases.into(), move |event| {
-        if let Event::State(state) = event {
-            lock(&seen).push(state.status);
-        }
-    });
+    let mut updates = Updates::new(
+        place,
+        "1.2.0".into(),
+        releases.into(),
+        #[cfg(target_os = "macos")]
+        StandIn::default(),
+        move |event| {
+            if let Event::State(state) = event {
+                lock(&seen).push(state.status);
+            }
+        },
+    );
     updates.local = true;
     (Arc::new(updates), told)
 }
@@ -145,7 +152,7 @@ async fn five_redirects_are_followed_and_no_sixth() {
         })
         .await;
         let client = client(&FEED, true).build().unwrap();
-        let answer = fetch(&client, &site.releases, &FEED).await;
+        let answer = fetch(&client, &site.releases, &FEED, |_| ()).await;
         assert_eq!(answer.is_ok(), arrives, "{hops}");
         assert_eq!(site.paths().len(), 6);
         // Where it came from is not said either.
@@ -158,7 +165,7 @@ async fn five_redirects_are_followed_and_no_sixth() {
 async fn nothing_is_asked_without_tls() {
     let site = Site::new(|_| vec![found("here"), found("here")]).await;
     let plain = client(&FEED, false).no_proxy().build().unwrap();
-    assert!(fetch(&plain, &site.releases, &FEED).await.is_err());
+    assert!(fetch(&plain, &site.releases, &FEED, |_| ()).await.is_err());
 
     // Also not when a safe address leads there.
     let cert = TestCert::self_signed("localhost");
@@ -183,8 +190,8 @@ async fn nothing_is_asked_without_tls() {
         .build()
         .unwrap();
     let url = format!("https://localhost:{port}/");
-    assert!(fetch(&client, &url, &FEED).await.is_err());
-    assert_eq!(fetch(&client, &url, &FEED).await.unwrap(), b"safe");
+    assert!(fetch(&client, &url, &FEED, |_| ()).await.is_err());
+    assert_eq!(fetch(&client, &url, &FEED, |_| ()).await.unwrap(), b"safe");
     safe.await.unwrap();
     assert!(lock(&site.requests).is_empty());
 }
@@ -205,7 +212,7 @@ async fn a_slow_or_endless_answer_is_given_up() {
     };
     let started = Instant::now();
     let connecting = client(&limits, false).no_proxy().build().unwrap();
-    assert!(fetch(&connecting, &url, &limits).await.is_err());
+    assert!(fetch(&connecting, &url, &limits, |_| ()).await.is_err());
     assert!((short..FEED.connect).contains(&started.elapsed()));
 
     // Each part comes in time, but not all of them.
@@ -221,7 +228,11 @@ async fn a_slow_or_endless_answer_is_given_up() {
         let site = Site::new(|_| vec![reply]).await;
         let started = Instant::now();
         let waiting = client(&limits, true).build().unwrap();
-        assert!(fetch(&waiting, &site.releases, &limits).await.is_err());
+        assert!(
+            fetch(&waiting, &site.releases, &limits, |_| ())
+                .await
+                .is_err()
+        );
         assert!((short..FEED.total).contains(&started.elapsed()));
     }
 }
@@ -241,10 +252,10 @@ async fn at_most_256_kilobytes_are_read() {
     })
     .await;
     let client = client(&FEED, true).build().unwrap();
-    let whole = fetch(&client, &site.releases, &FEED).await.unwrap();
+    let whole = fetch(&client, &site.releases, &FEED, |_| ()).await.unwrap();
     assert_eq!(whole.len(), 256 * 1024);
     for _ in 0..2 {
-        assert!(fetch(&client, &site.releases, &FEED).await.is_err());
+        assert!(fetch(&client, &site.releases, &FEED, |_| ()).await.is_err());
     }
 }
 
@@ -284,7 +295,10 @@ async fn the_proxy_of_the_system_is_used() {
 fn only_a_higher_version_is_offered_and_no_pre_release() {
     let read = |running: &str, offered: &str| {
         let feed = feed(offered).to_string();
-        read(feed.as_bytes(), UpdatePlace::Deb, running, &[]).unwrap()
+        match read(feed.as_bytes(), RELEASES, UpdatePlace::Deb, running, &[]).unwrap() {
+            Found::Status(status) => status,
+            other => panic!("{other:?}"),
+        }
     };
     for (running, offered) in [
         ("1.2.0", "1.2.1"),
@@ -319,12 +333,8 @@ fn a_mac_that_is_too_old_is_told_so() {
     let read = |needs: &str, system: &[isize]| {
         let mut feed = feed("2.0.0");
         feed["minimum_macos"] = needs.into();
-        read(
-            feed.to_string().as_bytes(),
-            UpdatePlace::Mac,
-            "1.2.0",
-            system,
-        )
+        let feed = feed.to_string();
+        read(feed.as_bytes(), RELEASES, UpdatePlace::Mac, "1.2.0", system)
     };
     for (needs, system) in [
         ("15", [14, 7, 2]),
@@ -335,15 +345,15 @@ fn a_mac_that_is_too_old_is_told_so() {
             version: "2.0.0".into(),
             needs: needs.into(),
         };
-        assert_eq!(read(needs, &system).unwrap(), too_old);
+        assert_eq!(read(needs, &system).unwrap(), Found::Status(too_old));
     }
     for (needs, system) in [
         ("15", [15, 0, 0]),
         ("13.3", [13, 3, 0]),
         ("9.9", [13, 0, 0]),
     ] {
-        let status = read(needs, &system).unwrap();
-        assert!(!matches!(status, UpdateStatus::MacTooOld { .. }), "{needs}");
+        let found = read(needs, &system).unwrap();
+        assert!(matches!(found, Found::Release(_)), "{needs}: {found:?}");
     }
     for needs in ["", "new", "15.", "15 "] {
         assert!(read(needs, &[15, 0, 0]).is_err(), "{needs:?}");
@@ -360,7 +370,7 @@ fn a_feed_that_lacks_something_is_no_answer() {
         feed.to_string()
     };
     let mac = format!("darwin-{}", std::env::consts::ARCH);
-    let read = |feed: &str, place| read(feed.as_bytes(), place, "1.2.0", &[15, 0, 0]);
+    let read = |feed: &str, place| read(feed.as_bytes(), RELEASES, place, "1.2.0", &[15, 0, 0]);
     let whole = whole.to_string();
     for (place, broken) in [
         (UpdatePlace::Mac, without("", "minimum_macos")),
@@ -377,6 +387,52 @@ fn a_feed_that_lacks_something_is_no_answer() {
     }
     // The oldest macOS does not matter there.
     assert!(read(&without("", "minimum_macos"), UpdatePlace::Deb).is_ok());
+}
+
+#[test]
+fn a_mac_takes_the_archive_only_from_the_releases_with_the_feed() {
+    let read = |feed: &str, releases: &str| {
+        let system = [15, 0, 0];
+        read(
+            feed.as_bytes(),
+            releases,
+            UpdatePlace::Mac,
+            "1.2.0",
+            &system,
+        )
+    };
+    let url = format!("{RELEASES}/download/v99.0.0/Sortwren_99.0.0_universal.app.tar.gz");
+    let release = Release {
+        version: "99.0.0".into(),
+        url: url.clone(),
+        signature: include_str!("updates/Sortwren_99.0.0_universal.app.tar.gz.sig")
+            .trim()
+            .into(),
+    };
+    assert_eq!(read(RECORDED, RELEASES).unwrap(), Found::Release(release));
+
+    // The feed of a rehearsal cannot name Sortwren's own files.
+    let rehearsal = "https://github.com/mrgodhani/rehearsal/releases";
+    assert!(read(RECORDED, rehearsal).is_err());
+    for other in [
+        url.replace("https:", "http:"),
+        url.replace("github.com", "github.com.else.example"),
+        url.replace("github.com", "github.com@else.example"),
+        url.replace("mrgodhani", "someone"),
+        url.replace("/v99.0.0/", "/v98.0.0/"),
+        url.replace("/v99.0.0/", "/v99.0.0/../v98.0.0/"),
+        url.replace("/v99.0.0/", "/v99.0.0/%2e%2e/v98.0.0/"),
+        url.replace("/v99.0.0/", "/v99.0.0/..\\\\v98.0.0\\\\"),
+        format!("{url}?a=b"),
+        format!("{RELEASES}/download/v99.0.0/.."),
+        format!("{RELEASES}/download/v99.0.0/"),
+        String::new(),
+    ] {
+        assert!(
+            read(&RECORDED.replace(&url, &other), RELEASES).is_err(),
+            "{other}"
+        );
+    }
 }
 
 #[tokio::test]

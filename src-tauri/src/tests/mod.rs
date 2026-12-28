@@ -11,6 +11,8 @@ mod opening;
 mod secrets;
 mod sync;
 mod updates;
+#[cfg(target_os = "macos")]
+mod updates_install;
 #[cfg(not(windows))]
 mod updates_request;
 
