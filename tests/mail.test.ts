@@ -558,6 +558,74 @@ describe('writing', () => {
     expect(useCompose().draft!.to).toEqual(list)
     expect(useCompose().draft!.cc).toEqual([])
   })
+  it('copies a reply to all to the other readers, each once and never to yourself', async () => {
+    const sample = createSampleBackend()
+    const me = { name: 'Sam Okafor', email: 'sam@okafor.example' }
+    const jonas = { name: 'Jonas Weil', email: 'jonas@weilundpartner.example' }
+    const amara = { name: 'Amara Osei', email: 'amara@fernhouse.example' }
+    await start({
+      ...sample,
+      thread: async (id) => {
+        const detail = await sample.thread(id)
+        const again = { name: null, email: 'Jonas@WeilUndPartner.example' }
+        detail.messages.forEach((m) =>
+          Object.assign(m, { to: [me, jonas], cc: [amara, again, me] }),
+        )
+        return detail
+      },
+    })
+    await press('j')
+    await press('a')
+    expect(useCompose().draft).toMatchObject({
+      kind: 'replyAll',
+      to: [{ email: 'priya@nairlegal.example' }],
+      cc: [jonas, amara],
+      subject: 'Re: Contract redline, clause 7',
+    })
+    await useCompose().discard()
+    await press('r')
+    expect(useCompose().draft).toMatchObject({ kind: 'reply', cc: [] })
+  })
+  it('writes to the same people again when the message answered is your own', async () => {
+    const sample = createSampleBackend()
+    const me = { name: 'Sam Okafor', email: 'Sam@Okafor.example' }
+    const jonas = { name: 'Jonas Weil', email: 'jonas@weilundpartner.example' }
+    const amara = { name: 'Amara Osei', email: 'amara@fernhouse.example' }
+    const priya = { name: null, email: 'priya@nairlegal.example' }
+    await start({
+      ...sample,
+      thread: async (id) => {
+        const detail = await sample.thread(id)
+        Object.assign(detail.messages.at(-1)!, { from: me, to: [amara, jonas], cc: [priya] })
+        return detail
+      },
+    })
+    await press('j')
+    expect(control('Reply to Amara, Jonas').element.tagName).toBe('BUTTON')
+    await press('r')
+    expect(useCompose().draft).toMatchObject({ to: [amara, jonas], cc: [] })
+    await useCompose().discard()
+    await press('a')
+    expect(useCompose().draft).toMatchObject({ to: [amara, jonas], cc: [priya] })
+  })
+  it('says why when a reply cannot be worked out, and opens nothing', async () => {
+    const gone = { code: 'not_found', message: 'That message is gone.', retryable: false }
+    await start({ reply: () => Promise.reject(gone) })
+    await press('j')
+    expect(control('Reply', region('Reading pane')).element.tagName).toBe('BUTTON')
+    expect(text()).not.toContain('That message is gone.')
+    await press('r')
+    expect(useCompose().draft).toBeNull()
+    expect(text()).toContain('That message is gone.')
+    // A forward asks nothing.
+    await press('f')
+    expect(useCompose().draft).toMatchObject({
+      kind: 'forward',
+      to: [],
+      subject: 'Fwd: Contract redline, clause 7',
+      body: '\n\nSam Okafor\nOkafor Design',
+    })
+  })
   it('answers the visitor when a form on your own website wrote to you', async () => {
     const sample = createSampleBackend()
     const visitor = [{ name: null, email: 'customer@shop.example' }]

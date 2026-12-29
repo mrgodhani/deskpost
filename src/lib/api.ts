@@ -41,6 +41,11 @@ export interface Backend {
   deleteRule(id: number): Promise<void>
   resort(): Promise<number>
 
+  /**
+   * What a reply to a message starts with: who it goes to, the Cc of a reply to all, the "Re:"
+   * subject, and `body` with the account's signature under it once.
+   */
+  reply(message: T.Message, kind: T.ReplyKind, body: string): Promise<T.Reply>
   drafts(): Promise<T.Draft[]>
   saveDraft(draft: T.Draft): Promise<T.Draft>
   deleteDraft(id: number): Promise<void>

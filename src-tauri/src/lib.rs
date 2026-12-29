@@ -86,6 +86,7 @@ pub fn run() {
             commands::drafts_list,
             commands::draft_save,
             commands::draft_delete,
+            commands::reply_start,
             commands::draft_send,
             commands::outbox_list,
             commands::outbox_cancel,

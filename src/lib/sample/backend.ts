@@ -3,6 +3,7 @@ import type * as T from '../types'
 import { type AddingAccounts, createFirstRun } from './firstrun'
 import { PRESETS, presetFor } from './presets'
 import { FACTS, type ProviderFacts, SAMPLE_CATEGORIES, SAMPLE_RULES, SAMPLE_THREADS } from './mail'
+import { reply } from './reply'
 import { buildRequest } from './request'
 import { clone, fail } from './shared'
 import { createUpdates, type SampleUpdate } from './updates'
@@ -451,6 +452,8 @@ export function createSampleBackend(now = Date.now(), options: SampleOptions = {
     },
     resort: async () => 0,
 
+    reply: async (message, kind, body) =>
+      clone(reply(me(get(message.threadId).detail.summary.accountId), message, kind, body)),
     drafts: async () => clone(drafts),
     saveDraft: async (draft) => {
       const saved = { ...clone(draft), id: draft.id || nextId++, updatedAt: Date.now() }

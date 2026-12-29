@@ -212,6 +212,16 @@ export interface Rule {
 
 export type DraftKind = 'new' | 'reply' | 'replyAll' | 'forward'
 
+export type ReplyKind = 'reply' | 'replyAll'
+
+/** The fields of a reply before the person has changed anything. Worked out in Rust. */
+export interface Reply {
+  to: Address[]
+  cc: Address[]
+  subject: string
+  body: string
+}
+
 export interface DraftAttachment {
   path: string
   filename: string

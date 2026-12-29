@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use sortwren_core::model::*;
+use sortwren_core::{Reply, ReplyKind};
 use tauri::{AppHandle, Emitter, Runtime, State};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
@@ -232,6 +233,18 @@ pub fn draft_save(core: Shared<'_>, draft: Draft) -> Answer<Draft> {
 #[tauri::command(async)]
 pub fn draft_delete(core: Shared<'_>, id: i64) -> Answer<()> {
     core.store.delete_draft(id)
+}
+
+/// What a reply to a message starts with. The composer shows it and the
+/// person changes it from there.
+#[tauri::command(async)]
+pub fn reply_start(
+    core: Shared<'_>,
+    message_id: MessageId,
+    kind: ReplyKind,
+    body: String,
+) -> Answer<Reply> {
+    core.store.reply(message_id, kind, &body)
 }
 
 #[tauri::command(async)]

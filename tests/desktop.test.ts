@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import { desktopBackend } from '@/lib/desktop'
+import type { Message } from '@/lib/types'
 
 const { invoke, listen } = vi.hoisted(() => ({
   invoke: vi.fn<(name: string, args?: unknown) => Promise<unknown>>(async () => null),
@@ -41,6 +42,14 @@ describe('desktop backend', () => {
       ['ai_key_set', { provider: 'openai', key: 'k' }],
       ['account_update', { id: 'a', patch: { displayName: 'A' } }],
       ['update_restart', { saved: true }],
+    ])
+  })
+  it('asks for a reply by the id of its message, which Rust reads from its own store', async () => {
+    invoke.mockClear()
+    const message = { id: 7, threadId: 3, subject: 'Plan' } as Message
+    await desktopBackend.reply(message, 'replyAll', 'Yes.')
+    expect(invoke.mock.calls).toEqual([
+      ['reply_start', { messageId: 7, kind: 'replyAll', body: 'Yes.' }],
     ])
   })
   it('asks for the servers of an address, with or without a provider', async () => {

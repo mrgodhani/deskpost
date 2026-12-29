@@ -30,6 +30,7 @@ const COMMANDS: &[&str] = &[
     "drafts_list",
     "draft_save",
     "draft_delete",
+    "reply_start",
     "draft_send",
     "outbox_list",
     "outbox_cancel",

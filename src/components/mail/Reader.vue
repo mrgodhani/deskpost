@@ -4,6 +4,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { useBackend } from '@/lib/api'
 import { restoreFocus, onFocusLost } from '@/lib/focus'
 import { participants } from '@/lib/format'
+import type { Address } from '@/lib/types'
 import { useAi } from '@/stores/ai'
 import { useCompose } from '@/stores/compose'
 import { useMail } from '@/stores/mail'
@@ -35,11 +36,25 @@ const busy = ref(false)
 
 const detail = computed(() => mail.detail)
 const category = computed(() => mail.categoryById.get(detail.value?.summary.categoryId ?? ''))
-const replyLabel = computed(() => {
-  const last = detail.value?.messages.at(-1)
-  const to = last ? compose.replyTo(last) : []
-  return to.length ? `Reply to ${participants(to)}` : 'Reply'
-})
+/** Who a reply to the last message goes to. Until Rust has said, the button is named "Reply". */
+const answered = ref<Address[]>([])
+watch(
+  () => detail.value?.messages.at(-1)?.id,
+  async (id) => {
+    answered.value = []
+    const last = detail.value?.messages.at(-1)
+    if (!last) return
+    // Without an answer the button keeps its short name. Pressing it says what is wrong.
+    const reply = await useBackend()
+      .reply(last, 'reply', '')
+      .catch(() => null)
+    if (reply && detail.value?.messages.at(-1)?.id === id) answered.value = reply.to
+  },
+  { immediate: true },
+)
+const replyLabel = computed(() =>
+  answered.value.length ? `Reply to ${participants(answered.value)}` : 'Reply',
+)
 const recipients = computed(() => {
   const last = detail.value?.messages.at(-1)
   return last ? last.to.length + last.cc.length : 0

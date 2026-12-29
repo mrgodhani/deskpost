@@ -34,6 +34,8 @@ export const desktopBackend: Backend = {
   deleteRule: (id) => invoke('rule_delete', { id }),
   resort: () => invoke('resort'),
 
+  // Only the id goes: Rust answers for the message as it is stored.
+  reply: ({ id: messageId }, kind, body) => invoke('reply_start', { messageId, kind, body }),
   drafts: () => invoke('drafts_list'),
   saveDraft: (draft) => invoke('draft_save', { draft }),
   deleteDraft: (id) => invoke('draft_delete', { id }),
