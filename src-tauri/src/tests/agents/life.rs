@@ -72,7 +72,7 @@ mod sockets {
     use super::{HERE, desk, told};
     use crate::agents::listener::Place;
     use crate::opening::Mailbox;
-    use crate::state::{lock, now};
+    use crate::state::{Event, lock, now};
     use crate::vault::Vault;
 
     fn listens(place: &Place) -> bool {
@@ -179,7 +179,8 @@ mod sockets {
         app.core.close().unwrap();
     }
 
-    /// Also a call that waits for its turn is not answered afterwards.
+    /// Also a call that waits for its turn is not answered afterwards, and
+    /// does no work: it writes no use and the window hears of none.
     #[tokio::test]
     async fn agents_connections_end_within_a_second_of_being_turned_away() {
         let (app, place, _parent) = desk(HERE);
@@ -211,6 +212,21 @@ mod sockets {
             started.elapsed()
         );
         assert!(!place.socket().exists());
+
+        // The call that waited gets its turn now, if it is still there.
+        drop(turn);
+        let started = Instant::now();
+        while app.core.gate.waiting(id) != 0 {
+            assert!(started.elapsed() < Duration::from_secs(10), "it waits on");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        // Whatever took the turn has ended its work by the time it is free.
+        let turn = app.core.gate.turn(id).await.unwrap();
+        let agents = app.core.store.agents().unwrap();
+        assert_eq!(agents[0].last_used_at, None, "no use was written");
+        assert!(app.core.store.agent_log(None, 10).unwrap().is_empty());
+        let activity = |event: &&Event| matches!(event, Event::AgentActivity);
+        assert_eq!(lock(&app.events).iter().filter(activity).count(), 0);
         drop(turn);
         app.core.close().unwrap();
     }
