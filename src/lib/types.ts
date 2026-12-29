@@ -378,6 +378,13 @@ export interface AgentsState {
   helper: string | null
   /** How many connections were refused for want of a valid key since Sortwren started. */
   refused: number
+  /**
+   * Whether an agent can connect now. The switch can be on while nothing listens: after a start
+   * at which the listening failed, with a damaged mail file, or while Sortwren restarts or closes.
+   */
+  listening: boolean
+  /** Why nothing listens although the switch is on, in words for the person. `null` otherwise. */
+  notListening: string | null
   /** What the mail window says of agents until the list of what they did is opened. */
   news: AgentNews
 }
@@ -479,8 +486,9 @@ export type AgentUndoOutcome =
 
 /**
  * What an agent's read handed over, built again from the mail as it is now: every recognised
- * detail replaced. It is the whole conversation. A long one was handed over in parts, and a
- * message that came since the read is in it too.
+ * detail replaced. It is the whole conversation, which can be more than that read handed over: a
+ * long one is handed over in parts, and a message that came since is in it too. `given` and `now`
+ * say how much more.
  */
 export interface AgentHandedOver {
   subject: string
@@ -492,6 +500,10 @@ export interface AgentHandedOver {
   messages: AgentHandedMessage[]
   /** How many details are replaced in all of it. */
   replaced: number
+  /** How many messages that read handed over, the last of them perhaps in part. */
+  given: number
+  /** How many messages the conversation has now: as many as `messages`. */
+  now: number
 }
 
 export interface AgentHandedMessage {

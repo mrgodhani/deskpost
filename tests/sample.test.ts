@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Backend } from '@/lib/api'
+import { AGENT } from '@/lib/sample/agent'
 import { createSampleBackend } from '@/lib/sample/backend'
 import { FACTS, SAMPLE_THREADS } from '@/lib/sample/mail'
 import microsoft from '@/lib/sample/microsoft.json'
@@ -340,10 +341,12 @@ describe('agents in the sample mailbox', () => {
       allowed: false,
       helper: '/Applications/Sortwren.app/Contents/MacOS/sortwren-mcp',
       refused: 0,
+      listening: false,
+      notListening: null,
       news: { agents: 0, name: null, read: 0, changed: 0 },
     })
     await api.allowAgents(true)
-    expect((await api.agentsState()).allowed).toBe(true)
+    expect(await api.agentsState()).toMatchObject({ allowed: true, listening: true })
     await api.allowAgents(false)
     expect((await api.agentsState()).allowed).toBe(false)
   })
@@ -368,6 +371,27 @@ describe('agents in the sample mailbox', () => {
     for (const name of ['', '   ', 'claude  CODE', 'x'.repeat(41)])
       await expect(api.addAgent(name)).rejects.toMatchObject({ code: 'agent_name' })
     expect(await api.agents()).toHaveLength(1)
+  })
+
+  it('refuses the names the app refuses: more than one line, or a character that does not show', async () => {
+    const api = createSampleBackend()
+    await api.addAgent('Claude Code')
+    const tooLong = { code: 'agent_name', message: AGENT.errors.nameTooLong.message }
+    const hidden = ['\u2028', '\u2029', '\u200b', '\u200d', '\u200f', '\u202a', '\u202e']
+    for (const c of [...hidden, '\u2066', '\u2069', '\ufeff', '\n', '\t', '\u0085', '\u007f'])
+      await expect(api.addAgent(`Harbour${c}master`)).rejects.toMatchObject(tooLong)
+    // At an end too, where the app takes away only what is a space.
+    await expect(api.addAgent('\ufeffCodex')).rejects.toMatchObject(tooLong)
+    await expect(api.addAgent('Codex\u200b')).rejects.toMatchObject(tooLong)
+    // It cannot stand beside the name it looks like.
+    await expect(api.addAgent('Claude\u200b Code')).rejects.toMatchObject(tooLong)
+    const taken = { code: 'agent_name', message: AGENT.errors.nameTaken.message }
+    for (const same of ['Claude\u00a0code', 'claude \u2003 CODE'])
+      await expect(api.addAgent(same)).rejects.toMatchObject(taken)
+    expect(await api.agents()).toHaveLength(1)
+    // Spaces and line ends around a name are no part of it.
+    expect((await api.addAgent(' \u00a0Codex \n')).agent.name).toBe('Codex')
+    expect((await api.addAgent('é'.repeat(40))).agent.name).toHaveLength(40)
   })
 
   it('asks for consent before the first level in an account, and never again', async () => {

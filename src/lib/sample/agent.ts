@@ -44,7 +44,8 @@ export interface AgentFacts {
     | 'noConsent'
     | 'noChange'
     | 'noRead'
-    | 'mailGone',
+    | 'mailGone'
+    | 'notListening',
     { code: string; message: string }
   >
   /** What an agent is handed of each sample thread, in their order. `null`: nothing, ever. */
@@ -76,6 +77,8 @@ const SCENARIOS = [
   'review',
   /** A package that has no agent access, as from a store. */
   'notOffered',
+  /** Agent access is on, and nothing listens: another Sortwren on the computer does already. */
+  'notListening',
 ] as const
 
 export type SampleAgent = (typeof SCENARIOS)[number]
@@ -131,6 +134,13 @@ const sampleKey = (count: number) =>
   count.toString(16).padStart(4, '0')
 
 const folded = (name: string) => name.trim().split(/\s+/).join(' ').toLowerCase()
+
+/** What the app takes for a space at the ends of a name. Not the mark U+FEFF, which never shows. */
+const SPACE =
+  '[\\t\\n\\v\\f\\r \\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]+'
+const ENDS = new RegExp(`^${SPACE}|${SPACE}$`, 'g')
+/** A character that breaks the line, does not show or turns the text around, as the app has it. */
+const HIDDEN = /[\p{Cc}\u2028\u2029\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/u
 
 const failAs = ({ code, message }: { code: string; message: string }) => fail(code, message)
 
@@ -202,8 +212,10 @@ export function createAgents(
   scenario?: SampleAgent,
 ): { calls: Calls; accountRemoved(id: string): void } {
   const offered = scenario !== 'notOffered'
+  /** Why nothing listens while the switch is on, where the sample plays that. */
+  const inTheWay = scenario === 'notListening' ? AGENT.errors.notListening : null
   /** Whether an agent that is added reaches Sortwren, as after its command was run. */
-  const answers = !!scenario && offered && scenario !== 'noContact'
+  const answers = !!scenario && offered && scenario !== 'noContact' && !inTheWay
   let allowed = !!scenario && offered
   let agents: Known[] = []
   let log: T.AgentLogEntry[] = []
@@ -363,13 +375,12 @@ export function createAgents(
         (inAccount) => ({ query, filters: narrowed, returned: inAccount.length, replaced: 0 }),
       )
     },
-    read(agent: Known, at: number, threadId: number) {
+    /** Not `answered`: the read is listed, and its answer never left. Nothing was handed over. */
+    read(agent: Known, at: number, threadId: number, answered = true) {
       const { messages } = desk.threads.get(threadId)!.detail
       const replaced = AGENT.mail[threadId - 1]?.replaced ?? 0
-      list(agent, at, 'read', accountOf(threadId), [threadId], {
-        returned: messages.length,
-        replaced,
-      })
+      const handed = answered ? { returned: messages.length, replaced } : {}
+      list(agent, at, 'read', accountOf(threadId), [threadId], handed)
     },
     change(agent: Known, at: number, threadIds: number[], action: T.ThreadAction): number {
       const property = PROPERTY[action.type]!
@@ -440,6 +451,13 @@ export function createAgents(
   const scripts: Record<SampleAgent, () => void> = {
     notOffered() {},
     noContact() {},
+    notListening() {
+      const claude = play.add('Claude Code', 2, { work: 'read' })
+      play.search(claude, desk.now - 20 * HOUR, 'from:priya contract', [1])
+      play.read(claude, desk.now - 20 * HOUR + 5000, 1)
+      // Sortwren was quit while it answered this one.
+      play.read(claude, desk.now - 20 * HOUR + 9000, 3, false)
+    },
     neverUsed() {
       play.add('Claude Code', 3, { work: 'read' })
     },
@@ -566,7 +584,9 @@ export function createAgents(
 
   /** What agents read and changed since the person last opened the list, as the store counts it. */
   const news = (): T.AgentNews => {
-    const since = log.filter((entry) => entry.id > reviewed && !entry.refusal)
+    // A read whose answer never left handed nothing over.
+    const done = (entry: T.AgentLogEntry) => entry.tool !== 'read' || entry.returned !== null
+    const since = log.filter((entry) => entry.id > reviewed && !entry.refusal && done(entry))
     const did = (tool: T.AgentTool) => since.filter((entry) => entry.tool === tool)
     const conversations = (entries: T.AgentLogEntry[]) =>
       new Set(entries.flatMap((entry) => entry.threads.map(({ threadId }) => threadId))).size
@@ -586,10 +606,14 @@ export function createAgents(
       allowed,
       helper: offered ? HELPER : null,
       refused,
+      listening: allowed && !inTheWay,
+      notListening: allowed && inTheWay ? inTheWay.message : null,
       news: news(),
     }),
     allowAgents: async (on) => {
       if (on && !offered) failAs(AGENT.errors.notOffered)
+      // As the app: the switch does not say on when nothing can listen.
+      if (on && inTheWay) failAs(inTheWay)
       allowed = on
       if (!on) agents.forEach(sendAway)
     },
@@ -602,9 +626,9 @@ export function createAgents(
         }),
       ),
     addAgent: async (given) => {
-      const name = given.trim()
+      const name = given.replace(ENDS, '')
       if (!name) failAs(AGENT.errors.nameMissing)
-      if ([...name].length > 40) failAs(AGENT.errors.nameTooLong)
+      if ([...name].length > 40 || HIDDEN.test(name)) failAs(AGENT.errors.nameTooLong)
       if (agents.some((agent) => folded(agent.name) === folded(name)))
         failAs(AGENT.errors.nameTaken)
       const agent: T.Agent = {
@@ -663,6 +687,9 @@ export function createAgents(
       noteUndone(call, back, null, now)
       if (back.size) desk.tell('mail-changed', null)
       const entries = log.filter((entry) => entry.call === call && entry.tool === 'change')
+      // Nothing was left of it, so the list keeps it as settled and does not offer Undo again.
+      if (!back.size)
+        for (const entry of entries) entry.undone ??= { at: now, by: null, count: 0, byAgent: 0 }
       const count = entries.reduce((sum, entry) => sum + (entry.undone?.count ?? 0), 0)
       const of = entries.reduce((sum, entry) => sum + entry.threads.length, 0)
       return count ? { type: 'undone', count, of } : { type: 'changed' }
@@ -673,9 +700,11 @@ export function createAgents(
     },
     agentHandedOver: async (entryId) => {
       const entry = log.find(({ id }) => id === entryId)
-      const threadId = entry?.tool === 'read' && !entry.refusal ? entry.threads[0]?.threadId : null
+      // Only a read whose answer left handed anything over.
+      const given = entry?.tool === 'read' && !entry.refusal ? entry.returned : null
+      const threadId = given === null ? null : entry?.threads[0]?.threadId
       const handed = threadId ? AGENT.mail[threadId - 1] : null
-      if (!threadId || !handed) return failAs(AGENT.errors.noRead)
+      if (given === null || !threadId || !handed) return failAs(AGENT.errors.noRead)
       const stored = desk.threads.get(threadId) ?? failAs(AGENT.errors.mailGone)
       const { summary, messages } = stored.detail
       const category = desk.categories().find(({ id }) => id === summary.categoryId)
@@ -684,6 +713,8 @@ export function createAgents(
         category: category?.name ?? null,
         reason: summary.reason?.text ?? null,
         messages: handed.messages.map((message, i) => ({ ...message, date: messages[i]!.date })),
+        given,
+        now: handed.messages.length,
       })
     },
   }

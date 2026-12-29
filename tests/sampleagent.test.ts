@@ -60,6 +60,7 @@ describe('the address of the sample agent', () => {
   it('names a scenario, or none', () => {
     expect(agentFrom('#agent=changed')).toBe('changed')
     expect(agentFrom('#agent=notOffered')).toBe('notOffered')
+    expect(agentFrom('#agent=notListening')).toBe('notListening')
     expect(agentFrom('#agent=something')).toBeUndefined()
     expect(agentFrom('#welcome')).toBeUndefined()
     expect(agentFrom('')).toBeUndefined()
@@ -121,6 +122,8 @@ describe('a package without agent access', () => {
       allowed: false,
       helper: null,
       refused: 0,
+      listening: false,
+      notListening: null,
       news: { agents: 0, name: null, read: 0, changed: 0 },
     })
     await expect(api.allowAgents(true)).rejects.toMatchObject({
@@ -131,6 +134,76 @@ describe('a package without agent access', () => {
     expect((await api.agentsState()).allowed).toBe(false)
     expect(await api.agents()).toEqual([])
     expect(await api.agentLog(null)).toEqual([])
+  })
+})
+
+describe('agent access that is on while nothing listens', () => {
+  const another =
+    'Another Sortwren on this computer already listens for agents. Quit it, then try again.'
+
+  it('says that nothing listens, and why', async () => {
+    const { api } = await playing('notListening')
+    expect(await api.agentsState()).toMatchObject({
+      offered: true,
+      allowed: true,
+      listening: false,
+      notListening: another,
+    })
+    expect(await api.agents()).toMatchObject([{ name: 'Claude Code', inUse: false }])
+  })
+
+  it('has no reason to give once the switch is off, and cannot be switched on', async () => {
+    const { api } = await playing('notListening')
+    await api.allowAgents(false)
+    expect(await api.agentsState()).toMatchObject({
+      allowed: false,
+      listening: false,
+      notListening: null,
+    })
+    await expect(api.allowAgents(true)).rejects.toMatchObject({
+      code: 'agents_running',
+      message: another,
+    })
+    expect((await api.agentsState()).allowed).toBe(false)
+  })
+
+  it('is never reached by an agent that is added', async () => {
+    const { api, heard } = await playing('notListening')
+    const { agent } = await api.addAgent('Codex')
+    await Promise.resolve()
+    expect(heard).toEqual([])
+    expect((await api.agents()).find(({ id }) => id === agent.id)).toMatchObject({ inUse: false })
+  })
+
+  it('listens in every other scenario whenever agents are allowed', async () => {
+    for (const scenario of ['neverUsed', 'noContact', 'inUse', 'changed'] as const) {
+      const { api } = await playing(scenario)
+      expect(await api.agentsState()).toMatchObject({ listening: true, notListening: null })
+      await api.allowAgents(false)
+      expect(await api.agentsState()).toMatchObject({ listening: false, notListening: null })
+      await api.allowAgents(true)
+      expect(await api.agentsState()).toMatchObject({ listening: true, notListening: null })
+    }
+  })
+
+  it('does not count a read whose answer never left, and cannot show it', async () => {
+    const { api } = await playing('notListening')
+    // Two reads are listed. Only one of them handed anything over.
+    expect((await api.agentsState()).news).toEqual({
+      agents: 1,
+      name: 'Claude Code',
+      read: 1,
+      changed: 0,
+    })
+    const reads = (await listed(api)).filter((entry) => entry.tool === 'read')
+    expect(reads.map((entry) => entry.returned)).toEqual([null, 2])
+    const [unanswered, answered] = reads
+    expect(unanswered!.threads[0]!.threadId).not.toBe(answered!.threads[0]!.threadId)
+    await expect(api.agentHandedOver(unanswered!.id)).rejects.toMatchObject({
+      code: 'agent_entry',
+      message: AGENT.errors.noRead.message,
+    })
+    expect(await api.agentHandedOver(answered!.id)).toMatchObject({ given: 2, now: 2 })
   })
 })
 
@@ -428,15 +501,19 @@ describe('agents that have read and changed mail', () => {
     expect(after.undone).toMatchObject({ by: null, count: 2 })
   })
 
-  it('undoes nothing when all of it has changed since', async () => {
+  it('undoes nothing when all of it has changed since, and keeps that in the list', async () => {
     const { api, heard } = await playing('changed')
     const starred = change(await listed(api), 'favourite', 'Draft proposal v3')
+    expect(starred.undone).toBeNull()
 
     expect(await api.undoAgentChange(starred.call)).toEqual({ type: 'changed' })
 
     expect(heard).toEqual([])
-    expect(change(await listed(api), 'favourite', 'Draft proposal v3').undone).toBeNull()
+    // Settled with nothing put back, so the list does not offer Undo again when it is loaded again.
+    const settled = change(await listed(api), 'favourite', 'Draft proposal v3').undone
+    expect(settled).toMatchObject({ by: null, count: 0, byAgent: 0 })
     expect(await api.undoAgentChange(starred.call)).toEqual({ type: 'changed' })
+    expect(change(await listed(api), 'favourite', 'Draft proposal v3').undone).toEqual(settled)
   })
 
   it('undoes nothing that is more than 24 hours old', async () => {
@@ -489,6 +566,9 @@ describe('agents that have read and changed mail', () => {
       subject: 'Contract redline, clause 7',
       category: 'Clients',
       replaced: 0,
+      // How many messages that read handed over, and how many the conversation has now.
+      given: messages.length,
+      now: messages.length,
     })
     expect(handed.reason).toBeTruthy()
     expect(handed.messages.map(({ date, text }) => [date, text])).toEqual(
