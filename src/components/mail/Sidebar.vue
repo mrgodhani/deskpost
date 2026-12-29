@@ -17,6 +17,7 @@ import {
 import { computed, type Component } from 'vue'
 import { relative } from '@/lib/format'
 import { useCompose } from '@/stores/compose'
+import { useAgents } from '@/stores/agents'
 import { useMail, type Place } from '@/stores/mail'
 import { useUi } from '@/stores/ui'
 import Dot from '../ui/Dot.vue'
@@ -24,11 +25,13 @@ import IconBtn from '../ui/IconBtn.vue'
 import Logo from '../ui/Logo.vue'
 import Menu from '../ui/Menu.vue'
 import MenuItem from '../ui/MenuItem.vue'
+import AgentLine from './AgentLine.vue'
 import UpdateLine from './UpdateLine.vue'
 
 const mail = useMail()
 const compose = useCompose()
 const ui = useUi()
+const agents = useAgents()
 
 interface Item {
   place: Place
@@ -202,6 +205,7 @@ const row =
 
     <div class="border-t border-line px-3 py-2">
       <UpdateLine />
+      <AgentLine />
       <div class="flex items-center gap-1">
         <button
           v-if="problem"
@@ -222,6 +226,8 @@ const row =
         />
         <IconBtn :icon="Settings" command="settings" @click="ui.openSettings()" />
       </div>
+      <!-- A line of its own: beside the buttons, the narrowest sidebar would cut it off. -->
+      <p v-if="agents.state?.allowed" class="px-1.5 pb-0.5 text-sm text-ink-3">Agents allowed</p>
     </div>
   </nav>
 </template>

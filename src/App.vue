@@ -30,6 +30,7 @@ import { restoreFocus } from './lib/focus'
 import { readMailto } from './lib/format'
 import type { AppError } from './lib/types'
 import { useActions } from './stores/actions'
+import { useAgents } from './stores/agents'
 import { useAi } from './stores/ai'
 import { useCompose } from './stores/compose'
 import { useMail } from './stores/mail'
@@ -49,6 +50,7 @@ const actions = useActions()
 const settings = useSettings()
 const ui = useUi()
 const panes = usePanes()
+const agents = useAgents()
 const updates = useUpdates()
 const phase = ref<'starting' | 'welcome' | 'ready' | 'failed'>('starting')
 const failure = ref<AppError>()
@@ -96,6 +98,8 @@ async function boot(fresh = false) {
       api.on('sync-state', mail.setSync),
       api.on('notice', (message) => ui.toast(message, { tone: 'error' })),
       api.on('link-clicked', follow),
+      // The line in the sidebar counts up. A count that could not be asked for stays as it was.
+      api.on('agent-activity', () => void agents.load().catch(() => {})),
     ])
     await mail.loadBasics()
     phase.value = mail.accounts.length ? 'ready' : 'welcome'
@@ -104,6 +108,7 @@ async function boot(fresh = false) {
       phase.value === 'ready' && updates.canCheck && settings.values.automaticUpdateChecks === null
     // Mail stays readable when the credential store does not answer.
     ai.load().catch(ui.reportError)
+    agents.load().catch(ui.reportError)
     await compose.load()
   } catch (error) {
     failure.value = toAppError(error)
@@ -190,6 +195,8 @@ const run: Record<CommandId, () => unknown> = {
   palette: () => (ui.palette = !ui.palette),
   sync: () => mail.syncNow(),
   settings: () => ui.openSettings(),
+  agentSettings: () => ui.openSettings('agents'),
+  reviewAgents: () => ui.openSettings('agents', 'what-agents-did'),
   theme: () =>
     settings.update({
       theme: document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark',
@@ -368,5 +375,6 @@ onBeforeUnmount(() => {
     Always here, so that it also works in Settings, without the sidebar, without the mail and while
     nothing takes input.
   -->
+  <p id="agent-news" class="sr-only" role="status">{{ agents.said }}</p>
   <p class="sr-only" role="status">{{ updates.news }}</p>
 </template>

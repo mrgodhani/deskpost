@@ -88,7 +88,7 @@ watch(
             class="flex h-7.5 w-full items-center gap-2.5 rounded-md px-2 text-left text-ink-2 hover:bg-hover aria-[current=page]:bg-active aria-[current=page]:font-medium aria-[current=page]:text-ink"
             :aria-current="ui.section === s.id ? 'page' : undefined"
             :data-tip="slim ? s.label : undefined"
-            @click="ui.section = s.id"
+            @click="ui.openSettings(s.id)"
           >
             <component
               :is="s.icon"

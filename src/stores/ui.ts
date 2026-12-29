@@ -23,6 +23,8 @@ export type ToastOptions = Partial<Omit<Toast, 'id' | 'text'>> & {
 export const useUi = defineStore('ui', () => {
   const screen = ref<'mail' | 'settings'>('mail')
   const section = ref<SettingsSection>('accounts')
+  /** The heading in that section to land on, by its id, until the section has done so. */
+  const anchor = ref<string | null>(null)
   /** The mailbox list, when the window has no room to keep it beside the mail. */
   const drawer = ref(false)
   const palette = ref(false)
@@ -105,14 +107,17 @@ export const useUi = defineStore('ui', () => {
 
   const reportError = (error: unknown) => toast(toAppError(error).message, { tone: 'error' })
 
-  function openSettings(to: SettingsSection = 'accounts') {
+  /** With `at`, the section scrolls to that heading and gives it the focus. */
+  function openSettings(to: SettingsSection = 'accounts', at: string | null = null) {
     section.value = to
+    anchor.value = at
     screen.value = 'settings'
   }
 
   return {
     screen,
     section,
+    anchor,
     drawer,
     palette,
     shortcuts,

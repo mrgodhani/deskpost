@@ -3,6 +3,7 @@ import { Check, Info, Plus } from '@lucide/vue'
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { toAppError, useBackend } from '@/lib/api'
 import type { AgentsState, AgentStatus } from '@/lib/types'
+import { useAgents } from '@/stores/agents'
 import { useUi } from '@/stores/ui'
 import Btn from '../ui/Btn.vue'
 import Modal from '../ui/Modal.vue'
@@ -30,6 +31,8 @@ const NEVER = [
 ]
 
 const ui = useUi()
+/** What the mail window says of agents. It is told what this page learns. */
+const known = useAgents()
 const state = ref<AgentsState | null>(null)
 const agents = ref<AgentStatus[]>([])
 /** Why nothing is shown, in words. */
@@ -55,6 +58,7 @@ async function load() {
   const [nextState, nextAgents] = await Promise.all([api.agentsState(), api.agents()])
   if (gone) return
   state.value = nextState
+  known.state = nextState
   agents.value = nextAgents
   now.value = Date.now()
   if (!nextAgents.some((agent) => agent.id === open.value)) open.value = null

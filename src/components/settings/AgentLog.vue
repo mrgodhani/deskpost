@@ -24,6 +24,7 @@ const emit = defineEmits<{
   looked: []
 }>()
 
+const ANCHOR = 'what-agents-did'
 const ui = useUi()
 const section = ref<InstanceType<typeof Section>>()
 const list = ref<HTMLElement>()
@@ -196,12 +197,34 @@ async function see() {
   heading()?.focus()
 }
 
+/**
+ * "Review" in the mail window leads here: the list is asked for, and its heading is at the top
+ * with the focus, so that Tab goes on into the list.
+ */
+async function land() {
+  if (ui.anchor !== ANCHOR) return
+  ui.anchor = null
+  void see()
+  await nextTick()
+  const to = heading()
+  // Only the page of settings moves: `scrollIntoView` would move the window under it as well.
+  const pane = to?.closest('main')
+  if (to && pane) {
+    const above = to.getBoundingClientRect().top - pane.getBoundingClientRect().top
+    pane.scrollTo({ top: pane.scrollTop + above - 24 })
+  }
+  to?.focus({ preventScroll: true })
+}
+watch(() => ui.anchor, land)
+
 onMounted(() => {
-  if (typeof IntersectionObserver === 'undefined') return see()
-  watching = new IntersectionObserver((entries) => {
-    if (entries.some((entry) => entry.isIntersecting)) void see()
-  })
-  watching.observe(section.value?.$el as HTMLElement)
+  if (typeof IntersectionObserver !== 'undefined') {
+    watching = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) void see()
+    })
+    watching.observe(section.value?.$el as HTMLElement)
+  } else void see()
+  void land()
 })
 onBeforeUnmount(() => {
   gone = true
@@ -212,7 +235,7 @@ onBeforeUnmount(() => {
 <template>
   <Section
     ref="section"
-    anchor="what-agents-did"
+    :anchor="ANCHOR"
     title="What agents did"
     :note="`Every search, read, change and draft of an agent, and every call that was refused, until you clear this list or remove the account. The list is stored only on this computer and keeps the newest ${LISTED.toLocaleString()} entries. A change can be undone here for ${UNDO_HOURS} hours, as far as the mail has not changed again since.`"
   >
