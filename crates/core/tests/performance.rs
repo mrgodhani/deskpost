@@ -176,6 +176,29 @@ fn twenty_thousand_messages_stay_fast() {
         limit: 200,
         ..query(View::Inbox)
     };
+    let agent_search = |name: &str, words: &str, expected: usize| {
+        let search = AgentSearch {
+            query: words.into(),
+            limit: Some(50),
+            ..AgentSearch::default()
+        };
+        let time = slowest(|| {
+            let found = store.agent_search(agent, &search, NOW).expect("searches");
+            let AgentSearched::Found(page) = found else {
+                panic!("{name} is refused");
+            };
+            assert_eq!(page.items.len(), expected, "{name}");
+        });
+        within(name, time, 50, 1_500);
+    };
+    // No conversation was looked at yet, so none may be shown: every one is
+    // passed over, down to the oldest.
+    agent_search(
+        "agent search, common words, nothing to show",
+        "quarterly report",
+        0,
+    );
+
     let mut conversations = Vec::new();
     loop {
         let found = store.threads(&page, NOW).expect("lists");
@@ -195,25 +218,9 @@ fn twenty_thousand_messages_stay_fast() {
         })
         .collect();
     store.note_letting_in(&looked_at).expect("notes");
-    for (name, words, expected) in [
-        ("agent search, one match", "xylophone", 1),
-        ("agent search, common words", "quarterly report", 50),
-        ("agent search, no words", "", 50),
-    ] {
-        let search = AgentSearch {
-            query: words.into(),
-            limit: Some(50),
-            ..AgentSearch::default()
-        };
-        let time = slowest(|| {
-            let found = store.agent_search(agent, &search, NOW).expect("searches");
-            let AgentSearched::Found(page) = found else {
-                panic!("{name} is refused");
-            };
-            assert_eq!(page.items.len(), expected, "{name}");
-        });
-        within(name, time, 50, 1_500);
-    }
+    agent_search("agent search, one match", "xylophone", 1);
+    agent_search("agent search, common words", "quarterly report", 50);
+    agent_search("agent search, no words", "", 50);
 
     // Sync stores 50 at a time, and the window waits while it does.
     let mut next = MESSAGES;
