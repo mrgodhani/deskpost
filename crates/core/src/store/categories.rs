@@ -297,16 +297,19 @@ fn signals_for(connection: &Connection, thread: ThreadId) -> Result<Option<Signa
     )
 }
 
+/// Every category, in the order the window shows them.
+pub(super) fn all_categories(connection: &Connection) -> Result<Vec<Category>> {
+    collect(
+        connection,
+        "SELECT id, name, color, description, position FROM categories ORDER BY position, name, id",
+        [],
+        read_category,
+    )
+}
+
 impl Store {
     pub fn categories(&self) -> Result<Vec<Category>> {
-        self.read(|c| {
-            collect(
-                c,
-                "SELECT id, name, color, description, position FROM categories ORDER BY position, name, id",
-                [],
-                read_category,
-            )
-        })
+        self.read(all_categories)
     }
 
     /// Updates the category with this id. When there is none, creates one at

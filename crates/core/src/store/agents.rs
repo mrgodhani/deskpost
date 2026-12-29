@@ -6,6 +6,7 @@ mod change;
 mod draft;
 pub(super) mod limits;
 pub(super) mod log;
+mod places;
 mod search;
 mod sha256;
 #[cfg(test)]

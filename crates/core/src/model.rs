@@ -974,6 +974,22 @@ pub enum AgentDrafted {
     Refused(AgentRefusal),
 }
 
+/// An account an agent may use, as the agent is told.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AgentAccount {
+    pub account_id: AccountId,
+    pub email: String,
+    /// `Read` or more.
+    pub level: AgentLevel,
+}
+
+/// What an agent asked to be told, or why not. Neither is listed.
+#[derive(Debug, Clone)]
+pub enum AgentListed<T> {
+    Listed(T),
+    Refused(AgentRefused),
+}
+
 #[derive(Debug, Clone)]
 pub enum AgentSearched {
     Found(AgentSearchPage),
