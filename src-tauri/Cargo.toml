@@ -30,6 +30,9 @@ keyring = "4.2"
 keyring-core = "1.1"
 getrandom = "0.4"
 url = "2"
+# The protocol agents speak. Exactly this version, and only what serves tools
+# over a stream of bytes: no HTTP, no sign-in, no macros.
+rmcp = { version = "=3.17.1", default-features = false, features = ["server"] }
 tauri = { version = "2.13", features = [] }
 tauri-plugin-dialog = "2.9"
 tauri-plugin-notification = "2.8"
