@@ -6,6 +6,10 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
+# The package has a second program, the helper in src/bin/sortwren-mcp.rs.
+# This keeps `cargo run` and `tauri dev` on the app, and tells Tauri which one
+# is the app when it packs both.
+default-run = "sortwren"
 
 [lib]
 name = "sortwren_app"
