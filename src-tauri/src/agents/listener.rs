@@ -7,7 +7,7 @@
 //! the mail is open. A connection of the user's own programs is handed to
 //! [`super::protocol`], which asks for an agent's key before anything else.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Weak;
 
 use sortwren_core::model::{AppError, UpdatePlace};
@@ -31,7 +31,7 @@ impl Place {
     }
 
     #[cfg(any(unix, test))]
-    pub(crate) fn folder(&self) -> &Path {
+    pub(crate) fn folder(&self) -> &std::path::Path {
         &self.folder
     }
 }
