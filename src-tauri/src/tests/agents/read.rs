@@ -458,6 +458,58 @@ async fn an_answer_stays_under_40000_characters_and_says_which_message_comes_nex
     assert_eq!(given, whole, "every message once, whole and in order");
 }
 
+/// A quote or a backslash is two characters of the answer, and the people
+/// and files of a message can fill most of one. The text is then cut by what
+/// the answer has room for, and every answer goes on: none comes without
+/// text and points at the place that was asked.
+#[tokio::test]
+async fn a_text_of_quotes_after_many_people_and_files_still_comes_piece_by_piece() {
+    let person = |n: usize| Address {
+        name: Some("\"".repeat(100)),
+        email: format!("{}{n}@them.example", "\\".repeat(230)),
+    };
+    let text = "\"\\\n".repeat(10_000);
+    let subject = "\"".repeat(300);
+    let mut heavy = message(1, &subject, &text);
+    heavy.from = person(0);
+    heavy.to = (1..=20).map(person).collect();
+    heavy.cc = (21..=40).map(person).collect();
+    heavy.attachments = (0..20)
+        .map(|n| file(&format!("{}{n}.pdf", "\"".repeat(90)), false))
+        .collect();
+    let later = answering(1, message(2, "Re: quotes", "The lantern is ready."));
+    let (app, _, mut client) = reader(vec![heavy, later]).await;
+    let conversation = con(&app, &subject);
+
+    let (answers, texts) = all(&mut client, &conversation).await;
+
+    let envelope = {
+        let mut message = messages(&answers[0])[0].clone();
+        message["text"] = json!("");
+        length(&message)
+    };
+    assert!(envelope > 30_000, "{envelope}: most of an answer");
+    for answer in &answers {
+        assert!(length(answer) < ANSWER, "{}", length(answer));
+        let text = messages(answer)[0]["text"].as_str().unwrap();
+        assert!(!text.is_empty(), "an answer without text");
+    }
+    // Each answer but the last of the message is about as full as it can be.
+    for answer in &answers[..answers.len() - 2] {
+        assert!(length(answer) >= ANSWER - 10, "{}", length(answer));
+    }
+    assert!(answers.len() < 20, "{} answers", answers.len());
+    let given: Vec<&str> = texts.iter().map(|(_, text)| text.as_str()).collect();
+    assert_eq!(given, [text.as_str(), "The lantern is ready."]);
+    // A place past the end of the text has no text, and goes on from there.
+    let first = messages(&answers[0])[0]["id"].clone();
+    let past = json!({ "conversation": conversation, "from_message": first, "offset": 40_000 });
+    let past = client.call("read", past).await;
+    let past = content(&past);
+    assert_eq!(messages(past)[0]["text"], json!(""));
+    assert_ne!(past["next"]["from_message"], first);
+}
+
 #[tokio::test]
 async fn a_read_can_begin_at_a_message_and_an_offset_the_agent_names() {
     let mail = vec![

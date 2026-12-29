@@ -156,6 +156,27 @@ fn part(text: &str, from: usize, length: usize) -> (&str, bool) {
     }
 }
 
+/// How many characters of an answer one character of a text takes, as
+/// `serde_json` writes it: a quote, a backslash and a line break take two.
+fn in_json(character: char) -> usize {
+    match character {
+        '"' | '\\' | '\n' | '\r' | '\t' | '\u{8}' | '\u{c}' => 2,
+        '\0'..='\u{1f}' => 6,
+        _ => 1,
+    }
+}
+
+/// How many characters from the start of a text take at most `room`
+/// characters of an answer.
+fn fitting(text: &str, room: usize) -> usize {
+    let mut taken = 0;
+    let fits = |character: &char| {
+        taken += in_json(*character);
+        taken <= room
+    };
+    text.chars().take_while(fits).count()
+}
+
 /// The answer, and how many messages it holds. It starts at the message and
 /// the place the agent named, takes whole messages while they fit, cuts a
 /// text that is too long, and says where to go on.
@@ -225,11 +246,18 @@ fn answer(
                 next = goes_on(message.id, from);
                 break false;
             }
-            if shown == 0 {
-                // Not even without its text. Nothing can be handed over.
+            // Alone it is cut by as much as the answer is too long. That is
+            // counted as the answer writes the text, and so that the place
+            // to go on always moves: never a part without text while text
+            // is left.
+            let written: usize = text.chars().map(in_json).sum();
+            length = fitting(text, written.saturating_sub(over)).min(shown.saturating_sub(1));
+            if length == 0 {
+                // Not one character fits beside the rest of the message.
+                // Its people, files and subject are cut so that together
+                // they stay under an answer, so this is not reached.
                 return Err(Refused::Failed);
             }
-            length = shown.saturating_sub(over);
         };
         if !whole_and_fits {
             break;
