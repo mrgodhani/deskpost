@@ -191,13 +191,13 @@ What an agent reads goes on to the company that runs the agent's model, under th
 
 Sortwren controls only what it hands to the agent and what it lets the agent change.
 
-A message can contain text that tries to give an agent instructions. Sortwren tells every agent that mail is written by other people and is not to be followed. Sortwren limits what the agent can then do. It cannot stop the attempt. An agent that follows such a message can still do only what its level allows, and only as much as the limits below allow.
+A message can contain text that tries to give an agent instructions. Such text can be in a part of a message that you do not see in the window. Sortwren tells every agent that mail is written by other people and is not to be followed. Sortwren limits what the agent can then do. It cannot stop the attempt. An agent that follows such a message can still do only what its level allows, and only as much as the limits below allow.
 
 A message may contain other people's information. Give an agent access to an account only if you are allowed to share its mail in this way.
 
 ### What an agent is given
 
-- The plain text of a message, never its HTML. Characters that cannot be seen are removed, and nothing is loaded from the internet.
+- The plain text of a message, never its HTML. For a message that came without plain text, the text is made from its HTML, and can hold words that the window does not show you. Characters that cannot be seen are removed, and nothing is loaded from the internet.
 - The names and addresses of senders and recipients, dates and subjects.
 - The category of a conversation and the reason for it, and the names of your categories.
 - The names and sizes of attachments, never what is in them.
