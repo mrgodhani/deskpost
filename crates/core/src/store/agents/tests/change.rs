@@ -726,14 +726,6 @@ fn the_user_undoes_an_agents_change_from_the_list() {
     let all = [threads[0], threads[1], other];
     let (change, _) = changed(&store, id, &all, AgentAction::MarkRead);
 
-    // It needs what the agent's own undo needs, in every account of the change.
-    allow(&store, id, "b", AgentLevel::Read);
-    let user = store.undo_agent_change(change, NOW);
-    let no = not_undone(AgentRefused::Access, &["b"]);
-    assert_eq!(user.expect("answers"), no);
-    assert!(all.iter().all(|thread| !unread(&store, *thread)));
-
-    allow(&store, id, "b", AgentLevel::Organise);
     let user = store.undo_agent_change(change, NOW + MINUTE);
     assert_eq!(user.expect("answers"), put_back(3));
     assert!(all.iter().all(|thread| unread(&store, *thread)));
@@ -748,15 +740,60 @@ fn the_user_undoes_an_agents_change_from_the_list() {
         };
         assert_eq!(entry.undone, Some(by_user));
     }
+}
 
-    // Without the agent nothing of it can be put back.
-    let (change, _) = changed(&store, id, &threads, AgentAction::Archive);
+#[test]
+fn the_users_undo_from_the_list_works_whatever_the_agent_may_do_now() {
+    let (store, id, threads) = organiser(5);
+    let archived = |thread: usize| {
+        let (change, _) = changed(&store, id, &threads[thread..=thread], AgentAction::Archive);
+        change
+    };
+    let changes: Vec<i64> = (0..5).map(archived).collect();
+    assert!(list(&store, View::Inbox).is_empty());
+    let user_puts_back = |change: i64, in_inbox: usize| {
+        let user = store.undo_agent_change(change, NOW + MINUTE);
+        assert_eq!(user.expect("answers"), put_back(1));
+        assert_eq!(list(&store, View::Inbox).len(), in_inbox);
+    };
+
+    // The agent's level was lowered, or taken away: its own undo is refused,
+    // the user's is not.
+    allow(&store, id, "a", AgentLevel::Read);
+    let no = not_undone(AgentRefused::Access, &["a"]);
+    assert_eq!(undone(&store, id, changes[0]), no);
+    user_puts_back(changes[0], 1);
+    allow(&store, id, "a", AgentLevel::None);
+    user_puts_back(changes[1], 2);
+
+    // The agent is paused.
+    allow(&store, id, "a", AgentLevel::Organise);
+    store.pause_agent(id, true).expect("pauses");
+    user_puts_back(changes[2], 3);
+
+    // Agents are switched off.
+    store.pause_agent(id, false).expect("lets it go on");
+    store.allow_agents(false).expect("turns agents off");
+    user_puts_back(changes[3], 4);
+
+    // The agent was removed. What it did stays listed, and can be undone.
     store.remove_agent(id).expect("removes the agent");
-    let user = store.undo_agent_change(change, NOW);
-    assert_eq!(
-        user.expect("answers"),
-        not_undone(AgentRefused::Access, &["a"])
-    );
+    user_puts_back(changes[4], 5);
+
+    assert!(list(&store, View::Archive).is_empty());
+    assert_eq!(rows(&store, "remote_ops"), 0, "the server is asked nothing");
+    let all = entries(&store);
+    assert_eq!(all.len(), 5, "the user's undo is no call of an agent");
+    for entry in &all {
+        let by_user = AgentUndone {
+            at: NOW + MINUTE,
+            by: None,
+            count: 1,
+            by_agent: 0,
+        };
+        assert_eq!(entry.undone, Some(by_user));
+        assert_eq!(entry.agent_name, "Claude Code");
+    }
 }
 
 #[test]

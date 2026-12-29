@@ -185,7 +185,8 @@ fn apply(
 }
 
 /// Takes a listed change back: for the agent `by`, which may only undo what
-/// it changed itself, or for the user when `by` is nothing.
+/// it changed itself and only while it may organise in every account of the
+/// change, or for the user when `by` is nothing.
 fn undo_change(
     tx: &Transaction<'_>,
     by: Option<AgentId>,
@@ -215,9 +216,12 @@ fn undo_change(
         return refused(AgentRefused::Change, Vec::new());
     }
     let accounts: Vec<AccountId> = listed.into_iter().map(|entry| entry.1).collect();
-    let too_low = below(tx, maker, &accounts)?;
-    if !too_low.is_empty() {
-        return refused(AgentRefused::Access, too_low);
+    // The user's own undo asks nothing of the agent, which may be gone.
+    if by.is_some() {
+        let too_low = below(tx, maker, &accounts)?;
+        if !too_low.is_empty() {
+            return refused(AgentRefused::Access, too_low);
+        }
     }
     // The store's own undo does not look at the age.
     if at < now - KEEP {
@@ -301,8 +305,10 @@ impl Store {
     }
 
     /// Takes back a change of an agent for the user, from the list of what
-    /// agents did. It needs what the agent's own undo needs: that the agent
-    /// may still organise in every account of the change.
+    /// agents did, within 24 hours. It is the user's own undo, so it does not
+    /// depend on the agent: it works whatever the agent may do now, when the
+    /// agent is paused or was removed, and when agents are switched off. It
+    /// also puts back what the agent's own undo had to pass over.
     pub fn undo_agent_change(&self, change: i64, now: Millis) -> Result<AgentUndo> {
         self.write(|tx| undo_change(tx, None, change, now))
     }
