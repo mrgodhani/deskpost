@@ -120,6 +120,8 @@ describe('a package without agent access', () => {
     expect(await api.agentsState()).toEqual({
       offered: false,
       allowed: false,
+      listening: true,
+      notListening: null,
       helper: null,
       refused: 0,
       listening: false,

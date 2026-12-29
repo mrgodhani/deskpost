@@ -339,6 +339,8 @@ describe('agents in the sample mailbox', () => {
     expect(await api.agentsState()).toEqual({
       offered: true,
       allowed: false,
+      listening: true,
+      notListening: null,
       helper: '/Applications/Sortwren.app/Contents/MacOS/sortwren-mcp',
       refused: 0,
       listening: false,
