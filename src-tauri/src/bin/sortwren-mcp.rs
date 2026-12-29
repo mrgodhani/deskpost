@@ -302,27 +302,41 @@ impl Helper {
 
     /// Hands a call to Sortwren, over the connection that is open or a new
     /// one. Every call tries again, so the agent need not be started again
-    /// when Sortwren opens. `Err` has the words for the agent when the call
-    /// went nowhere.
+    /// when Sortwren opens. A call that the open connection did not take,
+    /// because it had ended or ends just now, goes over a new one, once:
+    /// Sortwren may listen again, as after an update that failed to install.
+    /// `Err` has the words for the agent when the call went nowhere.
     fn relays(&mut self, id: &Value, now: bool, line: &str) -> Result<(), String> {
         let Some(key) = &self.key else {
             return Err(NO_ACCESS.into());
         };
-        let mut sent = self
-            .link
-            .as_ref()
-            .and_then(|link| link.relays(id, now, line));
-        if sent.is_none() {
+        let open = self.link.as_ref();
+        let mut sent = open.map_or(Relayed::No, |link| link.relays(id, now, line));
+        if sent == Relayed::No {
             self.link = None;
             let link = Link::opens(key, self.hello.as_ref())?;
             sent = link.relays(id, now, line);
             self.link = Some(link);
         }
         match sent {
-            Some(true) => Ok(()),
-            _ => Err(link::CLOSED.into()),
+            Relayed::Yes => Ok(()),
+            // Sortwren may have begun the work, so it is not asked twice.
+            Relayed::No | Relayed::Lost => Err(link::CLOSED.into()),
         }
     }
+}
+
+/// What became of a call that was handed to a connection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Relayed {
+    /// It is with Sortwren, or answered already.
+    Yes,
+    /// Nothing of it reached Sortwren: the connection had ended, or did not
+    /// take the whole line. Nobody has answered it.
+    No,
+    /// Sortwren has it, and the connection ended before an answer. Nobody
+    /// has answered it.
+    Lost,
 }
 
 use link::Link;
@@ -343,7 +357,7 @@ mod link {
             Err(CLOSED.into())
         }
 
-        pub(crate) fn relays(&self, _: &Value, _: bool, _: &str) -> Option<bool> {
+        pub(crate) fn relays(&self, _: &Value, _: bool, _: &str) -> super::Relayed {
             match *self {}
         }
 
@@ -367,7 +381,9 @@ mod link {
 
     use serde_json::{Value, json};
 
-    use super::{LONGEST_LINE, NO_HANDSHAKE, NOT_OPEN, UPDATED, VERSION, refusal, tell, wire};
+    use super::{
+        LONGEST_LINE, NO_HANDSHAKE, NOT_OPEN, Relayed, UPDATED, VERSION, refusal, tell, wire,
+    };
 
     pub(crate) const CLOSED: &str = NOT_OPEN;
 
@@ -377,11 +393,19 @@ mod link {
     /// The longest of Sortwren's first lines, in bytes.
     const FIRST_LINE: u64 = 4096;
 
-    /// The calls of one connection that have no answer yet: the id of each,
-    /// and whether it is of revision 2026-07-28.
+    /// The calls of one connection that have no answer yet.
     struct Waiting {
         open: bool,
-        calls: Vec<(Value, bool)>,
+        calls: Vec<Call>,
+    }
+
+    struct Call {
+        id: Value,
+        /// Whether it is of revision 2026-07-28.
+        now: bool,
+        /// The whole line has left. Until then the call is its sender's to
+        /// answer, and not for the thread that reads.
+        sent: bool,
     }
 
     type Shared = Arc<Mutex<Waiting>>;
@@ -451,31 +475,32 @@ mod link {
             Ok(Self { stream, waiting })
         }
 
-        /// Sends a call, in the line it is given. `None` when the connection had ended
-        /// before, and nothing was done. Otherwise whether the call is with
-        /// Sortwren or answered already; if not, the connection ended just
-        /// now and the call has no answer.
-        pub(crate) fn relays(&self, id: &Value, now: bool, line: &str) -> Option<bool> {
+        /// Sends a call, in the line it is given. The thread that reads
+        /// answers it from then on, with Sortwren's answer or at the end of
+        /// the connection. Until the line has left, that thread leaves the
+        /// call alone, so one that went nowhere is still without an answer
+        /// and can go over another connection.
+        pub(crate) fn relays(&self, id: &Value, now: bool, line: &str) -> Relayed {
             {
                 let mut waiting = lock(&self.waiting);
                 if !waiting.open {
-                    return None;
+                    return Relayed::No;
                 }
-                waiting.calls.push((id.clone(), now));
+                let (id, sent) = (id.clone(), false);
+                waiting.calls.push(Call { id, now, sent });
             }
-            if say(&self.stream, line).is_ok() {
-                return Some(true);
-            }
-            // Whoever takes it from the list answers it: the thread that
-            // reads, at the end of the connection, or the caller of this.
+            let left = say(&self.stream, line).is_ok();
             let mut waiting = lock(&self.waiting);
-            match waiting.calls.iter().position(|(call, _)| call == id) {
-                Some(at) => {
-                    waiting.calls.remove(at);
-                    Some(false)
-                }
-                None => Some(true),
+            let Some(at) = waiting.calls.iter().position(|call| call.id == *id) else {
+                // Sortwren's answer came first.
+                return Relayed::Yes;
+            };
+            if left && waiting.open {
+                waiting.calls[at].sent = true;
+                return Relayed::Yes;
             }
+            waiting.calls.remove(at);
+            if left { Relayed::Lost } else { Relayed::No }
         }
 
         /// Sends what needs no answer, if the connection is still open.
@@ -524,7 +549,7 @@ mod link {
                 continue;
             };
             let mut waiting = lock(waiting);
-            if let Some(at) = waiting.calls.iter().position(|(call, _)| call == id) {
+            if let Some(at) = waiting.calls.iter().position(|call| call.id == *id) {
                 waiting.calls.remove(at);
                 tell(line.trim_end());
             }
@@ -532,8 +557,13 @@ mod link {
         let _ = read.get_ref().shutdown(Shutdown::Both);
         let mut waiting = lock(waiting);
         waiting.open = false;
-        for (id, now) in waiting.calls.drain(..) {
-            tell(&refusal(&id, now, NOT_OPEN));
+        // A call whose line is still leaving stays: its sender sees that
+        // the connection has ended, and answers it or sends it elsewhere.
+        let (sent, leaving): (Vec<Call>, Vec<Call>) =
+            waiting.calls.drain(..).partition(|call| call.sent);
+        waiting.calls = leaving;
+        for call in sent {
+            tell(&refusal(&call.id, call.now, NOT_OPEN));
         }
     }
 

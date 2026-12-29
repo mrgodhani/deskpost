@@ -571,6 +571,7 @@ fn on_windows_it_answers_for_itself_and_says_that_agent_access_is_not_offered() 
 mod sockets {
     use std::fs::{self, DirBuilder, Permissions};
     use std::io::{BufRead, BufReader, ErrorKind, Write};
+    use std::net::Shutdown;
     use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt, chown, symlink};
     use std::os::unix::net::{UnixListener, UnixStream};
     use std::path::{Path, PathBuf};
@@ -1108,6 +1109,60 @@ mod sockets {
             assert_eq!(connection.hears(), Some(request.clone()));
             connection.answers(&request, &accounts(era));
             assert_eq!(helper.hear()["result"], accounts(era));
+        }
+    }
+
+    /// As after an update that failed to install: the connection has ended
+    /// and Sortwren listens again. The helper may not have seen the end yet
+    /// when the next call comes. That call went nowhere, so it goes over a
+    /// new connection, and the agent hears nothing of the old one.
+    #[test]
+    fn a_call_that_finds_its_connection_ended_goes_over_a_new_one() {
+        for era in ERAS {
+            let place = tempfile::tempdir().unwrap();
+            let sortwren = Sortwren::opens(place.path());
+            let mut helper = Helper::start(place.path(), Some(KEY), era);
+            for _ in 0..20 {
+                let request = helper.calls("accounts");
+                let mut connection = sortwren.welcomes(era);
+                assert_eq!(connection.hears(), Some(request.clone()));
+                connection.answers(&request, &accounts(era));
+                assert_eq!(helper.hear()["result"], accounts(era));
+                // Ended for both sides, as the app ends it.
+                connection.stream.shutdown(Shutdown::Both).unwrap();
+            }
+        }
+    }
+
+    /// The same, where it is certain that the helper has not seen the end:
+    /// Sortwren's side takes nothing more and has not closed. Only Linux
+    /// is known to refuse the helper's line then.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_call_that_its_connection_does_not_take_goes_over_a_new_one() {
+        for era in ERAS {
+            let place = tempfile::tempdir().unwrap();
+            let sortwren = Sortwren::opens(place.path());
+            let mut helper = Helper::start(place.path(), Some(KEY), era);
+            let request = helper.calls("accounts");
+            let mut old = sortwren.welcomes(era);
+            assert_eq!(old.hears(), Some(request.clone()));
+            old.answers(&request, &accounts(era));
+            assert_eq!(helper.hear()["result"], accounts(era));
+            old.stream.shutdown(Shutdown::Read).unwrap();
+
+            let request = helper.calls("accounts");
+            let mut connection = sortwren.welcomes(era);
+            assert_eq!(connection.hears(), Some(request.clone()));
+            connection.answers(&request, &accounts(era));
+            assert_eq!(helper.hear()["result"], accounts(era));
+
+            // Once anew, and no more: with nothing that listens the call is
+            // answered in words.
+            connection.stream.shutdown(Shutdown::Read).unwrap();
+            sortwren.closes(place.path());
+            assert_eq!(helper.refused("accounts"), NOT_OPEN);
+            drop(old);
         }
     }
 
