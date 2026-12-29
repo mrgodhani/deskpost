@@ -311,3 +311,18 @@ fn erasing_everything_leaves_no_count() {
     let (new, _) = added(&store, "Claude Code");
     assert_eq!(counts(&store, new, NOW), AgentCounts::default());
 }
+
+/// What tells people of the limits reads them here.
+#[test]
+fn the_limits_are_told_as_they_are_kept() {
+    use crate::store::agents::limits::AGENT_LIMITS as TOLD;
+    assert_eq!(
+        (TOLD.searches, TOLD.reads, TOLD.changes, TOLD.drafts),
+        (SEARCHES, READS, CHANGES, DRAFTS)
+    );
+    assert_eq!(TOLD.changes_before_review, UNREVIEWED);
+    assert_eq!(
+        (TOLD.minutes, TOLD.undo_hours, TOLD.listed),
+        (10, 24, 10_000)
+    );
+}

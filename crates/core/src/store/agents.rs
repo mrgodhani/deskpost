@@ -15,6 +15,7 @@ mod tests;
 
 use rusqlite::{Connection, Row, Transaction, params};
 
+pub use self::limits::{AGENT_LIMITS, AgentLimits};
 pub use self::search::{LookedAt, SNIPPET_FROM};
 use self::sha256::sha256;
 use super::wipe::clear_unused;

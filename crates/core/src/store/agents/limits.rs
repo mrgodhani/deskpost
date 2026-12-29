@@ -4,10 +4,13 @@
 //! list resets a limit.
 
 use rusqlite::{Connection, Transaction, params};
+use serde::Serialize;
 
 use super::TEN_MINUTES;
+use super::log::ENTRIES;
 use crate::error::{Result, not_found};
 use crate::model::{AgentCounts, AgentId, AgentStop, AgentTool, Millis};
+use crate::store::undo::KEEP;
 use crate::store::{Store, collect, exists, first, run};
 
 /// Searches in any 10 minutes.
@@ -20,6 +23,39 @@ pub(super) const CHANGES: u32 = 500;
 pub(super) const DRAFTS: u32 = 50;
 /// Conversations changed between two visits of the user to the list.
 pub(super) const UNREVIEWED: u32 = 2000;
+
+/// The limits as numbers, for the texts that name them to people. They are
+/// constants: nothing sets them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentLimits {
+    /// The time the next four count over.
+    pub minutes: Millis,
+    pub searches: u32,
+    /// Conversations read.
+    pub reads: u32,
+    /// Conversations changed.
+    pub changes: u32,
+    /// Drafts written or changed.
+    pub drafts: u32,
+    /// Conversations changed between two visits of the user to the list.
+    pub changes_before_review: u32,
+    /// How long a change can be undone.
+    pub undo_hours: Millis,
+    /// How many entries the list keeps.
+    pub listed: i64,
+}
+
+pub const AGENT_LIMITS: AgentLimits = AgentLimits {
+    minutes: TEN_MINUTES / 60_000,
+    searches: SEARCHES,
+    reads: READS,
+    changes: CHANGES,
+    drafts: DRAFTS,
+    changes_before_review: UNREVIEWED,
+    undo_hours: KEEP / 3_600_000,
+    listed: ENTRIES,
+};
 
 /// What a tool's calls count towards, and how much of it 10 minutes allow.
 /// Undo is never held back.

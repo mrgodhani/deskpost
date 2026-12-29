@@ -31,7 +31,7 @@ use serde::de::DeserializeOwned;
 use crate::error::{Result, damaged};
 use crate::model::{AppError, FolderRole, Millis};
 
-pub use agents::{LookedAt, SNIPPET_FROM};
+pub use agents::{AGENT_LIMITS, AgentLimits, LookedAt, SNIPPET_FROM};
 pub use content::UnsubscribeTarget;
 pub use encryption::{DatabaseFile, FileId, FileKey, Remains};
 pub use ingest::IngestReport;
