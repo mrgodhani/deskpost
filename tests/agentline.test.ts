@@ -4,6 +4,7 @@ import type { SampleAgent } from '@/lib/sample/agent'
 import { createSampleBackend } from '@/lib/sample/backend'
 import type { AgentNews, AgentsState } from '@/lib/types'
 import { newsText } from '@/stores/agents'
+import { useMail } from '@/stores/mail'
 import { useUi } from '@/stores/ui'
 import { click, control, press, settle, start, text } from './helpers'
 
@@ -120,11 +121,26 @@ describe('the sidebar foot, with agents', () => {
   it('says “Agents allowed” after the time of the last check, in third ink, without a dot', async () => {
     await mailWindow('neverUsed')
     expect(line()).toBeNull()
-    const words = foot().lastElementChild!
-    expect(words.textContent).toBe('Agents allowed')
-    expect(words.previousElementSibling!.textContent).toMatch(/^Checked /)
-    expect(words.className).toContain('text-ink-3')
+    const status = foot().querySelector('p')!
+    expect(status.textContent!.replace(/\s+/g, ' ').trim()).toMatch(/^Checked .+\. Agents allowed$/)
+    expect(status.className).toContain('text-ink-3')
+    // The words are not cut off in a narrow sidebar: they go on to the next line.
+    expect(status.querySelector('.truncate')).toBeNull()
     expect(foot().querySelector('.rounded-full')).toBeNull()
+  })
+
+  it('says it after a sync problem too, outside the button that leads to the account', async () => {
+    const { tell } = await mailWindow('neverUsed')
+    const { accountId } = Object.values(useMail().sync)[0]!
+    await tell('sync-state', {
+      accountId,
+      phase: 'error',
+      message: 'Sign in again.',
+      lastSuccess: null,
+    })
+    const problem = control('Sync problem', foot()).element
+    expect(problem.textContent).not.toContain('Agents allowed')
+    expect(problem.nextElementSibling!.textContent).toBe('Agents allowed')
   })
 
   it('says what an agent read, with Review, and moves no focus and opens nothing', async () => {
@@ -233,6 +249,18 @@ describe('the sidebar foot, with agents', () => {
     expect(footText()).toContain('Agents allowed')
   })
 
+  it('does not say “Agents allowed” while the switch is on and nothing waits for agents', async () => {
+    await mailWindow('neverUsed', (sample) => ({
+      agentsState: async (): Promise<AgentsState> => ({
+        ...(await sample.agentsState()),
+        listening: false,
+        notListening: 'The folder for agents could not be made.',
+      }),
+    }))
+    expect(footText()).toMatch(/Checked /)
+    expect(footText()).not.toContain('Agents allowed')
+  })
+
   // C26
   it('leads to Undone in two actions, by keyboard: Review, then Undo', async () => {
     const { sample } = await mailWindow('changed')
@@ -246,9 +274,13 @@ describe('the sidebar foot, with agents', () => {
     expect(scrolled.mock.contexts).toContain(document.querySelector('main'))
     expect(document.querySelector('dialog[open]')).toBeNull()
 
-    tabTo(/^Undo: put 1 conversation in ‘Clients’/)
+    const undo = tabTo(/^Undo: put 1 conversation in ‘Clients’/)
+    const row = undo.closest('li')!
+    expect(row.textContent).not.toContain('Undone')
     await activate()
-    expect(text()).toContain('Undone')
+    // The focus is on the row that was undone, and the row says so.
+    expect(row.contains(document.activeElement)).toBe(true)
+    expect(document.activeElement!.textContent).toContain('Undone')
     expect((await sample.thread(10)).summary.categoryId).not.toBe('clients')
     scrolled.mockRestore()
   })

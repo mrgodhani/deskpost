@@ -66,6 +66,8 @@ const status = computed(() => {
   const last = Math.max(0, ...states.value.map((s) => s.lastSuccess ?? 0))
   return last ? `Checked ${relative(last)}` : 'Not checked yet'
 })
+/** Said after the status while agents may connect and Sortwren waits for them. */
+const agentsAllowed = computed(() => !!agents.state?.allowed && agents.state.listening)
 const syncing = computed(() => states.value.some((s) => s.phase === 'syncing'))
 
 const isHere = (place: Place, category: string | null = null) =>
@@ -207,16 +209,20 @@ const row =
       <UpdateLine />
       <AgentLine />
       <div class="flex items-center gap-1">
-        <button
-          v-if="problem"
-          type="button"
-          class="min-w-0 flex-1 truncate rounded px-1.5 py-1 text-left text-sm font-medium text-danger hover:bg-danger-soft"
-          :data-tip="problem.message ?? undefined"
-          @click="ui.openSettings('accounts')"
-        >
-          {{ status }}
-        </button>
-        <span v-else class="min-w-0 flex-1 truncate px-1.5 text-sm text-ink-3">{{ status }}</span>
+        <!-- The status may take two or three lines: cut off, it would not say what it is for. -->
+        <p class="min-w-0 flex-1 px-1.5 text-sm text-ink-3">
+          <button
+            v-if="problem"
+            type="button"
+            class="-mx-1.5 block max-w-[calc(100%+0.75rem)] truncate rounded px-1.5 py-1 text-left font-medium text-danger hover:bg-danger-soft"
+            :data-tip="problem.message ?? undefined"
+            @click="ui.openSettings('accounts')"
+          >
+            {{ status }}
+          </button>
+          <template v-else>{{ status }}{{ agentsAllowed ? '. ' : '' }}</template>
+          <span v-if="agentsAllowed">Agents allowed</span>
+        </p>
         <IconBtn
           :icon="RefreshCw"
           command="sync"
@@ -226,8 +232,6 @@ const row =
         />
         <IconBtn :icon="Settings" command="settings" @click="ui.openSettings()" />
       </div>
-      <!-- A line of its own: beside the buttons, the narrowest sidebar would cut it off. -->
-      <p v-if="agents.state?.allowed" class="px-1.5 pb-0.5 text-sm text-ink-3">Agents allowed</p>
     </div>
   </nav>
 </template>
