@@ -51,6 +51,7 @@ impl Store {
         search: &AgentSearch,
         now: Millis,
     ) -> Result<AgentSearched> {
+        // Before anything else: a query that is too long is not kept.
         let Some(words) = search::parse_whole(&search.query) else {
             return Ok(AgentSearched::Refused(AgentRefused::QueryTooLong));
         };

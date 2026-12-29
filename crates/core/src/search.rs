@@ -3,6 +3,8 @@
 
 const MAX_TERMS: usize = 24;
 const MAX_TERM_CHARS: usize = 100;
+/// The most characters of an agent's query, whatever they are.
+const MAX_AGENT_QUERY_CHARS: usize = 4_096;
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Search {
@@ -31,7 +33,14 @@ pub(crate) fn parse(input: &str) -> Search {
 /// value can be spelled out one character at a time. `None` when it has more
 /// words than a search takes or a word that is too long, since nothing of an
 /// agent's search is dropped without saying so.
+///
+/// `None` as well when the whole is longer than 4,096 characters, before any
+/// of it is read. The query is kept in the list of what agents did, and signs
+/// that are no words would otherwise make it as long as the agent likes.
 pub(crate) fn parse_whole(input: &str) -> Option<Search> {
+    if input.chars().nth(MAX_AGENT_QUERY_CHARS).is_some() {
+        return None;
+    }
     let (search, dropped) = read(input, false);
     (!dropped).then_some(search)
 }
@@ -205,6 +214,17 @@ mod tests {
         assert!(parse_whole(&operators).is_some());
         assert!(parse_whole(&"x".repeat(MAX_TERM_CHARS)).is_some());
         assert!(parse_whole(&"x".repeat(MAX_TERM_CHARS + 1)).is_none());
+    }
+
+    #[test]
+    fn for_an_agent_a_query_has_at_most_4096_characters() {
+        // Signs are no words, so only the length of the whole stops them.
+        let signs = |characters: usize| format!("lease {}", "¡".repeat(characters - 6));
+        assert_eq!(signs(MAX_AGENT_QUERY_CHARS).chars().count(), 4_096);
+        assert!(parse_whole(&signs(MAX_AGENT_QUERY_CHARS)).is_some());
+        assert!(parse_whole(&signs(MAX_AGENT_QUERY_CHARS + 1)).is_none());
+        assert!(parse_whole(&"!!! ".repeat(500_000)).is_none());
+        assert!(parse_whole(&" ".repeat(MAX_AGENT_QUERY_CHARS + 1)).is_none());
     }
 
     #[test]

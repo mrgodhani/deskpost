@@ -810,8 +810,9 @@ pub enum AgentRefused {
     /// The agent may not do this in the account it named, or in any account.
     /// An account that does not exist is answered the same.
     Access,
-    /// More than 24 words, or a word of more than 100 characters. Nothing of
-    /// a search is dropped without saying so.
+    /// More than 24 words, a word of more than 100 characters, or more than
+    /// 4,096 characters in all. Nothing of a search is dropped without saying
+    /// so, and a query that is refused is not kept.
     QueryTooLong,
     /// A limit.
     Stopped(AgentStop),

@@ -506,6 +506,39 @@ fn more_than_24_words_are_refused_and_not_dropped() {
 }
 
 #[test]
+fn a_query_of_more_than_4096_characters_is_refused_and_not_kept() {
+    let (_folder, path, store) = on_file();
+    let (id, _) = added(&store, "Claude Code");
+    allow(&store, id, "a", AgentLevel::Read);
+    let thread = plain(&store, from("a", 1, "Lease"));
+    // Signs are no words, so the number of words does not stop them.
+    let signs = |characters: usize| format!("{WORDS} {}", "¡".repeat(characters - 8));
+    let longest = signs(4_096);
+    assert_eq!((longest.chars().count(), longest.len()), (4_096, 8_184));
+    assert_eq!(found(&store, id, &words(&longest)), [thread]);
+
+    for long in [
+        signs(4_097),
+        format!("{WORDS} {}", "zebra! ".repeat(600)),
+        "!!! ".repeat(500_000),
+    ] {
+        assert_eq!(
+            refused(&store, id, &words(&long), NOW),
+            AgentRefused::QueryTooLong
+        );
+    }
+    // Neither counted nor listed, and nothing of it is in the file.
+    let listed = entries(&store);
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].query.as_deref(), Some(longest.as_str()));
+    assert_eq!(searches(&store, id), 1);
+    let file = file_after_closing(&store, &path);
+    assert!(contains(&file, WORDS.as_bytes()));
+    assert!(!contains(&file, b"zebra"));
+    assert!(!contains(&file, b"!!! !!! !!!"));
+}
+
+#[test]
 fn a_search_can_be_narrowed_by_date_place_category_and_unread() {
     let (store, id) = reader();
     let old = plain(&store, from("a", 1, "Lease"));
