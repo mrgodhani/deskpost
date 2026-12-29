@@ -326,3 +326,60 @@ async fn mail_is_looked_at_in_the_background_from_the_start_and_as_it_arrives() 
     assert_eq!(found(&app, agent), [old, new]);
     app.core.close().unwrap();
 }
+
+/// What is noted of a conversation was found with the words and shapes that
+/// Sortwren knew then. A version that knows others looks at all mail again.
+#[test]
+fn mail_that_was_looked_at_with_other_rules_is_looked_at_again() {
+    let app = app();
+    let agent = reader(&app);
+    let talk = plain(&app.core, 1);
+    let looked = AtomicUsize::new(0);
+    let pass = || {
+        let judge = |thread: &ThreadDetail| {
+            looked.fetch_add(1, Ordering::SeqCst);
+            lets_in(thread)
+        };
+        mark(&app.core, &AtomicBool::new(false), judge).unwrap();
+        looked.swap(0, Ordering::SeqCst)
+    };
+    assert_eq!(pass(), 1);
+    assert_eq!(pass(), 0, "the same rules look at nothing twice");
+    assert_eq!(found(&app, agent), [talk]);
+
+    // As a mailbox that another version left.
+    let other = sortwren_ai::RECOGNISERS + 1;
+    assert!(app.core.store.note_rules(other).unwrap());
+    assert_eq!(found(&app, agent), NONE, "not looked at with these rules");
+    assert_eq!(pass(), 1);
+    assert_eq!(found(&app, agent), [talk]);
+    assert!(!app.core.store.note_rules(sortwren_ai::RECOGNISERS).unwrap());
+}
+
+/// At the start this is done before any agent is let in, not only by the
+/// first pass in the background.
+#[tokio::test]
+async fn the_start_has_mail_of_other_rules_looked_at_again_before_agents_connect() {
+    let app = app();
+    let agent = reader(&app);
+    let talk = plain(&app.core, 1);
+    look(&app);
+    assert!(
+        app.core
+            .store
+            .note_rules(sortwren_ai::RECOGNISERS + 1)
+            .unwrap()
+    );
+    let read = app.core.store.thread(talk).unwrap();
+    let noted = sortwren_core::LookedAt::new(&read, false, |_| false);
+    app.core.store.note_letting_in(&[noted]).unwrap();
+    assert_eq!(found(&app, agent), [talk], "noted with the other rules");
+
+    app.core.start().unwrap();
+    // Without waiting for the background: either nothing is found, or what
+    // is found was looked at with the rules of this version.
+    assert!(!app.core.store.note_rules(sortwren_ai::RECOGNISERS).unwrap());
+    until("the mail is looked at again", || waiting(&app).is_empty()).await;
+    assert_eq!(found(&app, agent), [talk]);
+    app.core.close().unwrap();
+}

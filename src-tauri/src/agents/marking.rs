@@ -7,6 +7,9 @@
 //! detail replaced. An agent's words find only messages that are known to
 //! have none: the index of words holds the mail as it came.
 //!
+//! What is noted was found with the rules of this version. A mailbox that
+//! another version left is looked at again from the start.
+//!
 //! This runs in every mailbox, with agent access on or off. It asks no server
 //! for anything.
 
@@ -14,7 +17,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use sortwren_ai::{hides_more_than_a_link, lets_someone_in};
+use sortwren_ai::{RECOGNISERS, hides_more_than_a_link, lets_someone_in};
 use sortwren_core::LookedAt;
 use sortwren_core::model::{AppError, Message, ThreadDetail};
 use tauri::async_runtime::JoinHandle;
@@ -63,6 +66,18 @@ async fn run(core: Arc<Core>, stopped: Arc<AtomicBool>) {
     }
 }
 
+/// Has all mail looked at again if what is noted of it was found with other
+/// rules than those of this version: other words and shapes that tell a
+/// detail or mail that lets someone in. Until it is looked at, no agent finds
+/// it. Asked at the start, before agents are let in, and before every pass,
+/// since "Erase everything" forgets the number.
+///
+/// The rules have one number, `sortwren_ai::RECOGNISERS`. A change to what
+/// `lets_in` or `replaces` below tell needs a higher one too.
+pub(crate) fn keep_to_the_rules(core: &Core) -> Result<(), AppError> {
+    core.store.note_rules(RECOGNISERS).map(drop)
+}
+
 /// Whether a conversation is kept from agents. The words that tell are in
 /// `sortwren_ai`. When they cannot be known it counts as letting someone in:
 /// a message with formatting of which no text could be made may say anything.
@@ -109,6 +124,7 @@ pub(crate) fn mark(
     stopped: &AtomicBool,
     judge: impl Fn(&ThreadDetail) -> bool,
 ) -> Result<(), AppError> {
+    keep_to_the_rules(core)?;
     // After "Erase everything" the same number is another conversation.
     let erasures = core.erasures();
     let wanted = || !stopped.load(Ordering::SeqCst) && core.erasures() == erasures;

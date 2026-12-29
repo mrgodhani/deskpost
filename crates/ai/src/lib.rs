@@ -31,6 +31,19 @@ use redact::Redactor;
 const PREVIEW_LIFETIME: Millis = 10 * 60 * 1_000;
 const MAX_REASON: usize = 160;
 
+/// The number of the rules by which mail is looked at for agents: what
+/// `lets_someone_in` tells, and what `for_agent` and `hides_more_than_a_link`
+/// recognise. What was found is noted in the mailbox with this number, and a
+/// mailbox with another number has all its mail looked at again.
+///
+/// RAISE THIS BY ONE with every change to what those three find: a rule in
+/// `sensitive.rs`, what it borrows from `redact.rs`, `prompt::visible`, and
+/// in the app `agents/marking.rs`. Otherwise mail that was looked at before
+/// keeps what the old rules said of it, and an agent's search goes by that.
+/// A test in `tests/agent.rs` fails when `sensitive.rs` or `redact.rs`
+/// changes, and asks for this.
+pub const RECOGNISERS: u32 = 1;
+
 /// What the user asked for, and the conversation it is about.
 #[derive(Debug, Clone)]
 pub struct AskContext {

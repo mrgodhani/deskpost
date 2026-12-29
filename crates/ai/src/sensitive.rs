@@ -23,6 +23,9 @@ pub(crate) struct Found {
 
 type Rule = fn(&str) -> Vec<Range<usize>>;
 
+/// A change to what these find needs a higher `RECOGNISERS` in `lib.rs`, or
+/// mail that was looked at before is never looked at again.
+///
 /// Where two rules find the same text, the first one names it. A longer find
 /// takes the place of what lies inside it, and finds that share only a part
 /// become one, so that nothing is left over.

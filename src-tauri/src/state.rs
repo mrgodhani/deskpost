@@ -18,7 +18,7 @@ use tokio::sync::Notify;
 #[cfg(any(unix, test))]
 use crate::agents::gate::Gate;
 use crate::agents::listener::{Door, Place};
-use crate::agents::marking::Marker;
+use crate::agents::marking::{self, Marker};
 use crate::outbox;
 use crate::sync::{self, Worker};
 use crate::vault::Vault;
@@ -126,6 +126,10 @@ impl Core {
     /// Starts the background work, unless it is running.
     pub fn start(self: &Arc<Self>) -> Result<(), AppError> {
         let accounts = self.store.accounts()?;
+        // An update may know other words than those the mail was looked at
+        // with. Then none of it is found until it is looked at again, and
+        // that is seen to before an agent can ask.
+        marking::keep_to_the_rules(self)?;
         let mut sender = lock(&self.sender);
         if sender.is_none() {
             for account in accounts {

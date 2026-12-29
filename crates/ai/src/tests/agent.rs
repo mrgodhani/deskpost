@@ -1,7 +1,7 @@
 //! What an agent is given: details replaced in the whole text before anything
 //! is cut, placeholders without numbers, and no invisible characters.
 
-use crate::{for_agent, hides_more_than_a_link};
+use crate::{RECOGNISERS, for_agent, hides_more_than_a_link};
 
 /// One value of every kind that `sensitive` recognises, with the words that
 /// announce it and the placeholder that takes its place.
@@ -368,4 +368,39 @@ fn nothing_but_a_link_is_replaced_where_it_says_so() {
             assert!(hides_more_than_a_link(mail), "{mail}");
         }
     }
+}
+
+/// The code of a file without its tests, as one number (FNV-1a, 64 bits).
+/// Line endings do not count, as a checkout may change them.
+fn digest(source: &str) -> u64 {
+    let code = source
+        .split("\n#[cfg(test)]")
+        .next()
+        .expect("has a first part");
+    code.bytes()
+        .filter(|byte| *byte != b'\r')
+        .fold(0xcbf2_9ce4_8422_2325, |hash: u64, byte| {
+            (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
+        })
+}
+
+/// What is noted of mail in a mailbox was found with the rules of its time,
+/// and it is looked at again only when `RECOGNISERS` has another number.
+///
+/// When this fails, a file with the rules has changed. If the change can
+/// make any mail be told otherwise (whether it lets someone in, or what is
+/// replaced in it), raise `RECOGNISERS` in `lib.rs` by one. Then, and also
+/// when it cannot, write the new numbers here.
+#[test]
+fn a_change_to_the_rules_asks_for_a_new_number() {
+    let now = (
+        RECOGNISERS,
+        digest(include_str!("../sensitive.rs")),
+        digest(include_str!("../redact.rs")),
+    );
+    let written_down = (1, 2167688806194786698, 17112979693128168084);
+    assert_eq!(
+        now, written_down,
+        "the rules changed: see the comment of this test (the number, sensitive.rs, redact.rs)"
+    );
 }
