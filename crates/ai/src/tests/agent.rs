@@ -203,11 +203,84 @@ fn invisible_and_direction_changing_characters_are_removed() {
     let unseen = |c: char| {
         (c.is_control() && c != '\n' && c != '\t')
             || matches!(c,
-                '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{180e}' | '\u{200b}'..='\u{200f}'
-                | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}'
-                | '\u{fff9}'..='\u{fffb}' | '\u{e0000}'..='\u{e0fff}')
+                '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{17b4}' | '\u{17b5}'
+                | '\u{180b}'..='\u{180f}' | '\u{200b}'..='\u{200f}'
+                | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}'
+                | '\u{fe00}'..='\u{fe0f}' | '\u{feff}' | '\u{fff9}'..='\u{fffb}'
+                | '\u{1bca0}'..='\u{1bca3}' | '\u{1d173}'..='\u{1d17a}'
+                | '\u{e0000}'..='\u{e0fff}')
     };
     for text in [given.text.clone(), given.snippet()] {
         assert!(!text.chars().any(unseen), "{text:?}");
     }
+
+    // Selectors and joiners that change nothing a person sees, between
+    // digits or next to the dashes and quotation marks around a value.
+    let split = [
+        (
+            "Card 4111\u{fe0f} 1111 1111 1111",
+            "Card [card number hidden]",
+        ),
+        (
+            "Card 4111 \u{fe0f}1111\u{a0}\u{fe00}1111\u{2013}\u{fe0f}1111",
+            "Card [card number hidden]",
+        ),
+        (
+            "Card 4111\u{180b} 1111\u{180f} 1111\u{17b4} 1111\u{17b5}",
+            "Card [card number hidden]",
+        ),
+        (
+            "Card 4111\u{1d173} 1111\u{1d17a} 1111\u{1bca0} 1111\u{1bca3}",
+            "Card [card number hidden]",
+        ),
+        ("OTP 48\u{fe0f}1920", "OTP [sign-in code hidden]"),
+        ("OTP 48\u{200d}1920\u{fe0f}", "OTP [sign-in code hidden]"),
+        (
+            "PIN \u{2014}\u{200d}\u{201c}4821\u{201d}",
+            "PIN \u{2014}\u{201c}[password hidden]\u{201d}",
+        ),
+        (
+            "PIN \u{2014}\u{200c}\u{201c}4821\u{201d}",
+            "PIN \u{2014}\u{201c}[password hidden]\u{201d}",
+        ),
+        (
+            "PIN \u{2014}\u{fe0f}\u{201c}\u{fe0f}4821\u{201d}",
+            "PIN \u{2014}\u{201c}[password hidden]\u{201d}",
+        ),
+    ];
+    for (hostile, expected) in split {
+        let given = for_agent(hostile);
+        assert_eq!(given.text, expected, "{hostile:?}");
+        assert!(!given.text.chars().any(unseen), "{hostile:?}");
+    }
+}
+
+/// Some scripts and emoji are written with joiners and selectors, which
+/// change what a person sees. Those come through as they were written.
+#[test]
+fn joiners_and_selectors_that_a_script_or_an_emoji_needs_stay() {
+    let written = [
+        // Persian, with a non-joiner inside a word.
+        "\u{645}\u{6cc}\u{200c}\u{62e}\u{648}\u{627}\u{647}\u{645}",
+        // Devanagari and Sinhala, with a joiner after the sign that ends a syllable.
+        "\u{915}\u{94d}\u{200d}\u{937}",
+        "\u{dc1}\u{dca}\u{200d}\u{dbb}\u{dd3}",
+        // A family, a heart on fire, a flag, a doctor with a skin tone.
+        "\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}",
+        "\u{2764}\u{fe0f}\u{200d}\u{1f525}",
+        "\u{1f3f3}\u{fe0f}\u{200d}\u{1f308}",
+        "\u{1f469}\u{1f3fd}\u{200d}\u{2695}\u{fe0f}",
+        // A key cap, and signs that a selector turns into emoji.
+        "Press 4\u{fe0f}\u{20e3} or #\u{fe0f}\u{20e3}",
+        "\u{a9}\u{fe0f} \u{203c}\u{fe0f} \u{2602}\u{fe0f} \u{2194}\u{fe0f}",
+        // A Chinese character in one of its written forms.
+        "\u{8fba}\u{fe00}",
+    ];
+    for text in written {
+        let given = for_agent(text);
+        assert_eq!(given.text, text, "{text:?}");
+        assert_eq!(given.replaced, 0, "{text:?}");
+    }
+    let mail = format!("Hello {}, see you on Sunday.", written.join(" and "));
+    assert_eq!(for_agent(&mail).text, mail);
 }
