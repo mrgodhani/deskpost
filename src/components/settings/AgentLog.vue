@@ -1,0 +1,278 @@
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { AGENT_LOG_PAGE, toAppError, useBackend } from '@/lib/api'
+import type { AgentLogEntry } from '@/lib/types'
+import { useUi } from '@/stores/ui'
+import Btn from '../ui/Btn.vue'
+import Modal from '../ui/Modal.vue'
+import { listed, LISTED, outcome, UNDO_HOURS, type Listed, type Settled } from './agents/log'
+import LogRow from './agents/LogRow.vue'
+import Section from './Section.vue'
+
+/**
+ * What agents did, newest first. The first page is asked for when the list comes into view, since
+ * asking is the person's look at the list: a limit that waits for it is let go by it.
+ */
+const props = defineProps<{
+  /** The time, so that Undo ends when a change is a day old. */
+  now: number
+  /** Counts up each time the app says that an agent's call was answered. */
+  activity: number
+}>()
+const emit = defineEmits<{
+  /** The app was asked for the first page, which it counts as a look at the list. */
+  looked: []
+}>()
+
+const ui = useUi()
+const section = ref<InstanceType<typeof Section>>()
+const list = ref<HTMLElement>()
+const start = ref<InstanceType<typeof Btn>>()
+/** Whether the list was asked for yet. */
+const seen = ref(false)
+/** `null` until the first page is there. */
+const entries = ref<AgentLogEntry[] | null>(null)
+const more = ref(false)
+/** Why nothing is shown, in words. */
+const problem = ref('')
+/** Shown only when loading takes long: a word that flashes says nothing. */
+const slow = ref(false)
+const older = ref(false)
+/** Agents did something since the list was loaded. It is not moved under the pointer. */
+const stale = ref(false)
+const open = ref<number | null>(null)
+/** The call whose Undo is being asked for. */
+const undoing = ref<number | null>(null)
+/** How Undo went where the list does not say it itself, by the call. */
+const settled = ref<Record<number, Settled>>({})
+const clearing = ref(false)
+const busy = ref(false)
+/** Read out, as the words appear where the focus is not. */
+const said = ref('')
+let watching: IntersectionObserver | undefined
+let gone = false
+let asked = 0
+
+/**
+ * A call that touched several accounts has several entries, and a page can end between them. The
+ * last row is then shown with the next page, so that no row is half of what a call did.
+ */
+const rows = computed<Listed[]>(() => {
+  const all = listed(entries.value ?? [])
+  return more.value ? all.slice(0, -1) : all
+})
+/** Whether any row is a change: then room for Undo is kept beside all of them. */
+const aligned = computed(() => rows.value.some(({ first }) => first.tool === 'change'))
+
+/** Reads the list from the top, as far as it was shown. The first page is a look at the list. */
+async function read(count: number) {
+  const mine = ++asked
+  const api = useBackend()
+  const all: AgentLogEntry[] = []
+  let full = true
+  while (full && all.length < Math.max(count, 1)) {
+    const page = await api.agentLog(all.at(-1)?.id ?? null)
+    if (gone || mine !== asked) return false
+    if (!all.length) emit('looked')
+    all.push(...page)
+    full = page.length === AGENT_LOG_PAGE
+  }
+  entries.value = all
+  more.value = full
+  stale.value = false
+  if (!listed(all).some(({ call }) => call === open.value)) open.value = null
+  return true
+}
+
+async function first() {
+  problem.value = ''
+  slow.value = false
+  const waited = setTimeout(() => (slow.value = true), 1000)
+  try {
+    await read(entries.value?.length ?? 0)
+  } catch (error) {
+    if (!gone) problem.value = toAppError(error).message
+  } finally {
+    clearTimeout(waited)
+  }
+}
+
+/** After something changed. The list stays as it is when the answer does not come. */
+const again = () => read(entries.value?.length ?? 0).catch(ui.reportError)
+
+async function showOlder() {
+  const before = entries.value?.at(-1)?.id
+  if (older.value || before === undefined) return
+  older.value = true
+  const mine = ++asked
+  try {
+    const page = await useBackend().agentLog(before)
+    if (gone || mine !== asked) return
+    entries.value = [...(entries.value ?? []), ...page]
+    more.value = page.length === AGENT_LOG_PAGE
+  } catch (error) {
+    ui.reportError(error)
+  } finally {
+    older.value = false
+  }
+}
+
+const toggleOf = (call: number) =>
+  list.value?.querySelector<HTMLElement>(`[data-call="${call}"] button`)
+
+/**
+ * The person's own Undo of what an agent changed. It says how it went in the row and raises no
+ * toast, and it is not what Z takes back.
+ */
+async function undo(row: Listed) {
+  if (undoing.value !== null) return
+  undoing.value = row.call
+  try {
+    const answer = await useBackend().undoAgentChange(row.call)
+    const how: Settled = answer.type === 'undone' ? { ...answer, by: null } : answer
+    settled.value = { ...settled.value, [row.call]: how }
+    await again()
+    // The same words twice in a row would be read out once.
+    said.value = ''
+    await nextTick()
+    said.value = `${outcome(how)}.`
+  } catch (error) {
+    ui.reportError(error)
+    await again()
+  } finally {
+    undoing.value = null
+    await nextTick()
+    // The button is gone, or will be: the row it belongs to takes the focus.
+    if (!gone && settled.value[row.call]) toggleOf(row.call)?.focus()
+  }
+}
+
+async function clear() {
+  busy.value = true
+  try {
+    await useBackend().clearAgentLog()
+    asked++
+    entries.value = []
+    more.value = false
+    stale.value = false
+    open.value = null
+    settled.value = {}
+    clearing.value = false
+    said.value = 'The list is cleared.'
+    await nextTick()
+    heading()?.focus()
+  } catch (error) {
+    ui.reportError(error)
+  } finally {
+    busy.value = false
+  }
+}
+const keep = () => {
+  if (!busy.value) clearing.value = false
+}
+
+const heading = () => (section.value?.$el as HTMLElement | undefined)?.querySelector('h2')
+
+// Not before the person has seen the list, and not while it is on its way.
+watch(
+  () => props.activity,
+  () => {
+    if (entries.value) stale.value = true
+  },
+)
+
+/**
+ * The list has come into view, or was asked for. Until then a button stands in its place, so that
+ * Tab leads to the list as well: the keys reach nothing in a part of the page that is empty.
+ */
+async function see() {
+  if (seen.value) return
+  const focused = document.activeElement === start.value?.$el
+  seen.value = true
+  watching?.disconnect()
+  void first()
+  if (!focused) return
+  await nextTick()
+  heading()?.focus()
+}
+
+onMounted(() => {
+  if (typeof IntersectionObserver === 'undefined') return see()
+  watching = new IntersectionObserver((entries) => {
+    if (entries.some((entry) => entry.isIntersecting)) void see()
+  })
+  watching.observe(section.value?.$el as HTMLElement)
+})
+onBeforeUnmount(() => {
+  gone = true
+  watching?.disconnect()
+})
+</script>
+
+<template>
+  <Section
+    ref="section"
+    anchor="what-agents-did"
+    title="What agents did"
+    :note="`Every search, read, change and draft of an agent, and every call that was refused, until you clear this list or remove the account. The list is stored only on this computer and keeps the newest ${LISTED.toLocaleString()} entries. A change can be undone here for ${UNDO_HOURS} hours, as far as the mail has not changed again since.`"
+  >
+    <template #action
+      ><Btn v-if="entries?.length" @click="clearing = true">Clear list</Btn></template
+    >
+    <p class="sr-only" role="status">{{ said }}</p>
+    <Btn v-if="!seen" ref="start" @click="see" @focus="see">Show the list</Btn>
+    <div v-else-if="problem">
+      <p class="max-w-[68ch] text-ink-2" role="alert">
+        What agents did could not be loaded. {{ problem }}
+      </p>
+      <Btn class="mt-3" @click="first">Try again</Btn>
+    </div>
+    <p v-else-if="!entries" class="text-ink-3" role="status">
+      {{ slow ? 'Loading the list' : '' }}
+    </p>
+    <p v-else-if="!entries.length" class="border-y border-line py-3 text-ink-3">
+      Nothing is listed. What agents search for, read and change appears here.
+    </p>
+    <template v-else>
+      <p v-if="stale" class="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-ink-2">
+        Agents have done more since this list was loaded.
+        <button
+          type="button"
+          class="rounded py-0.5 font-medium text-ink underline underline-offset-2 hover:bg-hover"
+          @click="again"
+        >
+          Show what is new
+        </button>
+      </p>
+      <ul ref="list" class="border-t border-line">
+        <LogRow
+          v-for="row in rows"
+          :key="row.call"
+          :row="row"
+          :open="open === row.call"
+          :now="now"
+          :settled="settled[row.call] ?? null"
+          :undoing="undoing === row.call"
+          :aligned="aligned"
+          @toggle="open = open === row.call ? null : row.call"
+          @undo="undo(row)"
+        />
+      </ul>
+      <Btn v-if="more" class="mt-3" :loading="older" @click="showOlder">Show older</Btn>
+    </template>
+
+    <Modal v-if="clearing" title="Clear the list of what agents did?" @close="keep">
+      <div class="space-y-3 px-5 pt-2 text-ink-2">
+        <p>
+          This removes every entry, for all agents. It undoes nothing, and no change in the list can
+          be undone afterwards.
+        </p>
+        <p>Your mail stays as it is, and so does what each agent may do.</p>
+      </div>
+      <div class="flex flex-wrap justify-end gap-2 p-5">
+        <Btn :disabled="busy" @click="keep">Keep the list</Btn
+        ><Btn variant="danger" :loading="busy" @click="clear">Clear list</Btn>
+      </div>
+    </Modal>
+  </Section>
+</template>

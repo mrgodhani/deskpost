@@ -7,6 +7,7 @@ import { useUi } from '@/stores/ui'
 import Btn from '../ui/Btn.vue'
 import Modal from '../ui/Modal.vue'
 import Switch from '../ui/Switch.vue'
+import AgentLog from './AgentLog.vue'
 import AgentRow from './agents/AgentRow.vue'
 import NewAgent from './agents/NewAgent.vue'
 import Row from './Row.vue'
@@ -41,6 +42,8 @@ const adding = ref(false)
 const open = ref<number | null>(null)
 const contacted = ref<number[]>([])
 const now = ref(Date.now())
+/** How often the app said that an agent's call was answered, for the list of what agents did. */
+const activity = ref(0)
 const addButton = ref<InstanceType<typeof Btn>>()
 const list = ref<HTMLElement>()
 let stops: (() => void)[] = []
@@ -86,7 +89,10 @@ onMounted(async () => {
   const api = useBackend()
   const listening = await Promise.all([
     api.on('agents-changed', () => void refresh()),
-    api.on('agent-activity', () => void refresh()),
+    api.on('agent-activity', () => {
+      activity.value++
+      void refresh()
+    }),
     api.on('agent-contact', (id) => {
       contacted.value = [...contacted.value, id]
       void refresh()
@@ -250,6 +256,8 @@ async function removed() {
         }}
       </p>
     </Section>
+
+    <AgentLog :now="now" :activity="activity" @looked="refresh" />
 
     <Modal
       v-if="turningOn"

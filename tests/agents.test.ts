@@ -1,9 +1,17 @@
 import { flushPromises } from '@vue/test-utils'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Backend, BackendEvents } from '@/lib/api'
 import { AGENT, type SampleAgent } from '@/lib/sample/agent'
 import { createSampleBackend } from '@/lib/sample/backend'
-import type { Account, AgentsState, Draft } from '@/lib/types'
+import {
+  changed,
+  happened,
+  LISTED,
+  listed,
+  narrowed,
+  UNDO_HOURS,
+} from '@/components/settings/agents/log'
+import type { Account, AgentLogEntry, AgentsState, Draft, ThreadAction } from '@/lib/types'
 import { useMail } from '@/stores/mail'
 import { useCompose } from '@/stores/compose'
 import { useUi } from '@/stores/ui'
@@ -269,8 +277,34 @@ const choose = async (agent: string, account: string, value: string) => {
 }
 const command = () => page().querySelector('pre')?.textContent ?? ''
 
+/**
+ * The list of what agents did is asked for when it comes into view. Here nothing is in view until
+ * a test says so.
+ */
+let watchers: (() => void)[] = []
+class Watcher {
+  constructor(private seen: (entries: { isIntersecting: boolean }[]) => void) {}
+  observe() {
+    watchers.push(() => this.seen([{ isIntersecting: true }]))
+  }
+  disconnect() {}
+}
+function nothingInView() {
+  watchers = []
+  vi.stubGlobal('IntersectionObserver', Watcher)
+}
+/** The person scrolls down to "What agents did". */
+async function seeList() {
+  watchers.splice(0).forEach((seen) => seen())
+  await settle()
+}
+
 describe('Settings, Agents', () => {
-  afterEach(() => vi.useRealTimers())
+  beforeEach(nothingInView)
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
 
   it('comes after AI providers, and is read only when it is opened', async () => {
     await start()
@@ -865,5 +899,678 @@ describe('Settings, Agents', () => {
       expect(pageText()).toContain(`Allow ${name}`)
       expect(page().querySelector('img, b')).toBeNull()
     })
+  })
+})
+
+const log = () =>
+  [...page().querySelectorAll('section')].find(
+    (section) => section.querySelector('h2')?.textContent?.trim() === 'What agents did',
+  )!
+const logText = () => log().textContent!.replace(/\s+/g, ' ')
+const entries = () => [...log().querySelectorAll('li[data-call]')]
+const opener = (entry: Element) => entry.querySelector('button')!
+/** What a row says: its first line, its second, and what stands for Undo. */
+const lines = (entry: Element) =>
+  [...opener(entry).querySelectorAll(':scope > span > span')].map((line) => line.textContent!)
+const firstLines = () => entries().map((entry) => lines(entry)[0]!)
+const entryOf = (words: string | RegExp) => {
+  const found = entries().find((entry) =>
+    typeof words === 'string' ? lines(entry)[0] === words : words.test(lines(entry)[0]!),
+  )
+  if (!found) throw new Error(`No entry that says ${words}`)
+  return found
+}
+const undoOf = (entry: Element) =>
+  [...entry.querySelectorAll('button')].find((b) => b.textContent!.trim() === 'Undo')
+async function openEntry(words: string | RegExp) {
+  const entry = entryOf(words)
+  opener(entry).click()
+  await settle()
+  return entry
+}
+
+/** Settings, Agents with the list in view. */
+async function listPage(
+  agent?: SampleAgent,
+  replace: (sample: Backend) => Partial<Backend> = () => ({}),
+) {
+  const on = await agentsPage(agent, replace)
+  await seeList()
+  return on
+}
+
+const entry = (set: Partial<AgentLogEntry>): AgentLogEntry => ({
+  id: 1,
+  call: 1,
+  at: Date.now() - 60_000,
+  agentId: 1,
+  agentName: 'Claude Code',
+  accountId: 'work',
+  tool: 'read',
+  threads: [{ threadId: 2, subject: 'Invoice 2041 is due Friday' }],
+  query: null,
+  filters: null,
+  returned: 1,
+  replaced: 0,
+  change: null,
+  undoToken: null,
+  undone: null,
+  refusal: null,
+  times: 1,
+  ...set,
+})
+
+describe('Settings, Agents, what agents did', () => {
+  beforeEach(nothingInView)
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  it('is asked for when it comes into view, and that is the look that lets changes go on', async () => {
+    const agentLog = vi.fn()
+    await agentsPage('review', (sample) => ({
+      agentLog: (before) => (agentLog(before), sample.agentLog(before)),
+    }))
+    expect(logText()).toContain('What agents did')
+    expect(entries()).toHaveLength(0)
+    expect(control('Show the list', log())).toBeDefined()
+    expect(logText()).not.toContain('Nothing is listed')
+    expect(rowText('Claude Code')).toContain('Changes stopped until you review')
+    expect(agentLog).not.toHaveBeenCalled()
+
+    await seeList()
+    expect(agentLog).toHaveBeenCalledWith(null)
+    expect(entries().length).toBeGreaterThan(10)
+    expect(rowText('Claude Code')).not.toContain('Changes stopped')
+  })
+
+  it('is reached by Tab too: a button stands for it, and the focus goes to the heading', async () => {
+    await agentsPage('changed')
+    const show = control('Show the list', log())
+    ;(show.element as HTMLElement).focus()
+    await settle()
+    expect(entries().length).toBeGreaterThan(10)
+    expect(() => control('Show the list', log())).toThrow()
+    expect(document.activeElement).toBe(log().querySelector('h2'))
+  })
+
+  it('says what is listed, where it is kept and how far Undo goes', async () => {
+    await listPage('changed')
+    expect(UNDO_HOURS).toBe(AGENT.limits.undoHours)
+    expect(LISTED).toBe(AGENT.limits.listed)
+    expect(logText()).toContain(
+      'Every search, read, change and draft of an agent, and every call that was refused, until you clear this list or remove the account. The list is stored only on this computer and keeps the newest 10,000 entries. A change can be undone here for 24 hours, as far as the mail has not changed again since.',
+    )
+  })
+
+  it('says in words what happened, newest first', async () => {
+    await listPage('changed')
+    expect(firstLines().slice(0, 16)).toEqual([
+      'Read ‘Contract redline, clause 7’',
+      'Read ‘Invoice 2041 is due Friday’',
+      'Searched for ‘invoice’',
+      'Took back its change to 1 conversation',
+      'Moved 1 conversation to Trash',
+      'Archived 2 conversations',
+      'Archived 2 conversations',
+      'Marked 3 conversations as read',
+      `Refused 4 times: draft in ${WORK}`,
+      'Wrote a draft in ‘Thursday call, new time’',
+      'Read ‘Thursday call, new time’',
+      'Added 1 conversation to Favourites',
+      'Put 1 conversation in ‘Clients’',
+      'Read ‘Maintenance on Sunday, 02:00 to 03:00 UTC’',
+      'Archived 1 conversation',
+      'Searched for ‘receipt’',
+    ])
+    const read = entries()[0]!
+    expect(lines(read)[0]).toBe('Read ‘Contract redline, clause 7’')
+    expect(opener(read).querySelector('.font-medium')!.textContent).toBe(lines(read)[0])
+    expect(lines(read)[1]).toMatch(new RegExp(`^Claude Code, ${WORK}(, \\d+ details? replaced)?$`))
+    const time = opener(read).querySelector('time')!
+    expect(time.getAttribute('datetime')).toMatch(/^\d{4}-\d\d-\d\dT/)
+    expect(time.textContent).toMatch(/\d\d?:\d\d/)
+    // A refusal names its account in the first line, so the second has the agent alone.
+    expect(lines(entryOf(/^Refused/))).toEqual([`Refused 4 times: draft in ${WORK}`, 'Codex'])
+  })
+
+  it('says how many details were replaced, where some were', async () => {
+    await listPage('changed', () => ({
+      agentLog: async () => [
+        entry({ id: 2, call: 2, threads: [{ threadId: 2, subject: 'Card' }], replaced: 3 }),
+        entry({ id: 1, call: 1, replaced: 1 }),
+      ],
+    }))
+    expect(lines(entries()[0]!)).toEqual([
+      'Read ‘Card’',
+      `Claude Code, ${WORK}, 3 details replaced`,
+    ])
+    expect(lines(entries()[1]!)[1]).toBe(`Claude Code, ${WORK}, 1 detail replaced`)
+  })
+
+  it('shows a call in two accounts as one row, with one Undo for all of it', async () => {
+    await listPage('changed')
+    const both = entries().filter(
+      (row) => lines(row)[1] === `Claude Code, ${HOME}, ${WORK}` && undoOf(row),
+    )
+    expect(both).toHaveLength(1)
+    expect(lines(both[0]!)[0]).toBe('Archived 2 conversations')
+    opener(both[0]!).click()
+    await settle()
+    expect(both[0]!.textContent).toContain(
+      'This was one change in 2 accounts. Undo takes back all of it.',
+    )
+    // The search looked in both accounts too.
+    expect(lines(entryOf('Searched for ‘invoice’'))[1]).toBe(`Claude Code, ${WORK}, ${HOME}`)
+  })
+
+  it('says truthfully that a read or a search was not finished', async () => {
+    await listPage('changed', () => ({
+      agentLog: async () => [
+        entry({ id: 3, call: 3, returned: null, replaced: null }),
+        entry({ id: 2, call: 2, tool: 'search', query: 'invoice', threads: [], returned: null }),
+      ],
+    }))
+    expect(lines(entries()[0]!)).toEqual([
+      'Asked to read ‘Invoice 2041 is due Friday’',
+      `Claude Code, ${WORK}, not finished, nothing was handed over`,
+    ])
+    expect(lines(entries()[1]!)[0]).toBe('Asked to search for ‘invoice’')
+    const read = await openEntry(/^Asked to read/)
+    expect(read.textContent).toContain(
+      'Sortwren listed this before it answered, and the answer never left. Nothing was handed over.',
+    )
+    expect(read.textContent).not.toContain('Show what was handed over')
+    // Nothing was handed over, so no subject leads anywhere either.
+    expect(read.querySelectorAll('button')).toHaveLength(1)
+  })
+
+  it('opens one row at a time, in place, and lists the conversations by subject', async () => {
+    await listPage('changed')
+    const marked = await openEntry('Marked 3 conversations as read')
+    expect(opener(marked).getAttribute('aria-expanded')).toBe('true')
+    const panel = document.getElementById(opener(marked).getAttribute('aria-controls')!)!
+    expect([...panel.querySelectorAll('li button')].map((b) => b.textContent!.trim())).toEqual([
+      'Invoice 2041 is due Friday',
+      'Draft proposal v3',
+      'Could you quote for a second phase?',
+    ])
+    await openEntry('Put 1 conversation in ‘Clients’')
+    expect(opener(marked).getAttribute('aria-expanded')).toBe('false')
+    expect(log().querySelectorAll('[aria-expanded=true]')).toHaveLength(1)
+    await openEntry('Put 1 conversation in ‘Clients’')
+    expect(log().querySelectorAll('[aria-expanded=true]')).toHaveLength(0)
+  })
+
+  it('opens a conversation in the mail view from its subject', async () => {
+    await listPage('changed')
+    const marked = await openEntry('Marked 3 conversations as read')
+    await click('Draft proposal v3', marked)
+    expect(useUi().screen).toBe('mail')
+    expect(useMail().detail?.summary.subject).toBe('Draft proposal v3')
+    // The page that had the focus is gone: the mail takes it, as after any control that goes.
+    expect(document.activeElement).not.toBe(document.body)
+    expect(document.activeElement!.closest('#conversations, main')).not.toBeNull()
+  })
+
+  it('shows what a read handed over, when asked, built again', async () => {
+    const handedOver = vi.fn()
+    await listPage('changed', (sample) => ({
+      agentHandedOver: (id) => (handedOver(id), sample.agentHandedOver(id)),
+    }))
+    const read = await openEntry('Read ‘Invoice 2041 is due Friday’')
+    expect(handedOver).not.toHaveBeenCalled()
+    expect(read.querySelector('[aria-label="What was handed over"]')).toBeNull()
+    await click('Show what was handed over', read)
+    expect(handedOver).toHaveBeenCalledTimes(1)
+    const shown = read.querySelector('[aria-label="What was handed over"]')!
+    const handed = AGENT.mail[1]!
+    expect(shown.getAttribute('tabindex')).toBe('0')
+    expect(shown.classList).toContain('selectable')
+    expect(shown.textContent).toContain(handed.messages[0]!.text.slice(0, 40))
+    expect(shown.textContent).toContain(`From: `)
+    expect(shown.textContent).toContain(handed.messages[0]!.from.email)
+    expect(shown.textContent).toMatch(/\d+ details? replaced/)
+    expect(read.textContent).toContain(
+      'Built again from the mail as it is now, with the details that Sortwren recognises replaced, as they were for the agent. A message that came since is in it too.',
+    )
+    // The button stays and puts it away again, so the focus keeps its place.
+    const hide = control('Hide what was handed over', read)
+    expect(hide.attributes('aria-expanded')).toBe('true')
+    await hide.trigger('click')
+    expect(read.querySelector('[aria-label="What was handed over"]')).toBeNull()
+    await click('Show what was handed over', read)
+    expect(handedOver).toHaveBeenCalledTimes(2)
+    // A closed row forgets it.
+    opener(read).click()
+    await settle()
+    opener(read).click()
+    await settle()
+    expect(read.querySelector('[aria-label="What was handed over"]')).toBeNull()
+  })
+
+  it('names the files of a message, and never shows what is in them', async () => {
+    const at = AGENT.mail.findIndex((mail) => mail?.messages.some((m) => m.attachments.length))
+    const handed = AGENT.mail[at]!
+    await listPage('changed', () => ({
+      agentLog: async () => [entry({ threads: [{ threadId: at + 1, subject: handed.subject }] })],
+      agentHandedOver: async () => ({
+        ...handed,
+        category: 'Clients',
+        reason: 'you chose it',
+        messages: handed.messages.map((message) => ({ ...message, date: Date.now() })),
+      }),
+    }))
+    const read = await openEntry(/^Read/)
+    await click('Show what was handed over', read)
+    const file = handed.messages.flatMap((message) => message.attachments)[0]!
+    expect(read.textContent).toContain('Files, by name and size only:')
+    expect(read.textContent).toContain(file.name)
+    expect(read.textContent!.replace(/\s+/g, ' ')).toContain(
+      'Category: Clients, because you chose it',
+    )
+  })
+
+  it('says why what was handed over cannot be shown, and lets the person ask again', async () => {
+    let fails = true
+    await listPage('changed', (sample) => ({
+      agentHandedOver: async (id) => {
+        if (fails) throw AGENT.errors.mailGone
+        return sample.agentHandedOver(id)
+      },
+    }))
+    const read = await openEntry('Read ‘Invoice 2041 is due Friday’')
+    await click('Show what was handed over', read)
+    expect(read.querySelector('[role=alert]')!.textContent).toBe(AGENT.errors.mailGone.message)
+    fails = false
+    await click('Show what was handed over', read)
+    expect(read.querySelector('[role=alert]')).toBeNull()
+    expect(read.querySelector('[aria-label="What was handed over"]')).not.toBeNull()
+  })
+
+  it('says of a search what narrowed it and what it gave', async () => {
+    await listPage('changed')
+    const search = await openEntry('Searched for ‘invoice’')
+    expect(search.textContent).toContain('Only mail that is: unread.')
+    expect(search.textContent).toContain('It was given 1 conversation:')
+    expect(search.textContent).toContain('Invoice 2041 is due Friday')
+    const names = { account: (id: string) => id, category: () => 'Clients' }
+    const filters = JSON.stringify({
+      place: 'archive',
+      categoryId: 'clients',
+      unread: false,
+      after: new Date(2026, 11, 1).getTime(),
+      before: null,
+    })
+    expect(narrowed(filters, names)).toMatch(
+      /^in Archive, read, in the category ‘Clients’, from .*2026$/,
+    )
+    expect(narrowed(null, names)).toBe('')
+    expect(narrowed('not json', names)).toBe('')
+  })
+
+  it('says of a search that found nothing that nothing was given', async () => {
+    await listPage('changed', () => ({
+      agentLog: async () => [entry({ tool: 'search', query: '  ', threads: [], returned: 0 })],
+    }))
+    const search = await openEntry('Searched without words')
+    expect(search.textContent).toContain('It was given nothing: no mail that it may see matched.')
+  })
+
+  it('shows what an agent was told when it was refused', async () => {
+    await listPage('changed')
+    const refused = await openEntry(/^Refused 4 times/)
+    expect(refused.textContent).toContain(`Codex was told: “${AGENT.refusals.write_draft.access}”`)
+    expect(refused.textContent).toContain(
+      'Refusals of one kind within 10 minutes are listed together.',
+    )
+    expect(undoOf(refused)).toBeUndefined()
+  })
+
+  it('has words for every change an agent can make, and for every tool', () => {
+    const names = {
+      account: (id: string) => `${id}@example.com`,
+      category: (id: string) => (id === 'gone' ? null : 'Clients'),
+    }
+    const said = (action: ThreadAction, count = 2) => changed(action, count, names)
+    expect(said({ type: 'markRead' })).toBe('Marked 2 conversations as read')
+    expect(said({ type: 'markUnread' })).toBe('Marked 2 conversations as unread')
+    expect(said({ type: 'favourite' })).toBe('Added 2 conversations to Favourites')
+    expect(said({ type: 'unfavourite' })).toBe('Removed 2 conversations from Favourites')
+    expect(said({ type: 'archive' }, 12)).toBe('Archived 12 conversations')
+    expect(said({ type: 'delete' })).toBe('Moved 2 conversations to Trash')
+    expect(said({ type: 'moveToInbox' })).toBe('Moved 2 conversations to Inbox')
+    expect(said({ type: 'snooze', until: 1 })).toBe('Snoozed 2 conversations')
+    expect(said({ type: 'unsnooze' })).toBe('Unsnoozed 2 conversations')
+    expect(said({ type: 'categorize', categoryId: 'clients', learn: false })).toBe(
+      'Put 2 conversations in ‘Clients’',
+    )
+    expect(said({ type: 'categorize', categoryId: 'gone', learn: false })).toBe(
+      'Put 2 conversations in a category that is gone now',
+    )
+    expect(said({ type: 'categorize', categoryId: null, learn: false }, 1)).toBe(
+      'Took 1 conversation out of its category',
+    )
+    expect(said({ type: 'categorize', categoryId: null, learn: false })).toBe(
+      'Took 2 conversations out of their categories',
+    )
+    // No agent can ask for these. If one is ever listed, it is not called something else.
+    expect(said({ type: 'junk' })).toBe('Changed 2 conversations')
+
+    const one = (set: Partial<AgentLogEntry>) => happened(listed([entry(set)])[0]!, names)
+    expect(one({ tool: 'write_draft', threads: [] })).toBe('Wrote a draft')
+    expect(one({ tool: 'change_draft' })).toBe('Changed its draft in ‘Invoice 2041 is due Friday’')
+    expect(one({ tool: 'change_draft', threads: [] })).toBe('Changed its draft')
+    expect(one({ tool: 'change', threads: [] })).toBe('Changed 0 conversations')
+    expect(one({ threads: [{ threadId: 1, subject: ' ' }] })).toBe(
+      'Read a conversation with no subject',
+    )
+    expect(one({ tool: 'search', query: '', returned: null })).toBe('Asked to search without words')
+    expect(one({ tool: 'search', refusal: 'No.', accountId: null })).toBe('Refused: search')
+    expect(one({ tool: 'undo', refusal: 'No.' })).toBe('Refused: undo in work@example.com')
+    expect(one({ tool: 'change_draft', refusal: 'No.', times: 2 })).toBe(
+      'Refused 2 times: change to a draft in work@example.com',
+    )
+  })
+
+  describe('Undo', () => {
+    it('stands beside the button that opens the row, not in it, and says what it undoes', async () => {
+      await listPage('changed')
+      const marked = entryOf('Marked 3 conversations as read')
+      const undo = undoOf(marked)!
+      expect(opener(marked).contains(undo)).toBe(false)
+      expect(undo.getAttribute('aria-label')).toMatch(
+        /^Undo: marked 3 conversations as read, .*\d\d?:\d\d/,
+      )
+      // Second ink, not violet: a page of them would be a page of violet.
+      expect(undo.className).toContain('text-ink-2')
+      expect(undo.className).not.toContain('accent')
+      // Only changes have one.
+      const offered = entries()
+        .filter(undoOf)
+        .map((row) => lines(row)[0])
+      expect(offered).toEqual([
+        'Archived 2 conversations',
+        'Archived 2 conversations',
+        'Marked 3 conversations as read',
+        'Added 1 conversation to Favourites',
+        'Put 1 conversation in ‘Clients’',
+      ])
+      const names = entries().flatMap((row) => undoOf(row)?.getAttribute('aria-label') ?? [])
+      expect(new Set(names).size).toBe(names.length)
+    })
+
+    it('puts the mail back and says Undone, with the focus on its row', async () => {
+      const { sample } = await listPage('changed')
+      const sorted = entryOf('Put 1 conversation in ‘Clients’')
+      const was = (await sample.thread(10)).summary.categoryId
+      expect(was).toBe('clients')
+      undoOf(sorted)!.focus()
+      undoOf(sorted)!.click()
+      await settle()
+      const now = entryOf('Put 1 conversation in ‘Clients’')
+      expect(lines(now)).toHaveLength(3)
+      expect(lines(now)[2]).toBe('Undone')
+      expect(undoOf(now)).toBeUndefined()
+      expect((await sample.thread(10)).summary.categoryId).not.toBe('clients')
+      expect(document.activeElement).toBe(opener(now))
+      expect(log().querySelector('[role=status]')!.textContent).toBe('Undone.')
+    })
+
+    it('says for how many it was undone when some have changed since', async () => {
+      await listPage('changed')
+      undoOf(entryOf('Marked 3 conversations as read'))!.click()
+      await settle()
+      const now = entryOf('Marked 3 conversations as read')
+      expect(lines(now)[2]).toBe('Undone for 2 of 3: the other has changed since')
+      expect(undoOf(now)).toBeUndefined()
+      expect(log().querySelector('[role=status]')!.textContent).toBe(
+        'Undone for 2 of 3: the other has changed since.',
+      )
+    })
+
+    it('says "the others" when several have changed since', async () => {
+      await listPage('changed', () => ({
+        undoAgentChange: async () => ({ type: 'undone', count: 9, of: 12 }),
+        agentLog: async () => [
+          entry({
+            tool: 'change',
+            change: { type: 'archive' },
+            undoToken: 'u',
+            threads: Array.from({ length: 12 }, (_, n) => ({ threadId: n + 1, subject: `S${n}` })),
+          }),
+        ],
+      }))
+      undoOf(entryOf('Archived 12 conversations'))!.click()
+      await settle()
+      expect(lines(entries()[0]!)[2]).toBe('Undone for 9 of 12: the others have changed since')
+    })
+
+    it('says that the mail has changed since when nothing could be put back', async () => {
+      const { sample } = await listPage('changed')
+      undoOf(entryOf('Added 1 conversation to Favourites'))!.click()
+      await settle()
+      const now = entryOf('Added 1 conversation to Favourites')
+      expect(lines(now)[2]).toBe('Can no longer be undone: the mail has changed since')
+      expect(undoOf(now)).toBeUndefined()
+      expect((await sample.thread(8)).summary.favourite).toBe(false)
+    })
+
+    it('has words in its place once the change is more than 24 hours old', async () => {
+      await listPage('changed')
+      const old = entryOf('Archived 1 conversation')
+      expect(undoOf(old)).toBeUndefined()
+      expect(lines(old)[2]).toBe('Can no longer be undone: more than 24 hours ago')
+    })
+
+    it('says so when the app finds the change too old, though the row still offered it', async () => {
+      await listPage('changed', () => ({ undoAgentChange: async () => ({ type: 'tooOld' }) }))
+      undoOf(entryOf('Put 1 conversation in ‘Clients’'))!.click()
+      await settle()
+      expect(lines(entryOf('Put 1 conversation in ‘Clients’'))[2]).toBe(
+        'Can no longer be undone: more than 24 hours ago',
+      )
+    })
+
+    it('ends by itself when the change becomes a day old while the page is open', async () => {
+      vi.useFakeTimers({ now: Date.now(), toFake: ['setInterval', 'clearInterval', 'Date'] })
+      await listPage('changed')
+      expect(undoOf(entryOf('Put 1 conversation in ‘Clients’'))).toBeDefined()
+      await vi.advanceTimersByTimeAsync(2 * 3_600_000 + 60_000)
+      await settle()
+      const now = entryOf('Put 1 conversation in ‘Clients’')
+      expect(undoOf(now)).toBeUndefined()
+      expect(lines(now)[2]).toBe('Can no longer be undone: more than 24 hours ago')
+    })
+
+    it('says who took a change back when the agent did it itself', async () => {
+      await listPage('changed')
+      const trashed = entryOf('Moved 1 conversation to Trash')
+      expect(lines(trashed)[2]).toBe('Undone by Claude Code')
+      expect(undoOf(trashed)).toBeUndefined()
+      opener(trashed).click()
+      await settle()
+      expect(trashed.textContent).toMatch(/Put back on .*\d\d?:\d\d/)
+    })
+
+    it('raises no toast and leaves the offer of the person’s own Undo alone', async () => {
+      await listPage('changed')
+      const ui = useUi()
+      const own = () => {}
+      ui.offerUndo(own)
+      undoOf(entryOf('Put 1 conversation in ‘Clients’'))!.click()
+      await settle()
+      expect(ui.toasts).toHaveLength(0)
+      expect(ui.lastUndo).toBe(own)
+    })
+
+    it('says so when it failed, and offers it again', async () => {
+      await listPage('changed', () => ({
+        undoAgentChange: async () => {
+          throw AGENT.errors.noChange
+        },
+      }))
+      undoOf(entryOf('Put 1 conversation in ‘Clients’'))!.click()
+      await settle()
+      expect(useUi().toasts.map((toast) => toast.text)).toEqual([AGENT.errors.noChange.message])
+      expect(undoOf(entryOf('Put 1 conversation in ‘Clients’'))).toBeDefined()
+    })
+  })
+
+  describe('Clear list', () => {
+    it('asks first, with the safe answer first, and says that nothing is undone', async () => {
+      const clearAgentLog = vi.fn()
+      await listPage('changed', () => ({ clearAgentLog }))
+      await click('Clear list', log())
+      expect(dialogText()).toContain('Clear the list of what agents did?')
+      expect(dialogText()).toContain(
+        'This removes every entry, for all agents. It undoes nothing, and no change in the list can be undone afterwards.',
+      )
+      expect(buttonsOf(dialog()!)).toEqual(['Keep the list', 'Clear list'])
+      await click('Keep the list')
+      expect(dialog()).toBeNull()
+      expect(clearAgentLog).not.toHaveBeenCalled()
+      expect(entries().length).toBeGreaterThan(10)
+    })
+
+    it('empties the list, and the focus goes to its heading', async () => {
+      await listPage('changed')
+      await click('Clear list', log())
+      await click('Clear list', dialog()!)
+      expect(dialog()).toBeNull()
+      expect(entries()).toHaveLength(0)
+      expect(logText()).toContain(
+        'Nothing is listed. What agents search for, read and change appears here.',
+      )
+      expect(() => control('Clear list', log())).toThrow()
+      const heading = log().querySelector('h2')!
+      expect(heading.id).toBe('what-agents-did')
+      expect(document.activeElement).toBe(heading)
+      expect(log().querySelector('[role=status]')!.textContent).toBe('The list is cleared.')
+    })
+
+    it('keeps the list and says so when it could not be cleared', async () => {
+      await listPage('changed', () => ({
+        clearAgentLog: async () => {
+          throw { code: 'io', message: 'The list could not be cleared. Try again.' }
+        },
+      }))
+      await click('Clear list', log())
+      await click('Clear list', dialog()!)
+      expect(useUi().toasts.map((toast) => toast.text)).toEqual([
+        'The list could not be cleared. Try again.',
+      ])
+      expect(entries().length).toBeGreaterThan(10)
+    })
+  })
+
+  it('shows 50 entries, and older ones when asked', async () => {
+    const { sample } = await listPage('changed')
+    const all = await sample.agentLog(null)
+    expect(all).toHaveLength(50)
+    // The row that the page may have cut in two waits for the next page.
+    const shown = listed(all).length - 1
+    expect(entries()).toHaveLength(shown)
+    await click('Show older')
+    expect(entries().length).toBeGreaterThan(shown + 20)
+    expect(() => control('Show older')).toThrow()
+    const calls = entries().map((row) => row.getAttribute('data-call'))
+    expect(new Set(calls).size).toBe(calls.length)
+  })
+
+  it('keeps the older pages when it is read again after Undo', async () => {
+    await listPage('changed')
+    await click('Show older')
+    const before = entries().length
+    undoOf(entryOf('Put 1 conversation in ‘Clients’'))!.click()
+    await settle()
+    expect(entries()).toHaveLength(before)
+  })
+
+  it('says so when older entries could not be loaded, and keeps the button', async () => {
+    await listPage('changed', (sample) => ({
+      agentLog: async (before) => {
+        if (before !== null) throw { code: 'io', message: 'The list could not be read.' }
+        return sample.agentLog(before)
+      },
+    }))
+    await click('Show older')
+    expect(useUi().toasts.map((toast) => toast.text)).toEqual(['The list could not be read.'])
+    expect(control('Show older')).toBeDefined()
+  })
+
+  it('says that nothing is listed, and offers no Clear list', async () => {
+    await listPage('neverUsed')
+    expect(logText()).toContain(
+      'Nothing is listed. What agents search for, read and change appears here.',
+    )
+    expect(() => control('Clear list', log())).toThrow()
+  })
+
+  it('says that it is loading only when that takes long', async () => {
+    let arrive: (page: AgentLogEntry[]) => void = () => {}
+    await agentsPage('changed', () => ({
+      agentLog: () => new Promise<AgentLogEntry[]>((done) => (arrive = done)),
+    }))
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    watchers.splice(0).forEach((seen) => seen())
+    await flushPromises()
+    expect(logText()).not.toContain('Loading the list')
+    await vi.advanceTimersByTimeAsync(1100)
+    expect(log().querySelector('p[role=status]:not(.sr-only)')!.textContent!.trim()).toBe(
+      'Loading the list',
+    )
+    arrive([])
+    await vi.advanceTimersByTimeAsync(10)
+    expect(logText()).toContain('Nothing is listed.')
+  })
+
+  it('says when it could not be loaded, what failed, and tries again', async () => {
+    let fails = true
+    await listPage('changed', (sample) => ({
+      agentLog: async (before) => {
+        if (fails) throw { code: 'io', message: 'The mail file could not be read.' }
+        return sample.agentLog(before)
+      },
+    }))
+    expect(log().querySelector('[role=alert]')!.textContent!.trim()).toBe(
+      'What agents did could not be loaded. The mail file could not be read.',
+    )
+    fails = false
+    await click('Try again', log())
+    expect(log().querySelector('[role=alert]')).toBeNull()
+    expect(entries().length).toBeGreaterThan(10)
+  })
+
+  it('does not move under the pointer when an agent does more, and says that it did', async () => {
+    const agentLog = vi.fn()
+    const { tell } = await listPage('inUse', (sample) => ({
+      agentLog: (before) => (agentLog(before), sample.agentLog(before)),
+    }))
+    const before = entries().length
+    agentLog.mockClear()
+    await tell('agent-activity', null)
+    expect(agentLog).not.toHaveBeenCalled()
+    expect(entries()).toHaveLength(before)
+    expect(logText()).toContain('Agents have done more since this list was loaded.')
+    await click('Show what is new')
+    expect(agentLog).toHaveBeenCalledWith(null)
+    expect(logText()).not.toContain('Agents have done more')
+  })
+
+  it('is not there where this package of Sortwren has no agent access', async () => {
+    await agentsPage('notOffered')
+    expect(pageText()).not.toContain('What agents did')
+  })
+
+  it('gives every control of the list a name of its own', async () => {
+    await listPage('changed')
+    await openEntry('Marked 3 conversations as read')
+    const names = [...log().querySelectorAll('button')].map((el) =>
+      (el.getAttribute('aria-label') ?? el.textContent!).replace(/\s+/g, ' ').trim(),
+    )
+    expect(names.every(Boolean)).toBe(true)
+    expect(new Set(names).size).toBe(names.length)
   })
 })
