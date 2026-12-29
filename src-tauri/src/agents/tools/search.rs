@@ -23,7 +23,9 @@ const TOOL: AgentTool = AgentTool::Search;
 fn asked(call: &Admitted, arguments: &Map<String, Value>) -> Result<AgentSearch, Refused> {
     let mut arguments = Arguments::new(arguments);
     let query = arguments.text("query").map_err(|_| Wrong::Query)?;
-    let query = query.ok_or(Wrong::Query)?.to_owned();
+    // A tab is a space to the search, and a space is what is kept: the one
+    // character that is changed and not refused.
+    let query = query.ok_or(Wrong::Query)?.replace('\t', " ");
     // The words of a search are kept in the list of what agents did, and
     // shown there to the person. So they hold no key, and they are one line
     // of which the person sees all: such a search is refused, not tidied.

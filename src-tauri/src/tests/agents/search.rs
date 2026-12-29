@@ -868,7 +868,6 @@ async fn a_search_with_words_a_person_cannot_see_whole_is_refused_and_not_kept()
         "lantern\r\nlease",
         "lantern\u{2028}lease",
         "lantern\u{2029}lease",
-        "lantern\tlease",
         "lantern\u{0}",
         "lantern\u{1b}[2K",
         "lantern\u{85}lease",
@@ -900,6 +899,27 @@ async fn a_search_with_words_a_person_cannot_see_whole_is_refused_and_not_kept()
         content(&result);
         let kept = entries(&app);
         assert_eq!(kept[0].query.as_deref(), Some(query), "kept as asked");
+    }
+
+    // A tab is a space to the search, and a space is what is kept and shown.
+    let found = |result: &Value| content(result)["mail"]["conversations"].clone();
+    let spaced = client.call("search", json!({ "query": "lantern lease" }));
+    let spaced = found(&spaced.await);
+    assert_eq!(spaced.as_array().map(Vec::len), Some(1), "{spaced}");
+    for query in [
+        "lantern\tlease",
+        "lantern\t\tlease\t",
+        "\tfrom:ada\tlantern",
+    ] {
+        let result = client.call("search", json!({ "query": query })).await;
+        let kept = entries(&app);
+        let as_kept = query.replace('\t', " ");
+        assert_eq!(kept[0].query.as_deref(), Some(as_kept.as_str()));
+        assert_eq!(kept[0].refusal, None, "{query:?}");
+        if query.contains("from:") {
+            continue;
+        }
+        assert_eq!(found(&result), spaced, "{query:?}");
     }
 }
 
