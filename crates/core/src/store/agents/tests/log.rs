@@ -786,10 +786,23 @@ fn what_agents_did_since_the_list_was_opened_is_counted_in_conversations() {
     refuse(&store, claude, AgentTool::Read, "a", NOW);
     assert_eq!(news(&store), AgentNews::default());
 
+    // A read whose answer never left handed nothing over: it is no read.
+    let handed = |call: i64| {
+        let result = AgentLogResult {
+            account_id: "a".into(),
+            returned: 1,
+            replaced: 0,
+        };
+        store.finish_agent_log(call, &[result]).expect("adds");
+    };
+    let unanswered = entry("a", &[second]);
+    log(&store, claude, AgentTool::Read, NOW, unanswered);
+    assert_eq!(news(&store), AgentNews::default());
+
     // A long conversation is read in parts: it is still one conversation.
     for part in 0..2 {
         let read = entry("a", &[first]);
-        log(&store, claude, AgentTool::Read, NOW + part, read);
+        handed(log(&store, claude, AgentTool::Read, NOW + part, read));
     }
     change(&store, claude, NOW + 2, second, "t1");
     let one = AgentNews {
@@ -800,13 +813,8 @@ fn what_agents_did_since_the_list_was_opened_is_counted_in_conversations() {
     };
     assert_eq!(news(&store), one);
 
-    log(
-        &store,
-        codex,
-        AgentTool::Read,
-        NOW + 3,
-        entry("a", &[second]),
-    );
+    let read = entry("a", &[second]);
+    handed(log(&store, codex, AgentTool::Read, NOW + 3, read));
     let two = AgentNews {
         agents: 2,
         name: None,

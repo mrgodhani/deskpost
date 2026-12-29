@@ -335,10 +335,12 @@ impl Store {
 
     /// What agents read and changed since the user last opened the list, as
     /// the list holds it: a refusal is neither, and an emptied list has no
-    /// news.
+    /// news. Nor is a read whose answer never left: it is listed before the
+    /// answer is made, and handed nothing over.
     pub fn agent_news(&self) -> Result<AgentNews> {
         const SINCE: &str = "FROM agent_log l JOIN agent_log_threads t ON t.entry_id = l.id
-             WHERE l.id > (SELECT reviewed FROM agent_access) AND l.refusal IS NULL";
+             WHERE l.id > (SELECT reviewed FROM agent_access) AND l.refusal IS NULL
+               AND (l.tool <> 'read' OR l.returned IS NOT NULL)";
         self.read(|c| {
             let count = |tool: &str| -> Result<u32> {
                 let sql = format!("SELECT COUNT(DISTINCT t.thread_id) {SINCE} AND l.tool = ?1");
