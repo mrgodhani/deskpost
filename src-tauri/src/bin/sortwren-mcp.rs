@@ -328,6 +328,13 @@ impl Helper {
 
 /// What became of a call that was handed to a connection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(
+    not(unix),
+    allow(
+        dead_code,
+        reason = "nothing listens on Windows, so no call is handed over there"
+    )
+)]
 enum Relayed {
     /// It is with Sortwren, or answered already.
     Yes,
