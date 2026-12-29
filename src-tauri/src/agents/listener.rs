@@ -379,8 +379,11 @@ mod sockets {
             })
         }
 
-        /// Ends every connection, for both sides and now: nothing more is
-        /// read from one or leaves on it, whichever task still holds it.
+        /// Ends every connection, for both sides and now: nothing more
+        /// leaves, and what is still read is refused at the gate's first
+        /// step, whichever task still holds the connection. A call that
+        /// had reached the socket can still be read after this; the `Way`
+        /// that is shut here is what stops it.
         fn end(&self) {
             let mut streams = lock(&self.streams);
             self.way.shut();

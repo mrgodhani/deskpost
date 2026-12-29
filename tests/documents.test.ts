@@ -90,6 +90,7 @@ const STANDS: Record<string, string[]> = {
     'Nothing about your use of agents is sent to me or to anyone else by Sortwren.',
     'It is not encrypted on the way, because it never leaves your computer.',
     'except entries that are new since you last opened the list. Opening it counts every entry up to then as seen.',
+    `When more than ${n(limits.listed)} are new, agents can search, read, change and draft nothing until you open it. An agent can still undo its own changes.`,
   ],
   'docs/privacy-details.md': [
     'Last updated 29 December 2026',
@@ -176,8 +177,12 @@ const STANDS: Record<string, string[]> = {
   ],
   'PRODUCT.md': [
     'but none that is new since the user last opened the list; opening it counts every entry up to then as seen',
+    `Past ${n(limits.listed)} new entries agents can search, read, change and draft nothing until the list is opened (undo still works).`,
   ],
-  'docs/architecture.md': ['so "seen" means listed before the list was last opened, and no more'],
+  'docs/architecture.md': [
+    'so "seen" means listed before the list was last opened, and no more',
+    "so nothing more leaves, and what is still read is refused at the gate's first step",
+  ],
   'src/components/settings/agents/AgentRow.vue': [
     "under that company's terms. Sortwren cannot see where it goes and shows no preview.",
     "It may include other people's information.",
@@ -240,11 +245,11 @@ const NOT_LISTED: Record<string, string[]> = {
   ],
   'docs/privacy.md': [
     'most calls that Sortwren refused once it knew the agent',
-    "A call with a wrong key, from a paused agent, or made while agent access is off is refused without an entry. So is a refused call for the agent's accounts or categories.",
+    "A call with a wrong key, from a paused agent, or made while agent access is off or while Sortwren closes, installs an update or erases everything is refused without an entry. So is a refused call for the agent's accounts or categories.",
   ],
   'docs/privacy-details.md': [
     'most calls that it refused once it knew the agent and had taken the call up',
-    'Some refusals leave no entry: a wrong key, a paused agent, agent access being off, a problem with the mail file, too many calls waiting, too many agents connected, or an id from before you erased everything.',
+    'Some refusals leave no entry: a wrong key, a paused agent, agent access being off, Sortwren closing, installing an update or erasing everything, a problem with the mail file, too many calls waiting, too many agents connected, or an id from before you erased everything.',
     'Two calls are not listed at all, answered or refused: the one for the accounts an agent may use, and the one for your categories.',
   ],
   'docs/architecture.md': [
