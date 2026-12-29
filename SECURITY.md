@@ -17,9 +17,9 @@ Please include:
 - what an attacker could do, and what they need for it
 - the steps to reproduce it, or a small example
 - the version or commit, your operating system, and how you installed Sortwren
-- the mail provider or AI provider, if it matters
+- the mail provider, AI provider or agent, if it matters
 
-Use made-up mail. Never include real messages, passwords, app passwords or AI keys, also not in screenshots or logs.
+Use made-up mail. Never include real messages, passwords, app passwords, AI keys or an agent's key, also not in screenshots or logs.
 
 ## What happens next
 
@@ -35,18 +35,42 @@ Anything that breaks a promise the app makes is worth a report, for example:
 - **Secrets:** a mail password, an AI key or the database key in the database, a log, an error or the interface
 - **Stored mail:** mail written to disk unencrypted, or a database that opens without its key
 - **Connections:** a mail or AI connection that accepts a certificate it should refuse
-- **AI requests:** mail sent to an AI provider without the preview or the opt-in for automatic sorting, or a message that makes AI send, move or delete mail
+- **Sortwren's own AI requests:** mail sent to an AI provider without the preview or the opt-in for automatic sorting, or a message that makes Sortwren's own AI send, move or delete mail
+- **Agent access:** see the next part
 - **Updates:** a way to make Sortwren install something that I did not sign, or check for updates without being allowed to
 - **Builds:** a way to change what a release contains, through the workflows or a dependency
 
 The full list is under "Rules that must hold" in [docs/architecture.md](docs/architecture.md).
 
+### Agent access
+
+An AI agent on the same computer, such as Claude Code, can search, read and organise mail and write drafts, if the user turned agent access on, added the agent and gave it a level in an account. The Mac app and the `.deb` have it. This is what it adds to attack:
+
+- **A Unix socket** in a folder that only the user can open. Sortwren listens there only while agent access is on and the app is open. There is no network port.
+- **The helper `sortwren-mcp`,** which the agent starts. It reads the agent's key from the environment variable `SORTWREN_AGENT_KEY`, never from an argument, and passes the agent's calls to the app.
+- **The key of each agent.** Sortwren keeps only its SHA-256. The key itself is in the agent's own settings file, in plain text, and in the terminal's history if the command was pasted there.
+- **Mail as input to an agent.** A message can contain text that tries to give an agent instructions.
+
+These count:
+
+- a program that connects while agent access is off, without a valid key, or as another user of the computer
+- an agent that reads or changes mail beyond the level it was given, or before the user agreed to it for that account
+- sign-in mail or a detail that Sortwren recognises and that reaches an agent all the same, through any tool
+- a draft by an agent with Bcc, with a file, or with recipients the agent chose for a reply
+- anything that an agent sends
+- a read or a change that is missing from the list of what agents did
+- an agent's key in the database, a log, an error or the list of running programs
+- anything else that the settings list under "What no agent can do", and a way past the limits on how much an agent may search, read and change
+
 ## What does not count
 
-- **Someone who can already use the computer as you, or malware running there.** The encryption does not protect against that. See the [privacy details](docs/privacy-details.md).
+- **Someone who can already use the computer as you, or malware running there.** The encryption does not protect against that. Such a program can also read an agent's key in the agent's settings file and use it. See the [privacy details](docs/privacy-details.md).
 - **The relaxed certificate check for a mail bridge on the same computer,** such as Proton Mail Bridge. It is meant to work this way. A way to use it for any other server does count.
-- **Sensitive details that Sortwren fails to recognise before an AI request.** It can miss some, which is why there is a preview. Please report these as ordinary issues, with made-up details.
-- **Problems in the service of a mail or AI provider.** Report those to the provider.
+- **Sensitive details that Sortwren fails to recognise before a request of its own AI.** It can miss some, and the preview is there to catch them. Please report these as ordinary issues, with made-up details.
+- **Sign-in mail or a sensitive detail that Sortwren fails to recognise before an agent reads it.** It can miss some, and for agents there is no preview. Please report these as ordinary issues too, with made-up mail.
+- **A message that talks an agent into something within the level you gave it.** Sortwren limits what an agent can do. It cannot stop a message from trying. If the agent then does something beyond its level, that counts.
+- **What an agent or the company behind it does with mail it was given.** Sortwren cannot see or control that.
+- **Problems in the service of a mail or AI provider, or in an agent.** Report those to the provider or to the agent's maker.
 - **A known advisory in a dependency,** unless you can show that it affects Sortwren. Automatic checks look for these.
 
 ## When you test
