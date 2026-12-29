@@ -2,10 +2,11 @@
 //! environment and little else, so nothing tells it where Sortwren listens.
 //! It has to find the place the system has for the user.
 //!
-//! This test listens for a moment in that real place, where every helper of
-//! this user looks. It is in a file of its own, which runs alone, so no
-//! helper of another test finds it. Where something is in that place
-//! already, as on a computer where Sortwren runs, it tries nothing.
+//! These tests listen for a moment in that real place, where every helper
+//! of this user looks. They are in a file of their own, which runs alone, so
+//! no helper of another test finds it, and they take turns. Where something
+//! is in that place already, as on a computer where Sortwren runs, they try
+//! nothing.
 
 #![cfg(unix)]
 
@@ -15,6 +16,7 @@ use std::os::unix::fs::{DirBuilderExt, MetadataExt};
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
@@ -24,6 +26,9 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 const KEY: &str = "sortwren_agent_00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
 
 const PATIENCE: Duration = Duration::from_secs(20);
+
+/// The real place is one. Whoever listens there holds this.
+static TURN: Mutex<()> = Mutex::new(());
 
 /// Removes what the test made in a folder that is not its own.
 struct Made(PathBuf);
@@ -49,8 +54,10 @@ fn real() -> Option<PathBuf> {
     let runtime = PathBuf::from(format!("/run/user/{me}"));
     let own = fs::symlink_metadata(&runtime).is_ok_and(|found| found.uid() == me);
     let places = if cfg!(target_os = "macos") {
-        // What a Mac gives every program of the user that asks. The helper
-        // itself, told of no `TMPDIR`, looks in `/tmp` first.
+        // What a Mac gives every program of the user that asks. A helper
+        // that was told of no `TMPDIR` looks there first, because the
+        // standard library asks the system for it. One that was told of
+        // another folder looks there last, and has to ask for it itself.
         let asked = Command::new("/usr/bin/getconf")
             .arg("DARWIN_USER_TEMP_DIR")
             .output()
@@ -72,8 +79,11 @@ fn line(read: &mut impl BufRead) -> Value {
     serde_json::from_str(&line).unwrap_or_else(|_| panic!("a line of JSON, not {line:?}"))
 }
 
-#[test]
-fn with_only_a_home_and_the_key_it_finds_sortwren_where_the_system_has_it() {
+/// One call through a helper that was started with a home, the key and
+/// `more` in its environment, while Sortwren listens in the real place.
+fn finds_sortwren(more: &[(&str, &Path)]) {
+    // Taken first, so it is given back last, when the place is free again.
+    let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
     let Some(place) = real() else { return };
     let home = tempfile::tempdir().unwrap();
     let _made = Made(place.clone());
@@ -83,6 +93,7 @@ fn with_only_a_home_and_the_key_it_finds_sortwren_where_the_system_has_it() {
         .env_clear()
         .env("HOME", home.path())
         .env("SORTWREN_AGENT_KEY", KEY)
+        .envs(more.iter().copied())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -120,4 +131,23 @@ fn with_only_a_home_and_the_key_it_finds_sortwren_where_the_system_has_it() {
     let ended = helper.wait_with_output().unwrap();
     assert!(ended.status.success());
     assert_eq!(String::from_utf8_lossy(&ended.stderr), "");
+}
+
+#[test]
+fn with_only_a_home_and_the_key_it_finds_sortwren_where_the_system_has_it() {
+    finds_sortwren(&[]);
+}
+
+/// An agent on a Mac may have been told of a temporary folder that is not
+/// the one the system has for the user, where Sortwren listens. Nothing is
+/// in that folder, so the helper has to ask the system, with `getconf`.
+#[cfg(target_os = "macos")]
+#[test]
+fn told_of_another_temporary_folder_it_asks_the_system_for_the_users_own() {
+    let other = tempfile::tempdir().unwrap();
+
+    finds_sortwren(&[("TMPDIR", other.path())]);
+
+    // The helper made nothing where it found nothing.
+    assert_eq!(fs::read_dir(other.path()).unwrap().count(), 0);
 }
