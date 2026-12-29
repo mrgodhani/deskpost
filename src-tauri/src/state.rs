@@ -174,12 +174,15 @@ impl Core {
     /// a crash left behind. The mail does not depend on any of this, so a
     /// failure is told to the user and nothing else stops: the switch stays
     /// on, and the settings say that nothing listens and why. This also ends
-    /// what `keep_agents_out` began.
+    /// what `keep_agents_out` began, whatever the read of the switch says:
+    /// when it fails nothing listens, and agents are kept out no longer, so
+    /// the switch lets them in once the mail file answers again. Otherwise
+    /// only a restart would.
     pub(crate) fn admit_agents(&self) {
-        let admitted = self
-            .agents_wanted()
-            .and_then(|wanted| lock(&self.agents).admit(wanted, &self.me));
-        if let Err(error) = admitted {
+        let wanted = self.agents_wanted();
+        let unread = wanted.as_ref().err().cloned();
+        let admitted = lock(&self.agents).admit(wanted.unwrap_or(false), &self.me);
+        if let Some(error) = unread.or(admitted.err()) {
             self.emit(Event::Notice(error.message));
         }
     }

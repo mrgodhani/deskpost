@@ -353,6 +353,37 @@ mod sockets {
         assert!(!listens(&place));
     }
 
+    /// Agents are let in again whatever the read of the switch says, also
+    /// when it fails: nothing listens then, the user is told, and the
+    /// switch starts the listening as soon as the mail file answers again.
+    /// Nobody is kept out until the next restart.
+    #[tokio::test]
+    async fn a_switch_that_cannot_be_read_when_agents_are_let_in_keeps_nobody_out_for_good() {
+        let (app, place, _parent) = desk(HERE);
+        app.core.start().unwrap();
+        app.core.keep_agents_out();
+        app.core.store.close().unwrap();
+
+        app.core.admit_agents();
+
+        // The background work may have met the closed file too.
+        assert!(!app.notices().is_empty(), "the user is told");
+        assert!(!place.folder().exists(), "nothing listens");
+        // The mail file answers again.
+        let other = Store::open_in_memory().unwrap();
+        other.insert_account(&account("a")).unwrap();
+        app.core.store.take_over(other);
+        let state = app.core.agents_state().unwrap();
+        assert!(!state.allowed && !state.listening);
+        app.core.allow_agents(true).unwrap();
+        assert!(listens(&place));
+        let state = app.core.agents_state().unwrap();
+        assert!(state.allowed && state.listening);
+        assert_eq!(state.not_listening, None);
+        app.core.close().unwrap();
+        assert!(!listens(&place));
+    }
+
     /// The switch does not read as on with nothing behind it: the settings
     /// are told that nothing listens, and why.
     #[tokio::test]

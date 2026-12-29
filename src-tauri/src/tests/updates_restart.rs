@@ -649,6 +649,47 @@ async fn agents_cannot_connect_during_the_install_and_can_again_if_it_fails() {
     }
 }
 
+/// The mail file does not answer when the install has failed, so the switch
+/// cannot be read. Agents are not kept out until the next restart for that:
+/// the switch lets them in as soon as the file answers again.
+#[cfg(unix)]
+#[tokio::test]
+async fn agents_are_not_kept_out_for_good_when_the_switch_is_unread_after_a_failed_install() {
+    use std::os::unix::net::UnixStream;
+
+    use sortwren_core::Store;
+
+    use crate::agents::listener::Place;
+
+    let listens = |place: &Place| UnixStream::connect(place.socket()).is_ok();
+    let desk = Desk::new().await;
+    let parent = tempfile::tempdir().unwrap();
+    let place = Place::new(parent.path().join("agents"));
+    desk.core().agents_at(UpdatePlace::Mac, place.clone());
+    desk.core().store.allow_agents(true).unwrap();
+    desk.core().start().unwrap();
+    assert!(listens(&place));
+    let core = desk.core().clone();
+    *lock(&desk.installer.during) = Some(Box::new(move || core.store.close().unwrap()));
+    *lock(&desk.installer.failure) = Some(Error::BinaryNotFoundInArchive);
+    assert_eq!(desk.restart(false).await.unwrap(), UpdateRestart::Save);
+
+    desk.restart(true).await.unwrap_err();
+
+    assert!(!listens(&place));
+    let other = Store::open_in_memory().unwrap();
+    other.insert_account(&account("a")).unwrap();
+    desk.core().store.take_over(other);
+    desk.core().allow_agents(true).unwrap();
+    assert!(listens(&place));
+    let state = desk.core().agents_state().unwrap();
+    assert!(state.listening);
+    assert_eq!(state.not_listening, None);
+    desk.core().close().unwrap();
+    assert!(!place.socket().exists());
+    tokio::time::resume();
+}
+
 /// Sortwren ends right after it, and the new version listens.
 #[cfg(unix)]
 #[tokio::test]
