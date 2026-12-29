@@ -7,7 +7,7 @@ use sortwren_core::model::AgentLevel;
 
 use super::{CALLS_ITSELF, Client, ERAS, Era, content, desk, hello, refusal};
 use crate::agents::gate::Refused;
-use crate::agents::protocol::{KEY_WAIT, VERSION};
+use crate::agents::protocol::{KEY_WAIT, LONGEST_LINE, VERSION, greet};
 use crate::agents::tools::MAIL_IS_DATA;
 use crate::state::now;
 
@@ -285,6 +285,24 @@ async fn nothing_but_tools_is_offered() {
     }
 }
 
+/// Asks for the list of tools in a version of the protocol that is none,
+/// and returns the answer.
+async fn other_version(client: &mut Client, version: &str) -> Value {
+    client.asked += 1;
+    let request = json!({
+        "jsonrpc": "2.0",
+        "id": client.asked,
+        "method": "tools/list",
+        "params": { "_meta": {
+            "io.modelcontextprotocol/protocolVersion": version,
+            "io.modelcontextprotocol/clientCapabilities": {},
+            "io.modelcontextprotocol/clientInfo": { "name": CALLS_ITSELF, "version": "9.9.9" },
+        } },
+    });
+    client.say(&request).await;
+    client.answer(client.asked).await
+}
+
 /// The name a client reports about itself, and the key, are in nothing that
 /// Sortwren says or keeps.
 #[tokio::test]
@@ -302,10 +320,21 @@ async fn the_clients_own_name_and_the_key_are_neither_kept_nor_said() {
         let params = json!({ "name": &key, "arguments": { "key": &key } });
         client.ask("tools/call", params).await;
         client.ask(&key, json!({})).await;
+        // Two answers the library gives itself, where it would say back
+        // what it could not read.
+        let params = json!({ "name": "accounts", "arguments": &key });
+        let unread = client.ask("tools/call", params).await;
+        assert_eq!(unread["error"]["code"], json!(-32602), "{unread}");
+        assert!(unread["error"].get("data").is_none(), "{unread}");
+        let other = other_version(&mut client, &key).await;
+        assert_eq!(other["error"]["code"], json!(-32022), "{other}");
+        let supported = other["error"]["data"]["supported"].as_array().unwrap();
+        assert!(supported.contains(&json!("2026-07-28")), "{other}");
+        assert_eq!(other["error"]["data"].as_object().unwrap().len(), 1);
 
         let digits = key.strip_prefix("sortwren_agent_").unwrap();
         let said = client.heard.join("\n");
-        assert!(client.heard.len() >= 9, "{said}");
+        assert!(client.heard.len() >= 11, "{said}");
         assert!(!said.contains(digits), "{said}");
         assert!(!said.contains(CALLS_ITSELF), "{said}");
         let store = &app.core.store;
@@ -319,4 +348,62 @@ async fn the_clients_own_name_and_the_key_are_neither_kept_nor_said() {
         assert!(!kept.contains(digits), "{kept}");
         assert!(!kept.contains(CALLS_ITSELF), "{kept}");
     }
+}
+
+/// The helper sends no line of more than 4 MiB, so none is read whole.
+#[tokio::test]
+async fn a_line_longer_than_the_helper_sends_is_not_read() {
+    let (app, _, key) = desk();
+    assert_eq!(LONGEST_LINE, 4 << 20);
+    let mut client = Client::known(&app, &key, Era::Now).await;
+
+    let long = "x".repeat(LONGEST_LINE);
+    let answer = client.ask(
+        "tools/call",
+        json!({ "name": "search", "arguments": { "query": long } }),
+    );
+    let answer = answer.await;
+
+    assert!(answer.get("result").is_none(), "an error of the protocol");
+    assert_eq!(answer["error"]["code"], json!(-32600), "{answer}");
+    assert!(app.core.store.agent_log(None, 10).unwrap().is_empty());
+    // And the connection goes on.
+    let result = client.call("accounts", json!({})).await;
+    assert_eq!(content(&result)["accounts"].as_array().unwrap().len(), 1);
+}
+
+/// Where the listener has no room for one more agent, the helper is told
+/// in words for the agent.
+#[tokio::test]
+async fn a_connection_that_finds_no_room_is_told_so_and_closed() {
+    let (app, _, key) = desk();
+    let (ours, theirs) = tokio::io::duplex(1 << 16);
+    let core = std::sync::Arc::downgrade(&app.core);
+    tokio::spawn(async move {
+        if let Some(known) = greet(core, theirs).await {
+            known.turn_away().await;
+        }
+    });
+    let mut said = String::new();
+    let (read, mut write) = tokio::io::split(ours);
+    let mut read = tokio::io::BufReader::new(read);
+    tokio::io::AsyncBufReadExt::read_line(&mut read, &mut said)
+        .await
+        .unwrap();
+    let hello = format!("{}\n", json!({ "key": key }));
+    tokio::io::AsyncWriteExt::write_all(&mut write, hello.as_bytes())
+        .await
+        .unwrap();
+
+    said.clear();
+    tokio::io::AsyncReadExt::read_to_string(&mut read, &mut said)
+        .await
+        .unwrap();
+
+    let refused: Value = serde_json::from_str(&said).expect("one line, then closed");
+    assert_eq!(
+        refused,
+        json!({ "refused": "Too many agents are connected to Sortwren. Close one that is not in use, then ask again." })
+    );
+    assert_eq!(refused["refused"], json!(Refused::Full.text()));
 }

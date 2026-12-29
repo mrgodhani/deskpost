@@ -8,6 +8,9 @@
 //! 3. Sortwren says `{"welcome":true}`, or `{"refused":"…"}` with the words
 //!    for the agent, and then closes.
 //!
+//! An error of the protocol says nothing back of what the client sent: see
+//! [`Plain`].
+//!
 //! From there on it is the Model Context Protocol with tools only, through
 //! the `rmcp` library: `server/discover` and requests that carry their own
 //! version (2026-07-28), or `initialize` (2025-11-25 and earlier). Every
@@ -19,10 +22,12 @@ use std::time::Duration;
 
 use rmcp::model::{
     CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, CustomRequest,
-    CustomResult, ErrorCode, Implementation, ListToolsResult, PaginatedRequestParams,
-    ServerCapabilities, ServerConfig, Tool, ToolAnnotations,
+    CustomResult, ErrorCode, Implementation, JsonRpcMessage, ListToolsResult,
+    PaginatedRequestParams, ServerCapabilities, ServerConfig, Tool, ToolAnnotations,
 };
-use rmcp::service::RequestContext;
+use rmcp::service::{RequestContext, RxJsonRpcMessage, TxJsonRpcMessage};
+use rmcp::transport::Transport;
+use rmcp::transport::async_rw::AsyncRwTransport;
 use rmcp::{ErrorData, RoleServer, ServerHandler, ServiceExt};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -32,7 +37,7 @@ use tokio::io::{
     WriteHalf,
 };
 
-use super::gate::Refused;
+use super::gate::{Refused, WAITING};
 use super::tools::{self, Offer};
 use crate::state::Core;
 
@@ -44,6 +49,15 @@ pub(crate) const KEY_WAIT: Duration = Duration::from_secs(5);
 
 /// The longest line that can hold a key, in bytes.
 const KEY_LINE: u64 = 256;
+
+/// The longest line a connection may send, in bytes. It is the longest the
+/// helper passes on (`LONGEST_LINE` in `bin/sortwren-mcp.rs`). A longer one
+/// is not kept: its request gets an error of the protocol.
+pub(crate) const LONGEST_LINE: usize = 4 << 20;
+
+/// How many calls one connection may have under way: as many as one agent
+/// can have, the one that is answered and those that wait.
+const UNDER_WAY: usize = WAITING + 1;
 
 /// How long an answer has to leave before the connections end, when a call
 /// found damage noted.
@@ -61,8 +75,9 @@ pub(crate) struct Known<S> {
     write: WriteHalf<S>,
 }
 
-/// Says the version, hears the key, and says whether it is let in. `None`
-/// when it is not: the connection is closed by then.
+/// Says the version and hears the key. `None` when the key is not let in:
+/// that is said, and the connection is closed by then. Whoever gets a
+/// [`Known`] says the third line, with `serve` or `turn_away`.
 pub(crate) async fn greet<S>(core: Weak<Core>, stream: S) -> Option<Known<S>>
 where
     S: AsyncRead + AsyncWrite + Send + 'static,
@@ -80,16 +95,14 @@ where
     drop(line);
     // Whoever says something else gets no word: it is not the helper.
     let key = AgentKey(hello?.key);
-    let session = Session { core, key };
+    let calls = tokio::sync::Semaphore::new(UNDER_WAY);
+    let session = Session { core, key, calls };
     match session.admitted().await {
-        Ok(()) => {
-            say(&mut write, &json!({ "welcome": true })).await?;
-            Some(Known {
-                session,
-                read,
-                write,
-            })
-        }
+        Ok(()) => Some(Known {
+            session,
+            read,
+            write,
+        }),
         Err(refused) => {
             say(&mut write, &json!({ "refused": refused.text() })).await?;
             let _ = write.shutdown().await;
@@ -108,18 +121,77 @@ impl<S> Known<S>
 where
     S: AsyncRead + AsyncWrite + Send + 'static,
 {
-    /// Answers until the other side closes, or until this is dropped.
-    pub(crate) async fn serve(self) {
-        if let Ok(running) = self.session.serve((self.read, self.write)).await {
+    /// Says that it is let in, and answers until the other side closes, or
+    /// until this is dropped.
+    pub(crate) async fn serve(mut self) {
+        if say(&mut self.write, &json!({ "welcome": true }))
+            .await
+            .is_none()
+        {
+            return;
+        }
+        let lines =
+            AsyncRwTransport::new_server(self.read, self.write).with_max_line_length(LONGEST_LINE);
+        if let Ok(running) = self.session.serve(Plain(lines)).await {
             let _ = running.waiting().await;
         }
     }
+
+    /// Says that there is no room for one more connection, and closes.
+    pub(crate) async fn turn_away(mut self) {
+        let refused = json!({ "refused": Refused::Full.text() });
+        if say(&mut self.write, &refused).await.is_some() {
+            let _ = self.write.shutdown().await;
+        }
+    }
+}
+
+/// What carries the lines of a connection, with one change: an error that
+/// leaves has no `data`. The library puts there what it could not read, in
+/// the words of the client: arguments that are no object, a version it does
+/// not know. Every error of Sortwren's own is a fixed text without `data`.
+/// Only the list of the versions that are supported stays, which a client
+/// needs to choose one, and which is the library's own.
+struct Plain<T>(T);
+
+impl<T: Transport<RoleServer>> Transport<RoleServer> for Plain<T> {
+    type Error = T::Error;
+
+    fn send(
+        &mut self,
+        mut item: TxJsonRpcMessage<RoleServer>,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send + 'static {
+        if let JsonRpcMessage::Error(said) = &mut item {
+            plain(&mut said.error);
+        }
+        self.0.send(item)
+    }
+
+    fn receive(&mut self) -> impl Future<Output = Option<RxJsonRpcMessage<RoleServer>>> + Send {
+        self.0.receive()
+    }
+
+    fn close(&mut self) -> impl Future<Output = Result<(), Self::Error>> + Send {
+        self.0.close()
+    }
+}
+
+fn plain(error: &mut ErrorData) {
+    let supported = match &mut error.data {
+        Some(Value::Object(data)) if error.code == ErrorCode::UNSUPPORTED_PROTOCOL_VERSION => {
+            data.remove("supported")
+        }
+        _ => None,
+    };
+    error.data = supported.map(|supported| json!({ "supported": supported }));
 }
 
 /// One connection of an agent's helper.
 struct Session {
     core: Weak<Core>,
     key: AgentKey,
+    /// A place for each call that is under way on this connection.
+    calls: tokio::sync::Semaphore,
 }
 
 impl Session {
@@ -143,6 +215,11 @@ impl Session {
 
     async fn call(&self, offer: &'static Offer, request: CallToolRequestParams) -> CallToolResult {
         let arguments = request.arguments.unwrap_or_default();
+        // One call more than an agent can have under way is refused here,
+        // before anything is read for it.
+        let Ok(_place) = self.calls.try_acquire() else {
+            return in_words(Refused::Busy);
+        };
         let answer = match self.core() {
             Ok(core) => {
                 let answer = core.agent_calls(&self.key, offer, &arguments).await;
@@ -153,9 +230,13 @@ impl Session {
         };
         match answer {
             Ok(answer) => CallToolResult::structured(answer),
-            Err(refused) => CallToolResult::error(vec![ContentBlock::text(refused.text())]),
+            Err(refused) => in_words(refused),
         }
     }
+}
+
+fn in_words(refused: Refused) -> CallToolResult {
+    CallToolResult::error(vec![ContentBlock::text(refused.text())])
 }
 
 /// Damage is noted without an event, so a call is what finds it. The agent

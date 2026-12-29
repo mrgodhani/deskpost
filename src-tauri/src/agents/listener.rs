@@ -17,7 +17,9 @@ use crate::state::Core;
 #[cfg(unix)]
 pub(crate) use sockets::Listener;
 #[cfg(all(unix, test))]
-pub(crate) use sockets::{LONGEST, WITHOUT_KEY, admits, own};
+pub(crate) use sockets::{
+    LONGEST, PLACE_WAIT, PLACES_WAITED_FOR, WITH_KEY, WITHOUT_KEY, admits, own,
+};
 
 /// The folder that holds the socket and nothing else.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -172,10 +174,25 @@ mod sockets {
     const PAUSE: Duration = Duration::from_millis(200);
 
     /// How many connections may be open at once that have not shown an
-    /// agent's key yet. One more is closed at once. Each has a few seconds
-    /// to show its key, so a program that only connects keeps no agent out
-    /// for long.
+    /// agent's key yet. Each has a few seconds to show its key. This keeps a
+    /// program that only connects from opening connections without end, and
+    /// one that connects once and says nothing keeps no agent out for long.
+    /// It does not keep a program from taking every place again and again:
+    /// only the user's own programs get this far, and one that wants to keep
+    /// agents out has easier ways.
     pub(crate) const WITHOUT_KEY: usize = 8;
+
+    /// How long one more connection waits for such a place before it is
+    /// closed, so that a helper gets in when a place is free a moment later.
+    pub(crate) const PLACE_WAIT: Duration = Duration::from_secs(1);
+
+    /// How many connections may wait for such a place. One more is closed at
+    /// once.
+    pub(crate) const PLACES_WAITED_FOR: usize = 16;
+
+    /// How many connections may be open at once that have shown an agent's
+    /// key. One more is told that there is no room, and closed.
+    pub(crate) const WITH_KEY: usize = 64;
 
     impl Place {
         /// Where this user's Sortwren listens, and where the helper looks.
@@ -328,17 +345,30 @@ mod sockets {
         fs::set_permissions(path, Permissions::from_mode(mode)).map_err(|error| failed(&error))
     }
 
+    /// The places a connection needs, each kind counted for the listener as
+    /// a whole.
+    #[derive(Clone)]
+    struct Room {
+        without_key: Arc<Semaphore>,
+        waiting: Arc<Semaphore>,
+        with_key: Arc<Semaphore>,
+    }
+
     async fn serve(listener: UnixListener, me: u32, core: Weak<Core>) {
         // Dropped with this task, which ends every connection.
         let mut connections = JoinSet::new();
-        let without_key = Arc::new(Semaphore::new(WITHOUT_KEY));
+        let room = Room {
+            without_key: Arc::new(Semaphore::new(WITHOUT_KEY)),
+            waiting: Arc::new(Semaphore::new(PLACES_WAITED_FOR)),
+            with_key: Arc::new(Semaphore::new(WITH_KEY)),
+        };
         loop {
             tokio::select! {
                 accepted = listener.accept() => match accepted {
                     Ok((stream, _)) if admits(&stream, me) => {
-                        // Too many that say nothing: this one is closed.
-                        if let Ok(place) = without_key.clone().try_acquire_owned() {
-                            connections.spawn(answer(core.clone(), stream, place));
+                        // Too many that wait already: this one is closed.
+                        if let Ok(waits) = room.waiting.clone().try_acquire_owned() {
+                            connections.spawn(answer(core.clone(), stream, room.clone(), waits));
                         }
                     }
                     Ok(_) => {}
@@ -355,13 +385,25 @@ mod sockets {
         stream.peer_cred().is_ok_and(|peer| peer.uid() == me)
     }
 
-    /// One connection, from its first line to its end. Its place among those
-    /// without a key is free again once its key is known, or it is closed.
-    async fn answer(core: Weak<Core>, stream: UnixStream, place: OwnedSemaphorePermit) {
+    /// One connection, from its first line to its end. It is closed before
+    /// a word if no place among those without a key is free within a second.
+    /// That place is free again once its key is known, or it is closed. With
+    /// a key it needs a place among those, for as long as it is open.
+    async fn answer(core: Weak<Core>, stream: UnixStream, room: Room, waits: OwnedSemaphorePermit) {
+        // In the order they came, and nobody goes past those that wait.
+        let place = tokio::time::timeout(PLACE_WAIT, room.without_key.acquire_owned());
+        let Ok(Ok(place)) = place.await else {
+            return;
+        };
+        drop(waits);
         let known = protocol::greet(core, stream).await;
         drop(place);
-        if let Some(known) = known {
-            known.serve().await;
+        let Some(known) = known else {
+            return;
+        };
+        match room.with_key.try_acquire_owned() {
+            Ok(_open) => known.serve().await,
+            Err(_) => known.turn_away().await,
         }
     }
 

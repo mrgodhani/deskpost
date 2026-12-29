@@ -379,3 +379,36 @@ async fn a_text_that_is_no_key_causes_no_read_of_the_mail_file() {
     assert_eq!(refused, Some(Refused::NotOpen));
     assert_eq!(app.core.gate.refused_without_key(), 7, "not this one");
 }
+
+/// One connection has as many calls under way as one agent can have: one
+/// that is answered and eight that wait. One more is refused before the mail
+/// file is looked at, which is closed here.
+#[tokio::test]
+async fn a_connection_with_nine_calls_under_way_is_refused_a_tenth_unread() {
+    let (app, id, key) = desk();
+    let mut client = Client::known(&app, &key, Era::Now).await;
+    let (began, begun) = std::sync::mpsc::channel();
+    let (go_on, may_go_on) = std::sync::mpsc::channel::<()>();
+    let held = move || {
+        began.send(()).unwrap();
+        let _ = may_go_on.recv();
+    };
+    *crate::state::lock(&app.core.gate.between_writes) = Some(Box::new(held));
+    let search = json!({ "name": "search", "arguments": { "query": "lantern" } });
+    client.send("tools/call", search).await;
+    let long = Duration::from_secs(20);
+    tokio::task::spawn_blocking(move || begun.recv_timeout(long).expect("the search began"))
+        .await
+        .unwrap();
+    let params = json!({ "name": "accounts", "arguments": {} });
+    for _ in 0..WAITING {
+        client.send("tools/call", params.clone()).await;
+    }
+    waiting(&app, id, WAITING).await;
+    app.core.store.close().unwrap();
+
+    let tenth = client.ask("tools/call", params).await;
+
+    assert_eq!(refusal(&tenth["result"]), Refused::Busy.text());
+    go_on.send(()).unwrap();
+}

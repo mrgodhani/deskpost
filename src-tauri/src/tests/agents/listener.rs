@@ -31,11 +31,18 @@ mod sockets {
     use std::os::unix::net::{UnixListener, UnixStream};
     use std::path::Path;
     use std::sync::Weak;
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
 
+    use serde_json::{Value, json};
     use sortwren_core::model::UpdatePlace;
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
 
-    use crate::agents::listener::{LONGEST, Listener, Place, WITHOUT_KEY, admits, listen, own};
+    use super::super::desk;
+    use crate::agents::gate::Refused;
+    use crate::agents::listener::{
+        LONGEST, Listener, PLACE_WAIT, PLACES_WAITED_FOR, Place, WITH_KEY, WITHOUT_KEY, admits,
+        listen, own,
+    };
     use crate::agents::protocol::VERSION;
 
     /// Not a store package.
@@ -97,21 +104,23 @@ mod sockets {
         listener.stop();
     }
 
-    /// A program that only connects cannot take every place for long, and
-    /// cannot open connections without end.
+    /// What a connection hears first, or nothing if it is closed instead.
+    fn hears(stream: &mut UnixStream) -> String {
+        stream
+            .set_read_timeout(Some(Duration::from_secs(10)))
+            .unwrap();
+        let mut heard = vec![0; greeting().len()];
+        let read = stream.read(&mut heard).unwrap();
+        String::from_utf8_lossy(&heard[..read]).into_owned()
+    }
+
+    /// A program that only connects cannot open connections without end.
+    /// One more than may be open waits about a second for a place.
     #[test]
     fn only_a_few_connections_are_open_without_a_key() {
         let parent = tempfile::tempdir().unwrap();
         let place = Place::new(parent.path().join("agents"));
         let listener = listen(HERE, &place, Weak::new()).unwrap();
-        let hears = |stream: &mut UnixStream| {
-            stream
-                .set_read_timeout(Some(Duration::from_secs(10)))
-                .unwrap();
-            let mut heard = vec![0; greeting().len()];
-            let read = stream.read(&mut heard).unwrap();
-            String::from_utf8_lossy(&heard[..read]).into_owned()
-        };
 
         let mut silent: Vec<UnixStream> = (0..WITHOUT_KEY)
             .map(|_| UnixStream::connect(place.socket()).unwrap())
@@ -119,22 +128,98 @@ mod sockets {
         for stream in &mut silent {
             assert_eq!(hears(stream), greeting());
         }
-        // One more is closed before a word.
-        for _ in 0..3 {
-            let mut more = UnixStream::connect(place.socket()).unwrap();
-            assert_eq!(hears(&mut more), "");
-        }
+        // One more waits for a place, gets none and is closed before a word.
+        let started = Instant::now();
+        let mut more = UnixStream::connect(place.socket()).unwrap();
+        assert_eq!(hears(&mut more), "");
+        let waited = started.elapsed();
+        assert!(
+            waited >= PLACE_WAIT - Duration::from_millis(100),
+            "{waited:?}"
+        );
+        assert!(waited < PLACE_WAIT + Duration::from_secs(3), "{waited:?}");
 
-        // One of them ends, and there is a place again.
+        // One that waits gets the place of one that ends.
+        let mut next = UnixStream::connect(place.socket()).unwrap();
+        std::thread::sleep(Duration::from_millis(100));
         assert_eq!(answer(silent.pop().unwrap()), "");
-        let again = (0..100).any(|_| {
-            // Its place is given back a moment after it is closed.
-            std::thread::sleep(Duration::from_millis(20));
-            let mut next = UnixStream::connect(place.socket()).unwrap();
-            hears(&mut next) == greeting()
-        });
-        assert!(again);
+        assert_eq!(hears(&mut next), greeting());
         listener.stop();
+    }
+
+    /// Those that wait for a place are few too. One more is closed at once.
+    #[test]
+    fn only_a_few_connections_wait_for_a_place() {
+        let parent = tempfile::tempdir().unwrap();
+        let place = Place::new(parent.path().join("agents"));
+        let listener = listen(HERE, &place, Weak::new()).unwrap();
+        let mut silent: Vec<UnixStream> = (0..WITHOUT_KEY)
+            .map(|_| UnixStream::connect(place.socket()).unwrap())
+            .collect();
+        for stream in &mut silent {
+            assert_eq!(hears(stream), greeting());
+        }
+        let waiting: Vec<UnixStream> = (0..PLACES_WAITED_FOR)
+            .map(|_| UnixStream::connect(place.socket()).unwrap())
+            .collect();
+        // The listener takes them in the order they came.
+        let started = Instant::now();
+        let mut more = UnixStream::connect(place.socket()).unwrap();
+
+        assert_eq!(hears(&mut more), "");
+
+        let waited = started.elapsed();
+        assert!(waited < PLACE_WAIT / 2, "{waited:?}");
+        drop(waiting);
+        listener.stop();
+    }
+
+    /// Says the key on a new connection and returns the answer to it.
+    async fn shows(socket: &Path, key: &str) -> (Lines<BufReader<tokio::net::UnixStream>>, Value) {
+        let stream = tokio::net::UnixStream::connect(socket).await.unwrap();
+        let mut lines = BufReader::new(stream).lines();
+        lines.next_line().await.unwrap().expect("the version");
+        let hello = format!("{}\n", json!({ "key": key }));
+        let stream = lines.get_mut().get_mut();
+        stream.write_all(hello.as_bytes()).await.unwrap();
+        let answer = lines.next_line().await.unwrap().expect("an answer");
+        (lines, serde_json::from_str(&answer).unwrap())
+    }
+
+    /// A program with a key cannot open connections without end either.
+    #[tokio::test]
+    async fn only_so_many_connections_are_open_with_a_key() {
+        let (app, _, key) = desk();
+        let parent = tempfile::tempdir().unwrap();
+        let place = Place::under(None, parent.path());
+        app.core.agents_at(HERE, place.clone());
+        app.core.start().unwrap();
+        assert_eq!(WITH_KEY, 64);
+
+        let mut open = Vec::new();
+        for _ in 0..WITH_KEY {
+            let (lines, answer) = shows(&place.socket(), &key).await;
+            assert_eq!(answer, json!({ "welcome": true }));
+            open.push(lines);
+        }
+        let (mut lines, answer) = shows(&place.socket(), &key).await;
+
+        assert_eq!(answer, json!({ "refused": Refused::Full.text() }));
+        assert_eq!(lines.next_line().await.unwrap(), None, "and it is closed");
+
+        // One of them ends, and there is room again.
+        drop(open.pop());
+        let mut again = false;
+        for _ in 0..200 {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            let (_, answer) = shows(&place.socket(), &key).await;
+            again = answer == json!({ "welcome": true });
+            if again {
+                break;
+            }
+        }
+        assert!(again);
+        app.core.turn_agents_away();
     }
 
     #[test]

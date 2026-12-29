@@ -39,6 +39,8 @@ pub(crate) enum Refused {
     Id,
     /// Eight calls of this agent wait already.
     Busy,
+    /// As many connections with a key are open as the listener keeps.
+    Full,
     /// The agent may not read in any account.
     NoAccount,
     /// The store failed. Its own words are for the person at the window.
@@ -91,6 +93,9 @@ impl Refused {
             }
             Self::Busy => {
                 "Sortwren is still answering earlier calls of this agent. Wait for their answers, then ask again."
+            }
+            Self::Full => {
+                "Too many agents are connected to Sortwren. Close one that is not in use, then ask again."
             }
             Self::NoAccount => {
                 "This agent may not read mail in any account. The person can change that in Settings, Agents in Sortwren."
