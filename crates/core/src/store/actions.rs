@@ -103,6 +103,55 @@ fn load_mail(tx: &Transaction<'_>, thread: &Thread) -> Result<Vec<Mail>> {
     Ok(mail)
 }
 
+/// Applies an action to threads, in the transaction of the caller, so that
+/// more can be saved or given up together with it.
+pub(super) fn apply(
+    tx: &Transaction<'_>,
+    threads: &[ThreadId],
+    action: &ThreadAction,
+    now: Millis,
+) -> Result<Applied> {
+    let ids: BTreeSet<ThreadId> = threads.iter().copied().collect();
+    let mut found = Vec::new();
+    for id in &ids {
+        found.extend(load_thread(tx, *id)?);
+    }
+    if found.is_empty() && !ids.is_empty() {
+        return Err(not_found("conversation"));
+    }
+    forget_undo(tx, now)?;
+
+    if matches!(action, ThreadAction::DeleteForever) {
+        return delete_forever(tx, &found, now);
+    }
+    check(tx, &found, action, now)?;
+
+    let mut undo = UndoState::new(aspect_of(action));
+    for thread in &found {
+        if let Some(change) = change_thread(tx, thread, action, now)? {
+            refresh_thread(tx, thread.id)?;
+            undo.threads.push(change);
+        }
+    }
+    if let ThreadAction::Categorize {
+        category_id,
+        learn: true,
+    } = action
+    {
+        for thread in &found {
+            if let Some(sender) = latest_sender(tx, thread.id)? {
+                undo.rules
+                    .extend(learn_sender(tx, &sender, category_id.as_deref())?);
+            }
+        }
+    }
+    let affected = u32::try_from(undo.threads.len()).unwrap_or(u32::MAX);
+    Ok(Applied {
+        undo_token: record(tx, &undo, now)?,
+        affected,
+    })
+}
+
 impl Store {
     pub fn apply(
         &self,
@@ -110,47 +159,7 @@ impl Store {
         action: &ThreadAction,
         now: Millis,
     ) -> Result<Applied> {
-        self.write(|tx| {
-            let ids: BTreeSet<ThreadId> = threads.iter().copied().collect();
-            let mut found = Vec::new();
-            for id in &ids {
-                found.extend(load_thread(tx, *id)?);
-            }
-            if found.is_empty() && !ids.is_empty() {
-                return Err(not_found("conversation"));
-            }
-            forget_undo(tx, now)?;
-
-            if matches!(action, ThreadAction::DeleteForever) {
-                return delete_forever(tx, &found, now);
-            }
-            check(tx, &found, action, now)?;
-
-            let mut undo = UndoState::new(aspect_of(action));
-            for thread in &found {
-                if let Some(change) = change_thread(tx, thread, action, now)? {
-                    refresh_thread(tx, thread.id)?;
-                    undo.threads.push(change);
-                }
-            }
-            if let ThreadAction::Categorize {
-                category_id,
-                learn: true,
-            } = action
-            {
-                for thread in &found {
-                    if let Some(sender) = latest_sender(tx, thread.id)? {
-                        undo.rules
-                            .extend(learn_sender(tx, &sender, category_id.as_deref())?);
-                    }
-                }
-            }
-            let affected = u32::try_from(undo.threads.len()).unwrap_or(u32::MAX);
-            Ok(Applied {
-                undo_token: record(tx, &undo, now)?,
-                affected,
-            })
-        })
+        self.write(|tx| apply(tx, threads, action, now))
     }
 }
 

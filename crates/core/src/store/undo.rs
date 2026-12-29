@@ -182,37 +182,40 @@ pub(super) fn record(
     Ok(Some(token))
 }
 
+/// Reverses an action, in the transaction of the caller.
+pub(super) fn undo(tx: &Transaction<'_>, token: &str, now: Millis) -> Result<()> {
+    let state = first(
+        tx,
+        "SELECT state FROM undo_log WHERE token = ?1",
+        [token],
+        |row| Ok(row.get::<_, String>(0)?),
+    )?
+    .ok_or_else(expired)?;
+    let state: UndoState = serde_json::from_str(&state)?;
+    let current: Vec<ThreadId> = collect(
+        tx,
+        "SELECT thread_id FROM undo_threads WHERE token = ?1",
+        [token],
+        |row| Ok(row.get(0)?),
+    )?;
+    run(tx, "DELETE FROM undo_log WHERE token = ?1", [token])?;
+    if current.is_empty() {
+        return Err(expired());
+    }
+    for thread in state.threads.iter().filter(|t| current.contains(&t.thread)) {
+        restore_thread(tx, state.aspect, thread, now)?;
+    }
+    for change in state.rules.iter().rev() {
+        revert_rule(tx, change)?;
+    }
+    Ok(())
+}
+
 impl Store {
     /// Reverses an action. A token works once. Threads changed again since are
     /// left as they are.
     pub fn undo(&self, token: &str, now: Millis) -> Result<()> {
-        self.write(|tx| {
-            let state = first(
-                tx,
-                "SELECT state FROM undo_log WHERE token = ?1",
-                [token],
-                |row| Ok(row.get::<_, String>(0)?),
-            )?
-            .ok_or_else(expired)?;
-            let state: UndoState = serde_json::from_str(&state)?;
-            let current: Vec<ThreadId> = collect(
-                tx,
-                "SELECT thread_id FROM undo_threads WHERE token = ?1",
-                [token],
-                |row| Ok(row.get(0)?),
-            )?;
-            run(tx, "DELETE FROM undo_log WHERE token = ?1", [token])?;
-            if current.is_empty() {
-                return Err(expired());
-            }
-            for thread in state.threads.iter().filter(|t| current.contains(&t.thread)) {
-                restore_thread(tx, state.aspect, thread, now)?;
-            }
-            for change in state.rules.iter().rev() {
-                revert_rule(tx, change)?;
-            }
-            Ok(())
-        })
+        self.write(|tx| undo(tx, token, now))
     }
 }
 

@@ -122,6 +122,37 @@ fn check_recipients(draft: &Draft) -> Result<()> {
     }
 }
 
+/// Saves a draft, in the transaction of the caller.
+pub(super) fn save_draft(tx: &Transaction<'_>, draft: Draft, now: Millis) -> Result<Draft> {
+    require_account(tx, &draft.account_id)?;
+    let mut draft = Draft {
+        updated_at: now,
+        ..draft
+    };
+    if draft.id == 0 {
+        return insert_draft(tx, draft);
+    }
+    draft.source_message_id = usable_source(tx, draft.source_message_id)?;
+    let saved = run(
+        tx,
+        "UPDATE drafts SET account_id = ?2, source_message_id = ?3, updated_at = ?4, content = ?5 WHERE id = ?1",
+        params![
+            draft.id,
+            draft.account_id,
+            draft.source_message_id,
+            now,
+            serde_json::to_string(&draft)?,
+        ],
+    )?;
+    if saved == 0 {
+        return Err(AppError::new(
+            "not_found",
+            "That draft has already been sent or deleted, so it was not saved again.",
+        ));
+    }
+    Ok(draft)
+}
+
 impl Store {
     pub fn drafts(&self) -> Result<Vec<Draft>> {
         self.read(|c| {
@@ -137,32 +168,7 @@ impl Store {
     /// Saves a draft. One with id 0 is new. Saving a draft that was sent or
     /// deleted fails, so a late automatic save cannot bring it back.
     pub fn save_draft(&self, draft: Draft, now: Millis) -> Result<Draft> {
-        self.write(|tx| {
-            require_account(tx, &draft.account_id)?;
-            let mut draft = Draft { updated_at: now, ..draft };
-            if draft.id == 0 {
-                return insert_draft(tx, draft);
-            }
-            draft.source_message_id = usable_source(tx, draft.source_message_id)?;
-            let saved = run(
-                tx,
-                "UPDATE drafts SET account_id = ?2, source_message_id = ?3, updated_at = ?4, content = ?5 WHERE id = ?1",
-                params![
-                    draft.id,
-                    draft.account_id,
-                    draft.source_message_id,
-                    now,
-                    serde_json::to_string(&draft)?,
-                ],
-            )?;
-            if saved == 0 {
-                return Err(AppError::new(
-                    "not_found",
-                    "That draft has already been sent or deleted, so it was not saved again.",
-                ));
-            }
-            Ok(draft)
-        })
+        self.write(|tx| save_draft(tx, draft, now))
     }
 
     pub fn delete_draft(&self, id: i64) -> Result<()> {
