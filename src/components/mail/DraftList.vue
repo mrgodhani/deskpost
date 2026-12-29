@@ -64,10 +64,11 @@ const names = (d: Draft) => d.to.map(personName).join(', ') || 'No recipient'
             @click="compose.open(d)"
           >
             <span class="w-44 shrink-0 truncate font-medium">{{ names(d) }}</span>
-            <span v-if="d.writtenBy" class="-mr-2 max-w-48 shrink-0 truncate text-ink-3"
-              >By {{ d.writtenBy }}</span
+            <!-- The mark gives way to the subject in a narrow window, and takes its space along. -->
+            <span v-if="d.writtenBy" class="-mr-4 flex max-w-50 min-w-0 overflow-hidden text-ink-3"
+              ><span class="mr-2 truncate">By {{ d.writtenBy }}</span></span
             >
-            <span class="min-w-0 flex-1 truncate"
+            <span class="min-w-0 flex-[1_0_3.5rem] truncate"
               ><span>{{ d.subject || 'No subject' }}</span
               ><span class="ml-2 text-ink-3">{{ d.body }}</span></span
             >

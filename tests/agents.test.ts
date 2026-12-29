@@ -77,11 +77,25 @@ describe('a draft an agent wrote', () => {
     const [own, written] = rows()
     expect(own).toMatch(/^Amara OseiPhase two, a rough range/)
     expect(written).toMatch(/^Tomas LindBy Claude CodeRe: Thursday call, new time/)
-    const marks = [...region('Drafts').querySelectorAll('li button span')].filter(
+    const marks = [...region('Drafts').querySelectorAll('li button > span')].filter(
       (el) => el.textContent === 'By Claude Code',
     )
     expect(marks).toHaveLength(1)
     expect(marks[0]!.classList).toContain('text-ink-3')
+  })
+
+  it('lets the name of the agent give way to the subject in a narrow window', async () => {
+    await start()
+    await showDrafts()
+    const [recipient, mark, subject, time] = [
+      ...region('Drafts').querySelectorAll('li:nth-child(2) button > span, li:nth-child(2) time'),
+    ].map((el) => [...el.classList])
+    // Tests have no layout: at 390px the row was 26px wider than the list, with no subject.
+    expect(recipient).toContain('shrink-0')
+    expect(time).toContain('shrink-0')
+    expect(mark).toContain('min-w-0')
+    expect(mark).not.toContain('shrink-0')
+    expect(subject).toContain('flex-[1_0_3.5rem]')
   })
 
   it('says in the composer who wrote it, and what to check before sending', async () => {
