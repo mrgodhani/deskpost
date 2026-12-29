@@ -305,6 +305,32 @@ mod sockets {
         assert!(told(&app).is_empty());
     }
 
+    /// The command runs on any thread, so the switch can be turned twice at
+    /// once. Whichever comes last, what is stored and what listens agree.
+    #[tokio::test]
+    async fn the_switch_turned_both_ways_at_once_leaves_what_is_stored_and_what_listens_agreed() {
+        let (app, place, _parent) = desk(HERE);
+        app.core.start().unwrap();
+        for round in 0..300 {
+            let together = std::sync::Barrier::new(2);
+            std::thread::scope(|both| {
+                for allowed in [true, false] {
+                    let (core, together) = (&app.core, &together);
+                    both.spawn(move || {
+                        together.wait();
+                        core.allow_agents(allowed).unwrap();
+                    });
+                }
+            });
+
+            let state = app.core.agents_state().unwrap();
+            assert_eq!(state.allowed, state.listening, "round {round}");
+            assert_eq!(state.not_listening, None, "round {round}");
+            assert_eq!(listens(&place), state.allowed, "round {round}");
+        }
+        app.core.close().unwrap();
+    }
+
     /// Nothing listens while the background work is stopped. Whatever starts
     /// it again reads the switch.
     #[tokio::test]

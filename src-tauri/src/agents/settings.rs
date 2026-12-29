@@ -63,10 +63,15 @@ impl Core {
     /// turn it on. While agents are kept out, as before the background work
     /// starts, for the install of an update and for closing, the switch is
     /// stored and nothing listens: whatever lets them in again reads it.
+    ///
+    /// Storing the switch and making the listener follow it are one step:
+    /// the command runs on any thread, and two uses of the switch at once
+    /// would otherwise leave it stored one way with the listener the other.
     pub fn allow_agents(&self, allowed: bool) -> Answer<()> {
         if allowed && !self.offers_agents() {
             return Err(not_offered());
         }
+        let _one = self.switching();
         self.store.allow_agents(allowed)?;
         if !allowed {
             self.turn_agents_away();
