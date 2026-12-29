@@ -302,3 +302,43 @@ describe('the commands for agents', () => {
     expect(offered()).not.toContain('Review what agents did')
   })
 })
+
+describe('the other texts that must stay true with agents', () => {
+  const show = async (section: 'ai' | 'privacy') => {
+    useUi().openSettings(section)
+    await settle()
+  }
+
+  it('says at the first run that an agent reads mail without a preview', async () => {
+    await start({}, { empty: true })
+    expect(text()).toContain(
+      'AI only if you want itOff until you turn it on. You see each request before it is sent, unless you turn on automatic sorting. An agent you add reads mail without a preview, in the accounts you choose.',
+    )
+    expect(text()).not.toContain('Off until you add your own key')
+  })
+
+  it('keeps what “Your keys” promises to Sortwren’s own requests, and points to Agents', async () => {
+    await start()
+    await show('ai')
+    expect(text()).toContain(
+      'Sortwren’s own AI is off until you add a key. Its requests go straight from this computer to the provider, on your own account. Sortwren never trains on your mail. An agent you add does not use these keys, and what it reads goes to its own company: see Agents.',
+    )
+  })
+
+  it('says under “What was sent to AI” where to find what agents read', async () => {
+    await start()
+    await show('privacy')
+    expect(text()).toContain(
+      'Every request of Sortwren’s own AI that carried mail, with its full text, until you clear this list or remove the account. The list is stored only on this computer. What agents read is listed under Agents.',
+    )
+  })
+
+  it('names agent access and the list of what agents did before erasing everything', async () => {
+    await start()
+    await show('privacy')
+    await click('Erase everything on this computer')
+    expect(document.querySelector('dialog[open]')!.textContent!.replace(/\s+/g, ' ')).toContain(
+      'This removes all accounts, saved sign-ins, AI keys, stored mail, drafts, rules and settings, agent access and the list of what agents did, and any older mail file that was set aside. Mail at your providers is not touched.',
+    )
+  })
+})
