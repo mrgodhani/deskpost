@@ -161,6 +161,16 @@ fn fill(store: &Store) {
         conditions_confirmed: true,
     };
     store.save_ai_settings(&ai).expect("saves");
+
+    store.allow_agents(true).expect("turns it on");
+    let agent = store.add_agent("Claude Code", NOW).expect("adds").agent.id;
+    // Only in the account that stays when a test removes the other.
+    store
+        .set_agent_level(agent, "a", AgentLevel::Draft, true, NOW)
+        .expect("sets");
+    store.agent_used(agent, NOW + MINUTE).expect("notes");
+    let paused = store.add_agent("Codex", NOW).expect("adds").agent.id;
+    store.pause_agent(paused, true).expect("pauses");
 }
 
 /// What the present code finds in a database. The HTML is read as it is stored,
@@ -192,6 +202,14 @@ fn content(store: &Store, raw: &Connection) -> Value {
         .expect("reads")
         .collect::<Result<_, _>>()
         .expect("reads");
+    // An agent's settings file has its key, so the same one has to stay known.
+    let agent_keys: Vec<String> = raw
+        .prepare("SELECT hex(key_hash) FROM agents ORDER BY id")
+        .expect("reads")
+        .query_map([], |row| row.get(0))
+        .expect("reads")
+        .collect::<Result<_, _>>()
+        .expect("reads");
     json!({
         "accounts": store.accounts().expect("reads"),
         "messages": mail,
@@ -204,6 +222,12 @@ fn content(store: &Store, raw: &Connection) -> Value {
         "rules": store.rules().expect("reads"),
         "settings": store.settings().expect("reads"),
         "aiSettings": store.ai_settings(AiProvider::Anthropic).expect("reads"),
+        "agents": store.agents().expect("reads"),
+        "agentAccess": json!({
+            "allowed": store.agents_allowed().expect("reads"),
+            "mark": store.mailbox_mark().expect("reads"),
+            "keys": agent_keys,
+        }),
     })
 }
 
@@ -320,7 +344,7 @@ fn a_database_made_now_passes_and_every_loss_is_noticed() {
     let lost = differences_after(folder, "1.2.0", |_, _| {});
     assert!(lost.is_empty(), "{lost:#?}");
 
-    let losses: [(&str, Change); 11] = [
+    let losses: [(&str, Change); 15] = [
         ("/accounts", |store, _| {
             store.remove_account("b").expect("removes");
         }),
@@ -364,6 +388,21 @@ fn a_database_made_now_passes_and_every_loss_is_noticed() {
         }),
         ("/contacts", |_, raw| {
             change(raw, "DELETE FROM correspondents");
+        }),
+        ("/agents", |store, _| {
+            let id = store.agents().expect("reads")[0].id;
+            store
+                .set_agent_level(id, "a", AgentLevel::Read, false, NOW)
+                .expect("sets");
+        }),
+        ("/agentAccess/allowed", |store, _| {
+            store.allow_agents(false).expect("turns it off");
+        }),
+        ("/agentAccess/mark", |_, raw| {
+            change(raw, "UPDATE agent_access SET mark = randomblob(16)");
+        }),
+        ("/agentAccess/keys", |_, raw| {
+            change(raw, "UPDATE agents SET key_hash = randomblob(32)");
         }),
     ];
     for (part, lose) in losses {
