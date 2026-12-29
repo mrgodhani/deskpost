@@ -476,7 +476,7 @@ export interface AgentLogEntry {
    * put any back, or `null` when the user undid all of it.
    */
   undone: { at: number; by: string | null; count: number; byAgent: number } | null
-  /** Why the call was refused. Refusals of one kind share an entry for 10 minutes. */
+  /** Why the call was refused. Refusals of one kind share an entry for 10 minutes, or while agents wait. */
   refusal: string | null
   times: number
 }

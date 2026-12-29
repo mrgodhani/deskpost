@@ -703,6 +703,65 @@ fn more_new_entries_than_the_list_keeps_stop_every_agent_until_the_list_is_opene
     assert_eq!(rows(&store, "agent_log"), ENTRIES);
 }
 
+/// While the agents wait for the list to be opened, none of its new entries
+/// may go, so a refusal must not add one each time: an agent that asks again
+/// for 30 days adds no row. Each refusal is counted on the newest entry of
+/// its kind, whatever its age, so the list grows by one row for each kind.
+#[test]
+fn refusals_add_no_rows_while_the_agents_wait_for_the_list_to_be_opened() {
+    let store = store();
+    let (id, _) = added(&store, "Claude Code");
+    let (other, _) = added(&store, "Codex");
+    add_account(&store, "b", OTHER, MailProvider::Custom);
+    fill(&store, id, ENTRIES + 1);
+    assert!(store.agents_wait_for_review().expect("asks"));
+    let rows_now = || rows(&store, "agent_log");
+    let start = NOW + DAY;
+
+    // The first of its kind is a row.
+    refuse(&store, id, AgentTool::Search, "a", start);
+    assert_eq!(rows_now(), ENTRIES + 2);
+    // 11 minutes apart, so that no two fall in the same 10 minutes.
+    let retries = 30 * DAY / (11 * MINUTE);
+    for n in 1..=retries {
+        refuse(&store, id, AgentTool::Search, "a", start + n * 11 * MINUTE);
+    }
+    assert_eq!(rows_now(), ENTRIES + 2, "30 days of retries add no row");
+    let newest = page(&store, None, 1);
+    assert_eq!(newest[0].refusal.as_deref(), Some(NOT_ALLOWED));
+    assert_eq!(i64::from(newest[0].times), retries + 1, "each is counted");
+    assert_eq!(newest[0].at, start, "from the first of them");
+
+    // Another tool, account, reason or agent is another kind: one row each.
+    let end = start + 31 * DAY;
+    let no_account = |agent, reason: &str, now| {
+        let listed = store.log_agent_refusal(agent, AgentTool::Search, None, reason, now);
+        listed.expect("writes the refusal");
+    };
+    for now in [end, end + DAY, end + 2 * DAY] {
+        refuse(&store, id, AgentTool::Read, "a", now);
+        refuse(&store, id, AgentTool::Search, "b", now);
+        no_account(id, NOT_ALLOWED, now);
+        no_account(id, "Another reason.", now);
+        refuse(&store, other, AgentTool::Search, "a", now);
+        // And the first kind still has its row, a month old.
+        refuse(&store, id, AgentTool::Search, "a", now);
+    }
+    assert_eq!(rows_now(), ENTRIES + 2 + 5);
+
+    // Once the list was opened, refusals of one kind share an entry for 10
+    // minutes again, and what was seen makes room.
+    store.agents_reviewed().expect("notes the look");
+    let after = end + 3 * DAY;
+    refuse(&store, id, AgentTool::Search, "a", after);
+    refuse(&store, id, AgentTool::Search, "a", after + MINUTE);
+    refuse(&store, id, AgentTool::Search, "a", after + 11 * MINUTE);
+    assert_eq!(rows_now(), ENTRIES);
+    let newest = page(&store, None, 2);
+    assert_eq!((newest[0].times, newest[0].at), (1, after + 11 * MINUTE));
+    assert_eq!((newest[1].times, newest[1].at), (2, after));
+}
+
 /// Each entry finds the oldest that may go by the list's own order, and
 /// whether too many are new by walking at most that many numbers.
 #[test]

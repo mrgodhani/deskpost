@@ -5,6 +5,7 @@
 
 use rusqlite::{Connection, Row, Transaction, params};
 
+use super::limits::too_many_new;
 use super::{TEN_MINUTES, name_of};
 use crate::error::{Result, not_found};
 use crate::model::{
@@ -143,6 +144,11 @@ pub(in crate::store) fn write(
 /// call names no account the agent may use. Refusals of one kind, which is the
 /// same agent, account, tool and reason, share an entry for 10 minutes from
 /// the first of them.
+///
+/// While the agents wait for the list to be opened, none of its new entries
+/// may go, and an agent that asks again must not make it longer each time.
+/// So then a refusal is counted on the newest entry of its kind whatever its
+/// age, and the list grows by no more than one entry for each kind.
 pub(in crate::store) fn refuse(
     tx: &Transaction<'_>,
     agent: AgentId,
@@ -156,13 +162,18 @@ pub(in crate::store) fn refuse(
         has_account(tx, account_id)?;
     }
     let tool = enum_text(&tool)?;
+    let since = if too_many_new(tx)? {
+        Millis::MIN
+    } else {
+        now - TEN_MINUTES
+    };
     let folded = run(
         tx,
         "UPDATE agent_log SET times = times + 1 WHERE id = (
            SELECT id FROM agent_log
            WHERE agent_id = ?1 AND at > ?5 AND refusal = ?4 AND account_id IS ?2 AND tool = ?3
            ORDER BY id DESC LIMIT 1)",
-        params![agent, account_id, tool, reason, now - TEN_MINUTES],
+        params![agent, account_id, tool, reason, since],
     )?;
     if folded > 0 {
         return Ok(());
@@ -308,7 +319,8 @@ impl Store {
 
     /// Lists that a call of the agent was refused, and why: in an account, or
     /// in none when the call names no account the agent may use. Refusals of
-    /// one kind share an entry for 10 minutes, which counts them.
+    /// one kind share an entry for 10 minutes, which counts them, and for as
+    /// long as the agents wait for the list to be opened.
     pub fn log_agent_refusal(
         &self,
         id: AgentId,

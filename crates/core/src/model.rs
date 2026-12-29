@@ -1150,7 +1150,8 @@ pub struct AgentLogEntry {
     pub undo_token: Option<String>,
     pub undone: Option<AgentUndone>,
     /// Why the call was refused. Refusals of one kind share an entry for 10
-    /// minutes, and `times` counts them.
+    /// minutes, or for as long as the agents wait for the list to be opened,
+    /// and `times` counts them.
     pub refusal: Option<String>,
     pub times: u32,
 }

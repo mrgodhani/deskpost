@@ -83,7 +83,7 @@ pub(super) const UNSEEN: &str = "SELECT 1 FROM agent_log
 /// Whether more entries are new since the list was last opened than it keeps.
 /// They are the entries of all agents: the list is one, and one look at it
 /// ends the wait for all.
-fn too_many_unseen(connection: &Connection) -> Result<bool> {
+pub(super) fn too_many_new(connection: &Connection) -> Result<bool> {
     exists(connection, UNSEEN, [ENTRIES])
 }
 
@@ -106,7 +106,7 @@ pub(in crate::store) fn stop(
         return Ok(None);
     };
     // Named first, because waiting does not end them.
-    if too_many_unseen(connection)? {
+    if too_many_new(connection)? {
         return Ok(Some(AgentStop::Review));
     }
     if tool == AgentTool::Change
@@ -212,7 +212,7 @@ impl Store {
     /// than it keeps, and none of them may go. Then no search, read, change or draft
     /// is accepted.
     pub fn agents_wait_for_review(&self) -> Result<bool> {
-        self.read(too_many_unseen)
+        self.read(too_many_new)
     }
 
     /// Counts `amount` of a tool's work towards the agent's limits: one for a

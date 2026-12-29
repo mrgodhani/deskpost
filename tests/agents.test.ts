@@ -1407,7 +1407,7 @@ describe('Settings, Agents, what agents did', () => {
     const refused = await openEntry(/^Refused 4 times/)
     expect(refused.textContent).toContain(`Codex was told: “${AGENT.refusals.write_draft.access}”`)
     expect(refused.textContent).toContain(
-      'Refusals of one kind within 10 minutes are listed together.',
+      'Refusals of one kind within 10 minutes are listed together, and so are all of one kind while agents are stopped until you review. The time is that of the first.',
     )
     expect(undoOf(refused)).toBeUndefined()
   })
