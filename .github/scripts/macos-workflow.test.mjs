@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { test } from 'node:test'
+import { HELPER, PROGRAMS } from './macos-shared.mjs'
 
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8')
 const workflow = read('.github/workflows/release.yml')
@@ -58,12 +59,27 @@ test('hands over the program under a name that the draft does not collect', () =
   const download = step('macos', 'actions/download-artifact@')
   const folder = 'target/universal-apple-darwin/release'
   assert.match(upload, /^ +name: macos-program$/m)
-  assert.match(upload, new RegExp(`^ +path: ${folder}/sortwren$`, 'm'))
+  // Both from one folder, so that each arrives under its bare name.
+  const [, paths] = /^ +path: \|\n((?: +\S+\n)+)/m.exec(upload)
+  assert.deepEqual(paths.trim().split(/\s+/), [`${folder}/sortwren`, `${folder}/sortwren-mcp`])
   assert.match(upload, /^ +if-no-files-found: error$/m)
   assert.match(upload, /^ +retention-days: \d+$/m)
   assert.match(download, /^ +name: macos-program$/m)
   assert.match(download, new RegExp(`^ +path: ${folder}$`, 'm'))
   assert.match(job('macos'), /^ {4}needs: macos-build$/m)
+})
+
+test('hands over every program of the package, the helper too', () => {
+  const upload = step('macos-build', 'actions/upload-artifact@')
+  const [, name] = /^name = "(.+)"$/m.exec(read('src-tauri/Cargo.toml'))
+  const others = readdirSync(new URL('../../src-tauri/src/bin', import.meta.url))
+    .filter((file) => file.endsWith('.rs'))
+    .map((file) => file.slice(0, -3))
+  assert.deepEqual(PROGRAMS, [name, ...others])
+  assert.deepEqual(others, [HELPER])
+  for (const program of PROGRAMS) {
+    assert.match(upload, new RegExp(`^ +target/universal-apple-darwin/release/${program}$`, 'm'))
+  }
 })
 
 test('the job that signs builds nothing and runs no install script', () => {

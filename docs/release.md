@@ -80,7 +80,7 @@ The run stops if the `.p12` holds two certificates or none, and lists them with 
 
 To make the key, open Users and Access > Integrations > App Store Connect API > Team Keys and generate one with the role Developer. An individual key does not work here.
 
-The program is compiled on a machine without any secret. GitHub then asks for your approval, and a second machine signs it, sends it to Apple and checks the finished files. Most answers take minutes, but the first can take hours. If the run stops because Apple took too long, choose "Re-run failed jobs" later. That signs again but does not compile again. It works for 7 days, as long as GitHub keeps the compiled program.
+The app and its helper program, `sortwren-mcp`, are compiled on a machine without any secret. GitHub then asks for your approval, and a second machine packs both into the app, signs it, sends it to Apple and checks the finished files. Most answers take minutes, but the first can take hours. If the run stops because Apple took too long, choose "Re-run failed jobs" later. That signs again but does not compile again. It works for 7 days, as long as GitHub keeps the two compiled programs.
 
 ### Variables
 
@@ -157,7 +157,9 @@ node .github/scripts/macos-check.mjs out/*
 
 Leave `APPLE_CERTIFICATE` and `APPLE_CERTIFICATE_PASSWORD` unset, so that the certificate comes from your keychain. Use the hash because `codesign` stops when two certificates have the same name. Without any Apple variable, the same scripts make and check an `-unsigned` image.
 
-`macos-bundle.mjs` lets Tauri sign the app with the hardened runtime, notarise and staple it, and put it into a signed disk image. The script then notarises and staples that image too. When macOS is too busy to make the image, it runs Tauri again, twice at most, and the app is then signed and notarised again. `macos-check.mjs` opens the finished files again, and only its result counts: Tauri can report success although stapling failed. No entitlements are needed: the app is not sandboxed and is not built for the Mac App Store.
+The app has two programs in `Contents/MacOS`: `sortwren`, and the helper `sortwren-mcp` beside it. Compiling makes both, and `macos-bundle.mjs` stops before Tauri if one is missing. `macos-check.mjs` checks the helper like the program: that it is there and can start, that it is built for both kinds of Mac, and, in a signed app, that it has the same team, the hardened runtime, a secure timestamp and no entitlements.
+
+`macos-bundle.mjs` lets Tauri sign the app and the helper with the hardened runtime, notarise and staple it, and put it into a signed disk image. The script then notarises and staples that image too. When macOS is too busy to make the image, it runs Tauri again, twice at most, and the app is then signed and notarised again. `macos-check.mjs` opens the finished files again, and only its result counts: Tauri can report success although stapling failed. No entitlements are needed: the app is not sandboxed and is not built for the Mac App Store.
 
 **Windows** (PowerShell, Visual Studio C++ build tools, and Strawberry Perl, which includes NASM, on the `PATH`):
 

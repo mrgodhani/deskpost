@@ -3,6 +3,9 @@ import { spawn } from 'node:child_process'
 
 export const RELEASE = 'target/universal-apple-darwin/release'
 export const APP = 'Sortwren.app'
+// Tauri packs every program of the package: the app, then the helper beside it.
+export const HELPER = 'sortwren-mcp'
+export const PROGRAMS = ['sortwren', HELPER]
 export const LATER = 'Run the failed job again later. That repeats the signing but not the build.'
 
 /** The version this run is for: that of the tag, or of package.json when there is no tag. */

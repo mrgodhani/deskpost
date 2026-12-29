@@ -73,7 +73,10 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: macos-program
-          path: target/universal-apple-darwin/release/sortwren
+          # The app and its helper. Tauri packs both, and macos-bundle.mjs stops if one is missing.
+          path: |
+            target/universal-apple-darwin/release/sortwren
+            target/universal-apple-darwin/release/sortwren-mcp
           if-no-files-found: error
           # Long enough to run a failed signing job again on the next days.
           retention-days: 7
