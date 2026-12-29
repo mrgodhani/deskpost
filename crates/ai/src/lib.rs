@@ -48,11 +48,25 @@ pub struct AskContext {
 /// Whether any message lets someone in: with a sign-in code or link, a
 /// password reset, a password or a key. Such mail is never sorted
 /// automatically, as nobody would see the request first.
+///
+/// A subject and its text are also read as one, as "Your code" may be all the
+/// subject says and "481 516" all the text.
 pub fn lets_someone_in(thread: &ThreadDetail) -> bool {
+    /// A name in the subject has its value at the start of the text.
+    const START: usize = 200;
     thread.messages.iter().any(|message| {
-        [&message.subject, &message.text]
-            .into_iter()
-            .any(|text| sensitive::lets_someone_in(&prompt::visible(text)))
+        let subject = prompt::visible(&message.subject);
+        let text = prompt::visible(&message.text);
+        if sensitive::lets_someone_in(&subject) || sensitive::lets_someone_in(&text) {
+            return true;
+        }
+        let whole = format!("{subject}\n{text}");
+        let start = whole
+            .char_indices()
+            .nth(subject.chars().count() + 1 + START)
+            .map_or(whole.len(), |(at, _)| at);
+        sensitive::says_it_lets_someone_in(&whole)
+            || sensitive::holds_what_lets_someone_in(&whole[..start])
     })
 }
 

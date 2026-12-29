@@ -564,6 +564,14 @@ fn across_lines(names: &str) -> String {
     names.replace(' ', r"\s+")
 }
 
+/// Codes that anyone may have, right before the found one.
+static PUBLIC: LazyLock<Regex> = LazyLock::new(|| {
+    pattern(
+        r"(?i)\b(?:discount|promo|promotion(?:al|nel)?|coupon|gift|voucher|postal|zip|area|country|dress|source|error|product|réduction|rabais)\s+code|\bcode\s+(?:promo|postal|de réduction|de rabais)",
+    )
+});
+static YEAR: LazyLock<Regex> = LazyLock::new(|| pattern(r"^(?:19|20)[0-9]{2}$"));
+
 fn sign_in_codes(text: &str) -> Vec<Range<usize>> {
     static NAME: LazyLock<Regex> = LazyLock::new(|| {
         // "Enter the code below" also counts, but not "Use code SAVE20".
@@ -584,13 +592,6 @@ fn sign_in_codes(text: &str) -> Vec<Range<usize>> {
         ]
         .map(|source| pattern(&format!("(?i){source}")))
     });
-    /// Codes that anyone may have, right before the found one.
-    static PUBLIC: LazyLock<Regex> = LazyLock::new(|| {
-        pattern(
-            r"(?i)\b(?:discount|promo|promotion(?:al|nel)?|coupon|gift|voucher|postal|zip|area|country|dress|source|error|product|réduction|rabais)\s+code|\bcode\s+(?:promo|postal|de réduction|de rabais)",
-        )
-    });
-    static YEAR: LazyLock<Regex> = LazyLock::new(|| pattern(r"^(?:19|20)[0-9]{2}$"));
 
     let has_digit = |span: &Range<usize>| text[span.clone()].contains(|c: char| c.is_ascii_digit());
     let mut spans = Vec::new();
@@ -634,11 +635,32 @@ fn sign_in_codes(text: &str) -> Vec<Range<usize>> {
 /// a password or a key. Mostly told by its words, so that it also counts when
 /// the code itself is not recognised.
 pub(crate) fn lets_someone_in(text: &str) -> bool {
+    says_it_lets_someone_in(text) || holds_what_lets_someone_in(text)
+}
+
+/// A password, a key or a sign-in code was found in the text.
+pub(crate) fn holds_what_lets_someone_in(text: &str) -> bool {
+    static BOOKING: LazyLock<Regex> =
+        LazyLock::new(|| pattern(&across_lines(&format!(r"(?i)\b(?:{CONFIRMATION_CODE})\b"))));
+    find(text).iter().any(|f| match f.kind {
+        HiddenKind::Password | HiddenKind::Key => true,
+        HiddenKind::SignInCode => !BOOKING.is_match(text),
+        _ => false,
+    })
+}
+
+/// The words of the text are those of mail that lets someone in.
+pub(crate) fn says_it_lets_someone_in(text: &str) -> bool {
+    /// Words that ordinary mail has no use for.
     static WORDS: LazyLock<Regex> = LazyLock::new(|| {
         let words = [
             SIGN_IN_CODE,
-            r"(?:sign[- ]?in|log[- ]?in|magic) link",
-            r"lien (?:de connexion|magique)",
+            r"verification numbers?|numéros? de vérification",
+            r"(?:backup|recovery) (?:codes?|keys?|phrase)",
+            r"(?:codes?|clés?|phrase) de (?:secours|récupération)",
+            r"(?:sign[- ]?in|log[- ]?in|magic) link|link to (?:sign|log)[- ]?in",
+            r"one[- ]?time (?:(?:sign|log)[- ]?in )?link|single[- ]use link",
+            r"lien (?:de connexion|magique|à usage unique|pour (?:vous )?connecter)",
             r"(?:code|[0-9]{4,8})\b[^.\n]{0,30} (?:to (?:sign|log)[- ]?in|pour (?:vous )?connecter)",
             r"reset(?:ting)? (?:[\p{L}\p{N}'’.&-]+ ){0,4}password",
             r"password (?:reset|recovery)",
@@ -648,14 +670,155 @@ pub(crate) fn lets_someone_in(text: &str) -> bool {
         ];
         pattern(&across_lines(&format!(r"(?i)\b(?:{})\b", words.join("|"))))
     });
-    static BOOKING: LazyLock<Regex> =
-        LazyLock::new(|| pattern(&across_lines(&format!(r"(?i)\b(?:{CONFIRMATION_CODE})\b"))));
+    /// A code that is named only as "your code": "481516 is your Acme code",
+    /// or alone on the line after "Here is your code".
+    static YOUR_CODE: LazyLock<Regex> = LazyLock::new(|| {
+        let name = r"(?:your|votre)\s(?:[\p{L}\p{N}'’.&-]+\s){0,3}code";
+        let number = r"(?:[0-9]{4,8}|[0-9]{3}[ -][0-9]{3})";
+        pattern(&format!(
+            r"(?i)\b[0-9]{{4,8}}\s(?:is|est)\s{name}\b|\b{name}\b[^\n]{{0,20}}\n\s*{number}[^\S\n]*(?:\n|$)"
+        ))
+    });
+    /// Short names of a password. "Pass" is also a ticket, so it counts
+    /// beside a user name only, and a value after "pw" mixes letters and digits.
+    static SHORT_NAMES: LazyLock<[Regex; 3]> = LazyLock::new(|| {
+        [
+            r"\bpw\b\s*(?:[:=]|is\b|est\b)?\s*(\S{4,})",
+            r"\bpass\s*[:=]\s*\S{4,}",
+            r"\b(?:user ?name|user|login|identifiant|utilisateur)\s*[:=]",
+        ]
+        .map(|source| pattern(&format!("(?i){source}")))
+    });
+    let [pw, pass, user] = &*SHORT_NAMES;
+    let mixes = |value: &str| {
+        value.contains(|c: char| c.is_ascii_digit()) && value.contains(char::is_alphabetic)
+    };
     WORDS.is_match(text)
-        || find(text).iter().any(|f| match f.kind {
-            HiddenKind::Password | HiddenKind::Key => true,
-            HiddenKind::SignInCode => !BOOKING.is_match(text),
-            _ => false,
-        })
+        || YOUR_CODE
+            .find_iter(text)
+            .any(|m| !PUBLIC.is_match(m.as_str()))
+        || pw.captures_iter(text).any(|c| mixes(&c[1]))
+        || (pass.is_match(text) && user.is_match(text))
+        || says_so_beside_a_link_or_a_code(text)
+}
+
+/// A text of at most this many characters is one line, as a subject is.
+const ONE_LINE: usize = 80;
+/// Sign-in mail is short. Counted without the links, which can be long.
+const SHORT_MAIL: usize = 1_000;
+/// How far from the words a link or a code may stand, before and after.
+const NEAR: (usize, usize) = (80, 160);
+
+/// Words that ordinary mail also has: "sign in", "log in", "verify your
+/// account", "change your password". "Sign in to read more" stands at the
+/// foot of a newsletter, and a colleague cannot log in somewhere. So they
+/// count only where a link or a code is the point of the mail: in a short
+/// mail, with a link or a code right beside them. The words about a new
+/// password also count in a single line, such as a subject.
+///
+/// Mail that arrived with formatting only has lost the addresses of its
+/// links, so the words "link" and "button" count as a link.
+fn says_so_beside_a_link_or_a_code(text: &str) -> bool {
+    static NEW_PASSWORD: LazyLock<Regex> = LazyLock::new(|| {
+        let words = [
+            r"(?:choose|set|create|change|pick|update) (?:a|your) (?:new )?password",
+            r"set (?:up )?a new password",
+            r"(?:choisi|défini|cré|modifi|chang)\p{L}* (?:un|votre|de) (?:nouveau )?mot de passe",
+            r"recover(?:ing)? your account|account recovery",
+            r"récupér\p{L}+ (?:de )?votre compte|récupération d[eu] (?:votre )?compte",
+        ];
+        pattern(&across_lines(&format!(r"(?i)\b(?:{})\b", words.join("|"))))
+    });
+    static SIGN_IN: LazyLock<Regex> = LazyLock::new(|| {
+        let words = [
+            r"sign in|log in|(?:signing|logging) in|login to",
+            // "Login" also names a page, so it counts as "your login" only.
+            r"(?:your|votre) (?:[\p{L}\p{N}'’.&-]+ )?login|login (?:details|credentials|information)",
+            r"(?:vous|me|te|se|nous) connecter|connectez-vous|connexion à",
+            r"verify (?:that )?it['’]s you",
+            r"verify your (?:identity|e-?mail(?: address)?|account|address|device|login)",
+            r"vérifi(?:er|ez) (?:votre (?:identité|adresse|compte|e-?mail|courriel)|que c['’]est (?:bien )?vous)",
+        ];
+        pattern(&across_lines(&format!(r"(?i)\b(?:{})\b", words.join("|"))))
+    });
+    /// "I can't log in" asks for help, and "a new login to" reports one.
+    static TROUBLE: LazyLock<Regex> = LazyLock::new(|| {
+        pattern(
+            r"(?i)\b(?:can(?:['’]t|not| not)|could(?:n['’]t| not)|unable to|not able to|trouble|problems?|issues?|n['’]arrive pas à|impossible de|new|recent|unusual|suspicious|nouvelle|récente|inhabituelle|suspecte)\s+(?:\p{L}+\s+)?$",
+        )
+    });
+    /// "Log in to your account to track it" is about the parcel.
+    static PURPOSE: LazyLock<Regex> = LazyLock::new(|| {
+        pattern(
+            r"(?i)^(?:\s+(?:to|into|at|on|à|sur)\s+(?:your|my|the|our|votre|mon|le|la)\s+[\p{L}' -]{1,30}?)?\s+(?:to|and|pour|et)\s+(?:read|view|see|track|manage|check|update|download|review|pay|reply|comment|join|follow|lire|voir|suivre|gérer|consulter|payer|répondre|télécharger)\b",
+        )
+    });
+    static LINK: LazyLock<Regex> = LazyLock::new(|| pattern(r"(?i)\bhttps?://\S+|\bwww\.\S+"));
+    static LINK_WORD: LazyLock<Regex> =
+        LazyLock::new(|| pattern(r"(?i)\b(?:link|button|lien|bouton)\b"));
+    /// "#4815" is the number of a ticket.
+    static NUMBER: LazyLock<Regex> =
+        LazyLock::new(|| pattern(r"(?:^|[^#0-9])\b([0-9]{4,8}|[0-9]{3}[ -][0-9]{3})\b"));
+
+    let meant = |words: &regex::Match| {
+        let before = back(text, words.start(), 40);
+        !TROUBLE.is_match(&text[before..words.start()]) && !PURPOSE.is_match(&text[words.end()..])
+    };
+    let mut new_password = NEW_PASSWORD.find_iter(text).filter(meant).peekable();
+    if new_password.peek().is_none() && !SIGN_IN.is_match(text) {
+        return false;
+    }
+    let length = text.chars().count();
+    if new_password.peek().is_some() && length <= ONE_LINE {
+        return true;
+    }
+    let links: Vec<Range<usize>> = LINK.find_iter(text).map(|m| m.range()).collect();
+    let in_links: usize = links.iter().map(|l| text[l.clone()].chars().count()).sum();
+    if length - in_links > SHORT_MAIL {
+        return false;
+    }
+    let beside = |words: regex::Match| {
+        let near = back(text, words.start(), NEAR.0)..forward(text, words.end(), NEAR.1);
+        let window = &text[near.clone()];
+        if LINK_WORD.is_match(window)
+            || links
+                .iter()
+                .any(|l| l.start < near.end && near.start < l.end)
+        {
+            return true;
+        }
+        // A code sent to a phone names that number too.
+        let phones = find_phones(window);
+        NUMBER
+            .captures_iter(window)
+            .filter_map(|c| c.get(1))
+            .filter(|m| !YEAR.is_match(m.as_str()))
+            .filter(|m| {
+                !phones
+                    .iter()
+                    .any(|p| p.start <= m.start() && m.end() <= p.end)
+            })
+            .map(|m| near.start + m.start()..near.start + m.end())
+            .any(|span| !is_date_or_amount(text, &span))
+    };
+    new_password.any(beside) || SIGN_IN.find_iter(text).filter(meant).any(beside)
+}
+
+/// The place this many characters before `at`, or the start of the text.
+fn back(text: &str, at: usize, characters: usize) -> usize {
+    text[..at]
+        .char_indices()
+        .rev()
+        .nth(characters - 1)
+        .map_or(0, |(i, _)| i)
+}
+
+/// The place this many characters after `at`, or the end of the text.
+fn forward(text: &str, at: usize, characters: usize) -> usize {
+    text[at..]
+        .char_indices()
+        .nth(characters)
+        .map_or(text.len(), |(i, _)| at + i)
 }
 
 #[cfg(test)]
@@ -1135,6 +1298,24 @@ mod tests {
             "Réinitialisation de votre mot de passe",
             "The password is sunshine",
             "API key: 12ab34cd56",
+            "481516 is your Acme code",
+            "481516 est votre code Acme",
+            "Your verification number is 481516.",
+            "Here is your one time link",
+            "Your link to sign in",
+            "Your recovery key is ABCD-EFGH-IJKL-MNOP",
+            "Backup codes",
+            "Vos codes de secours",
+            "Change your password",
+            "Set a new password",
+            "Account recovery",
+            "Choisissez un nouveau mot de passe",
+            "Username: ada\nPass: Winter-2026!",
+            "the pw is tulip-garden-77",
+            "Here's your code\n481 516",
+            "Tap to finish signing in: https://acme.example/s/3f9c0a7e",
+            "Verify it's you\nEnter 481516 on the screen to continue.",
+            "Cliquez ici pour vous connecter : https://acme.example/s/3f9c0a7e",
         ] {
             assert!(lets_someone_in(text), "{text}");
         }
@@ -1145,6 +1326,16 @@ mod tests {
             "Your password was stored safely, and we reset the clock",
             "Card 4111 1111 1111 1111",
             "https://news.example/issue?utm=1",
+            "90210 is your postal code",
+            "Sign in to read more: https://news.example/issue/48",
+            "Log in to your account to track it: https://shop.example/orders/4815162",
+            "Can you verify the numbers in https://docs.example/d/1Zx81kqPw0aLm",
+            "I can't log in to staging: https://staging.example/status",
+            "The pass is valid until 2027",
+            "Day pass: 2-day lift ticket",
+            "Thanks for your code, I ran it on 20000 rows",
+            "Sign in",
+            "Your order 4815162 has shipped",
         ] {
             assert!(!lets_someone_in(text), "{text}");
         }
