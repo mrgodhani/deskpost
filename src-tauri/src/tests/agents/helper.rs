@@ -239,6 +239,13 @@ mod paired {
             assert_eq!(content(&accounts)["accounts"][0]["level"], json!("read"));
             assert_eq!(app.core.gate.refused_without_key(), 0);
 
+            // A call that is wrong inside is the app's to answer, and the
+            // answer says which call it was for.
+            for wrong in [json!({}), json!({ "name": "accounts", "arguments": [1] })] {
+                let answer = helper.ask("tools/call", wrong);
+                assert!(answer["error"]["code"].is_number(), "{answer}");
+            }
+
             // Paused, the agent is told so at its next call, by the app.
             app.core.store.pause_agent(id, true).unwrap();
             let paused = helper.call("accounts");

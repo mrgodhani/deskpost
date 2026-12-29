@@ -7,9 +7,11 @@
 //! answers the handshake and the list of tools from what was recorded of the
 //! app (`../agents/helper.json`), so an agent can start it while Sortwren is
 //! closed. The call of a tool is relayed to the app, on the connection that
-//! `../agents/protocol.rs` describes, and the answer is relayed back as it
-//! came. When that cannot be, the call is answered with one of a few fixed
-//! texts, as the result of a tool that is marked as an error.
+//! `../agents/protocol.rs` describes: not the line as it came, but what the
+//! helper read in it, written again, so the app reads the same call. The
+//! answer is relayed back as it came. When that cannot be, the call is
+//! answered with one of a few fixed texts, as the result of a tool that is
+//! marked as an error.
 //!
 //! The agent's key comes from the environment, never from an argument, where
 //! every user of the computer could read it. It is sent only to a socket of
@@ -73,6 +75,8 @@ const NO_ACCESS: &str =
 #[cfg(not(unix))]
 const NOT_OFFERED: &str = "This package of Sortwren does not offer agent access yet.";
 
+const TOO_LONG: &str = "This line is too long for Sortwren's helper.";
+
 /// Without the name of the method, as the app answers.
 const NO_METHOD: &str = "Sortwren has no such method.";
 
@@ -112,8 +116,7 @@ fn main() -> ExitCode {
             // Too long. The rest of the line goes unread, and the helper
             // goes on with the next, also for the calls that wait.
             Ok(_) if full && passed(&mut input) => {
-                let long = "This line is too long for Sortwren's helper.";
-                tell(&error(&Value::Null, INVALID_REQUEST, long));
+                tell(&error(&Value::Null, INVALID_REQUEST, TOO_LONG));
             }
             // The end in the middle of a line, or nothing more to read.
             Ok(_) | Err(_) => {
@@ -143,11 +146,16 @@ fn names(id: &Value) -> bool {
     id.is_string() || id.as_i64().is_some()
 }
 
-/// Whether Sortwren can read the line as a request. One it cannot read gets
-/// no answer there that says which call it was for, so it is not sent on.
+/// Whether Sortwren can read it as a request. One it cannot read gets no
+/// answer there that says which call it was for, so it is not sent on. What
+/// is wrong further inside, such as a tool without a name, Sortwren answers
+/// with the call's id.
 fn sound(said: &Value, id: &Value) -> bool {
     let answers = said.get("result").is_some() || said.get("error").is_some();
-    said["jsonrpc"] == json!("2.0") && names(id) && !answers
+    let object = |part: Option<&Value>| part.is_none_or(|part| part.is_null() || part.is_object());
+    let params = said.get("params");
+    let about = params.and_then(|params| params.get("_meta"));
+    said["jsonrpc"] == json!("2.0") && names(id) && !answers && object(params) && object(about)
 }
 
 /// Whether Sortwren takes it as what an agent says with `initialize`.
@@ -241,7 +249,8 @@ impl Helper {
             // Sortwren has to hear that a call was taken back. Nothing else
             // that needs no answer is for it.
             if method == "notifications/cancelled" {
-                self.link.iter().for_each(|link| link.hears(line));
+                let again = said.to_string();
+                self.link.iter().for_each(|link| link.hears(&again));
             }
             return;
         };
@@ -274,7 +283,16 @@ impl Helper {
                 tell(&error(id, INVALID_REQUEST, unread));
             }
             "tools/call" => {
-                if let Err(text) = self.relays(id, now, line) {
+                // Written again from what was read. Of a member that the
+                // line has twice the helper read the last, and Sortwren
+                // would not read the line at all.
+                let again = said.to_string();
+                if !u64::try_from(again.len()).is_ok_and(|length| length < LONGEST_LINE) {
+                    // A number can take more room written again. Sortwren
+                    // passes over a line this long.
+                    return tell(&error(id, INVALID_REQUEST, TOO_LONG));
+                }
+                if let Err(text) = self.relays(id, now, &again) {
                     tell(&refusal(id, now, &text));
                 }
             }
@@ -433,7 +451,7 @@ mod link {
             Ok(Self { stream, waiting })
         }
 
-        /// Sends a call, as it came. `None` when the connection had ended
+        /// Sends a call, in the line it is given. `None` when the connection had ended
         /// before, and nothing was done. Otherwise whether the call is with
         /// Sortwren or answered already; if not, the connection ended just
         /// now and the call has no answer.

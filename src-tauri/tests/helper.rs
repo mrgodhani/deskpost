@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
+use rmcp::model::{ClientJsonRpcMessage, JsonRpcMessage};
 use serde_json::{Value, json};
 
 const HELPER: &str = env!("CARGO_BIN_EXE_sortwren-mcp");
@@ -354,28 +355,96 @@ fn a_call_that_sortwren_could_not_read_is_answered_by_the_helper() {
         change(&mut call);
         call
     };
-    let not_requests: [(Value, Value); 9] = [
-        (call(&|call| call["jsonrpc"] = json!("1.0")), json!(1)),
-        (call(&|call| call["jsonrpc"] = json!(2.0)), json!(1)),
+    let param = |name: &str, value: Value| call(&|call| call["params"][name] = value.clone());
+    let twice = |more: &str| {
+        let whole = r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"accounts"}"#;
+        format!("{whole},{more}}}")
+    };
+    let not_requests: Vec<(String, Value)> = vec![
         (
-            call(&|call| drop(call.as_object_mut().unwrap().remove("jsonrpc"))),
+            call(&|call| call["jsonrpc"] = json!("1.0")).to_string(),
             json!(1),
         ),
-        (call(&|call| call["id"] = json!(1.5)), Value::Null),
-        (call(&|call| call["id"] = json!(u64::MAX)), Value::Null),
-        (call(&|call| call["id"] = json!(true)), Value::Null),
-        (call(&|call| call["id"] = json!({ "a": 1 })), Value::Null),
-        (call(&|call| call["result"] = json!({})), json!(1)),
-        (call(&|call| call["error"] = json!(null)), json!(1)),
+        (
+            call(&|call| call["jsonrpc"] = json!(2.0)).to_string(),
+            json!(1),
+        ),
+        (
+            call(&|call| drop(call.as_object_mut().unwrap().remove("jsonrpc"))).to_string(),
+            json!(1),
+        ),
+        (
+            call(&|call| call["id"] = json!(1.5)).to_string(),
+            Value::Null,
+        ),
+        (
+            call(&|call| call["id"] = json!(u64::MAX)).to_string(),
+            Value::Null,
+        ),
+        (
+            call(&|call| call["id"] = json!(true)).to_string(),
+            Value::Null,
+        ),
+        (
+            call(&|call| call["id"] = json!({ "a": 1 })).to_string(),
+            Value::Null,
+        ),
+        (
+            call(&|call| call["result"] = json!({})).to_string(),
+            json!(1),
+        ),
+        (
+            call(&|call| call["error"] = json!(null)).to_string(),
+            json!(1),
+        ),
+        // Parameters, or what they say about the request, that are no object.
+        (
+            call(&|call| call["params"] = json!([1])).to_string(),
+            json!(1),
+        ),
+        (
+            call(&|call| call["params"] = json!(5)).to_string(),
+            json!(1),
+        ),
+        (
+            call(&|call| call["params"] = json!("x")).to_string(),
+            json!(1),
+        ),
+        (
+            call(&|call| call["params"] = json!(true)).to_string(),
+            json!(1),
+        ),
+        (param("_meta", json!([1])).to_string(), json!(1)),
+        (param("_meta", json!(5)).to_string(), json!(1)),
+        (param("_meta", json!("x")).to_string(), json!(1)),
+        (param("_meta", json!(false)).to_string(), json!(1)),
+        // Written twice, the last one counts.
+        (twice(r#""params":[1]"#), json!(1)),
+        (twice(r#""jsonrpc":"1.0""#), json!(1)),
+        (twice(r#""id":true"#), Value::Null),
     ];
 
     for (line, id) in not_requests {
-        helper.say(&line);
+        // The library that reads for Sortwren takes none of them as a
+        // request, so its answer would not say which call it was for.
+        let read = serde_json::from_str::<ClientJsonRpcMessage>(&line);
+        assert!(!matches!(read, Ok(JsonRpcMessage::Request(_))), "{line}");
+        helper.say_text(&line);
         let answer = helper.hear();
         assert_eq!(answer["error"]["code"], json!(-32600), "{line}");
         assert_eq!(answer["id"], id, "{line}");
         assert!(answer.get("result").is_none(), "{line}");
     }
+
+    // Numbers that take more room when they are written again, so many that
+    // Sortwren would pass over the line.
+    let grows = format!("[{}1e9]", "1e9,".repeat(700_000));
+    let long = twice(&format!(r#""params":{{"arguments":{{"n":{grows}}}}}"#));
+    assert!(long.len() < 3 << 20);
+    helper.say_text(&long);
+    let answer = helper.hear();
+    assert_eq!(answer["error"]["code"], json!(-32600));
+    assert_eq!(answer["id"], json!(1));
 
     // An id of either kind that the protocol has is a call.
     for id in [json!(-7), json!("seven")] {
@@ -507,6 +576,7 @@ mod sockets {
     use std::path::{Path, PathBuf};
     use std::time::{Duration, Instant};
 
+    use rmcp::model::{ClientJsonRpcMessage, JsonRpcMessage};
     use serde_json::{Value, json};
 
     use super::{
@@ -638,6 +708,14 @@ mod sockets {
             (read > 0).then(|| serde_json::from_str(&line).expect("says JSON"))
         }
 
+        /// The next line as the helper wrote it, without its end.
+        fn hears_text(&mut self) -> String {
+            let mut line = String::new();
+            self.read.read_line(&mut line).expect("in time");
+            assert!(line.ends_with('\n'), "a whole line, not {line:?}");
+            line.trim_end().to_owned()
+        }
+
         /// Answers a call that was relayed, as the app would.
         fn answers(&mut self, request: &Value, result: &Value) {
             self.says(&json!({ "jsonrpc": "2.0", "id": request["id"], "result": result }));
@@ -676,7 +754,7 @@ mod sockets {
     }
 
     #[test]
-    fn a_call_is_relayed_as_it_came_and_so_is_its_answer() {
+    fn a_call_is_relayed_whole_and_its_answer_as_it_came() {
         for era in ERAS {
             let place = tempfile::tempdir().unwrap();
             let sortwren = Sortwren::opens(place.path());
@@ -706,6 +784,118 @@ mod sockets {
             assert!(!wrote.contains(KEY), "{wrote}");
             assert_eq!(connection.hears(), None, "it closes when the agent does");
         }
+    }
+
+    /// Sortwren reads with a library that answers a request it can read
+    /// with the request's id, whatever is wrong inside it, and anything else
+    /// without one. So what the helper sends on has to be a request there.
+    #[test]
+    fn what_it_sends_on_is_a_request_that_sortwren_answers_with_its_id() {
+        let place = tempfile::tempdir().unwrap();
+        let sortwren = Sortwren::opens(place.path());
+        let mut helper = Helper::start(place.path(), Some(KEY), Era::Now);
+        let call = |id: &str, rest: &str| {
+            format!(r#"{{"jsonrpc":"2.0","id":{id},"method":"tools/call"{rest}}}"#)
+        };
+        let version = r#""io.modelcontextprotocol/protocolVersion":"2026-07-28""#;
+        let odd = [
+            // Wrong inside, and still a request.
+            (call("1", ""), json!(1)),
+            (call("2", r#","params":null"#), json!(2)),
+            (call("3", r#","params":{}"#), json!(3)),
+            (call("4", r#","params":{"_meta":null}"#), json!(4)),
+            (call("5", r#","params":{"_meta":{}}"#), json!(5)),
+            (call("6", r#","params":{"name":7}"#), json!(6)),
+            (
+                call("7", r#","params":{"name":"accounts","arguments":[1]}"#),
+                json!(7),
+            ),
+            (
+                call("8", r#","params":{"name":"accounts","arguments":"x"}"#),
+                json!(8),
+            ),
+            (
+                call("9", r#","params":{"name":"accounts","task":5}"#),
+                json!(9),
+            ),
+            (
+                call("10", r#","params":{"arguments":{}},"more":[1]"#),
+                json!(10),
+            ),
+            (
+                call("-11", r#","params":{"name":"no_such_tool"}"#),
+                json!(-11),
+            ),
+            (
+                call(r#""twelve""#, r#","params":{"name":"accounts"}"#),
+                json!("twelve"),
+            ),
+            (
+                call(
+                    "13",
+                    &format!(r#","params":{{"name":"accounts","_meta":{{{version}}}}}"#),
+                ),
+                json!(13),
+            ),
+            (
+                call(
+                    "14",
+                    &format!(r#","params":{{"_meta":{{{version},"progressToken":[1]}}}}"#),
+                ),
+                json!(14),
+            ),
+            // Written twice. The helper reads the last one, and so must
+            // Sortwren.
+            (
+                call("15", r#","params":[1],"params":{"name":"accounts"}"#),
+                json!(15),
+            ),
+            (
+                call("true", r#","id":16,"params":{"name":"accounts"}"#),
+                json!(16),
+            ),
+            (call("17", r#","jsonrpc":"1.0","jsonrpc":"2.0""#), json!(17)),
+            (
+                call("18", r#","method":"ping","method":"tools/call""#),
+                json!(18),
+            ),
+            (
+                call(
+                    "19",
+                    r#","params":{"_meta":[1],"_meta":{},"name":1,"name":"accounts"}"#,
+                ),
+                json!(19),
+            ),
+            (
+                call("20", r#","result":1,"result":2"#).replace("result", "other"),
+                json!(20),
+            ),
+        ];
+        let mut connection = None;
+
+        for (line, id) in odd {
+            helper.say_text(&line);
+            let connection = connection.get_or_insert_with(|| sortwren.welcomes(Era::Now));
+            let sent = connection.hears_text();
+
+            let Ok(JsonRpcMessage::Request(read)) =
+                serde_json::from_str::<ClientJsonRpcMessage>(&sent)
+            else {
+                panic!("a request for the library, not {sent}, from {line}");
+            };
+            assert_eq!(serde_json::to_value(&read.id).unwrap(), id, "{line}");
+            // Nothing of what the agent wrote is lost on the way, but what
+            // it wrote twice.
+            let meant: Value = serde_json::from_str(&line).unwrap();
+            assert_eq!(serde_json::from_str::<Value>(&sent).unwrap(), meant);
+            connection.answers(&json!({ "id": id }), &accounts(Era::Now));
+            let answer = helper.hear();
+            assert_eq!(answer["id"], id, "{line}");
+            assert_eq!(answer["result"], accounts(Era::Now), "{line}");
+        }
+        let (well, wrote) = helper.ends();
+        assert!(well);
+        assert!(!wrote.contains(KEY), "{wrote}");
     }
 
     #[test]
