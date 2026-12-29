@@ -7,8 +7,8 @@ mod common;
 use std::time::{Duration, Instant};
 
 use common::*;
-use sortwren_core::Store;
 use sortwren_core::model::*;
+use sortwren_core::{LookedAt, Store};
 
 const MESSAGES: u32 = 20_000;
 const WORDS: [&str; 24] = [
@@ -165,6 +165,65 @@ fn twenty_thousand_messages_stay_fast() {
     // Not timed: the disk may still be busy with the 20,000 messages, and the next
     // write would wait for it.
     store.resort_inbox(NOW).expect("sorts");
+
+    // An agent's search writes down what it found before the answer leaves, and
+    // the window waits for both.
+    let agent = store.add_agent("Claude Code", NOW).expect("adds").agent.id;
+    store
+        .set_agent_level(agent, "a", AgentLevel::Read, true, NOW)
+        .expect("allows");
+    let mut page = ThreadQuery {
+        limit: 200,
+        ..query(View::Inbox)
+    };
+    let mark = store.mailbox_mark().expect("has a mark");
+    let agent_search = |name: &str, words: &str, expected: usize| {
+        let search = AgentSearch {
+            query: words.into(),
+            limit: Some(50),
+            ..AgentSearch::default()
+        };
+        let time = slowest(|| {
+            let found = store
+                .agent_search(agent, &mark, &search, NOW)
+                .expect("searches");
+            let AgentSearched::Found(page) = found else {
+                panic!("{name} is refused");
+            };
+            assert_eq!(page.items.len(), expected, "{name}");
+        });
+        within(name, time, 50, 1_500);
+    };
+    // No conversation was looked at yet, so none may be shown: every one is
+    // passed over, down to the oldest.
+    agent_search(
+        "agent search, common words, nothing to show",
+        "quarterly report",
+        0,
+    );
+
+    let mut conversations = Vec::new();
+    loop {
+        let found = store.threads(&page, NOW).expect("lists");
+        conversations.extend(found.items.iter().map(|thread| thread.id));
+        page.cursor = found.next_cursor;
+        if page.cursor.is_none() {
+            break;
+        }
+    }
+    // One in three lets someone in, so a page has to pass them over.
+    let looked_at: Vec<_> = conversations
+        .iter()
+        .enumerate()
+        .map(|(n, id)| {
+            let read = store.thread(*id).expect("reads");
+            LookedAt::new(&read, n % 3 == 0, |_| false)
+        })
+        .collect();
+    store.note_letting_in(&looked_at).expect("notes");
+    agent_search("agent search, one match", "xylophone", 1);
+    agent_search("agent search, common words", "quarterly report", 50);
+    agent_search("agent search, no words", "", 50);
 
     // Sync stores 50 at a time, and the window waits while it does.
     let mut next = MESSAGES;

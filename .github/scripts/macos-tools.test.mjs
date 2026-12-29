@@ -12,13 +12,14 @@ import {
   existsSync,
   readFileSync,
   readdirSync,
+  rmSync,
   statSync,
   symlinkSync,
 } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { RELEASE, fileNames, releaseVersion } from './macos-shared.mjs'
+import { HELPER, PROGRAMS, RELEASE, fileNames, releaseVersion } from './macos-shared.mjs'
 import { project } from './testing/stand-ins.mjs'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
@@ -31,7 +32,7 @@ function ownTarget() {
   return readdirSync(folder).map((name) => [name, statSync(join(folder, name)).mtimeMs])
 }
 
-/** The real project, with a stub where the compiled program would be. */
+/** The real project, with a stub where each compiled program would be. */
 function stubProject(t) {
   const made = project(t)
   const path = (name) => join(made.folder, name)
@@ -46,11 +47,13 @@ function stubProject(t) {
     return stdout
   }
   const source = made.write('stub.c', 'int main(void) { return 0; }\n')
-  const program = made.write(`${RELEASE}/sortwren`, '')
   const both = ['-arch', 'arm64', '-arch', 'x86_64', '-mmacosx-version-min=13.3']
-  real('xcrun', 'clang', ...both, '-o', program, source)
-  // As it comes out of GitHub's artifact.
-  chmodSync(program, 0o644)
+  for (const name of PROGRAMS) {
+    const program = made.write(`${RELEASE}/${name}`, '')
+    real('xcrun', 'clang', ...both, '-o', program, source)
+    // As it comes out of GitHub's artifact.
+    chmodSync(program, 0o644)
+  }
 
   // Without CI, Tauri asks the Finder to arrange the window of the disk image.
   const env = { CI: 'true', PATH: process.env.PATH }
@@ -80,6 +83,11 @@ test('packs, archives and checks a stub, and refuses it as a signed app', { skip
 
   copyFileSync(path(unsigned), path(image))
   const packed = path(`${RELEASE}/bundle/macos/Sortwren.app`)
+  // Tauri packed the helper beside the program, and both can start.
+  assert.deepEqual(readdirSync(join(packed, 'Contents/MacOS')).toSorted(), PROGRAMS)
+  for (const name of PROGRAMS) {
+    assert.equal(statSync(join(packed, 'Contents/MacOS', name)).mode & 0o777, 0o755, name)
+  }
   for (const file of [packed, join(packed, 'Contents/Info.plist')]) {
     real('xattr', '-w', 'com.example.note', 'text', file)
   }
@@ -92,11 +100,14 @@ test('packs, archives and checks a stub, and refuses it as a signed app', { skip
   })
   assert.equal(refused.status, 1)
   // Nothing about the architectures, the permission, the version or the identifier,
-  // and no entitlements or difference between the two apps either.
+  // and no entitlements or difference between the two apps either. The helper is
+  // signed like the program: with the hardened runtime, and here by no team.
   const app = (where) => [
     ...['arm64', 'x86_64'].flatMap((architecture) => [
       `${where} (${architecture}): Signed by team not set`,
       `${where} (${architecture}): No secure timestamp`,
+      `${where} (${architecture}): The helper ${HELPER}: Signed by team not set`,
+      `${where} (${architecture}): The helper ${HELPER}: No secure timestamp`,
     ]),
     `${where}: No valid ticket`,
     `${where}: Gatekeeper`,
@@ -125,4 +136,14 @@ test('packs a rehearsal with the version of its own configuration', { skip }, (t
   passes(stub.run('macos-bundle.mjs', { args: ['--config', 'rehearsal.json'] }))
   assert.deepEqual(readdirSync(stub.path('out')), ['Sortwren_99.0.1_universal-unsigned.dmg'])
   assert.equal(packedVersion(stub), '99.0.1')
+})
+
+test('packs nothing without the helper, and says which program is missing', { skip }, (t) => {
+  const stub = stubProject(t)
+  rmSync(stub.path(`${RELEASE}/${HELPER}`))
+  const { status, stderr } = stub.run('macos-bundle.mjs')
+  assert.equal(status, 1)
+  assert.match(stderr, new RegExp(`^::error::There is no ${RELEASE}/${HELPER}\\. Compile it first`))
+  assert.equal(existsSync(stub.path('out')), false)
+  assert.equal(existsSync(stub.path(`${RELEASE}/bundle`)), false)
 })

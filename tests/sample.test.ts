@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Backend } from '@/lib/api'
+import { AGENT } from '@/lib/sample/agent'
 import { createSampleBackend } from '@/lib/sample/backend'
 import { FACTS, SAMPLE_THREADS } from '@/lib/sample/mail'
 import microsoft from '@/lib/sample/microsoft.json'
@@ -329,5 +330,114 @@ describe('the first run on sample mail', () => {
     for (const call of [api.testAccount(INPUT), api.addAccount(INPUT)])
       await expect(call).rejects.toMatchObject({ code: 'sample' })
     expect(await api.accounts()).toHaveLength(2)
+  })
+})
+
+describe('agents in the sample mailbox', () => {
+  it('has agent access off, with the helper where the Mac app has it', async () => {
+    const api = createSampleBackend()
+    expect(await api.agentsState()).toEqual({
+      offered: true,
+      allowed: false,
+      helper: '/Applications/Sortwren.app/Contents/MacOS/sortwren-mcp',
+      refused: 0,
+      listening: false,
+      notListening: null,
+      news: { agents: 0, name: null, read: 0, changed: 0 },
+    })
+    await api.allowAgents(true)
+    expect(await api.agentsState()).toMatchObject({ allowed: true, listening: true })
+    await api.allowAgents(false)
+    expect((await api.agentsState()).allowed).toBe(false)
+  })
+
+  it('gives a new agent a key once and no access to any account', async () => {
+    const api = createSampleBackend()
+    const { agent, key } = await api.addAgent('  Claude Code ')
+    expect(key).toMatch(/^sortwren_agent_[0-9a-f]{64}$/)
+    expect(await api.agents()).toEqual([
+      { ...agent, name: 'Claude Code', access: [], inUse: false, changesStopped: null },
+    ])
+    expect(JSON.stringify(await api.agents())).not.toContain(key)
+    const next = await api.renewAgentKey(agent.id)
+    expect(next).toMatch(/^sortwren_agent_[0-9a-f]{64}$/)
+    expect(next).not.toBe(key)
+    expect((await api.addAgent('Codex')).key).not.toBe(next)
+  })
+
+  it('wants a name of its own for each agent', async () => {
+    const api = createSampleBackend()
+    await api.addAgent('Claude Code')
+    for (const name of ['', '   ', 'claude  CODE', 'x'.repeat(41)])
+      await expect(api.addAgent(name)).rejects.toMatchObject({ code: 'agent_name' })
+    expect(await api.agents()).toHaveLength(1)
+  })
+
+  it('refuses the names the app refuses: more than one line, or a character that does not show', async () => {
+    const api = createSampleBackend()
+    await api.addAgent('Claude Code')
+    const tooLong = { code: 'agent_name', message: AGENT.errors.nameTooLong.message }
+    const hidden = ['\u2028', '\u2029', '\u200b', '\u200d', '\u200f', '\u202a', '\u202e']
+    for (const c of [...hidden, '\u2066', '\u2069', '\ufeff', '\n', '\t', '\u0085', '\u007f'])
+      await expect(api.addAgent(`Harbour${c}master`)).rejects.toMatchObject(tooLong)
+    // At an end too, where the app takes away only what is a space.
+    await expect(api.addAgent('\ufeffCodex')).rejects.toMatchObject(tooLong)
+    await expect(api.addAgent('Codex\u200b')).rejects.toMatchObject(tooLong)
+    // It cannot stand beside the name it looks like.
+    await expect(api.addAgent('Claude\u200b Code')).rejects.toMatchObject(tooLong)
+    const taken = { code: 'agent_name', message: AGENT.errors.nameTaken.message }
+    for (const same of ['Claude\u00a0code', 'claude \u2003 CODE'])
+      await expect(api.addAgent(same)).rejects.toMatchObject(taken)
+    expect(await api.agents()).toHaveLength(1)
+    // Spaces and line ends around a name are no part of it.
+    expect((await api.addAgent(' \u00a0Codex \n')).agent.name).toBe('Codex')
+    expect((await api.addAgent('é'.repeat(40))).agent.name).toHaveLength(40)
+  })
+
+  it('asks for consent before the first level in an account, and never again', async () => {
+    const api = createSampleBackend()
+    const { agent } = await api.addAgent('Claude Code')
+    const access = async () => (await api.agents())[0]!.access
+    await expect(api.setAgentLevel(agent.id, 'work', 'read', false)).rejects.toMatchObject({
+      code: 'agent_consent',
+    })
+    await api.setAgentLevel(agent.id, 'work', 'none', false)
+    expect(await access()).toEqual([])
+    await api.setAgentLevel(agent.id, 'work', 'read', true)
+    await api.setAgentLevel(agent.id, 'work', 'draft', false)
+    expect(await access()).toEqual([{ accountId: 'work', level: 'draft' }])
+    await api.setAgentLevel(agent.id, 'work', 'none', false)
+    await api.setAgentLevel(agent.id, 'work', 'organise', false)
+    expect(await access()).toEqual([{ accountId: 'work', level: 'organise' }])
+    await expect(api.setAgentLevel(agent.id, 'nowhere', 'read', true)).rejects.toMatchObject({
+      code: 'not_found',
+    })
+    await api.removeAccount('work')
+    expect(await access()).toEqual([])
+  })
+
+  it('pauses and removes an agent, and knows none that is gone', async () => {
+    const api = createSampleBackend()
+    const { agent } = await api.addAgent('Claude Code')
+    await api.pauseAgent(agent.id, true)
+    expect((await api.agents())[0]!.paused).toBe(true)
+    await api.pauseAgent(agent.id, false)
+    expect((await api.agents())[0]!.paused).toBe(false)
+    await api.removeAgent(agent.id)
+    expect(await api.agents()).toEqual([])
+    const gone = { code: 'not_found' }
+    await expect(api.removeAgent(agent.id)).rejects.toMatchObject(gone)
+    await expect(api.pauseAgent(agent.id, true)).rejects.toMatchObject(gone)
+    await expect(api.renewAgentKey(agent.id)).rejects.toMatchObject(gone)
+    await expect(api.setAgentLevel(agent.id, 'work', 'read', true)).rejects.toMatchObject(gone)
+  })
+
+  it('lists nothing that agents did, since none connects', async () => {
+    const api = createSampleBackend()
+    expect(await api.agentLog(null)).toEqual([])
+    expect(await api.agentLog(7)).toEqual([])
+    await api.clearAgentLog()
+    await expect(api.undoAgentChange(1)).rejects.toMatchObject({ code: 'agent_change' })
+    await expect(api.agentHandedOver(1)).rejects.toMatchObject({ code: 'agent_entry' })
   })
 })

@@ -421,6 +421,7 @@ pub(crate) mod tests {
             kind,
             attachments: vec![],
             updated_at: 0,
+            written_by: None,
         }
     }
 

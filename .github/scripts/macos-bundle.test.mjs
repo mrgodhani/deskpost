@@ -1,6 +1,6 @@
 // Run with: node --test .github/scripts/macos-bundle.test.mjs
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { chmodSync, existsSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { bundle, credentialProblems, submission, tauriEnvironment } from './macos-bundle.mjs'
@@ -9,6 +9,7 @@ import { project, running, until } from './testing/stand-ins.mjs'
 const ID = '2efe2717-52ef-43a5-96dc-0797e4ca1041'
 const KEY = '-----BEGIN PRIVATE KEY-----\nsynthetic\n-----END PRIVATE KEY-----\n'
 const PROGRAM = 'target/universal-apple-darwin/release/sortwren'
+const HELPER = `${PROGRAM}-mcp`
 const answer = (status) => JSON.stringify({ id: ID, status, message: 'Processing complete' })
 const secrets = {
   APPLE_CERTIFICATE: 'c3ludGhldGlj',
@@ -25,10 +26,11 @@ env > "$project/tauri.env"
 [ -z "$APPLE_API_KEY_PATH" ] || { cp "$APPLE_API_KEY_PATH" "$project/seen.p8"
   ls -l "$APPLE_API_KEY_PATH" | cut -c 1-10 > "$project/seen.mode"; }
 [ -x ${PROGRAM} ] || { echo 'not executable' >&2; exit 1; }
+[ -x ${HELPER} ] || { echo 'helper not executable' >&2; exit 1; }
 mkdir -p target/universal-apple-darwin/release/bundle/dmg
 echo image > target/universal-apple-darwin/release/bundle/dmg/Sortwren_1.2.0_universal.dmg`
 
-/** A folder with the compiled program, as it comes out of GitHub's artifact. */
+/** A folder with the compiled programs, as they come out of GitHub's artifact. */
 function compiled(t, { submit = `echo '${answer('Accepted')}'`, log = 'echo "{}"', ...more } = {}) {
   const made = project(t, {
     programs: {
@@ -37,7 +39,7 @@ function compiled(t, { submit = `echo '${answer('Accepted')}'`, log = 'echo "{}"
     },
   })
   made.program('node_modules/.bin/tauri', more.tauri ?? TAURI)
-  chmodSync(made.write(PROGRAM, 'program'), 0o644)
+  for (const program of [PROGRAM, HELPER]) chmodSync(made.write(program, 'program'), 0o644)
   const out = join(made.folder, 'out')
   return {
     ...made,
@@ -127,6 +129,15 @@ test('makes the program executable, as GitHub’s artifacts lose that', (t) => {
   assert.equal(statSync(join(folder, PROGRAM)).mode & 0o777, 0o755)
 })
 
+test('makes the helper executable too, and Tauri gets both that way', (t) => {
+  const { run, folder, out } = compiled(t)
+  const { status, stderr } = run('macos-bundle.mjs')
+  assert.equal(stderr, '')
+  assert.equal(status, 0)
+  assert.equal(statSync(join(folder, HELPER)).mode & 0o777, 0o755)
+  assert.deepEqual(out(), ['Sortwren_1.2.0_universal-unsigned.dmg'])
+})
+
 test('without secrets, signs ad hoc and names the image unsigned', (t) => {
   const { run, calls, out, folder, write } = compiled(t)
   write('out/Sortwren_1.2.0_universal.dmg', 'from an earlier run')
@@ -186,6 +197,25 @@ test('says what is missing without a compiled program', (t) => {
   const { status, stderr } = run('macos-bundle.mjs')
   assert.equal(status, 1)
   assert.match(stderr, /There is no target\/universal-apple-darwin\/release\/sortwren\. Compile/)
+  assert.match(stderr, new RegExp(`There is no ${HELPER}\\. Compile`))
+})
+
+test('stops before Tauri when only one of the two programs is there, and names the other', (t) => {
+  for (const [missing, there] of [
+    [HELPER, PROGRAM],
+    [PROGRAM, HELPER],
+  ]) {
+    const { run, calls, out, folder } = compiled(t)
+    rmSync(join(folder, missing))
+    const { status, stderr } = run('macos-bundle.mjs', { env: secrets })
+    assert.equal(status, 1)
+    const advice = 'Compile it first, see "Build by hand" in docs/release.md.'
+    assert.equal(stderr, `There is no ${missing}. ${advice}\n`)
+    assert.deepEqual(calls(), [])
+    assert.deepEqual(out(), [])
+    // Nothing was changed for a run that packs nothing.
+    assert.equal(statSync(join(folder, there)).mode & 0o777, 0o644)
+  }
 })
 
 test('stops when Tauri fails, and deletes the key', (t) => {

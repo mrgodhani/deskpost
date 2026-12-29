@@ -30,6 +30,7 @@ wider and only catch work that grew out of hand.
 | What | Budget | Measured | Why this number |
 |---|---|---|---|
 | Show a list, search it, or count unread mail | ≤ 50 ms | up to 8 ms | Feels immediate while typing |
+| A page of an agent's search, with its entry in the list of what agents did | ≤ 50 ms | up to 12 ms | The window waits for it as for its own search |
 | Store 50 messages | ≤ 100 ms | 38 ms | Sync does this again and again while the user works |
 | Compare the flags of a whole folder | ≤ 30 ms | 7 ms | Done at every check of a folder, mostly without a difference |
 | Sort the inbox again with 500 rules | ≤ 3,000 ms | 1,300 ms | Follows a changed rule, which is rare |
@@ -64,10 +65,22 @@ Counted, not timed, against a scripted mail server: `cargo test -p sortwren sync
 | A change in one account | wakes no other account | Each would connect again |
 | First reading of a folder | lists it once, newest mail first | Today's mail shows within the first 50 messages |
 
+### Agent access
+
+Counted, not timed: `cargo test -p sortwren agents`.
+
+| What | Budget | Why |
+|---|---|---|
+| While agent access is off | no listener, no socket and no task that waits for an agent | Off means that nothing waits for an agent. The task that notes which mail to hold back runs in every mailbox, on or off |
+
 ## Not covered
 
 - **Lighthouse and web vitals.** They need a page at an address. Sortwren is a desktop app, and
   `pnpm dev` serves unbundled code with sample mail, so its numbers would say nothing about the app.
+- **Replacing details for an agent.** A page of 50 search results and a conversation of 40,000
+  characters, outside the database, so the window does not wait for it. Timed without a limit by
+  `cargo test --release -p sortwren-ai --test performance -- --nocapture`: 15 to 34 ms for the page
+  and 2 to 10 ms for the conversation on 2026-12-29. The budget is the owner's to set.
 - **Erase everything.** About 16 seconds for 1.9 GB of mail. Making it faster is a decision about
   privacy, not only about speed.
 

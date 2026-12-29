@@ -8,10 +8,11 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use sortwren_core::model::{AppError, ThreadQuery, View};
+use sortwren_core::model::{AppError, ThreadQuery, UpdatePlace, View};
 use sortwren_core::{DatabaseFile, FileKey, Store};
 use tokio::sync::Mutex;
 
+use crate::agents::listener::Place;
 use crate::erasing;
 use crate::state::{Core, Event, no_randomness, now};
 use crate::vault::{Vault, advice, database_key, in_snap};
@@ -27,6 +28,8 @@ pub struct Mailbox {
     /// The last answer was that not all of the file can be read. Whoever asks
     /// again after it wants what can.
     told: AtomicBool,
+    /// Where agents would connect to this mail, and in which package.
+    agents: Option<(UpdatePlace, Place)>,
 }
 
 impl Mailbox {
@@ -36,7 +39,15 @@ impl Mailbox {
             vault,
             core: Mutex::default(),
             told: AtomicBool::new(false),
+            agents: None,
         }
+    }
+
+    /// Without this, nothing ever listens for agents.
+    #[must_use]
+    pub(crate) fn for_agents(mut self, here: UpdatePlace, place: Place) -> Self {
+        self.agents = Some((here, place));
+        self
     }
 
     /// Opens the mail once, however often and from wherever it is asked for.
@@ -101,6 +112,9 @@ impl Mailbox {
             return Ok(core.clone());
         }
         let core = Core::new(store, self.vault.clone(), emit);
+        if let Some((here, place)) = &self.agents {
+            core.agents_at(*here, place.clone());
+        }
         *opened = Some(core.clone());
         Ok(core)
     }

@@ -1,6 +1,7 @@
 //! The desktop shell: commands for the interface, the credential store,
 //! background sync, the outbox, and the consent gate in front of AI.
 
+mod agents;
 mod ai;
 mod auth;
 mod commands;
@@ -28,6 +29,7 @@ use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::{App, AppHandle, LogicalSize, Manager, RunEvent, Runtime, Url, WebviewWindowBuilder};
 use tauri_plugin_notification::NotificationExt;
 
+use crate::agents::listener::Place;
 use crate::commands::{open, tell};
 use crate::mailview::{Destination, destination};
 use crate::opening::Mailbox;
@@ -85,7 +87,9 @@ pub fn run() {
             commands::resort,
             commands::drafts_list,
             commands::draft_save,
+            commands::draft_open,
             commands::draft_delete,
+            commands::reply_start,
             commands::draft_send,
             commands::outbox_list,
             commands::outbox_cancel,
@@ -100,6 +104,18 @@ pub fn run() {
             commands::ai_run,
             commands::ai_log,
             commands::ai_log_clear,
+            commands::agents_state,
+            commands::agents_allow,
+            commands::agents_list,
+            commands::agent_add,
+            commands::agent_pause,
+            commands::agent_key_renew,
+            commands::agent_remove,
+            commands::agent_level_set,
+            commands::agent_log,
+            commands::agent_log_undo,
+            commands::agent_log_clear,
+            commands::agent_log_handed_over,
             commands::update_state,
             commands::update_check,
             commands::update_restart,
@@ -149,7 +165,7 @@ fn vault(database: &Path) -> Vault {
 fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     let path = data_folder(app)?.join("mail.db");
     let vault = vault(&path);
-    app.manage(Mailbox::new(path, vault));
+    app.manage(Mailbox::new(path, vault).for_agents(updates::here(), Place::here()));
     // Only for our own code. The interface has no permission for it.
     #[cfg(target_os = "macos")]
     app.handle()
@@ -284,6 +300,13 @@ fn on_event(app: &AppHandle, event: Event) {
     match event {
         Event::MailChanged => tell(app, "mail-changed", ()),
         Event::OutboxChanged => tell(app, "outbox-changed", ()),
+        Event::DraftsChanged => tell(app, "drafts-changed", ()),
+        #[cfg(any(unix, test))]
+        Event::AgentContact(agent) => tell(app, "agent-contact", agent),
+        #[cfg(any(unix, test))]
+        Event::AgentsChanged => tell(app, "agents-changed", ()),
+        #[cfg(any(unix, test))]
+        Event::AgentActivity => tell(app, "agent-activity", ()),
         Event::Sync(state) => tell(app, "sync-state", state),
         Event::Notice(message) => tell(app, "notice", message),
         Event::NewMail(threads) => {
@@ -320,6 +343,8 @@ fn quit<R: Runtime>(app: &AppHandle<R>) {
     tauri::async_runtime::spawn(async move {
         if let Some(core) = core(&app) {
             core.forget_previews();
+            // At once, not after the last message, and for good.
+            core.keep_agents_out();
             send_last(&core, &updates).await;
         }
         app.exit(0);

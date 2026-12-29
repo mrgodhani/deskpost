@@ -151,6 +151,7 @@ function keys(e: KeyboardEvent) {
     "
     :role="docked ? 'region' : 'dialog'"
     :aria-label="title"
+    :aria-describedby="draft.writtenBy ? 'compose-written-by' : undefined"
     @keydown="keys"
   >
     <header class="flex h-11 shrink-0 items-center gap-2 border-b border-line pr-2 pl-5">
@@ -247,7 +248,9 @@ function keys(e: KeyboardEvent) {
         {{
           draft.kind === 'forward'
             ? 'The original message and its attachments are added when you send.'
-            : 'The original message is quoted below your reply when you send.'
+            : draft.writtenBy
+              ? `The original message is quoted below this reply when you send, as it arrived. Sortwren adds it. ${draft.writtenBy} did not write it.`
+              : 'The original message is quoted below your reply when you send.'
         }}
       </p>
       <ul
@@ -276,6 +279,14 @@ function keys(e: KeyboardEvent) {
       </ul>
     </div>
 
+    <!-- Not in the part that scrolls: it is there for as long as Send is. -->
+    <p
+      v-if="draft.writtenBy"
+      id="compose-written-by"
+      class="shrink-0 border-t border-line px-5 py-2 text-sm text-ink-2 [overflow-wrap:anywhere]"
+    >
+      Written by {{ draft.writtenBy }}. Check who it goes to and what it says before you send.
+    </p>
     <p
       v-if="warning"
       class="shrink-0 border-t border-line bg-warn-soft px-5 py-2 text-sm text-warn"

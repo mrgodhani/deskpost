@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use sortwren_core::model::*;
+use sortwren_core::{Reply, ReplyKind};
 use tauri::{AppHandle, Emitter, Runtime, State};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
@@ -229,9 +230,28 @@ pub fn draft_save(core: Shared<'_>, draft: Draft) -> Answer<Draft> {
     core.store.save_draft(draft, now())
 }
 
+/// A draft an agent wrote, for the composer. From here on it is the user's,
+/// and the agent can no longer change it.
+#[tauri::command(async)]
+pub fn draft_open(core: Shared<'_>, id: i64) -> Answer<Draft> {
+    core.store.open_draft(id, now())
+}
+
 #[tauri::command(async)]
 pub fn draft_delete(core: Shared<'_>, id: i64) -> Answer<()> {
     core.store.delete_draft(id)
+}
+
+/// What a reply to a message starts with. The composer shows it and the
+/// person changes it from there.
+#[tauri::command(async)]
+pub fn reply_start(
+    core: Shared<'_>,
+    message_id: MessageId,
+    kind: ReplyKind,
+    body: String,
+) -> Answer<Reply> {
+    core.store.reply(message_id, kind, &body)
 }
 
 #[tauri::command(async)]
@@ -341,6 +361,82 @@ pub fn ai_log(core: Shared<'_>, before: Option<i64>) -> Answer<Vec<AiLogEntry>> 
 #[tauri::command(async)]
 pub fn ai_log_clear(core: Shared<'_>) -> Answer<()> {
     core.store.clear_ai_log()
+}
+
+// ---------- Agents ----------
+
+#[tauri::command(async)]
+pub fn agents_state(core: Shared<'_>) -> Answer<AgentsState> {
+    core.agents_state()
+}
+
+/// The switch. Refused where this package does not offer agent access.
+#[tauri::command(async)]
+pub fn agents_allow(core: Shared<'_>, allowed: bool) -> Answer<()> {
+    core.allow_agents(allowed)
+}
+
+#[tauri::command(async)]
+pub fn agents_list(core: Shared<'_>) -> Answer<Vec<AgentStatus>> {
+    core.agents()
+}
+
+/// The one answer that holds the new agent's key.
+#[tauri::command(async)]
+pub fn agent_add(core: Shared<'_>, name: String) -> Answer<AddedAgent> {
+    core.add_agent(&name)
+}
+
+#[tauri::command(async)]
+pub fn agent_pause(core: Shared<'_>, id: AgentId, paused: bool) -> Answer<()> {
+    core.pause_agent(id, paused)
+}
+
+/// The one answer that holds the agent's new key. The old one has ended.
+#[tauri::command(async)]
+pub fn agent_key_renew(core: Shared<'_>, id: AgentId) -> Answer<AgentKey> {
+    core.renew_agent_key(id)
+}
+
+#[tauri::command(async)]
+pub fn agent_remove(core: Shared<'_>, id: AgentId) -> Answer<()> {
+    core.remove_agent(id)
+}
+
+/// `consent`: the user was asked and agreed, for this agent in this account.
+#[tauri::command(async)]
+pub fn agent_level_set(
+    core: Shared<'_>,
+    id: AgentId,
+    account_id: String,
+    level: AgentLevel,
+    consent: bool,
+) -> Answer<()> {
+    core.set_agent_level(id, &account_id, level, consent)
+}
+
+/// One page of what agents did, newest first. `before` is the last entry
+/// already shown. The first page counts as the user's look at the list.
+#[tauri::command(async)]
+pub fn agent_log(core: Shared<'_>, before: Option<i64>) -> Answer<Vec<AgentLogEntry>> {
+    core.agent_log(before)
+}
+
+/// The user's own Undo of an agent's change. `change` is the entry's `call`.
+#[tauri::command(async)]
+pub fn agent_log_undo(core: Shared<'_>, change: i64) -> Answer<AgentUndoOutcome> {
+    core.undo_agent_change(change)
+}
+
+#[tauri::command(async)]
+pub fn agent_log_clear(core: Shared<'_>) -> Answer<()> {
+    core.clear_agent_log()
+}
+
+/// What the read of this entry handed over, built again.
+#[tauri::command(async)]
+pub fn agent_log_handed_over(core: Shared<'_>, id: i64) -> Answer<AgentHandedOver> {
+    core.agent_handed_over(id)
 }
 
 // ---------- Updates ----------

@@ -42,11 +42,15 @@ impl Core {
         for account in &accounts {
             sync::stop(self, &account.id);
         }
+        // No agent is in the middle of a call while the mail goes. Afterwards
+        // agent access is off, so nothing starts this again.
+        self.turn_agents_away();
         if let Err(error) = self.store.erase_all(&names) {
             // Nothing was erased, so the accounts have to go on working.
             for account in &accounts {
                 sync::start(self, &account.id);
             }
+            self.admit_agents();
             return Err(error);
         }
         self.count_erasure();

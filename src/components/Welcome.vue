@@ -14,7 +14,7 @@ const facts = [
   ],
   [
     'AI only if you want it',
-    'Off until you add your own key. You see each request before it is sent, unless you turn on automatic sorting.',
+    'Off until you turn it on. You see each request before it is sent, unless you turn on automatic sorting. An agent you add reads mail without a preview, in the accounts you choose.',
   ],
 ]
 </script>

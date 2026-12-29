@@ -2,14 +2,17 @@
 
 use rusqlite::{Connection, Row, Transaction, params};
 
+use super::accounts;
 use super::content::attachments_with_data;
 use super::threads::{MESSAGE, read_message};
 use super::wipe::clear_unused;
 use super::{Store, collect, enum_from, exists, first, run};
 use crate::error::{Result, not_found};
 use crate::model::{
-    Address, AppError, Attachment, Draft, Message, MessageId, Millis, OutboxItem, OutboxStatus,
+    Address, AgentId, AppError, Attachment, Draft, Message, MessageId, Millis, OutboxItem,
+    OutboxStatus,
 };
+use crate::reply::{Reply, ReplyKind, reply};
 use crate::text::email_key;
 
 /// Everything needed to answer or forward a message.
@@ -26,7 +29,7 @@ pub struct ReplyContext {
 /// The tables that hold mail being written.
 const WRITING: Option<&[&str]> = Some(&["drafts", "outbox"]);
 
-const DRAFT: &str = "SELECT id, content, source_message_id, updated_at FROM drafts";
+const DRAFT: &str = "SELECT id, content, source_message_id, updated_at, agent_name FROM drafts";
 const OUTBOX: &str = "SELECT id, draft, send_at, status, error FROM outbox";
 
 fn read_draft(row: &Row<'_>) -> Result<Draft> {
@@ -35,6 +38,7 @@ fn read_draft(row: &Row<'_>) -> Result<Draft> {
         id: row.get(0)?,
         source_message_id: row.get(2)?,
         updated_at: row.get(3)?,
+        written_by: row.get(4)?,
         ..draft
     })
 }
@@ -77,22 +81,40 @@ fn usable_source(connection: &Connection, source: Option<MessageId>) -> Result<O
     }
 }
 
-/// Inserts a draft, under its own id when it has one.
-fn insert_draft(tx: &Transaction<'_>, mut draft: Draft) -> Result<Draft> {
+/// Inserts a draft, under its own id when it has one. With the name of an
+/// agent in it, the draft is shown as written by that agent. `agent` is the
+/// one that may still change it. Without one it is the user's from the start.
+pub(super) fn insert_draft(
+    tx: &Transaction<'_>,
+    mut draft: Draft,
+    agent: Option<AgentId>,
+) -> Result<Draft> {
     draft.source_message_id = usable_source(tx, draft.source_message_id)?;
     run(
         tx,
-        "INSERT INTO drafts (id, account_id, source_message_id, updated_at, content) VALUES (?1,?2,?3,?4,?5)",
+        "INSERT INTO drafts (id, account_id, source_message_id, updated_at, content, agent_name,
+           agent_id, opened_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
         params![
             (draft.id != 0).then_some(draft.id),
             draft.account_id,
             draft.source_message_id,
             draft.updated_at,
             serde_json::to_string(&draft)?,
+            draft.written_by,
+            agent,
+            agent.is_none().then_some(draft.updated_at),
         ],
     )?;
     draft.id = tx.last_insert_rowid();
     Ok(draft)
+}
+
+/// The name of the agent that wrote a draft, as it is stored. Nothing for a
+/// draft that is gone.
+fn writer(connection: &Connection, id: i64) -> Result<Option<String>> {
+    let sql = "SELECT agent_name FROM drafts WHERE id = ?1";
+    Ok(first(connection, sql, [id], |row| Ok(row.get(0)?))?.flatten())
 }
 
 fn check_recipients(draft: &Draft) -> Result<()> {
@@ -122,6 +144,42 @@ fn check_recipients(draft: &Draft) -> Result<()> {
     }
 }
 
+/// Saves a draft for the user, in the transaction of the caller. Who wrote it
+/// stays as stored. A draft that is saved from the window was in the composer,
+/// so from now on no agent changes it.
+pub(super) fn save_draft(tx: &Transaction<'_>, draft: Draft, now: Millis) -> Result<Draft> {
+    require_account(tx, &draft.account_id)?;
+    let mut draft = Draft {
+        updated_at: now,
+        written_by: writer(tx, draft.id)?,
+        ..draft
+    };
+    if draft.id == 0 {
+        return insert_draft(tx, draft, None);
+    }
+    draft.source_message_id = usable_source(tx, draft.source_message_id)?;
+    let saved = run(
+        tx,
+        "UPDATE drafts SET account_id = ?2, source_message_id = ?3, updated_at = ?4, content = ?5,
+           version = version + 1, opened_at = coalesce(opened_at, ?4)
+         WHERE id = ?1",
+        params![
+            draft.id,
+            draft.account_id,
+            draft.source_message_id,
+            now,
+            serde_json::to_string(&draft)?,
+        ],
+    )?;
+    if saved == 0 {
+        return Err(AppError::new(
+            "not_found",
+            "That draft has already been sent or deleted, so it was not saved again.",
+        ));
+    }
+    Ok(draft)
+}
+
 impl Store {
     pub fn drafts(&self) -> Result<Vec<Draft>> {
         self.read(|c| {
@@ -137,31 +195,29 @@ impl Store {
     /// Saves a draft. One with id 0 is new. Saving a draft that was sent or
     /// deleted fails, so a late automatic save cannot bring it back.
     pub fn save_draft(&self, draft: Draft, now: Millis) -> Result<Draft> {
+        self.write(|tx| save_draft(tx, draft, now))
+    }
+
+    /// Notes that the user has the draft in the composer. From then on it is
+    /// the user's: the agent that wrote it can no longer change it. Its name
+    /// stays on the draft.
+    pub fn draft_opened(&self, id: i64, now: Millis) -> Result<()> {
         self.write(|tx| {
-            require_account(tx, &draft.account_id)?;
-            let mut draft = Draft { updated_at: now, ..draft };
-            if draft.id == 0 {
-                return insert_draft(tx, draft);
-            }
-            draft.source_message_id = usable_source(tx, draft.source_message_id)?;
-            let saved = run(
-                tx,
-                "UPDATE drafts SET account_id = ?2, source_message_id = ?3, updated_at = ?4, content = ?5 WHERE id = ?1",
-                params![
-                    draft.id,
-                    draft.account_id,
-                    draft.source_message_id,
-                    now,
-                    serde_json::to_string(&draft)?,
-                ],
-            )?;
-            if saved == 0 {
-                return Err(AppError::new(
-                    "not_found",
-                    "That draft has already been sent or deleted, so it was not saved again.",
-                ));
-            }
-            Ok(draft)
+            let sql = "UPDATE drafts SET opened_at = coalesce(opened_at, ?2) WHERE id = ?1";
+            run(tx, sql, params![id, now]).map(drop)
+        })
+    }
+
+    /// The draft for the composer, as it is stored, and from then on the
+    /// user's, as after `draft_opened`. Both in one step, so that the agent
+    /// that wrote it changes it before this or not at all: what the composer
+    /// shows is what stays.
+    pub fn open_draft(&self, id: i64, now: Millis) -> Result<Draft> {
+        self.write(|tx| {
+            let sql = "UPDATE drafts SET opened_at = coalesce(opened_at, ?2) WHERE id = ?1";
+            run(tx, sql, params![id, now])?;
+            first(tx, &format!("{DRAFT} WHERE id = ?1"), [id], read_draft)?
+                .ok_or_else(|| not_found("draft"))
         })
     }
 
@@ -169,6 +225,25 @@ impl Store {
         self.write(|tx| {
             run(tx, "DELETE FROM drafts WHERE id = ?1", [id])?;
             clear_unused(tx, WRITING)
+        })
+    }
+
+    /// What a reply to this message starts with, in the account that holds
+    /// it, with `body` as its text so far.
+    pub fn reply(&self, id: MessageId, kind: ReplyKind, body: &str) -> Result<Reply> {
+        self.read(|c| {
+            let message = first(c, &format!("{MESSAGE} WHERE m.id = ?1"), [id], |row| {
+                read_message(c, row)
+            })?
+            .ok_or_else(|| not_found("message"))?;
+            let account: String = first(
+                c,
+                "SELECT account_id FROM messages WHERE id = ?1",
+                [id],
+                |row| Ok(row.get(0)?),
+            )?
+            .ok_or_else(|| not_found("message"))?;
+            Ok(reply(&accounts::load(c, &account)?, &message, kind, body))
         })
     }
 
@@ -211,6 +286,11 @@ impl Store {
         check_recipients(&draft)?;
         self.write(|tx| {
             require_account(tx, &draft.account_id)?;
+            // Kept with the message, for when it is taken back out.
+            let draft = Draft {
+                written_by: writer(tx, draft.id)?,
+                ..draft
+            };
             // A second click on Send must not send the message twice.
             if run(tx, "DELETE FROM drafts WHERE id = ?1", [draft.id])? == 0 && draft.id != 0 {
                 return Err(AppError::new(
@@ -256,6 +336,7 @@ impl Store {
                     updated_at: now,
                     ..item.draft
                 },
+                None,
             )
         })
     }
