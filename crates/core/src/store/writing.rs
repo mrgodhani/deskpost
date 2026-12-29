@@ -2,6 +2,7 @@
 
 use rusqlite::{Connection, Row, Transaction, params};
 
+use super::accounts;
 use super::content::attachments_with_data;
 use super::threads::{MESSAGE, read_message};
 use super::wipe::clear_unused;
@@ -10,6 +11,7 @@ use crate::error::{Result, not_found};
 use crate::model::{
     Address, AppError, Attachment, Draft, Message, MessageId, Millis, OutboxItem, OutboxStatus,
 };
+use crate::reply::{Reply, ReplyKind, reply};
 use crate::text::email_key;
 
 /// Everything needed to answer or forward a message.
@@ -175,6 +177,25 @@ impl Store {
         self.write(|tx| {
             run(tx, "DELETE FROM drafts WHERE id = ?1", [id])?;
             clear_unused(tx, WRITING)
+        })
+    }
+
+    /// What a reply to this message starts with, in the account that holds
+    /// it, with `body` as its text so far.
+    pub fn reply(&self, id: MessageId, kind: ReplyKind, body: &str) -> Result<Reply> {
+        self.read(|c| {
+            let message = first(c, &format!("{MESSAGE} WHERE m.id = ?1"), [id], |row| {
+                read_message(c, row)
+            })?
+            .ok_or_else(|| not_found("message"))?;
+            let account: String = first(
+                c,
+                "SELECT account_id FROM messages WHERE id = ?1",
+                [id],
+                |row| Ok(row.get(0)?),
+            )?
+            .ok_or_else(|| not_found("message"))?;
+            Ok(reply(&accounts::load(c, &account)?, &message, kind, body))
         })
     }
 

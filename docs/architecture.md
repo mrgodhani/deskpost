@@ -88,6 +88,7 @@ The file is encrypted by SQLCipher, which uses Apple's CommonCrypto on macOS and
 - `set_ai_category(ThreadId, Option<&str>, reason: &str)`, ignored where the user, a rule or a built-in rule already decided
 - `unsorted_inbox(&str, limit) -> Vec<ThreadId>`
 - `drafts()`, `save_draft(Draft, now) -> Draft`, `delete_draft(i64)`
+- `reply(MessageId, ReplyKind, body: &str) -> Reply { to, cc, subject, body }`: what a reply or a reply to all starts with, in the account that holds the message: who it goes to, the Cc, the "Re:" subject and the body with the signature once. The rule is `reply` in `reply.rs`, and the composer asks for it with `reply_start`. `src/lib/sample/replies.json` holds what the composer made of 172 cases while the rule was its own, and `tests/reply.rs` holds the rule to that file. Never edit it by hand, and never to make a change pass.
 - `reply_context(MessageId) -> ReplyContext { message_id: Option<String>, references: Vec<String>, message: Message, attachments: Vec<(Attachment, Vec<u8>)> }`
 - `enqueue(Draft, send_at) -> OutboxItem`, `outbox()`, `cancel_send(i64, now) -> Draft`, `due_outbox(now) -> Vec<OutboxItem>` which marks them sending, `finish_send(i64)`, `fail_send(i64, &str)`, `postpone_send(i64, send_at)` for one that never left, `recover_outbox()` at start-up, turning interrupted sends into failures the user must confirm, so nothing is sent twice
 - `unsubscribe_target(MessageId) -> Option<UnsubscribeTarget { url: Option<String>, mailto: Option<String>, one_click: bool }>`

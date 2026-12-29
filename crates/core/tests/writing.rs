@@ -1,8 +1,8 @@
 mod common;
 
 use common::*;
-use sortwren_core::Store;
 use sortwren_core::model::*;
+use sortwren_core::{ReplyKind, Store};
 
 fn draft(to: &[&str]) -> Draft {
     Draft {
@@ -162,6 +162,40 @@ fn a_message_that_has_to_wait_keeps_its_number() {
     assert_eq!(failed.status, OutboxStatus::Failed);
     assert_eq!(failed.error.as_deref(), Some("Timed out."));
     assert_eq!(refused(item.id + 1), "not_found", "there is no such one");
+}
+
+#[test]
+fn a_reply_starts_with_the_fields_of_its_own_account() {
+    let store = store();
+    add_account(&store, "b", "second@example.com", MailProvider::Custom);
+    let patch = AccountPatch {
+        signature: Some("Sam Okafor\nOkafor Design".into()),
+        ..AccountPatch::default()
+    };
+    store.patch_account("b", &patch).expect("saves");
+    let mut message = mail(1, "anna@client.example", "Plan");
+    message.account_id = "b".into();
+    message.to = vec![address("second@example.com"), address("jo@client.example")];
+    message.cc = vec![address(ME)];
+    let thread = ingest_one(&store, message);
+    let id = store.thread(thread).expect("reads").messages[0].id;
+
+    let reply = store.reply(id, ReplyKind::Reply, "").expect("reads");
+    assert_eq!(reply.to, [address("anna@client.example")]);
+    assert!(reply.cc.is_empty());
+    assert_eq!(reply.subject, "Re: Plan");
+    assert_eq!(reply.body, "\n\nSam Okafor\nOkafor Design");
+
+    // The other account's address is someone else here.
+    let all = store
+        .reply(id, ReplyKind::ReplyAll, "Yes.\n\nSam")
+        .expect("reads");
+    assert_eq!(all.to, [address("anna@client.example")]);
+    assert_eq!(all.cc, [address("jo@client.example"), address(ME)]);
+    assert_eq!(all.body, "Yes.\n\nSam Okafor\nOkafor Design");
+
+    let unknown = store.reply(999, ReplyKind::Reply, "");
+    assert_eq!(unknown.expect_err("unknown").code, "not_found");
 }
 
 #[test]

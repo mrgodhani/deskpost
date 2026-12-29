@@ -39,7 +39,7 @@ fn read_account(row: &Row<'_>) -> Result<Account> {
     })
 }
 
-fn load(connection: &Connection, id: &str) -> Result<Account> {
+pub(super) fn load(connection: &Connection, id: &str) -> Result<Account> {
     first(
         connection,
         &format!("SELECT {COLUMNS} FROM accounts WHERE id = ?1"),
