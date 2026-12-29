@@ -1,6 +1,7 @@
 //! The desktop shell: commands for the interface, the credential store,
 //! background sync, the outbox, and the consent gate in front of AI.
 
+mod agents;
 mod ai;
 mod auth;
 mod commands;

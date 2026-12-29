@@ -15,6 +15,7 @@ use sortwren_core::model::{
 use tauri::async_runtime::JoinHandle;
 use tokio::sync::Notify;
 
+use crate::agents::marking::Marker;
 use crate::outbox;
 use crate::sync::{self, Worker};
 use crate::vault::Vault;
@@ -53,6 +54,8 @@ pub struct Core {
     /// the addresses of those images.
     pub(crate) remote_allowed: Mutex<HashMap<MessageId, Vec<String>>>,
     pub(crate) outbox: Notify,
+    /// Wakes what notes whether a conversation lets someone in.
+    pub(crate) not_looked_at: Notify,
     /// Held while messages go out, so quitting can wait for them.
     pub(crate) sending: tokio::sync::Mutex<()>,
     /// The user knows that messages are waiting for a connection. Set until
@@ -63,6 +66,7 @@ pub struct Core {
     pub(crate) taken_back: Mutex<HashSet<i64>>,
     /// Sends the outbox. The background work runs while this is set.
     sender: Mutex<Option<JoinHandle<()>>>,
+    marker: Mutex<Option<Marker>>,
     erasures: AtomicU32,
 }
 
@@ -81,10 +85,12 @@ impl Core {
             previews: Mutex::default(),
             remote_allowed: Mutex::default(),
             outbox: Notify::new(),
+            not_looked_at: Notify::new(),
             sending: tokio::sync::Mutex::default(),
             told_waiting: AtomicBool::new(false),
             taken_back: Mutex::default(),
             sender: Mutex::default(),
+            marker: Mutex::default(),
             erasures: AtomicU32::new(0),
         })
     }
@@ -98,6 +104,9 @@ impl Core {
                 sync::start(self, &account.id);
             }
             *sender = Some(tauri::async_runtime::spawn(outbox::run(self.clone())));
+            // Starts with the mail that is there: after an update none of it
+            // was looked at.
+            *lock(&self.marker) = Some(Marker::start(self));
         }
         Ok(())
     }
@@ -107,6 +116,9 @@ impl Core {
     pub fn close(&self) -> Result<(), AppError> {
         if let Some(sender) = lock(&self.sender).take() {
             sender.abort();
+        }
+        if let Some(marker) = lock(&self.marker).take() {
+            marker.stop();
         }
         sync::stop_all(self);
         self.forget();
@@ -131,6 +143,10 @@ impl Core {
     }
 
     pub fn emit(&self, event: Event) {
+        if matches!(event, Event::MailChanged) {
+            // Whatever a conversation shows now has to be looked at again.
+            self.not_looked_at.notify_one();
+        }
         (self.emit)(event);
     }
 
