@@ -171,6 +171,44 @@ fn fill(store: &Store) {
     store.agent_used(agent, NOW + MINUTE).expect("notes");
     let paused = store.add_agent("Codex", NOW).expect("adds").agent.id;
     store.pause_agent(paused, true).expect("pauses");
+    // What it did, and what counts towards its limits.
+    let read = list(store, View::Inbox)[0];
+    let listed = NewAgentLogEntry {
+        account_id: "a".into(),
+        threads: vec![read],
+        query: Some("invoice".into()),
+        filters: Some(r#"{"place":"inbox"}"#.into()),
+        change: Some(ThreadAction::MarkRead),
+        undo_token: Some("undo".into()),
+    };
+    let call = store
+        .log_agent_call(agent, AgentTool::Change, NOW + MINUTE, &[listed])
+        .expect("lists");
+    let result = AgentLogResult {
+        account_id: "a".into(),
+        returned: 1,
+        replaced: 2,
+    };
+    store.finish_agent_log(call, &[result]).expect("adds");
+    let undone = [("a".to_owned(), 1)];
+    store
+        .agent_change_undone("undo", Some(agent), NOW + 2 * MINUTE, &undone)
+        .expect("notes");
+    for _ in 0..2 {
+        let reason = "This agent may not write drafts in this account.";
+        store
+            .log_agent_refusal(agent, AgentTool::WriteDraft, "a", reason, NOW + MINUTE)
+            .expect("lists");
+    }
+    for (tool, amount) in [
+        (AgentTool::Search, 1),
+        (AgentTool::Read, 1),
+        (AgentTool::Change, 3),
+        (AgentTool::WriteDraft, 1),
+    ] {
+        let stopped = store.count_agent_work(agent, tool, amount, NOW + MINUTE);
+        assert_eq!(stopped.expect("counts"), None);
+    }
 }
 
 /// What the present code finds in a database. The HTML is read as it is stored,
@@ -228,6 +266,10 @@ fn content(store: &Store, raw: &Connection) -> Value {
             "mark": store.mailbox_mark().expect("reads"),
             "keys": agent_keys,
         }),
+        "agentLog": store.agent_log(None, 50).expect("reads"),
+        "agentCounts": store.agents().expect("reads").iter().map(|agent| {
+            store.agent_counts(agent.id, NOW + MINUTE).expect("reads")
+        }).collect::<Vec<_>>(),
     })
 }
 
@@ -344,7 +386,7 @@ fn a_database_made_now_passes_and_every_loss_is_noticed() {
     let lost = differences_after(folder, "1.2.0", |_, _| {});
     assert!(lost.is_empty(), "{lost:#?}");
 
-    let losses: [(&str, Change); 15] = [
+    let losses: [(&str, Change); 20] = [
         ("/accounts", |store, _| {
             store.remove_account("b").expect("removes");
         }),
@@ -403,6 +445,21 @@ fn a_database_made_now_passes_and_every_loss_is_noticed() {
         }),
         ("/agentAccess/keys", |_, raw| {
             change(raw, "UPDATE agents SET key_hash = randomblob(32)");
+        }),
+        ("/agentLog", |store, _| {
+            store.clear_agent_log().expect("clears");
+        }),
+        ("/agentLog/0", |_, raw| {
+            change(raw, "UPDATE agent_log SET times = 1");
+        }),
+        ("/agentLog/1/threads", |_, raw| {
+            change(raw, "DELETE FROM agent_log_threads");
+        }),
+        ("/agentCounts/0/searches", |_, raw| {
+            change(raw, "DELETE FROM agent_counts WHERE kind = 'search'");
+        }),
+        ("/agentCounts/0/changesSinceReview", |store, _| {
+            store.agents_reviewed().expect("notes");
         }),
     ];
     for (part, lose) in losses {
