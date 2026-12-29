@@ -276,9 +276,16 @@ fn build_query(
         // The plus makes SQLite walk the view by date and stop at a full page.
         // Without it, every match is read and sorted first, which for a common
         // word is most of the mailbox.
+        // An agent finds a conversation only by words of the messages it
+        // shows, which are those that were looked at. The window also finds
+        // it by a draft's copy that the server keeps.
+        let shown = match agent {
+            Some(_) => format!(" AND {VISIBLE}"),
+            None => String::new(),
+        };
         filters.push(format!(
             "+t.id IN (SELECT m.thread_id FROM message_fts f JOIN messages m ON m.id = f.rowid
-             WHERE message_fts MATCH {fts} AND m.missing_since IS NULL)"
+             WHERE message_fts MATCH {fts} AND m.missing_since IS NULL{shown})"
         ));
     }
     if let Some(cursor) = &query.cursor {

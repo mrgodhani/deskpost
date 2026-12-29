@@ -226,6 +226,42 @@ fn conversations_that_become_one_are_looked_at_again() {
 }
 
 #[test]
+fn words_of_a_drafts_copy_that_a_conversation_does_not_show_find_nothing() {
+    let (store, id) = reader();
+    open(&store, "a", "Drafts", FolderRole::Drafts, 1);
+    let thread = plain(&store, from("a", 1, "Lease"));
+    // The server keeps an unfinished answer in its own folder.
+    let draft = IncomingMessage {
+        folder: "Drafts".into(),
+        references: vec!["<a1@mail.example>".into()],
+        from: address(ME),
+        to: vec![address("anna@press.example")],
+        text: "The password is hunter2zebra.".into(),
+        seen: true,
+        ..from("a", 2, "Re: Lease")
+    };
+    let stored = store.ingest(vec![draft.clone()], NOW).expect("ingests");
+    assert_eq!(stored.inserted, 1);
+    assert_eq!(store.thread(thread).expect("reads").messages.len(), 1);
+    // Nobody looked at the copy, and the conversation shows what it did.
+    assert_eq!(note_of(&store, thread), Some(false));
+    assert_eq!(found(&store, id, &words(WORDS)), [thread]);
+    for query in ["hunter2zebra", "password", "to:anna", "from:me"] {
+        assert_eq!(found(&store, id, &words(query)), NONE, "{query}");
+    }
+    // The window finds the conversation by it, as before.
+    assert_eq!(search(&store, "hunter2zebra"), [thread]);
+
+    // Once sent it is shown, and the conversation is looked at again.
+    let sent = in_folder(draft, "Sent", 1);
+    assert_eq!(store.ingest(vec![sent], NOW).expect("ingests").inserted, 0);
+    assert_eq!(store.thread(thread).expect("reads").messages.len(), 2);
+    assert_eq!(note_of(&store, thread), None);
+    marked(&store, thread, false);
+    assert_eq!(found(&store, id, &words("hunter2zebra")), [thread]);
+}
+
+#[test]
 fn nothing_comes_from_an_account_without_access_from_junk_or_from_mail_that_lets_someone_in() {
     let (store, id) = reader();
     add_account(&store, "b", OTHER, MailProvider::Custom);
