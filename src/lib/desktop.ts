@@ -56,6 +56,20 @@ export const desktopBackend: Backend = {
   aiLog: (before) => invoke('ai_log', { before }),
   clearAiLog: () => invoke('ai_log_clear'),
 
+  agentsState: () => invoke('agents_state'),
+  allowAgents: (allowed) => invoke('agents_allow', { allowed }),
+  agents: () => invoke('agents_list'),
+  addAgent: (name) => invoke('agent_add', { name }),
+  pauseAgent: (id, paused) => invoke('agent_pause', { id, paused }),
+  renewAgentKey: (id) => invoke('agent_key_renew', { id }),
+  removeAgent: (id) => invoke('agent_remove', { id }),
+  setAgentLevel: (id, accountId, level, consent) =>
+    invoke('agent_level_set', { id, accountId, level, consent }),
+  agentLog: (before) => invoke('agent_log', { before }),
+  undoAgentChange: (change) => invoke('agent_log_undo', { change }),
+  clearAgentLog: () => invoke('agent_log_clear'),
+  agentHandedOver: (id) => invoke('agent_log_handed_over', { id }),
+
   updateState: () => invoke('update_state'),
   checkForUpdate: () => invoke('update_check'),
   restartToUpdate: (saved) => invoke('update_restart', { saved }),

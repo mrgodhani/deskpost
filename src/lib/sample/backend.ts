@@ -1,5 +1,6 @@
 import { AI_LOG_PAGE, type Backend, type BackendEvents } from '../api'
 import type * as T from '../types'
+import { createAgents } from './agent'
 import { type AddingAccounts, createFirstRun } from './firstrun'
 import { PRESETS, presetFor } from './presets'
 import { FACTS, type ProviderFacts, SAMPLE_CATEGORIES, SAMPLE_RULES, SAMPLE_THREADS } from './mail'
@@ -219,6 +220,7 @@ export function createSampleBackend(now = Date.now(), options: SampleOptions = {
   )
   const previews = new Map<string, { preview: T.AiPreview; threadId: number }>()
   let log: { accountId: string; entry: T.AiLogEntry }[] = []
+  const agents = createAgents((id) => accounts.some((a) => a.id === id))
 
   /** Whatever relied on a provider ends when it can no longer be used. */
   const forget = (provider: T.AiProvider) => {
@@ -356,6 +358,7 @@ export function createSampleBackend(now = Date.now(), options: SampleOptions = {
       syncs.delete(id)
       accounts = accounts.filter((a) => a.id !== id)
       log = log.filter((l) => l.accountId !== id)
+      agents.accountRemoved(id)
       for (const [key, s] of threads) if (s.detail.summary.accountId === id) threads.delete(key)
       emit('mail-changed', null)
     },
@@ -645,6 +648,8 @@ export function createSampleBackend(now = Date.now(), options: SampleOptions = {
     clearAiLog: async () => {
       log = []
     },
+
+    ...agents.calls,
 
     ...updates.calls,
 

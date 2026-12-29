@@ -71,6 +71,41 @@ export interface Backend {
   aiLog(before: number | null): Promise<T.AiLogEntry[]>
   clearAiLog(): Promise<void>
 
+  /** Whether this build offers agent access, the switch, and where the helper is. */
+  agentsState(): Promise<T.AgentsState>
+  /**
+   * The switch "Allow agents to connect". On, Sortwren listens for agents on this computer; off,
+   * every connection ends at once. Fails with `agents_not_offered` where the build has no agent
+   * access.
+   */
+  allowAgents(allowed: boolean): Promise<void>
+  /** In the order they were added. */
+  agents(): Promise<T.AgentStatus[]>
+  /** A new agent without access to any account. Its key is in this answer and in no other. */
+  addAgent(name: string): Promise<T.AddedAgent>
+  /** Paused, an agent keeps its levels. Its connections end at once. */
+  pauseAgent(id: number, paused: boolean): Promise<void>
+  /** Ends the agent's key at once. The new key is in this answer and in no other. */
+  renewAgentKey(id: number): Promise<string>
+  /** Ends its key, connections and access. Its drafts and what it did stay. */
+  removeAgent(id: number): Promise<void>
+  /**
+   * What an agent may do in an account. `consent`: the user was asked and agreed, for this agent
+   * and this account. The first level there fails with `agent_consent` without it.
+   */
+  setAgentLevel(id: number, accountId: string, level: T.AgentLevel, consent: boolean): Promise<void>
+  /**
+   * Up to `AGENT_LOG_PAGE` entries of what agents did, older than `before`, newest first. With
+   * `null` it is the first page, and counts as the user's look at the list.
+   */
+  agentLog(before: number | null): Promise<T.AgentLogEntry[]>
+  /** The user's own Undo of an agent's change, by the `call` of its entry. */
+  undoAgentChange(change: number): Promise<T.AgentUndoOutcome>
+  /** Empties the list for all agents. Nothing is undone, and nothing can be undone afterwards. */
+  clearAgentLog(): Promise<void>
+  /** What the read of this entry handed over, built again. */
+  agentHandedOver(entryId: number): Promise<T.AgentHandedOver>
+
   /**
    * What is known about updates. Listen to `update-state` before the first call, and before
    * `openMail`. The calls below fail with `updates_elsewhere` in a store and in `none`.
@@ -115,11 +150,26 @@ export interface Backend {
 /** As many as `ai_log` in commands.rs returns at once. */
 export const AI_LOG_PAGE = 50
 
+/** As many as `agent_log` in commands.rs returns at once. */
+export const AGENT_LOG_PAGE = 50
+
 export interface BackendEvents {
   'mail-changed': null
   'outbox-changed': null
   /** An agent wrote or changed a draft. */
   'drafts-changed': null
+  /**
+   * An agent that was never used has reached Sortwren, with its id: the command the user ran
+   * works.
+   */
+  'agent-contact': number
+  /** An agent is in use now that was not, or no longer. Load the agents again. */
+  'agents-changed': null
+  /**
+   * A call of an agent was answered. Load what agents did again, and the agents for their last
+   * use and their limits.
+   */
+  'agent-activity': null
   'sync-state': T.SyncState
   /** Background work failed, in words for the user. */
   notice: string
