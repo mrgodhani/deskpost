@@ -61,11 +61,11 @@ A message may contain other people's information. Send it to AI only if you are 
 
 ## AI agents on your computer
 
-An agent is an AI program that runs on your computer and works for you, such as Claude Code, Codex or Cursor. With agent access, an agent that you added can search, read and organise your mail and write drafts. An agent cannot send mail. Agent access is in the Mac app and in the `.deb` package for Linux. Sortwren for Windows and the version from the Snap Store do not have it yet.
+An agent is an AI program that runs on your computer and works for you, such as Claude Code, Codex or Cursor. With agent access, an agent that you added can search, read and organise your mail and write drafts. An agent cannot send mail. Agent access is in the Mac app and in the `.deb` package for Linux. No other package of Sortwren has it.
 
 **Agent access is off until you turn it on.** You then add each agent yourself. For each agent and each account you choose one of "No access", "Read", "Read and organise" and "Read, organise and draft". A new agent has no access, and Sortwren asks you before an agent first gets an account. You can pause an agent, remove it or turn agent access off at any time. That takes effect at once.
 
-**There is no preview of what an agent reads.** Sortwren does not show you mail before an agent gets it. This is different from Sortwren's own AI.
+**There is no preview of what an agent reads.** Sortwren does not show you mail before an agent gets it. This is different from Sortwren's own AI, which shows you each request when you ask. Automatic AI sorting, if you turn it on, also sends without a preview.
 
 **Where the mail goes.** What an agent reads goes on to the company that runs the agent's model, under that company's terms. Sortwren sends that company nothing itself. It does not know which company that is, sets no privacy control there and cannot see where the mail goes. It cannot stop the agent from passing the mail on with its other tools. Sortwren controls only what it hands to the agent and what it lets the agent change.
 

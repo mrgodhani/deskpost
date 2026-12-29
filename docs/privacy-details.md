@@ -152,7 +152,7 @@ OpenRouter passes requests to other companies, whose policies differ.
 
 An agent is an AI program that runs on your computer and works for you, such as Claude Code, Codex or Cursor. With agent access, an agent that you added can search, read and organise your mail and write drafts, through tools that Sortwren offers over the Model Context Protocol (MCP). An agent cannot send mail.
 
-Agent access is in the Mac app and in the `.deb` package for Linux. Sortwren for Windows and the version from the Snap Store do not have it yet, and nothing listens there.
+Agent access is in the Mac app and in the `.deb` package for Linux. No other package of Sortwren has it, and nothing listens there.
 
 ### Off until you turn it on
 
@@ -214,7 +214,7 @@ Sortwren does this on your computer, before an agent gets anything, where it rec
 
 **Sortwren can miss some of these.** It finds them by their form and by the words next to them, in English and French. This is what that means:
 
-- For Sortwren's own AI you can read the full text first. For an agent there is no preview, so nothing catches a miss.
+- For Sortwren's own AI you can read the full text first, except with automatic AI sorting. For an agent there is no preview, so nothing catches a miss.
 - An agent that can also browse could ask a site for a password reset and read the mail if Sortwren misses it.
 - A search can confirm a detail that the agent already knows or guesses whole. An agent's words match whole words only, so it cannot spell out a detail piece by piece.
 - An agent's search words do not find a message in which a detail is replaced, other than the end of a link. This also holds for words after `from:`, `to:` and `subject:`. Such a message is found only without words, by account, folder, category or date, and is then given with the detail replaced.
