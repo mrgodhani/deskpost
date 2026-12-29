@@ -667,16 +667,16 @@ describe('Settings, Agents', () => {
 
     it('says in warning ink, and with the time, that the limit holds changes back', async () => {
       await agentsPage('paused')
-      expect(rowText('Claude Code')).toMatch(/Changes paused until \d\d?:\d\d/)
+      expect(rowText('Claude Code')).toMatch(/Changes limited until \d\d?:\d\d/)
       const value = row('Claude Code').element.querySelector('.text-warn')!
-      expect(value.textContent).toContain('Changes paused until')
+      expect(value.textContent).toContain('Changes limited until')
       expect(value.querySelector('time')!.getAttribute('datetime')).toMatch(/^\d{4}-\d\d-\d\dT/)
 
       await click(/^Claude Code/, page())
       const { changes, minutes } = AGENT.limits
       expect(pageText()).toMatch(
         new RegExp(
-          `Changes paused until \\d\\d?:\\d\\d( [AP]M)?\\. It changed ${changes} conversations in ${minutes} minutes, the most Sortwren allows\\. It can still read\\. Review what it did below\\.`,
+          `Changes limited until \\d\\d?:\\d\\d( [AP]M)?\\. It changed more than ${changes - 50} conversations in ${minutes} minutes\\. Sortwren allows ${changes} and refuses a change that would pass that\\. It can still read\\. Review what it did below\\.`,
         ),
       )
     })
@@ -685,22 +685,42 @@ describe('Settings, Agents', () => {
       // Only the clock and what repeats: the page itself still loads as it does.
       vi.useFakeTimers({ now: Date.now(), toFake: ['setInterval', 'clearInterval', 'Date'] })
       await agentsPage('paused')
-      expect(rowText('Claude Code')).toContain('Changes paused until')
+      expect(rowText('Claude Code')).toContain('Changes limited until')
       await vi.advanceTimersByTimeAsync(8 * 60_000)
       await settle()
-      expect(rowText('Claude Code')).not.toContain('Changes paused')
+      expect(rowText('Claude Code')).not.toContain('Changes limited')
       expect(rowText('Claude Code')).toContain('In use now')
     })
 
     it('says that changes are stopped until the person has looked', async () => {
       await agentsPage('review')
       expect(row('Claude Code').element.querySelector('.text-warn')!.textContent).toBe(
-        'Changes stopped until you review',
+        'Changes limited until you review',
+      )
+      await click(/^Claude Code/, page())
+      const most = AGENT.limits.changesBeforeReview
+      expect(pageText()).toContain(
+        `Changes limited until you review. It changed more than ${(most - 50).toLocaleString()} conversations since you last opened the list of what agents did. Sortwren allows ${most.toLocaleString()} and refuses a change that would pass that. It can still read. Review what it did below.`,
+      )
+    })
+
+    it('says that all of its work is stopped while more is new than the list keeps', async () => {
+      await agentsPage('changed', (sample) => ({
+        agents: async () =>
+          (await sample.agents()).map((agent) => ({
+            ...agent,
+            workStopped: true,
+            changesStopped: { type: 'review' as const },
+          })),
+      }))
+      expect(row('Claude Code').element.querySelector('.text-warn')!.textContent).toBe(
+        'Stopped until you review',
       )
       await click(/^Claude Code/, page())
       expect(pageText()).toContain(
-        `Changes stopped until you review. It changed ${AGENT.limits.changesBeforeReview.toLocaleString()} conversations since you last looked at what agents did, the most Sortwren allows. It can still read. Review what it did below.`,
+        `Stopped until you review. The list below has more than ${AGENT.limits.listed.toLocaleString()} entries that are new since you last opened it, the most Sortwren keeps. Until you open it again, Sortwren refuses the searches, reads, changes and drafts of every agent.`,
       )
+      expect(pageText()).not.toContain('It can still read')
     })
 
     it('opens one row at a time, in place', async () => {
@@ -723,6 +743,61 @@ describe('Settings, Agents', () => {
       await sample.pauseAgent(id, false)
       await tell('agent-activity', null)
       expect(rowText('Claude Code')).not.toContain('Paused by you')
+    })
+
+    it('keeps the newest answer when the app answers in another order', async () => {
+      // Each answer is what held when it was asked for, and waits until the test lets it go.
+      const waiting: (() => void)[] = []
+      let held = false
+      const { sample, tell } = await agentsPage('inUse', (sample) => ({
+        agents: async () => {
+          const answer = await sample.agents()
+          if (held) await new Promise<void>((letGo) => waiting.push(letGo))
+          return answer
+        },
+      }))
+      const { id } = (await sample.agents())[0]!
+      held = true
+      // The agent's last call, and a moment later the person's pause: two questions, or one
+      // that waits for the other.
+      await tell('agent-activity', null)
+      await sample.pauseAgent(id, true)
+      await tell('agents-changed', null)
+      expect(rowText('Claude Code')).not.toContain('Paused by you')
+      // The later question is answered first.
+      while (waiting.length) {
+        waiting.pop()!()
+        await settle()
+      }
+      expect(rowText('Claude Code')).toContain('Paused by you')
+    })
+
+    it('asks once more, not once for each call, while an agent is at work', async () => {
+      const waiting: (() => void)[] = []
+      const asked = vi.fn()
+      let held = false
+      const { sample, tell } = await agentsPage('inUse', (sample) => ({
+        agents: async () => {
+          asked()
+          const answer = await sample.agents()
+          if (held) await new Promise<void>((letGo) => waiting.push(letGo))
+          return answer
+        },
+      }))
+      const { id } = (await sample.agents())[0]!
+      asked.mockClear()
+      held = true
+      for (let call = 0; call < 20; call++) await tell('agent-activity', null)
+      expect(asked).toHaveBeenCalledTimes(1)
+      await sample.pauseAgent(id, true)
+      await tell('agent-activity', null)
+      while (waiting.length) {
+        waiting.shift()!()
+        await settle()
+      }
+      // One more, for all that happened meanwhile, and it says what holds now.
+      expect(asked).toHaveBeenCalledTimes(2)
+      expect(rowText('Claude Code')).toContain('Paused by you')
     })
 
     it('gives every control a name of its own', async () => {
@@ -1029,7 +1104,7 @@ describe('Settings, Agents, what agents did', () => {
     await agentsPage('review', (sample) => ({
       agentLog: (before) => (agentLog(before), sample.agentLog(before)),
     }))
-    expect(rowText('Claude Code')).toContain('Changes stopped until you review')
+    expect(rowText('Claude Code')).toContain('Changes limited until you review')
     // In view from the start, as in a tall window: that is not yet a look at the list.
     await seeList()
     // Nor is the Tab key passing over the button.
@@ -1038,13 +1113,13 @@ describe('Settings, Agents, what agents did', () => {
     await settle()
     expect(agentLog).not.toHaveBeenCalled()
     expect(entries()).toHaveLength(0)
-    expect(rowText('Claude Code')).toContain('Changes stopped until you review')
+    expect(rowText('Claude Code')).toContain('Changes limited until you review')
 
     await show.trigger('click')
     await settle()
     expect(agentLog).toHaveBeenCalledWith(null)
     expect(entries().length).toBeGreaterThan(10)
-    expect(rowText('Claude Code')).not.toContain('Changes stopped')
+    expect(rowText('Claude Code')).not.toContain('Changes limited')
     expect(document.activeElement).toBe(log().querySelector('h2'))
   })
 
@@ -1073,7 +1148,7 @@ describe('Settings, Agents, what agents did', () => {
     expect(UNDO_HOURS).toBe(AGENT.limits.undoHours)
     expect(LISTED).toBe(AGENT.limits.listed)
     expect(logText()).toContain(
-      'Every search, read, change and draft of an agent, and the calls that Sortwren refused it, until you clear this list or remove the account. The list is stored only on this computer and keeps about 10,000 entries. A change can be undone here for 24 hours, as far as the mail has not changed again since.',
+      'Every search, read, change and draft of an agent, and most calls that Sortwren refused it, until you clear this list or remove the account. Some refused calls leave no entry: one from a paused agent, one with a wrong key, and one that asks for its accounts or categories. The list is stored only on this computer and keeps about 10,000 entries. A change can be undone here for 24 hours, as far as the mail has not changed again since.',
     )
   })
 
@@ -1332,7 +1407,7 @@ describe('Settings, Agents, what agents did', () => {
     const refused = await openEntry(/^Refused 4 times/)
     expect(refused.textContent).toContain(`Codex was told: “${AGENT.refusals.write_draft.access}”`)
     expect(refused.textContent).toContain(
-      'Refusals of one kind within 10 minutes are listed together.',
+      'Refusals of one kind within 10 minutes are listed together, and so are all of one kind while agents are stopped until you review. The time is that of the first.',
     )
     expect(undoOf(refused)).toBeUndefined()
   })
@@ -1688,6 +1763,42 @@ describe('Settings, Agents, what agents did', () => {
     expect(entries()).toHaveLength(before)
     expect(logText()).toContain('Agents have done more since this list was loaded.')
     await click('Show what is new')
+    expect(agentLog).toHaveBeenCalledWith(null)
+    expect(logText()).not.toContain('Agents have done more')
+  })
+
+  it('offers what is new when the list was loaded empty, or cleared, and agents did more', async () => {
+    let filled = false
+    const agentLog = vi.fn()
+    const { tell } = await listPage('inUse', (sample) => ({
+      agentLog: async (before) => {
+        agentLog(before)
+        return filled ? sample.agentLog(before) : []
+      },
+    }))
+    expect(logText()).toContain('Nothing is listed.')
+    expect(() => control('Show what is new', log())).toThrow()
+
+    // Agents filled the list meanwhile. Asking is a look, so the page does not ask by itself.
+    filled = true
+    agentLog.mockClear()
+    await tell('agent-activity', null)
+    expect(agentLog).not.toHaveBeenCalled()
+    expect(logText()).toContain('Nothing is listed.')
+    expect(logText()).toContain('Agents have done more since this list was loaded.')
+    await click('Show what is new', log())
+    expect(agentLog).toHaveBeenCalledWith(null)
+    expect(entries().length).toBeGreaterThan(0)
+    expect(logText()).not.toContain('Nothing is listed.')
+    expect(logText()).not.toContain('Agents have done more')
+
+    // The same after "Clear list".
+    await click('Clear list', log())
+    await click('Clear list', dialog()!)
+    expect(logText()).toContain('Nothing is listed.')
+    await tell('agent-activity', null)
+    agentLog.mockClear()
+    await click('Show what is new', log())
     expect(agentLog).toHaveBeenCalledWith(null)
     expect(logText()).not.toContain('Agents have done more')
   })

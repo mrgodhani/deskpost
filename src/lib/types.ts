@@ -387,6 +387,12 @@ export interface AgentsState {
   notListening: string | null
   /** What the mail window says of agents until the list of what they did is opened. */
   news: AgentNews
+  /**
+   * Every agent waits for the user to open the list of what agents did: more of its entries are
+   * new since it was last opened than it keeps. Those can be searches, drafts and refusals, which
+   * are no `news`.
+   */
+  waitForReview: boolean
 }
 
 /**
@@ -407,9 +413,15 @@ export interface AgentStatus extends Agent {
   /** A connection with its key is open now. */
   inUse: boolean
   /**
-   * Why it may not change even one conversation now, if a limit says so. It can still read.
+   * Why a limit would refuse the largest change one call can ask for now, if it would. A smaller
+   * change may still pass, and it can still read unless `workStopped`.
    */
   changesStopped: AgentStop | null
+  /**
+   * None of its searches, reads, changes and drafts is accepted until the user opens the list of
+   * what agents did: more of its entries are new since it was last opened than it keeps.
+   */
+  workStopped: boolean
 }
 
 /** The tools whose calls are listed. */
@@ -470,7 +482,7 @@ export interface AgentLogEntry {
    * put any back, or `null` when the user undid all of it.
    */
   undone: { at: number; by: string | null; count: number; byAgent: number } | null
-  /** Why the call was refused. Refusals of one kind share an entry for 10 minutes. */
+  /** Why the call was refused. Refusals of one kind share an entry for 10 minutes, or while agents wait. */
   refusal: string | null
   times: number
 }

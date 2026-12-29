@@ -105,7 +105,7 @@ pub(super) fn read(
         returned,
         replaced: given.replaced,
     };
-    hand_over(core, read.call, &[result], answer)
+    hand_over(core, read.call, &[result], None, answer)
 }
 
 /// Up to `LISTED` of them, and how many were left out.

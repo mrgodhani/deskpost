@@ -742,6 +742,11 @@ pub struct AgentsState {
     pub not_listening: Option<String>,
     /// What the mail window says of agents until the list is opened.
     pub news: AgentNews,
+    /// Every agent waits for the user to open the list of what agents did:
+    /// more of its entries are new since it was last opened than it keeps.
+    /// Those can be searches, drafts and refusals, which are no `news`, so
+    /// the mail window is told of the wait by itself.
+    pub wait_for_review: bool,
 }
 
 /// What agents read and changed since the user last opened the list of what
@@ -766,10 +771,16 @@ pub struct AgentStatus {
     pub agent: Agent,
     /// A connection with its key is open now.
     pub in_use: bool,
-    /// Why it may not change even one conversation now, if a limit says so:
-    /// until a time, or until the user has looked at the list of what agents
-    /// did. It can still read.
+    /// Why a limit would refuse the largest change one call can ask for now,
+    /// if it would: until a time, or until the user has looked at the list of
+    /// what agents did. A smaller change may still pass, and it can still
+    /// read unless `work_stopped`.
     pub changes_stopped: Option<AgentStop>,
+    /// None of its searches, reads, changes and drafts is accepted until the
+    /// user opens the list of what agents did: more of its entries are new
+    /// since it was last opened than it keeps. Then
+    /// `changes_stopped` says the same of its changes.
+    pub work_stopped: bool,
 }
 
 /// The tools whose calls are listed. `accounts` and `categories` are not.
@@ -796,7 +807,8 @@ pub enum AgentStop {
     /// again.
     Until { at: Millis },
     /// It changed as much as is allowed before the user has looked at the list
-    /// of what agents did.
+    /// of what agents did, or that list holds more entries the user has not
+    /// seen than it keeps.
     Review,
 }
 
@@ -1143,7 +1155,8 @@ pub struct AgentLogEntry {
     pub undo_token: Option<String>,
     pub undone: Option<AgentUndone>,
     /// Why the call was refused. Refusals of one kind share an entry for 10
-    /// minutes, and `times` counts them.
+    /// minutes, or for as long as the agents wait for the list to be opened,
+    /// and `times` counts them.
     pub refusal: Option<String>,
     pub times: u32,
 }

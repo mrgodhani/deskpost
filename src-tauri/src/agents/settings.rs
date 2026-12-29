@@ -54,6 +54,7 @@ impl Core {
             listening: self.listens_for_agents(),
             not_listening: self.why_no_agent_connects()?,
             news: self.store.agent_news()?,
+            wait_for_review: self.store.agents_wait_for_review()?,
         })
     }
 
@@ -63,10 +64,15 @@ impl Core {
     /// turn it on. While agents are kept out, as before the background work
     /// starts, for the install of an update and for closing, the switch is
     /// stored and nothing listens: whatever lets them in again reads it.
+    ///
+    /// Storing the switch and making the listener follow it are one step:
+    /// the command runs on any thread, and two uses of the switch at once
+    /// would otherwise leave it stored one way with the listener the other.
     pub fn allow_agents(&self, allowed: bool) -> Answer<()> {
         if allowed && !self.offers_agents() {
             return Err(not_offered());
         }
+        let _one = self.switching();
         self.store.allow_agents(allowed)?;
         if !allowed {
             self.turn_agents_away();
@@ -80,15 +86,20 @@ impl Core {
     }
 
     /// The agents in the order they were added, each with whether it is in
-    /// use now and whether a limit holds its changes back.
+    /// use now, whether a limit holds its changes back, and whether all of
+    /// its work waits for the user's look at the list.
     pub fn agents(&self) -> Answer<Vec<AgentStatus>> {
         let now = now();
+        let work_stopped = self.store.agents_wait_for_review()?;
         let agents = self.store.agents()?.into_iter();
         let status = agents.map(|agent| {
-            let stop = self.store.agent_stop(agent.id, AgentTool::Change, 1, now)?;
+            // For the largest change of one call: an agent is refused short
+            // of a limit when its call would pass it.
+            let stop = self.store.agent_changes_stop(agent.id, now)?;
             Ok(AgentStatus {
                 in_use: listening::in_use(self, agent.id),
                 changes_stopped: stop,
+                work_stopped,
                 agent,
             })
         });

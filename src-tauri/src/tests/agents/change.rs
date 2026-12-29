@@ -480,7 +480,7 @@ async fn after_2000_changes_they_stop_until_the_person_looked() {
     let why = refused(&mut client, "change", archive.clone()).await;
     assert_eq!(
         why,
-        "Sortwren has stopped this agent until the person has looked at what it did, in Settings, Agents."
+        "Sortwren has stopped this agent until the person has opened the list of what agents did, in Settings, Agents."
     );
     assert_eq!(placed(&app, View::Inbox), ["Lease"]);
     store.clear_agent_log().unwrap();

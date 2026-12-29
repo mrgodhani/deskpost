@@ -20,7 +20,7 @@ use sortwren_core::model::{
     DraftKind,
 };
 
-use super::{Arguments, Wrong, failed, holds_key, refuse};
+use super::{Arguments, Wrong, ends_line, failed, holds_key, refuse, seen};
 use crate::agents::gate::{Admitted, Kind, Refused};
 use crate::state::Core;
 
@@ -71,22 +71,12 @@ fn addresses(
     read.map(Some).ok_or(Wrong::Addresses)
 }
 
-/// Whether every character of a text is one a person sees, by the rule for
-/// what an agent is given (`sortwren_ai::visible`): nothing without a shape,
-/// nothing that turns the text around, a joiner or a selector only where a
-/// script or an emoji needs it, and no line break but a line feed, alone or
-/// after a carriage return.
-fn seen(text: &str) -> bool {
-    sortwren_ai::visible(text) == text.replace("\r\n", "\n")
-}
-
 /// One line, and all of it to be seen.
 fn subject(arguments: &mut Arguments<'_>) -> Result<Option<String>, Wrong> {
     let given = arguments.text("subject").map_err(|()| Wrong::Subject)?;
     let Some(text) = given else {
         return Ok(None);
     };
-    let ends_line = |c: char| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}');
     if holds_key(text) {
         Err(Wrong::KeyInDraft)
     } else if text.chars().count() > SUBJECT || text.chars().any(ends_line) {

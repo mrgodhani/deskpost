@@ -180,6 +180,8 @@ async function clear() {
   try {
     await useBackend().clearAgentLog()
     asked++
+    // An empty list ends the wait for a review, so the page asks again what holds.
+    emit('looked')
     entries.value = []
     more.value = false
     stale.value = false
@@ -266,7 +268,7 @@ onBeforeUnmount(() => {
     ref="section"
     :anchor="ANCHOR"
     title="What agents did"
-    :note="`Every search, read, change and draft of an agent, and the calls that Sortwren refused it, until you clear this list or remove the account. The list is stored only on this computer and keeps about ${LISTED.toLocaleString()} entries. A change can be undone here for ${UNDO_HOURS} hours, as far as the mail has not changed again since.`"
+    :note="`Every search, read, change and draft of an agent, and most calls that Sortwren refused it, until you clear this list or remove the account. Some refused calls leave no entry: one from a paused agent, one with a wrong key, and one that asks for its accounts or categories. The list is stored only on this computer and keeps about ${LISTED.toLocaleString()} entries. A change can be undone here for ${UNDO_HOURS} hours, as far as the mail has not changed again since.`"
   >
     <template #action
       ><Btn v-if="entries?.length" @click="clearing = true">Clear list</Btn></template
@@ -282,10 +284,8 @@ onBeforeUnmount(() => {
     <p v-else-if="!entries" class="text-ink-3" role="status">
       {{ slow ? 'Loading the list' : '' }}
     </p>
-    <p v-else-if="!entries.length" class="border-y border-line py-3 text-ink-3">
-      Nothing is listed. What agents search for, read and change appears here.
-    </p>
     <template v-else>
+      <!-- Also over an empty list: one that was loaded empty or cleared can have filled since. -->
       <p v-if="stale" class="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-ink-2">
         Agents have done more since this list was loaded.
         <button
@@ -296,7 +296,10 @@ onBeforeUnmount(() => {
           Show what is new
         </button>
       </p>
-      <ul ref="list" class="border-t border-line">
+      <p v-if="!entries.length" class="border-y border-line py-3 text-ink-3">
+        Nothing is listed. What agents search for, read and change appears here.
+      </p>
+      <ul v-else ref="list" class="border-t border-line">
         <LogRow
           v-for="row in rows"
           :key="row.call"

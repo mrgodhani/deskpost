@@ -19,7 +19,7 @@ use crate::state::now;
 
 const MINUTE: Millis = 60_000;
 const TEN_MINUTES: Millis = 10 * MINUTE;
-const REVIEW: &str = "Sortwren has stopped this agent until the person has looked at what it did, in Settings, Agents.";
+const REVIEW: &str = "Sortwren has stopped this agent until the person has opened the list of what agents did, in Settings, Agents.";
 
 /// One mailbox with an agent that has the highest level in "a", from one
 /// run of Sortwren to the next.
@@ -478,4 +478,85 @@ async fn after_2000_changes_only_the_person_looking_lets_changes_go_on() {
     let changed = answered(&mut client, "change", one).await;
     assert_eq!(changed["changed"].as_array().unwrap().len(), 1);
     assert_eq!(counts(&app, agent).changes_since_review, 1);
+}
+
+/// No entry goes that is new since the list was last opened, so a read stays
+/// listed while an agent fills the list after it. Once more new entries are
+/// listed than the list keeps, every tool that is counted waits for the
+/// person. The settings say so, and opening the list ends it.
+#[tokio::test]
+async fn more_new_entries_than_the_list_keeps_stop_all_work_until_the_list_is_opened() {
+    let (app, agent, mut client) = reader(vec![message(1, "Lease", "A lantern.")]).await;
+    let store = &app.core.store;
+    store
+        .set_agent_level(agent, "a", AgentLevel::Draft, true, now())
+        .unwrap();
+    let lease = con(&app, "Lease");
+    let account = format!("acc_{}_a", mailbox(&app));
+    answered(&mut client, "read", json!({ "conversation": lease })).await;
+    let status = |app: &App| app.core.agents().unwrap().remove(0);
+    assert!(!status(&app).work_stopped);
+    // What the mail window is told, which has no list of agents.
+    let window = |app: &App| app.core.agents_state().unwrap();
+    assert!(!window(&app).wait_for_review);
+
+    // As many searches for nothing as the list keeps, listed as the tool
+    // lists them. The limits of 10 minutes spread them over more than a day.
+    let filler = [NewAgentLogEntry {
+        account_id: "a".into(),
+        query: Some(String::new()),
+        ..NewAgentLogEntry::default()
+    }];
+    for _ in 0..sortwren_core::AGENT_LIMITS.listed {
+        let listed = store.log_agent_call(agent, AgentTool::Search, now(), &filler);
+        listed.unwrap();
+    }
+    let reads = |app: &App| {
+        let all = app.core.store.agent_log(None, u32::MAX).unwrap();
+        let reads = all.iter().filter(|entry| entry.tool == AgentTool::Read);
+        reads.filter(|entry| entry.refusal.is_none()).count()
+    };
+    assert_eq!(reads(&app), 1, "the read is still listed");
+
+    let search = json!({ "query": "" });
+    let read = json!({ "conversation": lease });
+    let change = json!({ "conversations": [lease], "action": "archive" });
+    let draft = json!({ "account": account, "kind": "new", "body": "Hello" });
+    let calls = [
+        ("search", search),
+        ("read", read),
+        ("change", change),
+        ("write_draft", draft),
+    ];
+    for (tool, arguments) in &calls {
+        assert_eq!(refused(&mut client, tool, arguments.clone()).await, REVIEW);
+    }
+    assert_eq!(counts(&app, agent).searches, 0, "nothing was counted");
+    assert_eq!(reads(&app), 1);
+    let listed = status(&app);
+    assert!(listed.work_stopped);
+    assert_eq!(listed.changes_stopped, Some(AgentStop::Review));
+    let said = serde_json::to_value(&listed).unwrap();
+    assert_eq!(said["workStopped"], json!(true));
+    // Searches make no news, so the mail window needs to be told of the wait.
+    let told = window(&app);
+    assert!(told.wait_for_review);
+    assert_eq!((told.news.read, told.news.changed), (1, 0));
+    let said = serde_json::to_value(&told).unwrap();
+    assert_eq!(said["waitForReview"], json!(true));
+    // What it may use is still told: that is not counted and hands no mail over.
+    answered(&mut client, "accounts", json!({})).await;
+
+    // An older page is no look. The first page is.
+    app.core.agent_log(Some(2)).unwrap();
+    assert!(status(&app).work_stopped);
+    assert!(window(&app).wait_for_review);
+    app.core.agent_log(None).unwrap();
+    assert!(!window(&app).wait_for_review);
+    let listed = status(&app);
+    assert!(!listed.work_stopped);
+    assert_eq!(listed.changes_stopped, None);
+    for (tool, arguments) in calls {
+        answered(&mut client, tool, arguments).await;
+    }
 }

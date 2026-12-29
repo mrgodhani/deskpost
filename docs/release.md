@@ -20,6 +20,8 @@ So there is no Windows package before 1.0.0 and none for Windows 10. Both instal
 
 macOS 13.3 is the minimum because it is the first version whose built-in WebKit matches Safari 16.4, which the styles need. Updating Safari on an older macOS does not guarantee that other apps get the newer WebKit.
 
+**Agent access** needs a second program, the helper `sortwren-mcp`, which an agent starts. Two packages carry it: the Mac app, as `Contents/MacOS/sortwren-mcp`, and the `.deb`, as `/usr/bin/sortwren-mcp`. The snap and the MSIX do not carry it, and Sortwren does not listen for agents there. Settings › Agents says so in one line. The snap would need a reviewed new permission and a second app entry, the MSIX an execution alias, and neither has been tried.
+
 ## What only the owner can do
 
 - [x] **Publisher name.** `bundle.publisher` in `src-tauri/tauri.conf.json` is "Meet Godhani", exactly the name in the Apple certificate, so that all systems show the same one. macOS shows the name in the certificate and does not read this value. It must differ from "Sortwren", or the Store rejects it. The release workflow checks that.
@@ -161,7 +163,7 @@ node .github/scripts/macos-check.mjs out/*
 
 Leave `APPLE_CERTIFICATE` and `APPLE_CERTIFICATE_PASSWORD` unset, so that the certificate comes from your keychain. Use the hash because `codesign` stops when two certificates have the same name. Without any Apple variable, the same scripts make and check an `-unsigned` image.
 
-The app has two programs in `Contents/MacOS`: `sortwren`, and the helper `sortwren-mcp` beside it. The two commands above make both, and `macos-bundle.mjs` stops before Tauri if one is missing. `macos-check.mjs` checks the helper like the program: that it is there and can start, that it is built for both kinds of Mac, and, in a signed app, that it has the same team, the hardened runtime, a secure timestamp and no entitlements.
+The app has two programs in `Contents/MacOS`: `sortwren`, and the helper `sortwren-mcp` beside it. The two commands above make both, and `macos-bundle.mjs` stops before Tauri if one is missing. `macos-check.mjs` checks the helper like the program: that it is there and can start, that it is built for both kinds of Mac, and, in a signed app, that it has the same team, the hardened runtime, a secure timestamp and no entitlements. It stops at any other file in `Contents/MacOS`.
 
 `macos-bundle.mjs` lets Tauri sign the app and the helper with the hardened runtime, notarise and staple it, and put it into a signed disk image. The script then notarises and staples that image too. When macOS is too busy to make the image, it runs Tauri again, twice at most, and the app is then signed and notarised again. `macos-check.mjs` opens the finished files again, and only its result counts: Tauri can report success although stapling failed. No entitlements are needed: the app is not sandboxed and is not built for the Mac App Store.
 
@@ -171,6 +173,8 @@ The app has two programs in `Contents/MacOS`: `sortwren`, and the helper `sortwr
 pnpm tauri build --no-bundle
 ./packaging/windows/pack-msix.ps1   # reads the MSIX_ variables
 ```
+
+The build also makes `sortwren-mcp.exe`. The script copies only `sortwren.exe`, so the MSIX has no helper.
 
 Without NASM the build stops, because OpenSSL would otherwise encrypt slowly. Git Bash has a Perl of its own that lacks modules, so set `OPENSSL_SRC_PERL` to the path of Strawberry Perl when you build there.
 
@@ -182,7 +186,7 @@ pnpm tauri build --bundles deb
 packaging/linux/clean-deb.sh target/release/bundle/deb/*.deb
 ```
 
-The script takes out a media plugin that Tauri adds to every `.deb`. Sortwren plays no media, and Tauri uses the plugin only for apps that turn on its asset protocol. The package is not signed. `SHA256SUMS` covers download errors, not a compromised release page.
+The script takes out a media plugin that Tauri adds to every `.deb`. Sortwren plays no media, and Tauri uses the plugin only for apps that turn on its asset protocol. It expects two programs, `usr/bin/sortwren` and the helper `usr/bin/sortwren-mcp`, each one that everyone can start and only root can change, and it stops at any other file that nobody has reviewed. Tauri packs every program of the package, so a third one stops the release here and in `macos-check.mjs` until somebody has looked at it. The package is not signed. `SHA256SUMS` covers download errors, not a compromised release page.
 
 The snap is made from the `.deb`, so both have the same program:
 
@@ -191,7 +195,7 @@ packaging/linux/pack-snap.sh target/release/bundle/deb/*.deb .
 sudo snap install --dangerous ./sortwren_*.snap
 ```
 
-It holds only Sortwren's own files. GTK and WebKit come from Canonical's snap `gnome-46-2404`, a shared download of about 650 MB that many systems already have. `check-snap.sh` stops at any file or permission that nobody has reviewed. Do not add `password-manager-service`: it opens the passwords of every app. The release workflow also installs the snap on a virtual screen, opens the mailbox twice with an update in between, and looks into a snapshot (`try-snap.sh`).
+It holds only Sortwren's own files, and of the two programs in the `.deb` only the app: `pack-snap.sh` copies `usr/bin/sortwren` and the list of licences, and `check-snap.sh` stops at a snap with any other file. GTK and WebKit come from Canonical's snap `gnome-46-2404`, a shared download of about 650 MB that many systems already have. `check-snap.sh` stops at any file or permission that nobody has reviewed. Do not add `password-manager-service`: it opens the passwords of every app. The release workflow also installs the snap on a virtual screen, opens the mailbox twice with an update in between, and looks into a snapshot (`try-snap.sh`).
 
 ## Licences of other software
 
@@ -231,11 +235,20 @@ Add-AppxPackage -Register target/release/bundle/msix/layout/AppxManifest.xml
 
 Check that a password and the key to the mail survive a restart, notifications appear, attachments open and save, a second launch focuses the first window, and upgrading keeps the database. Then run the Windows App Certification Kit.
 
+### The privacy form and agent access
+
+The Store package has no agent access: it has no helper, and the app in it does not listen. So nothing that an agent does applies to the answers in Partner Center, and they stay as the checklist below has them. Read them again before each submission all the same, for these reasons:
+
+- The privacy policy is one page for every version, and since agent access it has the part "AI agents on your computer". It says that Sortwren for Windows does not have agent access yet. Check that the page at the address in the form still says so.
+- Do not name agent access in the listing, the screenshots or the certification notes of the Store. Policy 10.1 asks that they are accurate for this package.
+- The answers on personal information and on generative AI are about Sortwren's own AI, with its preview and its consent. An agent reads mail without a preview and passes it to a company that Sortwren does not know. On the day the MSIX gets the helper, the answers for 10.5.1, 10.5.2, 10.5.3 and 11.16 are no longer complete. Write them again, and ask the lawyer, before that package is submitted.
+
 ### Submission checklist
 
 Policy numbers refer to [Microsoft Store Policies](https://learn.microsoft.com/en-us/windows/apps/publish/store-policies) 7.20, effective 22 October 2026.
 
 - [ ] **10.5.1** Privacy policy address entered. Win32 products "must always have privacy policies". Answer Yes to accessing personal information.
+- [ ] The answers of the privacy form are read again against the package: it has no agent access, and neither the listing nor the notes name it. See "The privacy form and agent access".
 - [ ] **10.5.2** Consent is opt-in before personal information goes to a third party, and can be withdrawn. Check the AI preview, that no provider gets mail before its conditions are confirmed, and that automatic sorting is off by default and can be turned off.
 - [ ] **10.5.3** Mail contains other people's personal information. The app reminds the user of it above every Send button for AI and in the dialog for automatic sorting. Ask the lawyer how the consent rule applies when a user sends a message to an AI provider.
 - [ ] **10.5.4** Personal information is sent using modern cryptography. TLS is always verified. The database on the computer is encrypted with SQLCipher (AES-256).
@@ -254,7 +267,7 @@ Once:
 
 1. Read the Store's terms, also for rules about apps written with AI.
 2. Register the name `sortwren` at <https://snapcraft.io/register-snap>. A person at Canonical may check it. The name cannot be changed later.
-3. Enter the description, the screenshots with sample data, the licence MIT, the contact and the privacy policy address. Say first that an email account is needed, and that AI features need a key from another provider.
+3. Enter the description, the screenshots with sample data, the licence MIT, the contact and the privacy policy address. Say first that an email account is needed, and that AI features need a key from another provider. Do not name agent access: the snap does not have it.
 
 For each release:
 
@@ -301,6 +314,34 @@ Also, for the snap:
 7. Erase everything, then remove the snap. `snap saved` may list a snapshot. After `sudo snap restore <number>`, the old mail cannot be opened.
 
 In steps 11 and 14 above, the snap has no entries in the credential store. They are in `passwords.keyring`, which cannot be read.
+
+### Agent access
+
+For the Mac app and the `.deb`, by hand before each release. No program does these: they need a notarised app and real agents, which send what they read to their companies. Use the test account with synthetic mail only.
+
+The helper from a notarised app. Use a Mac that never ran a development build of Sortwren and has no Rust and no Xcode, so that nothing has told macOS to trust code of yours. Install from the downloaded disk image into Applications, then:
+
+```sh
+/Applications/Sortwren.app/Contents/MacOS/sortwren-mcp --version
+codesign --verify --strict -vv /Applications/Sortwren.app/Contents/MacOS/sortwren-mcp
+codesign -dvv /Applications/Sortwren.app/Contents/MacOS/sortwren-mcp
+```
+
+1. The first command prints the version of the release, and macOS shows no warning and no dialog. Run it once from Terminal and once as an agent starts it, in step 4.
+2. The second says "valid on disk" and "satisfies its Designated Requirement". The third names your team, the same as for `Contents/MacOS/sortwren`, with `flags=0x10000(runtime)` and a `Timestamp`.
+3. On Linux, after installing the `.deb`: `sortwren-mcp --version` prints the same version, and `dpkg -L sortwren` lists `/usr/bin/sortwren-mcp`.
+
+The three agents, on the Mac and on Linux, each in its current version: Claude Code, Codex and Cursor. Before you start, check that each still has the name that Settings › Agents shows for it, and that its way to add an MCP server is still the one the command or the settings block uses.
+
+4. Turn on "Allow agents to connect". Add the agent, copy the command or the block, and run it. The page says "The agent reached Sortwren". The command names the helper inside the installed app, `/Applications/Sortwren.app/Contents/MacOS/sortwren-mcp` or `/usr/bin/sortwren-mcp`.
+5. Before it has an account, ask the agent to search the mail. It gets no mail. Give it "Read, organise and draft" in the test account. The consent dialog appears once.
+6. Ask for one search and one read. The answer has the synthetic mail, and the list "What agents did" has both entries.
+7. Ask for one change, such as archiving a conversation. The line at the foot of the sidebar reports it. Open the list with "Review" and choose Undo. The conversation is back, and the server shows the same state.
+8. Ask for one draft. It is in Drafts with "By" and the agent's name, the composer shows "Written by" with the name, and nothing was sent. Ask the agent to send it. It cannot.
+9. Quit Sortwren and ask the agent again. It says that Sortwren is not open, and Sortwren does not start. Open Sortwren. The next call works without restarting the agent.
+10. Pause the agent, then remove it. Each stops its next call at once.
+
+Also, for the two store packages, once per release: Settings › Agents shows the one line that agent access is not available in this version, `unsquashfs -l sortwren_*.snap` lists no `sortwren-mcp`, and the folder `layout` of the MSIX has no `sortwren-mcp.exe`.
 
 ## Rollback
 

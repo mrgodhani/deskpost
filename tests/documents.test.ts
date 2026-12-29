@@ -83,11 +83,14 @@ const STANDS: Record<string, string[]> = {
     'It cannot stop the agent from passing the mail on with its other tools.',
     'Sortwren can miss some of these.',
     'Sortwren limits what the agent can then do. It cannot stop the attempt.',
+    'Such text can be in a part of a message that you do not see in the window.',
     'A search can confirm a detail that the agent already knows or guesses whole.',
     'Email addresses and phone numbers are not hidden from an agent',
     'the SHA-256 of its key, not the key itself',
     'Nothing about your use of agents is sent to me or to anyone else by Sortwren.',
     'It is not encrypted on the way, because it never leaves your computer.',
+    'except entries that are new since you last opened the list. Opening it counts every entry up to then as seen.',
+    `When more than ${n(limits.listed)} are new, agents can search, read, change and draft nothing until you open it. An agent can still undo its own changes.`,
   ],
   'docs/privacy-details.md': [
     'Last updated 29 December 2026',
@@ -106,6 +109,8 @@ const STANDS: Record<string, string[]> = {
     'A search can confirm a detail that the agent already knows or guesses whole.',
     'Hiding the end of a link does not stop words from finding the message',
     'Sortwren limits what the agent can then do. It cannot stop the attempt.',
+    'Such text can be in a part of a message that you do not see in the window.',
+    'The plain text of a message, never its HTML. For a message that came without plain text, the text is made from its HTML, and can hold words that the window does not show you.',
     'Email addresses and phone numbers are not hidden from an agent',
     'the SHA-256 of its key, not the key itself',
     'It does not hold the text that was handed over.',
@@ -120,6 +125,8 @@ const STANDS: Record<string, string[]> = {
     `After ${n(limits.changesBeforeReview)} changed conversations it can change nothing more until you have opened the list of what agents did.`,
     `A change can be undone for ${limits.undoHours} hours`,
     `about ${n(limits.listed)} entries`,
+    'An entry that is new since you last opened the list stays until you open it.',
+    'Opening the list counts every entry up to then as seen, also the ones further down that were not on the screen.',
   ],
   'SECURITY.md': [
     "Sortwren's own AI requests:",
@@ -168,6 +175,14 @@ const STANDS: Record<string, string[]> = {
     'No agent can read anything until you add it and give it access to an account.',
     'Agent access is not available in this version of Sortwren yet. The Mac app and the .deb package for Linux have it.',
   ],
+  'PRODUCT.md': [
+    'but none that is new since the user last opened the list; opening it counts every entry up to then as seen',
+    `Past ${n(limits.listed)} new entries agents can search, read, change and draft nothing until the list is opened (undo still works).`,
+  ],
+  'docs/architecture.md': [
+    'so "seen" means listed before the list was last opened, and no more',
+    "so nothing more leaves, and what is still read is refused at the gate's first step",
+  ],
   'src/components/settings/agents/AgentRow.vue': [
     "under that company's terms. Sortwren cannot see where it goes and shows no preview.",
     "It may include other people's information.",
@@ -185,7 +200,76 @@ const STANDS: Record<string, string[]> = {
   ],
 }
 
+/**
+ * "Seen" is a marker, not a look: opening the list counts every entry up to then as seen,
+ * whatever part of it was on the screen. So no text may say that an entry stays until the person
+ * has seen or looked at it, or that an agent cannot push what it did out of the list.
+ */
+const ABOUT_THE_LIST = [
+  ...PRIVACY,
+  ...AGENT_INTERFACE,
+  'PRODUCT.md',
+  'docs/architecture.md',
+  'crates/core/src/store/agents/log.rs',
+  'crates/core/src/store/agents/limits.rs',
+  'crates/core/src/model.rs',
+  'src/lib/types.ts',
+]
+const SEEN_TOO_MUCH: [RegExp, string[]][] = [
+  [/(have|has) not (yet )?(seen|looked at)/, ABOUT_THE_LIST],
+  [/before you have seen/, ABOUT_THE_LIST],
+  [/push(es)? [^.]* out of the list/, ABOUT_THE_LIST],
+  [/no agent('s work)? (can|may) empty/, ABOUT_THE_LIST],
+  [/unseen/, [...PRIVACY, ...AGENT_INTERFACE, 'PRODUCT.md']],
+]
+
+/**
+ * Sentences that said more than the app does: not every refusal of an agent is listed. One from
+ * a paused agent leaves no entry, and neither does one of a call for its accounts or categories.
+ */
+const SAID_TOO_MUCH: [RegExp, string[]][] = [
+  ...SEEN_TOO_MUCH,
+  [/(?<!most )calls that (it|Sortwren) refused/, [...PRIVACY, ...AGENT_INTERFACE]],
+  [/(each|every) refusal/, [...PRIVACY, ...AGENT_INTERFACE, 'PRODUCT.md']],
+]
+
+/** Where the list of what agents did is described, and what each place says is not in it. */
+const NOT_LISTED: Record<string, string[]> = {
+  'src/components/settings/AgentLog.vue': [
+    'most calls that Sortwren refused it',
+    'Some refused calls leave no entry: one from a paused agent, one with a wrong key, and one that asks for its accounts or categories.',
+  ],
+  'PRODUCT.md': [
+    'and most refusals of such a call',
+    "Not listed: a refused call from a paused agent or with a wrong key, and a refused call for an agent's accounts or categories.",
+  ],
+  'docs/privacy.md': [
+    'most calls that Sortwren refused once it knew the agent',
+    "A call with a wrong key, from a paused agent, or made while agent access is off or while Sortwren closes, installs an update or erases everything is refused without an entry. So is a refused call for the agent's accounts or categories.",
+  ],
+  'docs/privacy-details.md': [
+    'most calls that it refused once it knew the agent and had taken the call up',
+    'Some refusals leave no entry: a wrong key, a paused agent, agent access being off, Sortwren closing, installing an update or erasing everything, a problem with the mail file, too many calls waiting, too many agents connected, or an id from before you erased everything.',
+    'Two calls are not listed at all, answered or refused: the one for the accounts an agent may use, and the one for your categories.',
+  ],
+  'docs/architecture.md': [
+    'accounts and categories are not listed among what agents did, answered or refused.',
+  ],
+}
+
 describe('the documents', () => {
+  it('say which refusals are not in the list of what agents did, wherever they describe it', () => {
+    const left = SAID_TOO_MUCH.flatMap(([pattern, files]) =>
+      files.filter((path) => pattern.test(read(path))).map((path) => `${path}: ${pattern.source}`),
+    )
+    expect(left).toEqual([])
+    const missing = Object.entries(NOT_LISTED).flatMap(([path, sentences]) => {
+      const text = read(path)
+      return sentences.filter((s) => !text.includes(plain(s))).map((s) => `${path}: ${s}`)
+    })
+    expect(missing).toEqual([])
+  })
+
   it('leave no sentence standing that agent access made untrue', () => {
     const left = NO_LONGER_TRUE.flatMap(([pattern, files]) =>
       files.filter((path) => pattern.test(read(path))).map((path) => `${path}: ${pattern.source}`),

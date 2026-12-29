@@ -646,7 +646,7 @@
       "conversation": "No conversation with this id is available to this agent.",
       "notInInbox": "Only conversations in the inbox can be snoozed, and none of these is there.",
       "snoozePassed": "`until` has to be a time that is still to come.",
-      "stoppedForReview": "Sortwren has stopped this agent until the person has looked at what it did, in Settings, Agents.",
+      "stoppedForReview": "Sortwren has stopped this agent until the person has opened the list of what agents did, in Settings, Agents.",
       "stoppedUntil": "This agent has changed as much as Sortwren allows in 10 minutes. Changing is possible again at {time}.",
       "tooMany": "A change takes 1 to 50 conversations. Nothing was changed."
     },
@@ -657,7 +657,7 @@
       "draftChanged": "This draft is not as this agent last got it. `version` has to be the one from the last answer about this draft.",
       "opened": "The person has opened this draft.",
       "replyFields": "`to`, `cc` and `subject` are for a new message only. Sortwren works out who a reply goes to and its subject.",
-      "stoppedForReview": "Sortwren has stopped this agent until the person has looked at what it did, in Settings, Agents.",
+      "stoppedForReview": "Sortwren has stopped this agent until the person has opened the list of what agents did, in Settings, Agents.",
       "stoppedUntil": "This agent has written or changed as many drafts as Sortwren allows in 10 minutes. The next is possible at {time}."
     },
     "gate": {
@@ -673,13 +673,13 @@
     },
     "read": {
       "conversation": "No conversation with this id is available to this agent.",
-      "stoppedForReview": "Sortwren has stopped this agent until the person has looked at what it did, in Settings, Agents.",
+      "stoppedForReview": "Sortwren has stopped this agent until the person has opened the list of what agents did, in Settings, Agents.",
       "stoppedUntil": "This agent has read as much as Sortwren allows in 10 minutes. Reading is possible again at {time}."
     },
     "search": {
       "access": "This agent may not read mail in this account. `accounts` lists those it may use. The person can change that in Settings, Agents in Sortwren.",
       "queryTooLong": "This search is too long. A search takes at most 24 words of at most 100 characters each, and 4,096 characters in all. Nothing was searched.",
-      "stoppedForReview": "Sortwren has stopped this agent until the person has looked at what it did, in Settings, Agents.",
+      "stoppedForReview": "Sortwren has stopped this agent until the person has opened the list of what agents did, in Settings, Agents.",
       "stoppedUntil": "This agent has searched as much as Sortwren allows in 10 minutes. Searching is possible again at {time}."
     },
     "undo": {
@@ -696,7 +696,7 @@
       "noSource": "A reply needs `conversation`: the id of the conversation to answer.",
       "otherAccount": "A reply is written in the account that holds the conversation. This one is in another account.",
       "replyFields": "`to`, `cc` and `subject` are for a new message only. Sortwren works out who a reply goes to and its subject.",
-      "stoppedForReview": "Sortwren has stopped this agent until the person has looked at what it did, in Settings, Agents.",
+      "stoppedForReview": "Sortwren has stopped this agent until the person has opened the list of what agents did, in Settings, Agents.",
       "stoppedUntil": "This agent has written or changed as many drafts as Sortwren allows in 10 minutes. The next is possible at {time}."
     }
   },

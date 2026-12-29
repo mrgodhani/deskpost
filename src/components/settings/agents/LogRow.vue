@@ -195,8 +195,8 @@ async function read(threadId: number) {
             <span class="selectable">“{{ first.refusal }}”</span>
           </p>
           <p v-if="first.times > 1" class="text-ink-3">
-            Refusals of one kind within 10 minutes are listed together. The time is that of the
-            first.
+            Refusals of one kind within 10 minutes are listed together, and so are all of one kind
+            while agents are stopped until you review. The time is that of the first.
           </p>
         </template>
         <p v-else-if="unanswered">

@@ -139,6 +139,8 @@ const folded = (name: string) => name.trim().split(/\s+/).join(' ').toLowerCase(
 const SPACE =
   '[\\t\\n\\v\\f\\r \\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]+'
 const ENDS = new RegExp(`^${SPACE}|${SPACE}$`, 'g')
+/** The most conversations one call of `change` takes, as the app has it. */
+const CALL = 50
 /** A character that breaks the line, does not show or turns the text around, as the app has it. */
 const HIDDEN = /[\p{Cc}\u2028\u2029\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/u
 
@@ -240,11 +242,14 @@ export function createAgents(
     desk.tell('agents-changed', null)
   }
 
-  /** Why the agent may not change even one conversation now, as the store works it out. */
+  /**
+   * Why the largest change of one call would be refused now, as the store works it out for the
+   * settings.
+   */
   const stopped = (agent: Known, now: number): T.AgentStop | null => {
-    if (agent.sinceReview + 1 > AGENT.limits.changesBeforeReview) return { type: 'review' }
+    if (agent.sinceReview + CALL > AGENT.limits.changesBeforeReview) return { type: 'review' }
     const recent = agent.counted.filter(({ at }) => at > now - WINDOW)
-    let wouldBe = recent.reduce((sum, { amount }) => sum + amount, 1)
+    let wouldBe = recent.reduce((sum, { amount }) => sum + amount, CALL)
     if (wouldBe <= AGENT.limits.changes) return null
     for (const { at, amount } of recent) {
       wouldBe -= amount
@@ -609,6 +614,8 @@ export function createAgents(
       listening: allowed && !inTheWay,
       notListening: allowed && inTheWay ? inTheWay.message : null,
       news: news(),
+      // No scenario fills the list with more than it keeps.
+      waitForReview: false,
     }),
     allowAgents: async (on) => {
       if (on && !offered) failAs(AGENT.errors.notOffered)
@@ -622,7 +629,10 @@ export function createAgents(
         agents.map((agent): T.AgentStatus => {
           const { id, name, paused, createdAt, lastUsedAt, access, inUse } = agent
           const changesStopped = stopped(agent, Date.now())
-          return { id, name, paused, createdAt, lastUsedAt, access, inUse, changesStopped }
+          // No scenario fills the list with more than it keeps.
+          const workStopped = false
+          const status = { id, name, paused, createdAt, lastUsedAt, access, inUse }
+          return { ...status, changesStopped, workStopped }
         }),
       ),
     addAgent: async (given) => {

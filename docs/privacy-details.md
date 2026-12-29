@@ -191,13 +191,13 @@ What an agent reads goes on to the company that runs the agent's model, under th
 
 Sortwren controls only what it hands to the agent and what it lets the agent change.
 
-A message can contain text that tries to give an agent instructions. Sortwren tells every agent that mail is written by other people and is not to be followed. Sortwren limits what the agent can then do. It cannot stop the attempt. An agent that follows such a message can still do only what its level allows, and only as much as the limits below allow.
+A message can contain text that tries to give an agent instructions. Such text can be in a part of a message that you do not see in the window. Sortwren tells every agent that mail is written by other people and is not to be followed. Sortwren limits what the agent can then do. It cannot stop the attempt. An agent that follows such a message can still do only what its level allows, and only as much as the limits below allow.
 
 A message may contain other people's information. Give an agent access to an account only if you are allowed to share its mail in this way.
 
 ### What an agent is given
 
-- The plain text of a message, never its HTML. Characters that cannot be seen are removed, and nothing is loaded from the internet.
+- The plain text of a message, never its HTML. For a message that came without plain text, the text is made from its HTML, and can hold words that the window does not show you. Characters that cannot be seen are removed, and nothing is loaded from the internet.
 - The names and addresses of senders and recipients, dates and subjects.
 - The category of a conversation and the reason for it, and the names of your categories.
 - The names and sizes of attachments, never what is in them.
@@ -226,6 +226,7 @@ These are fixed too. They bound what a message that misleads an agent can make i
 
 - In any 10 minutes an agent can make at most 60 searches, read 200 conversations, change 500 and write or change 50 drafts.
 - After 2,000 changed conversations it can change nothing more until you have opened the list of what agents did.
+- When more than 10,000 entries in that list are new since you last opened it, no agent can search, read, change or draft until you open it. An agent can still undo its own changes.
 - A search gives at most 50 conversations a page, and a change takes at most 50 conversations a call.
 
 ### What Sortwren stores for agent access
@@ -241,11 +242,11 @@ All of it is in the encrypted database, on your computer only:
 
 ### The list of what agents did
 
-Sortwren lists every search, read, change, undo and draft of an agent, and the calls that it refused once it knew the agent and had taken the call up. Refusals of one kind within 10 minutes are one entry with a count. Some refusals leave no entry: a wrong key, a paused agent, agent access being off, a problem with the mail file, too many calls waiting, or an id from before you erased everything. Sortwren only counts connections with a wrong key, and shows that count in the settings until it closes. An entry is stored before the agent gets its answer. Each entry has the time, the agent's name, the account, and the conversations with their subjects as they were, with nothing hidden. An entry keeps the subject also after you delete the conversation. For a search it has the words and filters and how many conversations were given. For a read it has how many details were replaced. For a change it has what changed, and whether it was undone. For a refusal it has the reason.
+Sortwren lists every search, read, change, undo and draft of an agent, and most calls that it refused once it knew the agent and had taken the call up. Refusals of one kind within 10 minutes are one entry with a count. While agents wait for you to open the list, refusals of one kind are counted on one entry however far apart they are. Some refusals leave no entry: a wrong key, a paused agent, agent access being off, Sortwren closing, installing an update or erasing everything, a problem with the mail file, too many calls waiting, too many agents connected, or an id from before you erased everything. Two calls are not listed at all, answered or refused: the one for the accounts an agent may use, and the one for your categories. Sortwren only counts connections with a wrong key, and shows that count in the settings until it closes. An entry is stored before the agent gets its answer. Each entry has the time, the agent's name, the account, and the conversations with their subjects as they were, with nothing hidden. An entry keeps the subject also after you delete the conversation. For a search it has the words and filters and how many conversations were given. For a read it has how many details were replaced. For a change it has what changed, and whether it was undone. For a refusal it has the reason.
 
 It does not hold the text that was handed over. For a read, "Show what was handed over" builds the conversation again from the mail as it is now, with the recognised details replaced, and says how many messages that call handed over. A message that arrived later is in it too.
 
-The list keeps about 10,000 entries. Past that the oldest are dropped, except a change that can still be undone, which stays until its 24 hours are over. They stay until you clear the list, remove the account or erase everything.
+The list keeps about 10,000 entries. Past that the oldest are dropped, with two exceptions. A change that can still be undone stays until its 24 hours are over. An entry that is new since you last opened the list stays until you open it. Opening the list counts every entry up to then as seen, also the ones further down that were not on the screen. The entries stay until you clear the list, remove the account or erase everything.
 
 A change can be undone for 24 hours, from the list or by the agent itself. Undo puts back each conversation that has not changed again in the same way since. Clearing the list undoes nothing and ends these offers.
 

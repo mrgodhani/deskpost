@@ -53,7 +53,10 @@ let stops: (() => void)[] = []
 let gone = false
 let ticking: ReturnType<typeof setInterval> | undefined
 
-async function load() {
+let asking: Promise<void> | null = null
+let again = false
+
+async function ask() {
   const api = useBackend()
   const [nextState, nextAgents] = await Promise.all([api.agentsState(), api.agents()])
   if (gone) return
@@ -62,6 +65,29 @@ async function load() {
   agents.value = nextAgents
   now.value = Date.now()
   if (!nextAgents.some((agent) => agent.id === open.value)) open.value = null
+}
+
+/**
+ * One question at a time, and one more afterwards for all that happened meanwhile. The app
+ * answers in any order, so two questions at once could leave the older answer on the page, and an
+ * agent at work is answered many times a second.
+ */
+function load(): Promise<void> {
+  if (asking) {
+    again = true
+    return asking
+  }
+  asking = (async () => {
+    try {
+      do {
+        again = false
+        await ask()
+      } while (again && !gone)
+    } finally {
+      asking = null
+    }
+  })()
+  return asking
 }
 
 /** After something changed. The page stays as it is when the answer does not come. */

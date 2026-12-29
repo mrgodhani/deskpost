@@ -249,6 +249,61 @@ describe('the sidebar foot, with agents', () => {
     expect(footText()).toContain('Agents allowed')
   })
 
+  it('says that agents are stopped until the list is opened, with Review, also without news', async () => {
+    let waits = false
+    const before = vi.fn()
+    const { tell } = await mailWindow('neverUsed', (sample) => ({
+      agentsState: async (): Promise<AgentsState> => ({
+        ...(await sample.agentsState()),
+        waitForReview: waits,
+      }),
+      agentLog: async (older) => {
+        before(older)
+        // The app counts the first page as the look that ends the wait.
+        if (older === null) waits = false
+        return sample.agentLog(older)
+      },
+    }))
+    expect(line()).toBeNull()
+
+    // Searches, drafts and refusals filled the list: no agent read or changed anything.
+    waits = true
+    await tell('agent-activity', null)
+    const stopped = 'Agents are stopped until you review what they did'
+    expect(lineText()).toBe(stopped)
+    expect(heard()).toBe(stopped)
+    expect(line()!.querySelectorAll('button')).toHaveLength(1)
+    expect(line()!.contains(document.activeElement)).toBe(false)
+    expect(useUi().toasts).toHaveLength(0)
+    // Saying it is not looking at the list.
+    expect(before).not.toHaveBeenCalled()
+
+    await click('Review', foot())
+    expect(useUi().section).toBe('agents')
+    expect(document.activeElement).toBe(heading())
+    await click('Back to mail')
+    expect(line()).toBeNull()
+    expect(heard()).toBe('')
+  })
+
+  it('says the stop first and what agents did after it, and reads the stop out', async () => {
+    let waits = false
+    const { tell } = await mailWindow('inUse', (sample) => ({
+      agentsState: async (): Promise<AgentsState> => ({
+        ...(await sample.agentsState()),
+        waitForReview: waits,
+      }),
+    }))
+    expect(lineText()).toBe('Claude Code read 2 conversations')
+    waits = true
+    await tell('agent-activity', null)
+    const stopped = 'Agents are stopped until you review what they did'
+    const parts = [...line()!.children].map((part) => part.textContent!.trim())
+    expect(parts).toEqual([`${stopped}.`, 'Claude Code read 2 conversations', 'Review'])
+    expect(heard()).toBe(stopped)
+    expect(line()!.querySelectorAll('button')).toHaveLength(1)
+  })
+
   it('does not say “Agents allowed” while the switch is on and nothing waits for agents', async () => {
     await mailWindow('neverUsed', (sample) => ({
       agentsState: async (): Promise<AgentsState> => ({

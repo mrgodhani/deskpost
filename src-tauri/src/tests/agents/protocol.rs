@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use sortwren_core::model::AgentLevel;
 
 use super::{CALLS_ITSELF, Client, ERAS, Era, content, desk, hello, refusal};
-use crate::agents::gate::Refused;
+use crate::agents::gate::{Refused, Way};
 use crate::agents::protocol::{KEY_WAIT, LONGEST_LINE, VERSION, greet};
 use crate::agents::tools::MAIL_IS_DATA;
 use crate::state::{lock, now};
@@ -382,7 +382,7 @@ async fn a_connection_that_finds_no_room_is_told_so_and_closed() {
     let (ours, theirs) = tokio::io::duplex(1 << 16);
     let core = std::sync::Arc::downgrade(&app.core);
     tokio::spawn(async move {
-        if let Some(known) = greet(core, theirs).await {
+        if let Some(known) = greet(core, theirs, Way::default()).await {
             known.turn_away().await;
         }
     });

@@ -27,6 +27,7 @@ use tokio::io::{
 };
 
 use super::{App, app};
+use crate::agents::gate::Way;
 use crate::agents::protocol::greet;
 use crate::state::now;
 
@@ -87,10 +88,16 @@ struct Client {
 impl Client {
     /// Connects and hears the version. No key is said yet.
     async fn connect(app: &App) -> Self {
+        Self::connect_by(app, Way::default()).await
+    }
+
+    /// The same, as if a listener had accepted the connection: `way` is
+    /// what that listener shuts when it stops.
+    async fn connect_by(app: &App, way: Way) -> Self {
         let (ours, theirs) = tokio::io::duplex(1 << 20);
         let core = Arc::downgrade(&app.core);
         tokio::spawn(async move {
-            if let Some(known) = greet(core, theirs).await {
+            if let Some(known) = greet(core, theirs, way).await {
                 known.serve().await;
             }
         });

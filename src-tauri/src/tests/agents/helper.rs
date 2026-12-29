@@ -87,7 +87,7 @@ mod paired {
     use std::path::PathBuf;
     use std::process::{Child, ChildStdin, Command, Stdio};
     use std::sync::mpsc::{Receiver, channel};
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
 
     use serde_json::{Value, json};
     use sortwren_core::model::UpdatePlace;
@@ -178,24 +178,6 @@ mod paired {
             let params = json!({ "name": tool, "arguments": {} });
             self.ask("tools/call", params)["result"].clone()
         }
-
-        /// The first call after the app stopped listening. Stopping ends
-        /// the connections a moment later, and a call that reaches the app
-        /// in between is answered by the app as taken back. Soon the
-        /// helper answers for itself.
-        fn call_once_closed(&mut self, tool: &str) -> Value {
-            let started = Instant::now();
-            loop {
-                let params = json!({ "name": tool, "arguments": {} });
-                let answer = self.ask("tools/call", params);
-                if answer.get("error").is_none() {
-                    return answer["result"].clone();
-                }
-                let back = json!("The call was taken back.");
-                assert_eq!(answer["error"]["message"], back, "{answer}");
-                assert!(started.elapsed() < Duration::from_secs(5), "{answer}");
-            }
-        }
     }
 
     impl Drop for Helper {
@@ -252,10 +234,12 @@ mod paired {
             assert_eq!(refusal(&paused), Refused::NoAccess.text());
             app.core.store.pause_agent(id, false).unwrap();
 
-            // Nothing listens, as while an update is installed. The helper
-            // says so in the shape of the app's own refusals.
+            // Nothing listens, as while an update is installed. The
+            // connections have ended by now, so the very next call is not
+            // the app's to answer any more: the helper says so itself, in
+            // the shape of the app's own refusals.
             app.core.turn_agents_away();
-            let closed = helper.call_once_closed("accounts");
+            let closed = helper.call("accounts");
             assert_eq!(refusal(&closed), Refused::NotOpen.text());
             let shape = |result: &Value| -> Vec<String> {
                 result.as_object().unwrap().keys().cloned().collect()
@@ -268,7 +252,7 @@ mod paired {
             assert_eq!(helper.call("accounts"), accounts);
 
             app.core.close().unwrap();
-            let closed = helper.call_once_closed("accounts");
+            let closed = helper.call("accounts");
             assert_eq!(refusal(&closed), Refused::NotOpen.text());
         }
     }
