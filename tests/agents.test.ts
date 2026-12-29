@@ -745,6 +745,61 @@ describe('Settings, Agents', () => {
       expect(rowText('Claude Code')).not.toContain('Paused by you')
     })
 
+    it('keeps the newest answer when the app answers in another order', async () => {
+      // Each answer is what held when it was asked for, and waits until the test lets it go.
+      const waiting: (() => void)[] = []
+      let held = false
+      const { sample, tell } = await agentsPage('inUse', (sample) => ({
+        agents: async () => {
+          const answer = await sample.agents()
+          if (held) await new Promise<void>((letGo) => waiting.push(letGo))
+          return answer
+        },
+      }))
+      const { id } = (await sample.agents())[0]!
+      held = true
+      // The agent's last call, and a moment later the person's pause: two questions, or one
+      // that waits for the other.
+      await tell('agent-activity', null)
+      await sample.pauseAgent(id, true)
+      await tell('agents-changed', null)
+      expect(rowText('Claude Code')).not.toContain('Paused by you')
+      // The later question is answered first.
+      while (waiting.length) {
+        waiting.pop()!()
+        await settle()
+      }
+      expect(rowText('Claude Code')).toContain('Paused by you')
+    })
+
+    it('asks once more, not once for each call, while an agent is at work', async () => {
+      const waiting: (() => void)[] = []
+      const asked = vi.fn()
+      let held = false
+      const { sample, tell } = await agentsPage('inUse', (sample) => ({
+        agents: async () => {
+          asked()
+          const answer = await sample.agents()
+          if (held) await new Promise<void>((letGo) => waiting.push(letGo))
+          return answer
+        },
+      }))
+      const { id } = (await sample.agents())[0]!
+      asked.mockClear()
+      held = true
+      for (let call = 0; call < 20; call++) await tell('agent-activity', null)
+      expect(asked).toHaveBeenCalledTimes(1)
+      await sample.pauseAgent(id, true)
+      await tell('agent-activity', null)
+      while (waiting.length) {
+        waiting.shift()!()
+        await settle()
+      }
+      // One more, for all that happened meanwhile, and it says what holds now.
+      expect(asked).toHaveBeenCalledTimes(2)
+      expect(rowText('Claude Code')).toContain('Paused by you')
+    })
+
     it('gives every control a name of its own', async () => {
       await agentsPage('changed')
       await click(/^Claude Code/, page())
