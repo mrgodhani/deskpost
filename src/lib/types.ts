@@ -365,6 +365,31 @@ export interface AddedAgent {
   key: string
 }
 
+/** What the settings are told about agent access as a whole. */
+export interface AgentsState {
+  /** Whether this package of Sortwren offers agent access. Where it does not, the switch is refused. */
+  offered: boolean
+  /** The switch "Allow agents to connect". */
+  allowed: boolean
+  /**
+   * The full path of the helper that an agent starts, for the command the user copies. `null`
+   * where agent access is not offered, and where the helper is not beside the app.
+   */
+  helper: string | null
+  /** How many connections were refused for want of a valid key since Sortwren started. */
+  refused: number
+}
+
+/** An agent as the settings list it. */
+export interface AgentStatus extends Agent {
+  /** A connection with its key is open now. */
+  inUse: boolean
+  /**
+   * Why it may not change even one conversation now, if a limit says so. It can still read.
+   */
+  changesStopped: AgentStop | null
+}
+
 /** The tools whose calls are listed. */
 export type AgentTool = 'search' | 'read' | 'change' | 'undo' | 'write_draft' | 'change_draft'
 
@@ -426,6 +451,44 @@ export interface AgentLogEntry {
   /** Why the call was refused. Refusals of one kind share an entry for 10 minutes. */
   refusal: string | null
   times: number
+}
+
+/**
+ * How the user's Undo of an agent's change went. `undone`: `count` of the `of` conversations of
+ * the change are back where they were, what the agent put back itself included; when that is
+ * fewer than all, the others have changed since. `changed`: nothing was put back, because the mail
+ * has changed since. `tooOld`: nothing was put back, because the change is more than 24 hours old.
+ */
+export type AgentUndoOutcome =
+  { type: 'undone'; count: number; of: number } | { type: 'changed' } | { type: 'tooOld' }
+
+/**
+ * What an agent's read handed over, built again from the mail as it is now: every recognised
+ * detail replaced. It is the whole conversation. A long one was handed over in parts, and a
+ * message that came since the read is in it too.
+ */
+export interface AgentHandedOver {
+  subject: string
+  /** The name of its category. */
+  category: string | null
+  /** Why it was sorted there. */
+  reason: string | null
+  /** Oldest first. */
+  messages: AgentHandedMessage[]
+  /** How many details are replaced in all of it. */
+  replaced: number
+}
+
+export interface AgentHandedMessage {
+  from: Address
+  to: Address[]
+  cc: Address[]
+  date: number
+  subject: string
+  /** The plain text, never the HTML. */
+  text: string
+  /** The names and sizes of its files. Their content is never handed over. */
+  attachments: { name: string; size: number }[]
 }
 
 export interface Settings {

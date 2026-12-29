@@ -717,6 +717,38 @@ pub struct AddedAgent {
     pub key: AgentKey,
 }
 
+/// What the settings are told about agent access as a whole.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentsState {
+    /// Whether this package of Sortwren offers agent access. Where it does
+    /// not, the switch is refused and nothing ever listens.
+    pub offered: bool,
+    /// The stored switch "Allow agents to connect".
+    pub allowed: bool,
+    /// The full path of the helper that an agent starts, for the command the
+    /// user copies. Absent where agent access is not offered, and where the
+    /// helper is not beside the app, as in a build that did not make it.
+    pub helper: Option<String>,
+    /// How many connections and calls were refused for want of a valid key
+    /// since Sortwren started.
+    pub refused: u32,
+}
+
+/// An agent as the settings list it.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentStatus {
+    #[serde(flatten)]
+    pub agent: Agent,
+    /// A connection with its key is open now.
+    pub in_use: bool,
+    /// Why it may not change even one conversation now, if a limit says so:
+    /// until a time, or until the user has looked at the list of what agents
+    /// did. It can still read.
+    pub changes_stopped: Option<AgentStop>,
+}
+
 /// The tools whose calls are listed. `accounts` and `categories` are not.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -1115,6 +1147,65 @@ pub struct AgentUndone {
     pub count: u32,
     /// How many of them the agent put back. The user put back the others.
     pub by_agent: u32,
+}
+
+/// How the user's Undo of an agent's change went, from the list of what
+/// agents did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum AgentUndoOutcome {
+    /// `count` of the `of` conversations of the change are back where they
+    /// were, what the agent put back itself included. When that is fewer
+    /// than all, the others have changed since and stay as they are.
+    Undone { count: u32, of: u32 },
+    /// Nothing was put back: the mail has changed since.
+    Changed,
+    /// Nothing was put back: the change is more than 24 hours old.
+    TooOld,
+}
+
+/// What an agent's read handed over, built again from the mail as it is
+/// now by the function that answered the agent: every recognised detail
+/// replaced, and no character a person cannot see. It is the whole
+/// conversation. A long one was handed over in parts, and a message that
+/// came since the read is in it too.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentHandedOver {
+    pub subject: String,
+    /// The name of its category.
+    pub category: Option<String>,
+    /// Why it was sorted there.
+    pub reason: Option<String>,
+    /// Oldest first.
+    pub messages: Vec<AgentHandedMessage>,
+    /// How many details are replaced in all of it.
+    pub replaced: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentHandedMessage {
+    pub from: Address,
+    pub to: Vec<Address>,
+    pub cc: Vec<Address>,
+    pub date: Millis,
+    pub subject: String,
+    /// The plain text, never the HTML.
+    pub text: String,
+    /// The names and sizes of its files. Their content is never handed over.
+    pub attachments: Vec<AgentHandedFile>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentHandedFile {
+    pub name: String,
+    pub size: i64,
 }
 
 // ---------- Settings ----------
