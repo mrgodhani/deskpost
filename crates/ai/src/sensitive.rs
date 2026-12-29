@@ -24,7 +24,8 @@ pub(crate) struct Found {
 type Rule = fn(&str) -> Vec<Range<usize>>;
 
 /// Where two rules find the same text, the first one names it. A longer find
-/// takes the place of what lies inside it, so that nothing is left over.
+/// takes the place of what lies inside it, and finds that share only a part
+/// become one, so that nothing is left over.
 const RULES: [(HiddenKind, Rule); 11] = [
     (HiddenKind::Link, link_details),
     (HiddenKind::Key, keys),
@@ -45,7 +46,9 @@ pub(crate) fn find(text: &str) -> Vec<Found> {
     let mut found: BTreeMap<usize, Found> = BTreeMap::new();
     for (kind, rule) in RULES {
         for span in rule(text) {
-            let inside: Vec<usize> = found
+            // What is already found and shares text with this one, from the
+            // last in the text to the first.
+            let shared: Vec<usize> = found
                 .range(..span.end)
                 .rev()
                 .take_while(|(_, f)| f.span.end > span.start)
@@ -54,15 +57,47 @@ pub(crate) fn find(text: &str) -> Vec<Found> {
             let holds = |f: &Range<usize>| {
                 span.start <= f.start && f.end <= span.end && f.len() < span.len()
             };
-            if inside.iter().all(|start| holds(&found[start].span)) {
-                for start in inside {
-                    found.remove(&start);
-                }
-                found.insert(span.start, Found { kind, span });
+            let (kind, span) = if shared.iter().all(|start| holds(&found[start].span)) {
+                (kind, span)
+            } else if let Some(joined) = joined(&found, &shared, &span) {
+                joined
+            } else {
+                continue;
+            };
+            for start in shared {
+                found.remove(&start);
             }
+            found.insert(span.start, Found { kind, span });
         }
     }
     found.into_values().collect()
+}
+
+/// One find in the place of `span` and of the earlier finds it shares text
+/// with, named by the first of those in the text. None when they hide all of
+/// `span` already.
+///
+/// The result ends where `span` or one of those finds ends. Finds never
+/// overlap, so any other find lies wholly before or after it.
+fn joined(
+    found: &BTreeMap<usize, Found>,
+    shared: &[usize],
+    span: &Range<usize>,
+) -> Option<(HiddenKind, Range<usize>)> {
+    let first = &found[shared.last()?];
+    let last = &found[shared.first()?];
+    let mut hidden_to = span.start;
+    let mut hidden = true;
+    for start in shared.iter().rev() {
+        hidden &= *start <= hidden_to;
+        hidden_to = found[start].span.end;
+    }
+    if hidden && hidden_to >= span.end {
+        return None;
+    }
+    let start = first.span.start.min(span.start);
+    let end = last.span.end.max(span.end);
+    Some((first.kind, start..end))
 }
 
 /// The values that follow a name, which are group 1 of `named`.
@@ -1112,6 +1147,56 @@ mod tests {
             "https://news.example/issue?utm=1",
         ] {
             assert!(!lets_someone_in(text), "{text}");
+        }
+    }
+
+    /// A later rule's find that shares only a part with an earlier one
+    /// becomes one find with it, named by the earlier one.
+    #[test]
+    fn finds_that_share_a_part_become_one() {
+        check(&[
+            ("Account 12345678 4111 1111 1111 1111", "Account <Card>"),
+            ("SIN 046 454 286 4111 1111 1111 1111", "SIN <Card>"),
+            ("NHS 943 476 5919 4111 1111 1111 1111", "NHS <Card>"),
+            (
+                "Aadhaar 2345 6789 0124 5555 5555 5555 4444",
+                "Aadhaar <Card>",
+            ),
+            (
+                "passport AB1234567 DE89 3704 0044 0532 0130 00",
+                "passport <BankAccount>",
+            ),
+        ]);
+    }
+
+    /// Joining two finds must not reach into a third.
+    #[test]
+    fn finds_are_in_the_order_of_the_text_and_never_overlap() {
+        let values = [
+            "Account 12345678",
+            "4111 1111 1111 1111",
+            "SIN 046 454 286",
+            "NHS 943 476 5919",
+            "Aadhaar 2345 6789 0124",
+            "5555 5555 5555 4444",
+            "passport AB1234567",
+            "DE89 3704 0044 0532 0130 00",
+            "PIN 4821",
+            "DOB 1980-03-12",
+        ];
+        for first in values {
+            for second in values {
+                for third in values {
+                    let text = format!("{first} {second} {third}");
+                    let mut end = 0;
+                    for found in find(&text) {
+                        assert!(end <= found.span.start, "{text}");
+                        assert!(found.span.start < found.span.end, "{text}");
+                        end = found.span.end;
+                    }
+                    assert!(end <= text.len(), "{text}");
+                }
+            }
         }
     }
 

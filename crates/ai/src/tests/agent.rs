@@ -102,6 +102,33 @@ fn addresses_and_phone_numbers_stay() {
     assert_eq!(given.replaced, 0);
 }
 
+/// Two rules can each find part of what the other found, as where a card
+/// number follows an account number and reads as its end. Then all of both
+/// is replaced.
+#[test]
+fn two_values_side_by_side_are_both_replaced_whole() {
+    let pairs = [
+        ("Account ", "12345678", "4111 1111 1111 1111"),
+        ("SIN ", "046 454 286", "4111 1111 1111 1111"),
+        ("NHS ", "943 476 5919", "4111 1111 1111 1111"),
+        ("Aadhaar ", "2345 6789 0124", "5555 5555 5555 4444"),
+        ("passport ", "AB1234567", "DE89 3704 0044 0532 0130 00"),
+    ];
+    for (label, first, second) in pairs {
+        let text = format!("{label}{first} {second}");
+        let given = for_agent(&text);
+        let groups = [first, second]
+            .into_iter()
+            .flat_map(|value| value.split(|c: char| !c.is_ascii_digit()))
+            .filter(|group| !group.is_empty());
+        for group in groups {
+            assert!(!given.text.contains(group), "{text}: {}", given.text);
+        }
+        assert!(given.text.starts_with(label), "{text}: {}", given.text);
+        assert!(given.replaced >= 1, "{text}");
+    }
+}
+
 /// Nothing is put back, so a placeholder in a mail or a draft is only text.
 #[test]
 fn a_placeholder_that_is_already_there_stays_as_written() {
