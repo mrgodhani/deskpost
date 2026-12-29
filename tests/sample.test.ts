@@ -340,6 +340,7 @@ describe('agents in the sample mailbox', () => {
       allowed: false,
       helper: '/Applications/Sortwren.app/Contents/MacOS/sortwren-mcp',
       refused: 0,
+      news: { agents: 0, name: null, read: 0, changed: 0 },
     })
     await api.allowAgents(true)
     expect((await api.agentsState()).allowed).toBe(true)

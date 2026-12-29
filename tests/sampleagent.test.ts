@@ -121,6 +121,7 @@ describe('a package without agent access', () => {
       allowed: false,
       helper: null,
       refused: 0,
+      news: { agents: 0, name: null, read: 0, changed: 0 },
     })
     await expect(api.allowAgents(true)).rejects.toMatchObject({
       code: 'agents_not_offered',

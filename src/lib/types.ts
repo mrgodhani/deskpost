@@ -378,6 +378,21 @@ export interface AgentsState {
   helper: string | null
   /** How many connections were refused for want of a valid key since Sortwren started. */
   refused: number
+  /** What the mail window says of agents until the list of what they did is opened. */
+  news: AgentNews
+}
+
+/**
+ * What agents read and changed since the user last opened the list of what they did, in
+ * conversations. One counts once however often it was read, and once however often it was changed.
+ */
+export interface AgentNews {
+  /** How many agents read or changed anything. */
+  agents: number
+  /** The name that agent had then, when it is one. */
+  name: string | null
+  read: number
+  changed: number
 }
 
 /** An agent as the settings list it. */

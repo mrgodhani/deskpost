@@ -211,6 +211,8 @@ export function createAgents(
   let refused = 0
   let nextId = 1
   let nextEntry = 1
+  /** The newest entry when the person last opened the list. */
+  let reviewed = 0
   let keys = 0
 
   const one = (id: number) =>
@@ -562,8 +564,30 @@ export function createAgents(
     else void Promise.resolve().then(() => does(id))
   }
 
+  /** What agents read and changed since the person last opened the list, as the store counts it. */
+  const news = (): T.AgentNews => {
+    const since = log.filter((entry) => entry.id > reviewed && !entry.refusal)
+    const did = (tool: T.AgentTool) => since.filter((entry) => entry.tool === tool)
+    const conversations = (entries: T.AgentLogEntry[]) =>
+      new Set(entries.flatMap((entry) => entry.threads.map(({ threadId }) => threadId))).size
+    const both = [...did('read'), ...did('change')].filter((entry) => entry.threads.length)
+    const who = new Set(both.map((entry) => entry.agentId)).size
+    return {
+      agents: who,
+      name: who === 1 ? both.reduce((a, b) => (b.id > a.id ? b : a)).agentName : null,
+      read: conversations(did('read')),
+      changed: conversations(did('change')),
+    }
+  }
+
   const calls: Calls = {
-    agentsState: async () => ({ offered, allowed, helper: offered ? HELPER : null, refused }),
+    agentsState: async () => ({
+      offered,
+      allowed,
+      helper: offered ? HELPER : null,
+      refused,
+      news: news(),
+    }),
     allowAgents: async (on) => {
       if (on && !offered) failAs(AGENT.errors.notOffered)
       allowed = on
@@ -623,7 +647,10 @@ export function createAgents(
     },
     agentLog: async (before) => {
       // The first page is the person's look at the list.
-      if (before === null) for (const agent of agents) agent.sinceReview = 0
+      if (before === null) {
+        for (const agent of agents) agent.sinceReview = 0
+        reviewed = nextEntry - 1
+      }
       return clone(
         log.filter((entry) => before === null || entry.id < before).slice(0, AGENT_LOG_PAGE),
       )
