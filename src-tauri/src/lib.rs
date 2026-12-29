@@ -85,6 +85,7 @@ pub fn run() {
             commands::resort,
             commands::drafts_list,
             commands::draft_save,
+            commands::draft_open,
             commands::draft_delete,
             commands::reply_start,
             commands::draft_send,

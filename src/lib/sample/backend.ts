@@ -162,6 +162,25 @@ export function createSampleBackend(now = Date.now(), options: SampleOptions = {
     options.pace ?? 0,
   )
 
+  /** What an agent leaves behind: a reply that waits for the person to read and send it. */
+  const fromAgent = (): T.Draft[] =>
+    [...threads.values()]
+      .map((stored) => stored.detail.messages.at(-1)!)
+      .filter((message) => message.subject === 'Thursday call, new time')
+      .map((message) => ({
+        id: 901,
+        accountId: 'work',
+        to: [message.from],
+        cc: [],
+        bcc: [],
+        subject: `Re: ${message.subject}`,
+        body: 'Hi Tomas,\n\n15:30 on Thursday works for me. The agenda is fine as it stands.\n\nSam Okafor\nOkafor Design',
+        sourceMessageId: message.id,
+        kind: 'reply',
+        attachments: [],
+        updatedAt: now - 5 * HOUR,
+        writtenBy: 'Claude Code',
+      }))
   let drafts: T.Draft[] = options.empty
     ? []
     : [
@@ -178,6 +197,7 @@ export function createSampleBackend(now = Date.now(), options: SampleOptions = {
           attachments: [],
           updatedAt: now - 3 * HOUR,
         },
+        ...fromAgent(),
       ]
   let outbox: T.OutboxItem[] = []
   const timers = new Map<number, ReturnType<typeof setTimeout>>()
@@ -461,6 +481,9 @@ export function createSampleBackend(now = Date.now(), options: SampleOptions = {
       emit('mail-changed', null)
       return clone(saved)
     },
+    // No agent is connected to the sample mailbox, so nothing changes a draft behind the list.
+    openDraft: async (id) =>
+      clone(drafts.find((d) => d.id === id) ?? fail('not_found', 'That draft no longer exists.')),
     deleteDraft: async (id) => {
       drafts = drafts.filter((d) => d.id !== id)
       emit('mail-changed', null)

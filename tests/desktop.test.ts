@@ -52,6 +52,11 @@ describe('desktop backend', () => {
       ['reply_start', { messageId: 7, kind: 'replyAll', body: 'Yes.' }],
     ])
   })
+  it("asks for an agent's draft by its id", async () => {
+    invoke.mockClear()
+    await desktopBackend.openDraft(12)
+    expect(invoke.mock.calls).toEqual([['draft_open', { id: 12 }]])
+  })
   it('asks for the servers of an address, with or without a provider', async () => {
     invoke.mockClear()
     await desktopBackend.accountPresetFor('a@gmx.de', null)

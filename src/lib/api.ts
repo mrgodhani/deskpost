@@ -48,6 +48,11 @@ export interface Backend {
   reply(message: T.Message, kind: T.ReplyKind, body: string): Promise<T.Reply>
   drafts(): Promise<T.Draft[]>
   saveDraft(draft: T.Draft): Promise<T.Draft>
+  /**
+   * A draft an agent wrote, as it is stored now, for the composer. From this call on it is the
+   * person's: the agent can no longer change it.
+   */
+  openDraft(id: number): Promise<T.Draft>
   deleteDraft(id: number): Promise<void>
   send(draft: T.Draft, sendAt: number | null): Promise<T.OutboxItem>
   outbox(): Promise<T.OutboxItem[]>

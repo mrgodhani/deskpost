@@ -208,6 +208,19 @@ impl Store {
         })
     }
 
+    /// The draft for the composer, as it is stored, and from then on the
+    /// user's, as after `draft_opened`. Both in one step, so that the agent
+    /// that wrote it changes it before this or not at all: what the composer
+    /// shows is what stays.
+    pub fn open_draft(&self, id: i64, now: Millis) -> Result<Draft> {
+        self.write(|tx| {
+            let sql = "UPDATE drafts SET opened_at = coalesce(opened_at, ?2) WHERE id = ?1";
+            run(tx, sql, params![id, now])?;
+            first(tx, &format!("{DRAFT} WHERE id = ?1"), [id], read_draft)?
+                .ok_or_else(|| not_found("draft"))
+        })
+    }
+
     pub fn delete_draft(&self, id: i64) -> Result<()> {
         self.write(|tx| {
             run(tx, "DELETE FROM drafts WHERE id = ?1", [id])?;

@@ -527,3 +527,25 @@ fn a_draft_from_the_window_names_no_agent_whatever_it_says() {
     let back = store.cancel_send(queued.id, NOW).expect("takes it back");
     assert_eq!(back.written_by, None);
 }
+
+#[test]
+fn the_composer_gets_a_draft_as_it_is_stored_and_one_that_is_gone_is_said() {
+    let store = store();
+    let saved = store
+        .save_draft(draft(&["x@y.example"]), NOW)
+        .expect("saves");
+    // What a list still shows can be older than what is stored.
+    let newer = Draft {
+        body: "Newer text".into(),
+        ..saved.clone()
+    };
+    store.save_draft(newer, NOW + 1).expect("saves");
+
+    let opened = store.open_draft(saved.id, NOW + 2).expect("opens");
+    assert_eq!((opened.id, opened.body.as_str()), (saved.id, "Newer text"));
+    assert_eq!(opened.updated_at, NOW + 1, "opening is no change");
+
+    store.delete_draft(saved.id).expect("deletes");
+    let gone = store.open_draft(saved.id, NOW + 3).expect_err("is gone");
+    assert_eq!(gone.code, "not_found");
+}

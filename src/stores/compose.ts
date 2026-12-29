@@ -77,6 +77,24 @@ export const useCompose = defineStore('compose', () => {
     return true
   }
 
+  /**
+   * Opens a draft from the list. One that an agent wrote is asked for again, because the agent
+   * may have changed it since the list was read. From then on it is the person's, and the agent
+   * can no longer change it. False when it is not in the composer afterwards.
+   */
+  async function open(listed: Draft): Promise<boolean> {
+    if (!listed.writtenBy || listed.id === draft.value?.id) return start({ ...listed })
+    // First, so that a draft is not taken from its agent and then not shown.
+    if (draft.value && !(await close())) return false
+    try {
+      return await start(await useBackend().openDraft(listed.id))
+    } catch (error) {
+      ui.reportError(error)
+      await load()
+      return false
+    }
+  }
+
   async function create() {
     const accountId = mail.accountId ?? mail.accounts[0]?.id
     if (!accountId) return ui.openSettings('accounts')
@@ -168,7 +186,8 @@ export const useCompose = defineStore('compose', () => {
   /** Offered again when the message now open cannot make room for it. */
   function offerBack(discarded: Draft) {
     const run = async () => {
-      if (!(await start({ ...discarded, id: 0 }))) offerBack(discarded)
+      // What comes back is a new draft, and the person's own.
+      if (!(await start({ ...discarded, id: 0, writtenBy: null }))) offerBack(discarded)
     }
     ui.offerUndo(run)
     ui.toast('Draft discarded', { action: { label: 'Undo', run, undoes: true } })
@@ -271,6 +290,7 @@ export const useCompose = defineStore('compose', () => {
     recalled,
     create,
     write,
+    open,
     respond,
     answer,
     start,

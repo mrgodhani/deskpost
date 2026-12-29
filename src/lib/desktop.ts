@@ -38,6 +38,7 @@ export const desktopBackend: Backend = {
   reply: ({ id: messageId }, kind, body) => invoke('reply_start', { messageId, kind, body }),
   drafts: () => invoke('drafts_list'),
   saveDraft: (draft) => invoke('draft_save', { draft }),
+  openDraft: (id) => invoke('draft_open', { id }),
   deleteDraft: (id) => invoke('draft_delete', { id }),
   send: (draft, sendAt) => invoke('draft_send', { draft, sendAt }),
   outbox: () => invoke('outbox_list'),

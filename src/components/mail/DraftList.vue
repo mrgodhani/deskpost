@@ -61,9 +61,12 @@ const names = (d: Draft) => d.to.map(personName).join(', ') || 'No recipient'
           <button
             type="button"
             class="flex w-full items-center gap-4 px-8 py-3 text-left hover:bg-hover"
-            @click="compose.start({ ...d })"
+            @click="compose.open(d)"
           >
             <span class="w-44 shrink-0 truncate font-medium">{{ names(d) }}</span>
+            <span v-if="d.writtenBy" class="-mr-2 max-w-48 shrink-0 truncate text-ink-3"
+              >By {{ d.writtenBy }}</span
+            >
             <span class="min-w-0 flex-1 truncate"
               ><span>{{ d.subject || 'No subject' }}</span
               ><span class="ml-2 text-ink-3">{{ d.body }}</span></span

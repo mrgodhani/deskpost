@@ -39,6 +39,7 @@
     "allow-resort",
     "allow-drafts-list",
     "allow-draft-save",
+    "allow-draft-open",
     "allow-draft-delete",
     "allow-reply-start",
     "allow-draft-send",

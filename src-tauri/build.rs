@@ -29,6 +29,7 @@ const COMMANDS: &[&str] = &[
     "resort",
     "drafts_list",
     "draft_save",
+    "draft_open",
     "draft_delete",
     "reply_start",
     "draft_send",

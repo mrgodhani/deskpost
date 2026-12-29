@@ -58,6 +58,37 @@ fn the_window_is_told_of_a_draft_an_agent_wrote_or_changed() {
 }
 
 #[test]
+fn a_draft_the_composer_asked_for_is_the_users() {
+    let app = app();
+    let store = &app.core.store;
+    let agent = store.add_agent("Claude Code", now()).unwrap().agent.id;
+    store
+        .set_agent_level(agent, "a", AgentLevel::Draft, true, now())
+        .unwrap();
+    let written = app.core.agent_write_draft(agent, &new(&app, "a")).unwrap();
+    let AgentDrafted::Saved { draft, version, .. } = written else {
+        panic!("refused: {written:?}");
+    };
+
+    let opened = store.open_draft(draft, now()).unwrap();
+    assert_eq!(opened.written_by.as_deref(), Some("Claude Code"));
+    let change = AgentDraftChange {
+        mark: store.mailbox_mark().unwrap(),
+        draft,
+        version,
+        body: Some("Too late".into()),
+        ..AgentDraftChange::default()
+    };
+    let AgentDrafted::Refused(refusal) = app.core.agent_change_draft(agent, &change).unwrap()
+    else {
+        panic!("changed a draft the user has");
+    };
+    assert_eq!(refusal.why, AgentRefused::Opened);
+    assert_eq!(store.drafts().unwrap()[0].body, opened.body);
+    assert_eq!(told(&app), 1);
+}
+
+#[test]
 fn the_window_is_not_told_of_a_draft_that_was_refused() {
     let app = app();
     let store = &app.core.store;

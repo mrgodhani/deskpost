@@ -230,6 +230,13 @@ pub fn draft_save(core: Shared<'_>, draft: Draft) -> Answer<Draft> {
     core.store.save_draft(draft, now())
 }
 
+/// A draft an agent wrote, for the composer. From here on it is the user's,
+/// and the agent can no longer change it.
+#[tauri::command(async)]
+pub fn draft_open(core: Shared<'_>, id: i64) -> Answer<Draft> {
+    core.store.open_draft(id, now())
+}
+
 #[tauri::command(async)]
 pub fn draft_delete(core: Shared<'_>, id: i64) -> Answer<()> {
     core.store.delete_draft(id)
