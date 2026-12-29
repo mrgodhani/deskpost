@@ -530,7 +530,7 @@ async fn no_tool(names: &[&str]) {
             }
         }
         same(&world.everything(), &before, &format!("{era:?}"));
-        assert!(lock(&world.app.events).is_empty(), "nobody was told");
+        assert!(world.app.told_of_mail().is_empty(), "nobody was told");
     }
 }
 
@@ -570,7 +570,7 @@ async fn no_argument(names: &[&str]) {
         }
         same(&world.everything(), &before, tool);
         assert!(
-            lock(&world.app.events).is_empty(),
+            world.app.told_of_mail().is_empty(),
             "{tool}: nobody was told"
         );
     }
@@ -709,7 +709,7 @@ async fn an_agent_never_sends_schedules_or_touches_what_waits_to_be_sent() {
         assert_eq!(world.refused("search", search).await, PLACE);
     }
     same(&world.kept(), &before, "all of it");
-    let events = lock(&world.app.events);
+    let events = world.app.told_of_mail();
     assert!(
         events
             .iter()

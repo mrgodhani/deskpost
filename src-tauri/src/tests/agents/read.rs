@@ -168,7 +168,7 @@ async fn a_read_is_listed_with_what_it_returned_and_marks_nothing_read() {
     let stored = app.core.store.thread(thread(&app, "Lease")).unwrap();
     assert!(stored.summary.unread, "reading for an agent is not reading");
     assert!(!app.core.store.has_remote_ops("a").unwrap());
-    assert!(lock(&app.events).is_empty());
+    assert!(app.told_of_mail().is_empty());
 }
 
 /// C16. The list is cleared between the two writes, so the second finds no

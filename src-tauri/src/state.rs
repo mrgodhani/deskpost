@@ -30,6 +30,18 @@ pub enum Event {
     OutboxChanged,
     /// An agent wrote or changed a draft.
     DraftsChanged,
+    /// A connection was let in with the key of an agent that no call was
+    /// accepted from before: the agent the user just added has reached
+    /// Sortwren.
+    #[cfg(any(unix, test))]
+    AgentContact(AgentId),
+    /// An agent has a connection open now that had none, or none any more.
+    #[cfg(any(unix, test))]
+    AgentsChanged,
+    /// A call of an agent was answered. What it did is listed by now, and
+    /// the time of the agent's last use is new.
+    #[cfg(any(unix, test))]
+    AgentActivity,
     Sync(SyncState),
     /// New conversations worth a notification.
     NewMail(Vec<ThreadId>),
@@ -154,14 +166,26 @@ impl Core {
     /// a crash left behind. The mail does not depend on any of this, so a
     /// failure is told to the user and nothing else stops.
     pub(crate) fn admit_agents(&self) {
-        let allowed = self
-            .store
-            .agents_allowed()
-            .map(|allowed| allowed && !self.store.damage_noted());
-        let opened = allowed.and_then(|allowed| lock(&self.agents).open(allowed, &self.me));
-        if let Err(error) = opened {
+        if let Err(error) = self.open_to_agents() {
             self.emit(Event::Notice(error.message));
         }
+    }
+
+    /// Listens if the stored switch is on and no damage is noted, and ends
+    /// the listening if not.
+    pub(crate) fn open_to_agents(&self) -> Result<(), AppError> {
+        let allowed = self.store.agents_allowed()? && !self.store.damage_noted();
+        lock(&self.agents).open(allowed, &self.me)
+    }
+
+    /// Whether this package of Sortwren offers agent access at all.
+    pub(crate) fn offers_agents(&self) -> bool {
+        lock(&self.agents).offers()
+    }
+
+    /// Whether the background work runs. Only then anything listens.
+    pub(crate) fn runs(&self) -> bool {
+        lock(&self.sender).is_some()
     }
 
     /// Ends the listener and every connection, and removes the socket. The

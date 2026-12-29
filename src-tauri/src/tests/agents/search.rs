@@ -777,7 +777,7 @@ async fn a_search_reaches_no_network_and_changes_nothing_of_the_mail() {
         "nothing waits for the server"
     );
     assert!(
-        lock(&app.events).is_empty(),
+        app.told_of_mail().is_empty(),
         "nothing is told to the window or to sync"
     );
     assert_eq!(format!("{:?}", app.core.store.thread(id).unwrap()), before);

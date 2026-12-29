@@ -11,14 +11,14 @@
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 
 use serde_json::{Map, Value};
 use sortwren_core::model::{AgentId, AgentKey, AgentRefused, AgentStop, AppError};
-use tokio::sync::OwnedMutexGuard;
+use tokio::sync::{OwnedMutexGuard, watch};
 
 use super::tools::{Offer, Wrong, given};
-use crate::state::{Core, lock, now};
+use crate::state::{Core, Event, lock, now};
 
 /// How many calls of one agent may wait for the one that is being answered.
 pub(crate) const WAITING: usize = 8;
@@ -262,6 +262,8 @@ pub(crate) struct Admitted {
     /// The mark of the mailbox at that moment. The store compares it again
     /// where it reads or writes.
     pub mark: String,
+    /// No call of this agent was accepted before.
+    pub never_used: bool,
 }
 
 /// The calls of one agent, one after the other.
@@ -292,10 +294,61 @@ impl Drop for Place {
     }
 }
 
+/// The connections of one agent that are open now.
+struct Present {
+    open: usize,
+    /// Tells each of them to end.
+    leave: watch::Sender<()>,
+}
+
+/// One open connection of an agent, for as long as this is kept. With the
+/// first of them the agent is in use, and after the last it is not; the
+/// window is told both.
+pub(crate) struct Here {
+    core: Weak<Core>,
+    agent: AgentId,
+    leave: watch::Receiver<()>,
+}
+
+impl Here {
+    /// Waits until the agent's connections are to end: it was paused or
+    /// removed, or its key was replaced.
+    pub(crate) async fn sent_away(&mut self) {
+        if self.leave.changed().await.is_err() {
+            // The mail is gone from memory, and with it whoever could say
+            // so. The connection has every call refused until it ends.
+            std::future::pending::<()>().await;
+        }
+    }
+}
+
+impl Drop for Here {
+    fn drop(&mut self) {
+        let Some(core) = self.core.upgrade() else {
+            return;
+        };
+        let last = {
+            let mut present = lock(&core.gate.present);
+            let open = present.get_mut(&self.agent).map(|present| {
+                present.open = present.open.saturating_sub(1);
+                present.open
+            });
+            if open == Some(0) {
+                present.remove(&self.agent);
+            }
+            open == Some(0)
+        };
+        if last {
+            core.emit(Event::AgentsChanged);
+        }
+    }
+}
+
 /// What `Core` keeps for agents' calls. Nothing of it is stored.
 #[derive(Default)]
 pub(crate) struct Gate {
     lines: Mutex<HashMap<AgentId, Arc<Line>>>,
+    present: Mutex<HashMap<AgentId, Present>>,
     /// How often a key was shown that no agent has, since the start.
     without_key: AtomicU32,
     /// What a test does between the two writes of a search or a read.
@@ -334,13 +387,48 @@ impl Gate {
 
     /// How many connections and calls were refused for want of a valid key
     /// since Sortwren started.
-    #[cfg_attr(not(test), expect(dead_code, reason = "the settings page shows it"))]
     pub(crate) fn refused_without_key(&self) -> u32 {
         self.without_key.load(Ordering::SeqCst)
+    }
+
+    /// Whether a connection with this agent's key is open now.
+    pub(crate) fn in_use(&self, agent: AgentId) -> bool {
+        lock(&self.present).contains_key(&agent)
+    }
+
+    /// Ends every connection of this agent. Work that has begun runs to its
+    /// end and is listed, and only its answer is not sent.
+    pub(crate) fn sends_away(&self, agent: AgentId) {
+        if let Some(present) = lock(&self.present).get(&agent) {
+            present.leave.send_replace(());
+        }
     }
 }
 
 impl Core {
+    /// Notes a connection of this agent that was let in, until what is
+    /// returned is dropped.
+    pub(crate) fn agent_is_here(self: &Arc<Self>, agent: AgentId) -> Here {
+        let (first, leave) = {
+            let mut present = lock(&self.gate.present);
+            let first = !present.contains_key(&agent);
+            let present = present.entry(agent).or_insert_with(|| Present {
+                open: 0,
+                leave: watch::Sender::new(()),
+            });
+            present.open += 1;
+            (first, present.leave.subscribe())
+        };
+        if first {
+            self.emit(Event::AgentsChanged);
+        }
+        Here {
+            core: Arc::downgrade(self),
+            agent,
+            leave,
+        }
+    }
+
     /// The first step of the gate. It reads, and it changes nothing but the
     /// count of keys that no agent has.
     pub(crate) fn admits(&self, key: &AgentKey, ids: &[String]) -> Result<Admitted, Refused> {
@@ -379,6 +467,7 @@ impl Core {
         Ok(Admitted {
             agent: agent.id,
             mark,
+            never_used: agent.last_used_at.is_none(),
         })
     }
 
@@ -409,7 +498,11 @@ impl Core {
             // The agent went in this moment.
             let gone = |_: AppError| Refused::NoAccess;
             core.store.agent_used(call.agent, now()).map_err(gone)?;
-            offer.answer(core, &call, &arguments)
+            let answer = offer.answer(core, &call, &arguments);
+            // After the work and its entry: the window may load the list of
+            // what agents did, and when each was last used.
+            core.emit(Event::AgentActivity);
+            answer
         });
         answer.await
     }

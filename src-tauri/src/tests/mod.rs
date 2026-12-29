@@ -107,6 +107,22 @@ pub struct App {
 }
 
 impl App {
+    /// What the window was told, but for what only the lists in Settings,
+    /// Agents are loaded again for: that an agent is in use, has reached
+    /// Sortwren for the first time, or had a call answered. None of them
+    /// loads mail, shows a message or moves anything in the window.
+    pub fn told_of_mail(&self) -> Vec<Event> {
+        let about_agents = |event: &Event| {
+            matches!(
+                event,
+                Event::AgentContact(_) | Event::AgentsChanged | Event::AgentActivity
+            )
+        };
+        let events = lock(&self.events);
+        let others = events.iter().filter(|event| !about_agents(event));
+        others.cloned().collect()
+    }
+
     pub fn notices(&self) -> Vec<String> {
         lock(&self.events)
             .iter()

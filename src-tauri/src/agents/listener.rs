@@ -59,7 +59,7 @@ pub(crate) fn listen(
 
 const NOT_OFFERED: &str = "agents_not_offered";
 
-fn not_offered() -> AppError {
+pub(crate) fn not_offered() -> AppError {
     AppError::new(
         NOT_OFFERED,
         "This package of Sortwren does not offer agent access yet.",
@@ -78,6 +78,14 @@ impl Door {
     pub(crate) fn at(&mut self, here: UpdatePlace, place: Place) {
         self.shut();
         self.at = Some((here, place));
+    }
+
+    /// Whether agents can connect to this copy of Sortwren at all: it knows
+    /// where, it is no store package, and the system is one that something
+    /// listens on. Everywhere else the settings say that agent access is not
+    /// available, and the switch is refused.
+    pub(crate) fn offers(&self) -> bool {
+        cfg!(unix) && self.at.as_ref().is_some_and(|(here, _)| offered(*here))
     }
 
     /// Listens if `allowed`, the stored switch, says so, and goes on if it

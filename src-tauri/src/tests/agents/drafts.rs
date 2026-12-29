@@ -367,7 +367,7 @@ mod tools {
         assert_eq!(why, OPENED);
         assert_eq!(drafts(&app)[0].body, opened.body);
         assert_eq!(drafts(&app)[0].written_by.as_deref(), Some("Claude Code"));
-        assert!(lock(&app.events).is_empty(), "nobody was told");
+        assert!(app.told_of_mail().is_empty(), "nobody was told");
         let listed = refusals(&app);
         assert_eq!(
             listed,
@@ -442,7 +442,7 @@ mod tools {
         }
 
         assert_eq!(format!("{:?}", drafts(&app)), before, "nothing was written");
-        assert!(lock(&app.events).is_empty(), "nobody was told");
+        assert!(app.told_of_mail().is_empty(), "nobody was told");
         let listed = refusals(&app);
         let under_a = (AgentTool::WriteDraft, Some("a".into()), NOT_DRAFT.into());
         let under_none = (AgentTool::WriteDraft, None, NOT_DRAFT.into());
@@ -522,7 +522,7 @@ mod tools {
         );
 
         assert!(drafts(&app).is_empty(), "nothing was written");
-        assert!(lock(&app.events).is_empty(), "nobody was told");
+        assert!(app.told_of_mail().is_empty(), "nobody was told");
         assert!(!refusals(&app).is_empty());
         for (tool, _, _) in refusals(&app) {
             assert_eq!(tool, AgentTool::WriteDraft);
@@ -739,7 +739,7 @@ mod tools {
         }
 
         assert_eq!(format!("{:?}", drafts(&app)), before, "nothing was written");
-        assert!(lock(&app.events).is_empty(), "nobody was told");
+        assert!(app.told_of_mail().is_empty(), "nobody was told");
         // Each is listed as refused, with nothing the agent sent.
         let listed = format!("{:?}", refusals(&app));
         assert!(listed.contains(REPLY_FIELDS) && listed.contains(KIND));
@@ -785,7 +785,7 @@ mod tools {
         }
 
         assert_eq!(format!("{:?}", drafts(&app)), before, "nothing was written");
-        assert!(lock(&app.events).is_empty(), "nobody was told");
+        assert!(app.told_of_mail().is_empty(), "nobody was told");
         let digits = key.strip_prefix("sortwren_agent_").unwrap();
         let listed = format!("{:?}", entries(&app)).to_lowercase();
         assert!(listed.contains(&KEY_IN_DRAFT.to_lowercase()));
@@ -861,7 +861,7 @@ mod tools {
             }
         }
         assert_eq!(format!("{:?}", drafts(&app)), before, "nothing was written");
-        assert!(lock(&app.events).is_empty(), "nobody was told");
+        assert!(app.told_of_mail().is_empty(), "nobody was told");
         let listed = format!("{:?}", refusals(&app));
         assert!(listed.contains(SUBJECT_UNSEEN) && listed.contains(BODY_UNSEEN));
         assert!(!listed.contains("moc.live"), "repeats nothing it was sent");
@@ -949,7 +949,7 @@ mod tools {
         assert_eq!(refused(&mut client, "change_draft", change).await, NONE);
 
         assert_eq!(format!("{:?}", drafts(&app)), before);
-        assert!(lock(&app.events).is_empty(), "nobody was told");
+        assert!(app.told_of_mail().is_empty(), "nobody was told");
     }
 
     /// C14. Nothing is ever put back: a placeholder an agent writes into a
@@ -1008,7 +1008,7 @@ mod tools {
         }
         assert_eq!(drafts(&app).len(), 1);
         assert!(drafts(&app)[0].body.starts_with("More"));
-        assert!(lock(&app.events).is_empty());
+        assert!(app.told_of_mail().is_empty());
     }
 
     /// Removing the agent leaves its draft and its name on it. Only the

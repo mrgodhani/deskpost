@@ -31,15 +31,15 @@ use rmcp::transport::async_rw::AsyncRwTransport;
 use rmcp::{ErrorData, RoleServer, ServerHandler, ServiceExt};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use sortwren_core::model::AgentKey;
+use sortwren_core::model::{AgentId, AgentKey};
 use tokio::io::{
     AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader, ReadHalf,
     WriteHalf,
 };
 
-use super::gate::{Refused, WAITING};
+use super::gate::{Admitted, Refused, WAITING};
 use super::tools::{self, Offer};
-use crate::state::Core;
+use crate::state::{Core, Event};
 
 /// The version a helper has to have. They come in one package.
 pub(crate) const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -71,6 +71,9 @@ struct Hello {
 /// A connection whose key is an agent's, before anything else was said.
 pub(crate) struct Known<S> {
     session: Session,
+    agent: AgentId,
+    /// No call of the agent was accepted before this connection.
+    first_contact: bool,
     read: BufReader<ReadHalf<S>>,
     write: WriteHalf<S>,
 }
@@ -98,16 +101,25 @@ where
     let calls = tokio::sync::Semaphore::new(UNDER_WAY);
     let session = Session { core, key, calls };
     match session.admitted().await {
-        Ok(()) => Some(Known {
+        Ok(admitted) => Some(Known {
             session,
+            agent: admitted.agent,
+            first_contact: admitted.never_used,
             read,
             write,
         }),
         Err(refused) => {
-            say(&mut write, &json!({ "refused": refused.text() })).await?;
-            let _ = write.shutdown().await;
+            turn_away(&mut write, refused).await;
             None
         }
+    }
+}
+
+/// Says why a connection is not let in, and closes it.
+async fn turn_away(write: &mut (impl AsyncWrite + Unpin), refused: Refused) {
+    let refused = json!({ "refused": refused.text() });
+    if say(write, &refused).await.is_some() {
+        let _ = write.shutdown().await;
     }
 }
 
@@ -121,28 +133,51 @@ impl<S> Known<S>
 where
     S: AsyncRead + AsyncWrite + Send + 'static,
 {
-    /// Says that it is let in, and answers until the other side closes, or
-    /// until this is dropped.
+    /// Says that it is let in, and answers until the other side closes,
+    /// until the agent is paused or removed or its key replaced, or until
+    /// this is dropped. For that long the agent is in use.
     pub(crate) async fn serve(mut self) {
+        let Ok(core) = self.session.core() else {
+            return turn_away(&mut self.write, Refused::NotOpen).await;
+        };
+        let mut here = core.agent_is_here(self.agent);
+        // Once more, now that the connection is noted: whoever pauses the
+        // agent in this moment ends the connections that are noted.
+        if let Err(refused) = self.session.admitted().await {
+            return turn_away(&mut self.write, refused).await;
+        }
         if say(&mut self.write, &json!({ "welcome": true }))
             .await
             .is_none()
         {
             return;
         }
+        if self.first_contact {
+            core.emit(Event::AgentContact(self.agent));
+        }
+        // The mail is not kept open for a connection.
+        drop(core);
         let lines =
             AsyncRwTransport::new_server(self.read, self.write).with_max_line_length(LONGEST_LINE);
-        if let Ok(running) = self.session.serve(Plain(lines)).await {
-            let _ = running.waiting().await;
+        let (session, away) = (self.session, here.sent_away());
+        let served = async {
+            // A client of the earlier way is waited for here until it has
+            // said `initialize`.
+            if let Ok(running) = session.serve(Plain(lines)).await {
+                let _ = running.waiting().await;
+            }
+        };
+        // Sent away, it is dropped: nothing more is read, the calls under
+        // way are told that they were taken back, and the stream closes.
+        tokio::select! {
+            () = served => {}
+            () = away => {}
         }
     }
 
     /// Says that there is no room for one more connection, and closes.
     pub(crate) async fn turn_away(mut self) {
-        let refused = json!({ "refused": Refused::Full.text() });
-        if say(&mut self.write, &refused).await.is_some() {
-            let _ = self.write.shutdown().await;
-        }
+        turn_away(&mut self.write, Refused::Full).await;
     }
 }
 
@@ -200,16 +235,16 @@ impl Session {
     }
 
     /// The gate's first step, for a connection that named no tool yet.
-    async fn admitted(&self) -> Result<(), Refused> {
+    async fn admitted(&self) -> Result<Admitted, Refused> {
         let (core, key) = (self.core()?, self.key.clone());
         let asked = tokio::task::spawn_blocking(move || {
-            let admitted = core.admits(&key, &[]).map(drop);
+            let admitted = core.admits(&key, &[]);
             (core, admitted)
         });
         let Ok((core, admitted)) = asked.await else {
             return Err(Refused::Failed);
         };
-        leave_if_damaged(core, admitted.err());
+        leave_if_damaged(core, admitted.as_ref().err().copied());
         admitted
     }
 

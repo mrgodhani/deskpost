@@ -182,7 +182,7 @@ async fn a_change_answers_with_its_id_and_what_changed_and_is_listed() {
         // C11: what the window's own change does, and no more.
         assert!(waits_for_the_server(&app), "it joins the queue");
         assert_eq!(told(&app), 1, "the window loads the mail again");
-        assert_eq!(lock(&app.events).len(), 1, "and hears nothing else");
+        assert_eq!(app.told_of_mail().len(), 1, "and hears nothing else");
     }
 }
 
@@ -283,7 +283,7 @@ async fn below_read_and_organise_nothing_is_changed_or_undone() {
             "This agent may no longer change mail in an account of that change. The person can change that in Settings, Agents in Sortwren."
         );
         assert_eq!(mail(&app), before, "nothing changed");
-        assert!(lock(&app.events).is_empty(), "and nobody was told");
+        assert!(app.told_of_mail().is_empty(), "and nobody was told");
     }
 
     let listed = refusals(&app);
@@ -345,7 +345,7 @@ async fn one_conversation_out_of_reach_refuses_the_whole_change_in_the_same_word
 
     assert_eq!(mail(&app), before, "nothing changed, the good one neither");
     assert!(!waits_for_the_server(&app));
-    assert!(lock(&app.events).is_empty());
+    assert!(app.told_of_mail().is_empty());
     let listed = refusals(&app);
     assert!(!listed.is_empty());
     for (tool, _, why, _) in &listed {
@@ -517,7 +517,7 @@ async fn undo_puts_the_mail_back_and_is_listed() {
         assert_eq!(mail(&app), before);
         assert!(!waits_for_the_server(&app), "the queued work is cancelled");
         assert_eq!(told(&app), 1);
-        assert_eq!(lock(&app.events).len(), 1);
+        assert_eq!(app.told_of_mail().len(), 1);
         let listed = entries(&app);
         assert_eq!(listed[0].tool, AgentTool::Undo);
         assert_eq!(listed[0].threads.len(), 2);
@@ -532,7 +532,7 @@ async fn undo_puts_the_mail_back_and_is_listed() {
             "Nothing of this change can be put back: it was taken back already, or the mail has changed again since."
         );
         assert_eq!(mail(&app), before);
-        assert!(lock(&app.events).is_empty());
+        assert!(app.told_of_mail().is_empty());
     }
 }
 
