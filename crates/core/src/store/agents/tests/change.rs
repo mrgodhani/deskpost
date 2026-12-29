@@ -174,8 +174,8 @@ fn a_change_is_made_as_the_window_makes_it_and_is_listed() {
         (id, "Claude Code")
     );
     assert_eq!(
-        (entry.account_id.as_str(), entry.tool),
-        ("a", AgentTool::Change)
+        (entry.account_id.as_deref(), entry.tool),
+        (Some("a"), AgentTool::Change)
     );
     assert_eq!(entry.at, NOW);
     assert_eq!(listed(entry), threads[..2]);
@@ -239,14 +239,14 @@ fn a_change_needs_read_and_organise_in_every_account_it_touches() {
     // Whoever asked lists the refusal where it says.
     for account in &no.accounts {
         store
-            .log_agent_refusal(id, AgentTool::Change, account, NOT_ALLOWED, NOW)
+            .log_agent_refusal(id, AgentTool::Change, Some(account), NOT_ALLOWED, NOW)
             .expect("lists the refusal");
     }
     let all = entries(&store);
     assert_eq!(all.len(), 1);
     assert_eq!(
-        (all[0].account_id.as_str(), all[0].tool),
-        ("b", AgentTool::Change)
+        (all[0].account_id.as_deref(), all[0].tool),
+        (Some("b"), AgentTool::Change)
     );
     assert_eq!(all[0].refusal.as_deref(), Some(NOT_ALLOWED));
 
@@ -260,7 +260,7 @@ fn a_change_needs_read_and_organise_in_every_account_it_touches() {
     assert_eq!(of_change.len(), 2, "an entry in each account");
     let token = of_change[0].undo_token.clone();
     for (entry, (account, thread)) in of_change.iter().zip([("b", other), ("a", threads[0])]) {
-        assert_eq!(entry.account_id, account);
+        assert_eq!(entry.account_id.as_deref(), Some(account));
         assert_eq!(listed(entry), [thread]);
         assert_eq!(entry.undo_token, token, "one undo for the call");
     }
@@ -330,6 +330,29 @@ fn a_conversation_that_is_not_available_gets_one_refusal_and_refuses_the_whole_c
     let (stranger, _) = added(&store, "Cursor");
     let no = refused(&store, stranger, &threads, AgentAction::MarkRead);
     assert_eq!(no, refusal(AgentRefused::Conversation, &[]));
+}
+
+#[test]
+fn a_refusal_with_no_account_the_agent_may_use_is_listed_all_the_same() {
+    const UNAVAILABLE: &str = "No conversation with this id is available.";
+    let (store, id, threads) = organiser(1);
+    for _ in 0..2 {
+        // Whoever asked lists the refusal under each account it names, and
+        // under none when it names none.
+        let no = refused(&store, id, &[9_998, 9_999], AgentAction::MarkRead);
+        assert_eq!(no, refusal(AgentRefused::Conversation, &[]));
+        store
+            .log_agent_refusal(id, AgentTool::Change, None, UNAVAILABLE, NOW)
+            .expect("lists the refusal");
+    }
+    let all = entries(&store);
+    assert_eq!(all.len(), 1, "{all:?}");
+    let entry = &all[0];
+    assert_eq!((entry.account_id.as_deref(), entry.times), (None, 2));
+    assert_eq!((entry.agent_id, entry.tool), (id, AgentTool::Change));
+    assert_eq!(entry.refusal.as_deref(), Some(UNAVAILABLE));
+    assert!(entry.threads.is_empty());
+    assert!(unread(&store, threads[0]));
 }
 
 #[test]
@@ -585,7 +608,7 @@ fn an_agent_takes_its_change_back_here_and_at_the_server() {
     assert_eq!(all.len(), 4, "two changes and two undos");
     let (undo, of_change) = (&all[0], &all[1]);
     assert_eq!((undo.tool, undo.at), (AgentTool::Undo, later));
-    assert_eq!((undo.agent_id, undo.account_id.as_str()), (id, "a"));
+    assert_eq!((undo.agent_id, undo.account_id.as_deref()), (id, Some("a")));
     assert_eq!(listed(undo), threads);
     assert!(undo.undo_token.is_none(), "an undo cannot be undone");
     let by = Some("Claude Code".into());
@@ -669,7 +692,7 @@ fn an_agent_undoes_only_its_own_changes_that_are_still_listed() {
     allow(&store, other, "a", AgentLevel::Organise);
     let (change, _) = changed(&store, id, &threads, AgentAction::Archive);
     store
-        .log_agent_refusal(id, AgentTool::Change, "a", NOT_ALLOWED, NOW)
+        .log_agent_refusal(id, AgentTool::Change, Some("a"), NOT_ALLOWED, NOW)
         .expect("lists a refusal");
     let a_refusal = entries(&store)[0].call;
 

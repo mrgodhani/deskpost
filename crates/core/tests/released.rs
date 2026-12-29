@@ -197,7 +197,13 @@ fn fill(store: &Store) {
     for _ in 0..2 {
         let reason = "This agent may not write drafts in this account.";
         store
-            .log_agent_refusal(agent, AgentTool::WriteDraft, "a", reason, NOW + MINUTE)
+            .log_agent_refusal(
+                agent,
+                AgentTool::WriteDraft,
+                Some("a"),
+                reason,
+                NOW + MINUTE,
+            )
             .expect("lists");
     }
     for (tool, amount) in [

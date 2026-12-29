@@ -388,7 +388,8 @@ export interface AgentLogEntry {
   agentId: number
   /** The name the agent had then. The agent may be gone. */
   agentName: string
-  accountId: string
+  /** `null` only for a refusal of a call that names no account the agent may use. */
+  accountId: string | null
   tool: AgentTool
   threads: AgentLogThread[]
   /** The words of a search. */

@@ -1,7 +1,8 @@
 -- What agents did, for the user to read, and how much each did, for the limits.
 
--- One entry per account that a call touched. The entries of one call share
--- `call_id`, the id of its first entry. The agent is kept by its number and by
+-- One entry per account that a call touched. Only a refusal may have no
+-- account: one of a call that names no account the agent may use. The entries
+-- of one call share `call_id`, the id of its first entry. The agent is kept by its number and by
 -- the name it had, so an entry can be read after the agent was removed.
 -- `returned` and `replaced` are empty until the answer is ready to leave.
 -- `times` is above 1 for refusals of one kind, which share an entry for 10 minutes.
@@ -14,7 +15,7 @@ CREATE TABLE agent_log (
   at INTEGER NOT NULL,
   agent_id INTEGER NOT NULL,
   agent_name TEXT NOT NULL,
-  account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  account_id TEXT REFERENCES accounts(id) ON DELETE CASCADE,
   tool TEXT NOT NULL
     CHECK (tool IN ('search', 'read', 'change', 'undo', 'write_draft', 'change_draft')),
   query TEXT,
@@ -28,7 +29,8 @@ CREATE TABLE agent_log (
   undone_count INTEGER,
   undone_by_agent INTEGER,
   refusal TEXT,
-  times INTEGER NOT NULL DEFAULT 1
+  times INTEGER NOT NULL DEFAULT 1,
+  CHECK (account_id IS NOT NULL OR refusal IS NOT NULL)
 );
 CREATE INDEX agent_log_account ON agent_log(account_id);
 CREATE INDEX agent_log_call ON agent_log(call_id);

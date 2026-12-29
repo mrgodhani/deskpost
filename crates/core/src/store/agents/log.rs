@@ -1,6 +1,7 @@
 //! The list of what agents did: one entry per account for each search, read,
-//! change, undo, draft and refusal. It holds no text that was handed over,
-//! since the mail is in the database.
+//! change, undo, draft and refusal. A refusal that names no account the agent
+//! may use has one entry without an account. The list holds no text that was
+//! handed over, since the mail is in the database.
 
 use rusqlite::{Connection, Row, Transaction, params};
 
@@ -130,25 +131,28 @@ pub(in crate::store) fn write(
     Ok(call)
 }
 
-/// Lists that a call was refused, and why. Refusals of one kind, which is the
+/// Lists that a call was refused, and why: in an account, or in none when the
+/// call names no account the agent may use. Refusals of one kind, which is the
 /// same agent, account, tool and reason, share an entry for 10 minutes from
 /// the first of them.
 pub(in crate::store) fn refuse(
     tx: &Transaction<'_>,
     agent: AgentId,
     tool: AgentTool,
-    account_id: &str,
+    account_id: Option<&str>,
     reason: &str,
     now: Millis,
 ) -> Result<()> {
     let name = name_of(tx, agent)?;
-    has_account(tx, account_id)?;
+    if let Some(account_id) = account_id {
+        has_account(tx, account_id)?;
+    }
     let tool = enum_text(&tool)?;
     let folded = run(
         tx,
         "UPDATE agent_log SET times = times + 1 WHERE id = (
            SELECT id FROM agent_log
-           WHERE agent_id = ?1 AND at > ?5 AND refusal = ?4 AND account_id = ?2 AND tool = ?3
+           WHERE agent_id = ?1 AND at > ?5 AND refusal = ?4 AND account_id IS ?2 AND tool = ?3
            ORDER BY id DESC LIMIT 1)",
         params![agent, account_id, tool, reason, now - TEN_MINUTES],
     )?;
@@ -264,13 +268,14 @@ impl Store {
         self.write(|tx| write(tx, id, tool, now, entries))
     }
 
-    /// Lists that a call of the agent was refused in an account, and why.
-    /// Refusals of one kind share an entry for 10 minutes, which counts them.
+    /// Lists that a call of the agent was refused, and why: in an account, or
+    /// in none when the call names no account the agent may use. Refusals of
+    /// one kind share an entry for 10 minutes, which counts them.
     pub fn log_agent_refusal(
         &self,
         id: AgentId,
         tool: AgentTool,
-        account_id: &str,
+        account_id: Option<&str>,
         reason: &str,
         now: Millis,
     ) -> Result<()> {

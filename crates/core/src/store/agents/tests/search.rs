@@ -435,7 +435,8 @@ fn a_search_is_listed_in_every_account_it_looked_in_also_without_a_result() {
     let listed = entries(&store);
     assert_eq!(listed.len(), 2, "one for each account it may read");
     let (b, a) = (&listed[0], &listed[1]);
-    assert_eq!((a.account_id.as_str(), b.account_id.as_str()), ("a", "b"));
+    let accounts = (a.account_id.as_deref(), b.account_id.as_deref());
+    assert_eq!(accounts, (Some("a"), Some("b")));
     for entry in [a, b] {
         assert_eq!(entry.call, page.call);
         assert_eq!(entry.tool, AgentTool::Search);
@@ -481,7 +482,7 @@ fn a_search_is_listed_in_every_account_it_looked_in_also_without_a_result() {
     assert_eq!(found(&store, id, &nothing), NONE);
     let listed = entries(&store);
     assert_eq!(listed.len(), 3);
-    assert_eq!(listed[0].account_id, "b");
+    assert_eq!(listed[0].account_id.as_deref(), Some("b"));
     assert_eq!(listed[0].query.as_deref(), Some("xylophone"));
     assert!(listed[0].threads.is_empty());
     assert_eq!(searches(&store, id), 2);

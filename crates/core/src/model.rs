@@ -872,7 +872,8 @@ pub struct AgentChange {
 }
 
 /// That the store did not do what an agent asked for, and the accounts to
-/// list the refusal under: those of the call that the agent may use.
+/// list the refusal under: those of the call that the agent may use. When
+/// there is none, it is listed once, under no account.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AgentRefusal {
     pub why: AgentRefused,
@@ -941,7 +942,9 @@ pub struct AgentLogEntry {
     pub agent_id: AgentId,
     /// The name the agent had then. The agent may be gone.
     pub agent_name: String,
-    pub account_id: AccountId,
+    /// Absent only for a refusal of a call that names no account the agent
+    /// may use.
+    pub account_id: Option<AccountId>,
     pub tool: AgentTool,
     pub threads: Vec<AgentLogThread>,
     pub query: Option<String>,

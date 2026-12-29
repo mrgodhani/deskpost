@@ -32,7 +32,7 @@ fn change(store: &Store, id: AgentId, now: Millis, thread: ThreadId, token: &str
 
 fn refuse(store: &Store, id: AgentId, tool: AgentTool, account: &str, now: Millis) {
     store
-        .log_agent_refusal(id, tool, account, NOT_ALLOWED, now)
+        .log_agent_refusal(id, tool, Some(account), NOT_ALLOWED, now)
         .expect("writes the refusal");
 }
 
@@ -86,8 +86,8 @@ fn an_entry_names_agent_account_tool_and_conversations() {
         (id, "Claude Code")
     );
     assert_eq!(
-        (found.account_id.as_str(), found.tool),
-        ("a", AgentTool::Search)
+        (found.account_id.as_deref(), found.tool),
+        (Some("a"), AgentTool::Search)
     );
     assert_eq!(subjects(found), ["Lunch on Friday", "Invoice for November"]);
     assert_eq!(found.threads[0].thread_id, second);
@@ -152,9 +152,9 @@ fn a_call_over_several_accounts_has_an_entry_in_each_joined_by_its_id() {
     let listed = all(&store);
     let of_call: Vec<_> = listed.iter().filter(|entry| entry.call == call).collect();
     assert_eq!(of_call.len(), 2);
-    let mut accounts: Vec<_> = of_call.iter().map(|e| e.account_id.as_str()).collect();
+    let mut accounts: Vec<_> = of_call.iter().map(|e| e.account_id.as_deref()).collect();
     accounts.sort_unstable();
-    assert_eq!(accounts, ["a", "b"]);
+    assert_eq!(accounts, [Some("a"), Some("b")]);
     assert_ne!(of_call[0].id, of_call[1].id);
     assert_eq!(listed.len(), 3);
 
@@ -209,8 +209,8 @@ fn what_was_returned_and_replaced_is_added_before_the_answer_leaves() {
         .finish_agent_log(call, &[result("a", 12, 3), result("b", 0, 0)])
         .expect("adds");
     for entry in all(&store) {
-        let expected = match (entry.call == call, entry.account_id.as_str()) {
-            (true, "a") => (Some(12), Some(3)),
+        let expected = match (entry.call == call, entry.account_id.as_deref()) {
+            (true, Some("a")) => (Some(12), Some(3)),
             (true, _) => (Some(0), Some(0)),
             (false, _) => (None, None),
         };
@@ -248,7 +248,7 @@ fn refusals_of_one_kind_are_one_entry_per_agent_and_10_minutes() {
     assert_eq!((found.times, found.at), (5, NOW), "from the first of them");
     assert_eq!(found.refusal.as_deref(), Some(NOT_ALLOWED));
     assert_eq!((found.agent_id, found.tool), (id, AgentTool::WriteDraft));
-    assert_eq!(found.account_id, "a");
+    assert_eq!(found.account_id.as_deref(), Some("a"));
     assert!(found.threads.is_empty());
 
     // Another agent, account, tool or reason is another kind, and so is a later time.
@@ -259,7 +259,7 @@ fn refusals_of_one_kind_are_one_entry_per_agent_and_10_minutes() {
         .log_agent_refusal(
             id,
             AgentTool::WriteDraft,
-            "a",
+            Some("a"),
             "Too many drafts.",
             NOW + MINUTE,
         )
@@ -285,6 +285,67 @@ fn refusals_of_one_kind_are_one_entry_per_agent_and_10_minutes() {
         log(&store, id, AgentTool::Read, NOW, entry("a", &[]));
     }
     assert_eq!(all(&store).len(), 8);
+}
+
+#[test]
+fn a_refusal_that_names_no_account_is_listed_and_is_a_kind_of_its_own() {
+    const UNAVAILABLE: &str = "No conversation with this id is available.";
+    let store = store();
+    add_account(&store, "b", OTHER, MailProvider::Custom);
+    let (id, _) = added(&store, "Harbourmaster");
+    let nowhere = |reason: &str, now: Millis| {
+        store
+            .log_agent_refusal(id, AgentTool::Change, None, reason, now)
+            .expect("writes the refusal");
+    };
+    nowhere(UNAVAILABLE, NOW);
+    let listed = all(&store);
+    assert_eq!(listed.len(), 1);
+    let found = &listed[0];
+    assert_eq!((found.account_id.as_deref(), found.times), (None, 1));
+    assert_eq!((found.call, found.at), (found.id, NOW));
+    assert_eq!(
+        (found.agent_id, found.agent_name.as_str(), found.tool),
+        (id, "Harbourmaster", AgentTool::Change)
+    );
+    assert_eq!(found.refusal.as_deref(), Some(UNAVAILABLE));
+
+    // The next of its kind is counted on it. One with an account or another
+    // reason is another kind.
+    nowhere(UNAVAILABLE, NOW + MINUTE);
+    let listed = all(&store);
+    assert_eq!((listed.len(), listed[0].times), (1, 2));
+    store
+        .log_agent_refusal(id, AgentTool::Change, Some("b"), UNAVAILABLE, NOW + MINUTE)
+        .expect("writes the refusal");
+    nowhere("A change takes 1 to 50 conversations.", NOW + MINUTE);
+    nowhere(UNAVAILABLE, NOW + 2 * MINUTE);
+    let times: Vec<_> = all(&store)
+        .iter()
+        .map(|entry| (entry.account_id.clone(), entry.times))
+        .collect();
+    assert_eq!(times, [(None, 1), (Some("b".into()), 1), (None, 3)]);
+
+    // Only a refusal may name no account.
+    let work = store.write(|tx| {
+        let sql = "INSERT INTO agent_log (call_id, at, agent_id, agent_name, tool)
+                   VALUES (0, 1, 1, 'Harbourmaster', 'search')";
+        crate::store::run(tx, sql, []).map(drop)
+    });
+    work.expect_err("work is listed in an account");
+    let nobody = store.log_agent_refusal(id + 1, AgentTool::Change, None, UNAVAILABLE, NOW);
+    assert_eq!(code(nobody), "not_found");
+
+    // It belongs to no account, so it stays when one is removed, and when
+    // the agent is.
+    store.remove_account("b").expect("removes");
+    store.remove_agent(id).expect("removes");
+    let listed = all(&store);
+    assert_eq!(listed.len(), 2);
+    assert!(listed.iter().all(|entry| entry.account_id.is_none()));
+    assert_eq!(listed[0].agent_name, "Harbourmaster");
+    store.clear_agent_log().expect("clears");
+    assert_eq!(rows(&store, "agent_log"), 0);
 }
 
 #[test]
@@ -450,7 +511,8 @@ fn an_undone_change_says_who_undid_it_and_for_how_many() {
     let undone = |token: &str, account: &str| {
         let entries = all(&store);
         let found = entries.into_iter().find(|entry| {
-            entry.undo_token.as_deref() == Some(token) && entry.account_id == account
+            entry.undo_token.as_deref() == Some(token)
+                && entry.account_id.as_deref() == Some(account)
         });
         found.expect("is listed").undone
     };
@@ -550,7 +612,7 @@ fn removing_an_account_deletes_its_entries() {
     store.remove_account("b").expect("removes");
     let listed = all(&store);
     assert_eq!(listed.len(), 1, "{listed:?}");
-    assert_eq!(listed[0].account_id, "a");
+    assert_eq!(listed[0].account_id.as_deref(), Some("a"));
     assert_eq!(subjects(&listed[0]), ["Invoice for November"]);
     // What the agent did there still counts towards its limits.
     assert_eq!(store.agent_counts(id, NOW).expect("reads").searches, 1);
@@ -589,7 +651,7 @@ fn removing_an_agent_keeps_its_entries_with_its_name_as_text() {
     // Nothing new can be listed for an agent that is gone.
     let gone = store.log_agent_call(id, AgentTool::Read, NOW, &[entry("a", &[])]);
     assert_eq!(code(gone), "not_found");
-    let gone = store.log_agent_refusal(id, AgentTool::Read, "a", NOT_ALLOWED, NOW);
+    let gone = store.log_agent_refusal(id, AgentTool::Read, Some("a"), NOT_ALLOWED, NOW);
     assert_eq!(code(gone), "not_found");
 }
 
@@ -629,7 +691,7 @@ fn an_entry_is_refused_for_what_is_not_there() {
         "not_found",
         "another account's"
     );
-    let refusal = store.log_agent_refusal(id, AgentTool::Read, "nobody", NOT_ALLOWED, NOW);
+    let refusal = store.log_agent_refusal(id, AgentTool::Read, Some("nobody"), NOT_ALLOWED, NOW);
     assert_eq!(code(refusal), "not_found");
     // All of a call is listed or none of it.
     let half = [entry("a", &[thread]), entry("b", &[thread])];
