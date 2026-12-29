@@ -2,7 +2,8 @@
 //! the body, the subject, the sender's name and the name of a file;
 //! characters a person cannot see; sign-in codes; values that lie across the
 //! places where text is cut; plain text that says something else than the
-//! HTML; HTML text that is not displayed; and a message in Junk.
+//! HTML; HTML text that is not displayed, also in a message that has no
+//! plain text; and a message in Junk.
 //!
 //! No address, name or number here is anyone's.
 

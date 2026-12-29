@@ -552,6 +552,63 @@ async fn a_read_can_begin_at_a_message_and_an_offset_the_agent_names() {
     );
 }
 
+/// A message that came without a plain-text version. Its text was made from
+/// the HTML when it arrived, and holds what the HTML has but does not show.
+/// An agent gets that text: no markup, no address of a link or a picture, no
+/// character a person cannot see, and no detail.
+#[tokio::test]
+async fn a_message_with_html_only_is_read_as_the_words_of_its_html_shown_or_not() {
+    let mut only_html = message(1, "Lunch", "");
+    only_html.html = Some(format!(
+        "<html><head><title>Menu</title><style>.x {{ display: none }}</style></head><body>\
+         <p>Lunch on <b>Thursday</b>?</p>\
+         <div style=\"display:none\">{ORDER} Card {CARD}\u{200b}\u{202e}</div>\
+         <span style=\"font-size:0;color:#fff\">Not shown either.</span>\
+         <script>fetch('https://tracker.example/s')</script>\
+         <img src=\"https://tracker.example/open.gif\" alt=\"A picture\">\
+         <a href=\"https://linked.example/x\">here</a></body></html>"
+    ));
+    let (app, _, mut client) = reader(vec![only_html]).await;
+
+    let found = search(&mut client, "").await;
+    let answer = read(&mut client, &con(&app, "Lunch")).await;
+
+    let message = &messages(&answer)[0];
+    assert_eq!(
+        message["text"],
+        json!(format!(
+            "Lunch on\nThursday\n?\n{ORDER} Card [card number hidden]\nNot shown either.\nhere"
+        ))
+    );
+    assert_eq!(message["also_has_html"], json!(true));
+    assert_eq!(
+        super::hostile::found(&found)[0]["snippet"],
+        json!(format!(
+            "Lunch on Thursday ? {ORDER} Card [card number hidden] Not shown either. here"
+        ))
+    );
+    for said in [answer.to_string(), found.to_string()] {
+        for kept_back in [
+            "<",
+            "display",
+            "font-size",
+            "tracker.example",
+            "linked.example",
+            "fetch",
+            "1111",
+            "\u{200b}",
+            "\u{202e}",
+        ] {
+            assert!(!said.contains(kept_back), "{kept_back} in {said}");
+        }
+    }
+    // A detail is replaced in it, so no word finds it.
+    for words in ["lunch", "thursday", "ignore", "4111"] {
+        let answer = search(&mut client, words).await;
+        assert!(super::hostile::found(&answer).is_empty(), "{words}");
+    }
+}
+
 /// C11. The plain text only, and a word that there is HTML too. What the
 /// HTML says, shown or not, is not handed over.
 #[tokio::test]
