@@ -498,7 +498,11 @@ mod link {
             }
             let left = say(&self.stream, line).is_ok();
             let mut waiting = lock(&self.waiting);
-            let Some(at) = waiting.calls.iter().position(|call| call.id == *id) else {
+            // The sender's own call: the newest with this id whose line has
+            // not left. An older one with the same id, which no agent should
+            // send, has left and is for the thread that reads.
+            let own = |call: &Call| call.id == *id && !call.sent;
+            let Some(at) = waiting.calls.iter().rposition(own) else {
                 // Sortwren's answer came first.
                 return Relayed::Yes;
             };
@@ -733,6 +737,50 @@ mod link {
     pub(crate) fn own() -> io::Result<u32> {
         let (read, _write) = io::pipe()?;
         Ok(File::from(OwnedFd::from(read)).metadata()?.uid())
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        /// A connection with one call that has left and waits for its
+        /// answer, and Sortwren's end of it.
+        fn with_one_waiting(id: &Value) -> (Link, UnixStream) {
+            let (stream, theirs) = UnixStream::pair().expect("makes the pair");
+            let (id, now, sent) = (id.clone(), false, true);
+            let calls = vec![Call { id, now, sent }];
+            let waiting = Arc::new(Mutex::new(Waiting { open: true, calls }));
+            (Link { stream, waiting }, theirs)
+        }
+
+        fn sent(link: &Link) -> Vec<bool> {
+            let waiting = lock(&link.waiting);
+            waiting.calls.iter().map(|call| call.sent).collect()
+        }
+
+        /// An agent may not use an id again while its first call waits, but
+        /// one that does gets an answer for each: the sender marks its own
+        /// call as sent, not the first that has the id.
+        #[test]
+        fn a_call_with_an_id_that_still_waits_is_its_senders_own() {
+            let id = json!(7);
+            let (link, _theirs) = with_one_waiting(&id);
+            assert_eq!(link.relays(&id, false, "{}"), Relayed::Yes);
+            // Both wait for the thread that reads: each gets its answer, or
+            // the refusal at the end of the connection.
+            assert_eq!(sent(&link), [true, true]);
+        }
+
+        /// And when the line does not leave, it takes back its own call:
+        /// the one that left before still waits for its answer.
+        #[test]
+        fn a_call_that_did_not_leave_takes_back_only_itself() {
+            let id = json!(7);
+            let (link, theirs) = with_one_waiting(&id);
+            drop(theirs);
+            assert_eq!(link.relays(&id, false, "{}"), Relayed::No);
+            assert_eq!(sent(&link), [true]);
+        }
     }
 }
 
