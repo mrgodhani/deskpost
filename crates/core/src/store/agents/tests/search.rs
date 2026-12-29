@@ -1074,3 +1074,53 @@ fn a_refused_search_names_the_accounts_it_was_to_look_in() {
         refusal(AgentRefused::Access, &[])
     );
 }
+
+/// What is noted was found with the rules of its time. With other rules,
+/// every conversation is looked at again, and until then no agent finds it.
+#[test]
+fn other_rules_have_every_conversation_looked_at_again() {
+    let (store, id) = reader();
+    assert!(store.note_rules(1).expect("notes"), "none were noted");
+    let plain_one = plain(&store, from("a", 1, "Lease"));
+    let code = ingest_one(&store, from("a", 2, "Code"));
+    marked(&store, code, true);
+    let not_yet = ingest_one(&store, from("a", 3, "Rent"));
+
+    // The same rules change nothing, however often they are noted.
+    assert!(!store.note_rules(1).expect("notes"));
+    assert_eq!(note_of(&store, plain_one), Some(false));
+    assert_eq!(note_of(&store, code), Some(true));
+    assert_eq!(replaced_in(&store, plain_one), [Some(false)]);
+    assert_eq!(found(&store, id, &words(WORDS)), [plain_one]);
+    assert_eq!(store.not_looked_at(None, 10).expect("lists"), [not_yet]);
+
+    assert!(store.note_rules(2).expect("notes"));
+    for thread in [plain_one, code, not_yet] {
+        assert_eq!(note_of(&store, thread), None);
+        assert_eq!(replaced_in(&store, thread), [None]);
+    }
+    assert_eq!(
+        store.not_looked_at(None, 10).expect("lists"),
+        [plain_one, code, not_yet]
+    );
+    for query in [WORDS, ""] {
+        assert_eq!(found(&store, id, &words(query)), NONE, "{query}");
+    }
+    assert!(!store.note_rules(2).expect("notes"));
+    marked(&store, plain_one, false);
+    assert_eq!(found(&store, id, &words(WORDS)), [plain_one]);
+
+    // An older version of the app has other rules too.
+    assert!(store.note_rules(1).expect("notes"));
+    assert_eq!(note_of(&store, plain_one), None);
+}
+
+/// After "Erase everything" nothing is noted, so the rules are noted again.
+#[test]
+fn the_rules_are_forgotten_with_everything_else() {
+    let (store, _) = reader();
+    assert!(store.note_rules(7).expect("notes"));
+    store.erase_all(&[]).expect("erases");
+    assert!(store.note_rules(7).expect("notes"));
+    assert!(!store.note_rules(7).expect("notes"));
+}

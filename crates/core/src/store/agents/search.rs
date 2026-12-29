@@ -16,6 +16,10 @@ use crate::search;
 use crate::store::threads::{ForAgent, VISIBLE, agent_page, shown};
 use crate::store::{Store, collect, first, run};
 
+/// Where the number of the rules is noted that conversations were looked at
+/// with, in `kv`.
+const RULES: &str = "looked_at_with";
+
 /// What was read of a conversation to tell whether it lets someone in.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LookedAt {
@@ -236,6 +240,42 @@ impl Store {
                 params![after.unwrap_or(ThreadId::MIN), limit],
                 |row| Ok(row.get(0)?),
             )
+        })
+    }
+
+    /// Notes with which rules conversations are looked at: the number that
+    /// whoever looks gives to what it recognises. When that is another
+    /// number than the one noted, or none is noted, what is noted of every
+    /// conversation and message is emptied with it, so all of them are
+    /// looked at again and no agent finds one before that. Says whether it
+    /// was.
+    ///
+    /// The number is not compared by size: an older version of the app has
+    /// other rules as well.
+    pub fn note_rules(&self, rules: u32) -> Result<bool> {
+        let rules = rules.to_string();
+        let noted = |c: &Connection| {
+            let sql = "SELECT value FROM kv WHERE key = ?1";
+            first(c, sql, [RULES], |row| Ok(row.get::<_, String>(0)?))
+        };
+        // Asked at every start and before every pass, and nearly always the
+        // same: then nothing is written.
+        if self.read(noted)?.as_ref() == Some(&rules) {
+            return Ok(false);
+        }
+        self.write(|tx| {
+            if noted(tx)?.as_ref() == Some(&rules) {
+                return Ok(false);
+            }
+            let threads =
+                "UPDATE threads SET lets_someone_in = NULL WHERE lets_someone_in IS NOT NULL";
+            run(tx, threads, [])?;
+            let messages = "UPDATE messages SET has_replaced = NULL WHERE has_replaced IS NOT NULL";
+            run(tx, messages, [])?;
+            let sql = "INSERT INTO kv (key, value) VALUES (?1, ?2)
+                       ON CONFLICT (key) DO UPDATE SET value = excluded.value";
+            run(tx, sql, [RULES, &rules])?;
+            Ok(true)
         })
     }
 
