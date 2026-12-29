@@ -19,6 +19,7 @@ use tokio_rustls::server::TlsStream;
 use crate::Endpoint;
 #[cfg(test)]
 use crate::tls::Trust;
+pub use crate::web::asked_for;
 
 pub struct TestCert {
     chain: Vec<CertificateDer<'static>>,

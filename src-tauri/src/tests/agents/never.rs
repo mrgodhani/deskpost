@@ -449,6 +449,15 @@ impl World {
             other => format!("{other:?}"),
         };
         kept.insert("what the server outside heard", heard);
+        // The app's own code for the web refuses an address on this
+        // computer before it connects, so the server would not hear of an
+        // unsubscribe or a picture that an agent's call asked for. This
+        // counts them where they are asked for.
+        let there = self.outside.local_addr().unwrap().to_string();
+        kept.insert(
+            "requests to the server outside that were asked for",
+            sortwren_mail::testing::asked_for(&there).to_string(),
+        );
         kept
     }
 
