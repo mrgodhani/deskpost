@@ -17,6 +17,6 @@ mod text;
 pub use reply::{Reply, ReplyKind, reply};
 pub use sanitize::MAIL_CSP;
 pub use store::{
-    DatabaseFile, FileId, FileKey, IngestReport, Part, Reading, Remains, ReplyContext, Store,
-    UnsubscribeTarget,
+    DatabaseFile, FileId, FileKey, IngestReport, LookedAt, Part, Reading, Remains, ReplyContext,
+    Store, UnsubscribeTarget,
 };

@@ -7,8 +7,8 @@ mod common;
 use std::time::{Duration, Instant};
 
 use common::*;
-use sortwren_core::Store;
 use sortwren_core::model::*;
+use sortwren_core::{LookedAt, Store};
 
 const MESSAGES: u32 = 20_000;
 const WORDS: [&str; 24] = [
@@ -176,19 +176,24 @@ fn twenty_thousand_messages_stay_fast() {
         limit: 200,
         ..query(View::Inbox)
     };
-    let mut looked_at = Vec::new();
+    let mut conversations = Vec::new();
     loop {
         let found = store.threads(&page, NOW).expect("lists");
-        looked_at.extend(found.items.iter().map(|thread| (thread.id, false)));
+        conversations.extend(found.items.iter().map(|thread| thread.id));
         page.cursor = found.next_cursor;
         if page.cursor.is_none() {
             break;
         }
     }
     // One in three lets someone in, so a page has to pass them over.
-    for (n, (_, lets_in)) in looked_at.iter_mut().enumerate() {
-        *lets_in = n % 3 == 0;
-    }
+    let looked_at: Vec<_> = conversations
+        .iter()
+        .enumerate()
+        .map(|(n, id)| {
+            let read = store.thread(*id).expect("reads");
+            LookedAt::new(&read, n % 3 == 0)
+        })
+        .collect();
     store.note_letting_in(&looked_at).expect("notes");
     for (name, words, expected) in [
         ("agent search, one match", "xylophone", 1),

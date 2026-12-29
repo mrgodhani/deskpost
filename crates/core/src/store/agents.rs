@@ -12,6 +12,7 @@ mod tests;
 
 use rusqlite::{Connection, Row, Transaction, params};
 
+pub use self::search::LookedAt;
 use self::sha256::sha256;
 use super::wipe::clear_unused;
 use super::{Store, collect, enum_from, enum_text, exists, first, run};

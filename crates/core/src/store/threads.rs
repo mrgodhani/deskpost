@@ -13,8 +13,8 @@ use super::{
 };
 use crate::error::{Result, not_found};
 use crate::model::{
-    AccountId, Address, AppError, Counts, Message, Millis, SortReason, ThreadDetail, ThreadId,
-    ThreadPage, ThreadQuery, ThreadSummary, View,
+    AccountId, Address, AppError, Counts, Message, MessageId, Millis, SortReason, ThreadDetail,
+    ThreadId, ThreadPage, ThreadQuery, ThreadSummary, View,
 };
 use crate::search::{self, Search};
 
@@ -334,7 +334,15 @@ pub(super) fn read_message(connection: &Connection, row: &Row<'_>) -> Result<Mes
     })
 }
 
+/// The messages a conversation shows, as the list that is stored with it.
+pub(super) fn shown(mut messages: Vec<MessageId>) -> Result<String> {
+    messages.sort_unstable();
+    messages.dedup();
+    Ok(serde_json::to_string(&messages)?)
+}
+
 struct Part {
+    id: MessageId,
     from: Address,
     from_key: String,
     from_self: bool,
@@ -356,11 +364,12 @@ pub(super) fn refresh_thread(tx: &Transaction<'_>, id: ThreadId) -> Result<()> {
         "SELECT m.from_name, m.from_email, m.from_key, m.from_self, m.recipients_to, m.subject,
                 m.date, m.snippet, m.seen, m.flagged, m.has_attachments,
                 (SELECT SUM(DISTINCT f.role) FROM placements p JOIN folders f ON f.id = p.folder_id
-                 WHERE p.message_id = m.id)
+                 WHERE p.message_id = m.id), m.id
          FROM messages m WHERE m.thread_id = ?1 AND m.missing_since IS NULL ORDER BY m.date, m.id",
         [id],
         |row| {
             Ok(Part {
+                id: row.get(12)?,
                 from: Address {
                     name: row.get(0)?,
                     email: row.get(1)?,
@@ -385,7 +394,8 @@ pub(super) fn refresh_thread(tx: &Transaction<'_>, id: ThreadId) -> Result<()> {
             run(
                 tx,
                 "UPDATE threads SET message_count = 0, unread = 0, favourite = 0, has_attachments = 0,
-                   in_inbox = 0, in_archive = 0, in_sent = 0, in_trash = 0, in_junk = 0, live = 0
+                   in_inbox = 0, in_archive = 0, in_sent = 0, in_trash = 0, in_junk = 0, live = 0,
+                   lets_someone_in = NULL, shown_messages = '[]'
                  WHERE id = ?1",
                 [id],
             )?;
@@ -404,11 +414,17 @@ pub(super) fn refresh_thread(tx: &Transaction<'_>, id: ThreadId) -> Result<()> {
     let unread = parts
         .iter()
         .any(|part| !part.seen && (part.roles & INBOX != 0 || !part.from_self));
+    // Whether the conversation lets someone in was noted of the messages it
+    // showed. Every way to show others ends here: new mail, conversations that
+    // become one, a message that comes back, a draft's copy that was sent. So
+    // the note is emptied here, with the change, and not where each begins.
     run(
         tx,
         "UPDATE threads SET subject = ?2, participants = ?3, snippet = ?4, last_date = ?5,
            message_count = ?6, unread = ?7, favourite = ?8, has_attachments = ?9, in_inbox = ?10,
-           in_archive = ?11, in_sent = ?12, in_trash = ?13, in_junk = ?14, live = ?15
+           in_archive = ?11, in_sent = ?12, in_trash = ?13, in_junk = ?14, live = ?15,
+           lets_someone_in = CASE WHEN shown_messages = ?16 THEN lets_someone_in END,
+           shown_messages = ?16
          WHERE id = ?1",
         params![
             id,
@@ -426,6 +442,7 @@ pub(super) fn refresh_thread(tx: &Transaction<'_>, id: ThreadId) -> Result<()> {
             any(TRASH),
             any(JUNK),
             any(INBOX | ARCHIVE | SENT | OTHER),
+            shown(parts.iter().map(|part| part.id).collect())?,
         ],
     )?;
     Ok(())

@@ -1,6 +1,7 @@
 //! What an agent's search finds, and what it writes down.
 
 use super::*;
+use crate::LookedAt;
 use crate::store::agents::limits::SEARCHES;
 
 const WORDS: &str = "lantern";
@@ -22,10 +23,33 @@ fn plain(store: &Store, message: IncomingMessage) -> ThreadId {
     id
 }
 
+/// Reads a conversation and notes whether what it shows lets someone in.
 fn marked(store: &Store, id: ThreadId, lets_in: bool) {
+    let read = store.thread(id).expect("has the conversation");
+    noted(store, LookedAt::new(&read, lets_in));
+}
+
+fn noted(store: &Store, looked_at: LookedAt) {
     store
-        .note_letting_in(&[(id, lets_in)])
+        .note_letting_in(&[looked_at])
         .expect("notes whether it lets someone in");
+}
+
+/// What is noted of a conversation: nothing until it was looked at.
+fn note_of(store: &Store, id: ThreadId) -> Option<bool> {
+    let sql = "SELECT lets_someone_in FROM threads WHERE id = ?1";
+    store
+        .read(|c| Ok(c.query_row(sql, [id], |row| row.get(0))?))
+        .expect("has the conversation")
+}
+
+/// An answer to the message with this uid, with a sign-in code in it.
+fn code_in_reply_to(uid: u32, reply: u32) -> IncomingMessage {
+    IncomingMessage {
+        references: vec![format!("<a{uid}@mail.example>")],
+        text: "Your sign-in code is 481516.".into(),
+        ..from("a", reply, "Re: Lease")
+    }
 }
 
 fn words(query: &str) -> AgentSearch {
@@ -85,10 +109,120 @@ fn a_conversation_is_not_looked_at_until_it_is_noted() {
     marked(&store, thread, true);
     assert_eq!(found(&store, id, &words(WORDS)), NONE, "lets someone in");
     // A conversation that is gone is passed over.
+    let read = store.thread(thread).expect("has the conversation");
+    let gone = LookedAt {
+        thread: thread + 100,
+        ..LookedAt::new(&read, false)
+    };
     store
-        .note_letting_in(&[(thread + 100, false), (thread, false)])
+        .note_letting_in(&[gone, LookedAt::new(&read, false)])
         .expect("notes");
     assert_eq!(found(&store, id, &words(WORDS)), [thread]);
+}
+
+#[test]
+fn new_mail_in_a_conversation_has_it_looked_at_again() {
+    let (store, id) = reader();
+    let thread = plain(&store, from("a", 1, "Lease"));
+    assert_eq!(found(&store, id, &words(WORDS)), [thread]);
+
+    let reply = code_in_reply_to(1, 2);
+    assert_eq!(store.ingest(vec![reply], NOW).expect("ingests").inserted, 1);
+    assert_eq!(store.thread(thread).expect("reads").messages.len(), 2);
+    assert_eq!(note_of(&store, thread), None);
+    // Neither by the code nor by a word of the mail that was there before.
+    for query in ["481516", "code", WORDS, "subject:lease", "from:anna", ""] {
+        assert_eq!(found(&store, id, &words(query)), NONE, "{query}");
+    }
+    marked(&store, thread, true);
+    assert_eq!(found(&store, id, &words(WORDS)), NONE);
+
+    // Mail that only changes its place or is read is the same mail.
+    let other = plain(&store, from("a", 3, "Invoice"));
+    act(&store, other, ThreadAction::MarkRead);
+    let undo = act(&store, other, ThreadAction::Archive);
+    assert_eq!(note_of(&store, other), Some(false));
+    store.undo(&undo, NOW).expect("puts it back");
+    let again = store.ingest(vec![from("a", 3, "Invoice")], NOW);
+    assert_eq!(again.expect("ingests").inserted, 0);
+    assert_eq!(note_of(&store, other), Some(false));
+    assert_eq!(found(&store, id, &words(WORDS)), [other]);
+}
+
+#[test]
+fn a_note_about_mail_a_conversation_no_longer_shows_is_passed_over() {
+    let (store, id) = reader();
+    let thread = ingest_one(&store, from("a", 1, "Lease"));
+    let read = store.thread(thread).expect("reads");
+    // The reply arrives while the first message is being looked at.
+    store
+        .ingest(vec![code_in_reply_to(1, 2)], NOW)
+        .expect("ingests");
+    noted(&store, LookedAt::new(&read, false));
+    assert_eq!(note_of(&store, thread), None);
+    for query in ["481516", WORDS] {
+        assert_eq!(found(&store, id, &words(query)), NONE, "{query}");
+    }
+
+    // One message leaves and another comes, so the number is as it was.
+    let read = store.thread(thread).expect("reads");
+    store.retain_uids("a", "INBOX", &[2], 1).expect("follows");
+    let second = IncomingMessage {
+        text: "The password is hunter2zebra.".into(),
+        ..code_in_reply_to(1, 3)
+    };
+    store.ingest(vec![second], NOW).expect("ingests");
+    let now = store.thread(thread).expect("reads");
+    assert_eq!((read.messages.len(), now.messages.len()), (2, 2));
+    noted(&store, LookedAt::new(&read, false));
+    assert_eq!(note_of(&store, thread), None);
+
+    // A message that comes back is shown again, although none is newer.
+    marked(&store, thread, false);
+    let back = store.ingest(vec![in_folder(from("a", 1, "Lease"), "INBOX", 9)], NOW);
+    assert_eq!(back.expect("ingests").inserted, 0);
+    assert_eq!(store.thread(thread).expect("reads").messages.len(), 3);
+    noted(&store, LookedAt::new(&now, false));
+    assert_eq!(note_of(&store, thread), None);
+
+    // What it shows now can be noted.
+    marked(&store, thread, false);
+    assert_eq!(found(&store, id, &words(WORDS)), [thread]);
+}
+
+#[test]
+fn conversations_that_become_one_are_looked_at_again() {
+    let (store, id) = reader();
+    let harmless = IncomingMessage {
+        references: vec!["<first@mail.example>".into()],
+        ..from("a", 1, "Lease")
+    };
+    let kept = plain(&store, harmless);
+    let code = IncomingMessage {
+        references: vec!["<joins@mail.example>".into()],
+        text: "Your sign-in code is 481516.".into(),
+        ..from("a", 2, "Lease")
+    };
+    let joined = ingest_one(&store, code);
+    marked(&store, joined, true);
+    let read = store.thread(kept).expect("reads");
+
+    // It answers the first and is answered by the second.
+    let between = IncomingMessage {
+        message_id: Some("<joins@mail.example>".into()),
+        references: vec!["<first@mail.example>".into()],
+        seen: true,
+        ..from("a", 3, "Lease")
+    };
+    store.ingest(vec![between], NOW).expect("ingests");
+    assert_eq!(rows(&store, "threads"), 1);
+    assert_eq!(store.thread(kept).expect("reads").messages.len(), 3);
+    assert_eq!(note_of(&store, kept), None);
+    noted(&store, LookedAt::new(&read, false));
+    assert_eq!(note_of(&store, kept), None);
+    for query in ["481516", WORDS] {
+        assert_eq!(found(&store, id, &words(query)), NONE, "{query}");
+    }
 }
 
 #[test]

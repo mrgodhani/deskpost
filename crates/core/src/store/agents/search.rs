@@ -8,11 +8,30 @@ use super::{limits, log, name_of};
 use crate::error::Result;
 use crate::model::{
     AccountId, AgentId, AgentPlace, AgentRefused, AgentSearch, AgentSearchPage, AgentSearched,
-    AgentTool, Millis, NewAgentLogEntry, ThreadId, ThreadQuery, View,
+    AgentTool, MessageId, Millis, NewAgentLogEntry, ThreadDetail, ThreadId, ThreadQuery, View,
 };
 use crate::search;
-use crate::store::threads::{ForAgent, agent_page};
+use crate::store::threads::{ForAgent, agent_page, shown};
 use crate::store::{Store, collect, run};
+
+/// What was read of a conversation to tell whether it lets someone in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LookedAt {
+    pub thread: ThreadId,
+    /// Every message the conversation showed when it was read.
+    pub messages: Vec<MessageId>,
+    pub lets_in: bool,
+}
+
+impl LookedAt {
+    pub fn new(read: &ThreadDetail, lets_in: bool) -> Self {
+        Self {
+            thread: read.summary.id,
+            messages: read.messages.iter().map(|message| message.id).collect(),
+            lets_in,
+        }
+    }
+}
 
 /// The conversations of a page when the agent names no number.
 const PAGE: u32 = 25;
@@ -103,13 +122,24 @@ impl Store {
 
     /// Notes for each conversation whether it lets someone in: whether it
     /// holds a sign-in code or link, a password reset, a password or a key.
-    /// Until that is noted an agent's search leaves the conversation out. One
-    /// that is gone by now is passed over.
-    pub fn note_letting_in(&self, conversations: &[(ThreadId, bool)]) -> Result<()> {
+    /// Until that is noted an agent's search leaves the conversation out.
+    ///
+    /// A note counts only while the conversation shows exactly the messages
+    /// that were read. Mail can arrive between the reading and the note, so
+    /// one about other messages is passed over, and the conversation stays
+    /// to be looked at. So is one about a conversation that is gone by now.
+    ///
+    /// The messages are compared one by one. Their number is the same after
+    /// one message left and another came. The newest alone is the same after
+    /// an older conversation was joined to this one, or an older message
+    /// came back to its folder.
+    pub fn note_letting_in(&self, conversations: &[LookedAt]) -> Result<()> {
         self.write(|tx| {
-            for (id, lets_in) in conversations {
-                let sql = "UPDATE threads SET lets_someone_in = ?2 WHERE id = ?1";
-                run(tx, sql, params![id, lets_in])?;
+            for looked_at in conversations {
+                let sql = "UPDATE threads SET lets_someone_in = ?3
+                           WHERE id = ?1 AND shown_messages = ?2";
+                let read = shown(looked_at.messages.clone())?;
+                run(tx, sql, params![looked_at.thread, read, looked_at.lets_in])?;
             }
             Ok(())
         })
