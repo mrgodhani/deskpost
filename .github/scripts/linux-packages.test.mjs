@@ -197,3 +197,25 @@ test('the MSIX takes only the app, so the Store package has no helper', () => {
   assert.doesNotMatch(manifest, /ExecutionAlias/i)
   assert.deepEqual(manifest.match(/Executable="[^"]*"/g), ['Executable="sortwren.exe"'])
 })
+
+test('docs/release.md has the hand checks for the helper and for each agent with a command', () => {
+  const guide = read('docs/release.md')
+  const [, checks] = guide.split(/^### Agent access$/m)
+  assert.ok(checks, 'no part "Agent access" under the smoke test')
+  const byHand = checks.split(/^## /m)[0]
+  for (const path of [
+    '/Applications/Sortwren.app/Contents/MacOS/sortwren-mcp',
+    '/usr/bin/sortwren-mcp',
+  ]) {
+    assert.ok(byHand.includes(path), path)
+  }
+  // The agents that Settings offers a ready command for.
+  const kinds = read('src/components/settings/agents/command.ts')
+  const names = [...kinds.matchAll(/\{ id: '(\w+)', name: '([^']+)' \}/g)]
+    .filter(([, id]) => id !== 'other')
+    .map(([, , name]) => name)
+  assert.deepEqual(names, ['Claude Code', 'Codex', 'Cursor'])
+  for (const name of names) assert.ok(byHand.includes(name), name)
+  for (const step of [/search/, /read/, /Undo/, /draft/, /notarised/]) assert.match(byHand, step)
+  assert.match(guide, /^### The privacy form and agent access$/m)
+})
