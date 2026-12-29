@@ -12,7 +12,7 @@ use sortwren_core::model::{
 };
 
 use super::given::{self, ANSWER, Given, WITHHELD};
-use super::{Arguments, Wrong, failed, hand_over, holds_key, refuse};
+use super::{Arguments, Wrong, ends_line, failed, hand_over, holds_key, refuse, seen};
 use crate::agents::gate::{Admitted, Kind, Refused};
 use crate::state::{Core, now};
 
@@ -23,9 +23,14 @@ fn asked(call: &Admitted, arguments: &Map<String, Value>) -> Result<AgentSearch,
     let mut arguments = Arguments::new(arguments);
     let query = arguments.text("query").map_err(|_| Wrong::Query)?;
     let query = query.ok_or(Wrong::Query)?.to_owned();
-    // The words of a search are kept in the list of what agents did.
+    // The words of a search are kept in the list of what agents did, and
+    // shown there to the person. So they hold no key, and they are one line
+    // of which the person sees all: such a search is refused, not tidied.
     if holds_key(&query) {
         return Err(Wrong::Key.into());
+    }
+    if query.chars().any(ends_line) || !seen(&query) {
+        return Err(Wrong::QueryUnseen.into());
     }
     let account = arguments.text("account").map_err(|_| Wrong::Account)?;
     let account_id = match account {

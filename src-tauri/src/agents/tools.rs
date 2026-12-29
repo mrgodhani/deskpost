@@ -183,6 +183,21 @@ fn holds_key(text: &str) -> bool {
     text.to_lowercase().contains(KEY_BEGINS)
 }
 
+/// Whether every character of a text is one a person sees, by the rule for
+/// what an agent is given (`sortwren_ai::visible`): nothing without a shape,
+/// nothing that turns the text around, a joiner or a selector only where a
+/// script or an emoji needs it, and no line break but a line feed, alone or
+/// after a carriage return. What an agent writes for a person to check is
+/// held to it: a draft, and the words of a search.
+fn seen(text: &str) -> bool {
+    sortwren_ai::visible(text) == text.replace("\r\n", "\n")
+}
+
+/// Whether a character ends a line or is no character to show at all.
+fn ends_line(c: char) -> bool {
+    c.is_control() || matches!(c, '\u{2028}' | '\u{2029}')
+}
+
 /// An argument that is not what the tool takes. None of the texts repeats
 /// what the agent sent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -192,6 +207,9 @@ pub(crate) enum Wrong {
     Query,
     /// A search for something that begins like an agent's key.
     Key,
+    /// The words of a search that a person could not see whole in the list of
+    /// what agents did.
+    QueryUnseen,
     Account,
     Place,
     Category,
@@ -233,6 +251,9 @@ impl Wrong {
             }
             Self::Query => "`query` has to be a text. It may be empty.",
             Self::Key => "A search cannot hold an agent's key. Nothing was searched.",
+            Self::QueryUnseen => {
+                "`query` cannot hold a line break, a character that a person cannot see, or one that turns the text around. Nothing was searched."
+            }
             Self::Account => "`account` has to be an account's id from `accounts`.",
             Self::Place => "`place` has to be one of inbox, snoozed, sent, archive and trash.",
             Self::Category => {

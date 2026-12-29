@@ -833,6 +833,67 @@ async fn a_search_for_a_key_is_refused_and_the_key_is_not_kept() {
     assert!(!kept.to_lowercase().contains(digits), "{kept}");
 }
 
+/// The words of a search are the one text in the list of what agents did
+/// that the agent writes itself. So they hold nothing the person cannot
+/// see there and nothing that turns them around, as a draft's subject: such
+/// a search is refused, not tidied, and its words are not kept.
+#[tokio::test]
+async fn a_search_with_words_a_person_cannot_see_whole_is_refused_and_not_kept() {
+    const UNSEEN: &str = "`query` cannot hold a line break, a character that a person cannot see, or one that turns the text around. Nothing was searched.";
+    let (app, id, mut client) = reader(vec![message(1, "Lease", "A lantern.")]).await;
+
+    let hidden = [
+        // Reads from right to left from here on.
+        "lantern \u{202E}llorya\u{2d}morf",
+        "\u{2066}lantern\u{2069}",
+        "\u{200F}lantern",
+        // Nothing shows.
+        "lan\u{200B}tern",
+        "lantern\u{FEFF}",
+        "lan\u{AD}tern",
+        "lantern\u{E0061}",
+        // A joiner where no script or emoji needs one.
+        "lan\u{200D}tern",
+        // More than one line.
+        "lantern\nfrom:ada",
+        "lantern\r\nlease",
+        "lantern\u{2028}lease",
+        "lantern\u{2029}lease",
+        "lantern\tlease",
+        "lantern\u{0}",
+        "lantern\u{1b}[2K",
+        "lantern\u{85}lease",
+    ];
+    for query in hidden {
+        let refused = refused(&mut client, json!({ "query": query })).await;
+        assert_eq!(refused, UNSEEN, "{query:?}");
+    }
+
+    let listed = entries(&app);
+    assert_eq!(listed.len(), 1, "refusals of one kind share an entry");
+    assert_eq!(listed[0].refusal.as_deref(), Some(UNSEEN));
+    assert_eq!(listed[0].times, u32::try_from(hidden.len()).unwrap());
+    assert_eq!(listed[0].query, None, "the words are not kept");
+    let counts = app.core.store.agent_counts(id, now()).unwrap();
+    assert_eq!(counts.searches, 0, "nothing was searched");
+
+    // What a person sees whole is searched as before: other scripts, marks
+    // on letters, and an emoji that needs its joiners.
+    let shown = [
+        "lantern",
+        "",
+        "from:anna@press.example \"a lantern\" is:unread",
+        "caf\u{e9} cafe\u{301} \u{65e5}\u{672c}\u{8a9e} \u{5e9}\u{5dc}\u{5d5}\u{5dd}",
+        "\u{1F469}\u{200D}\u{1F469}\u{200D}\u{1F467} \u{2764}\u{FE0F}",
+    ];
+    for query in shown {
+        let result = client.call("search", json!({ "query": query })).await;
+        content(&result);
+        let kept = entries(&app);
+        assert_eq!(kept[0].query.as_deref(), Some(query), "kept as asked");
+    }
+}
+
 /// C11. A search asks no server for anything and changes no mail.
 #[tokio::test]
 async fn a_search_reaches_no_network_and_changes_nothing_of_the_mail() {
