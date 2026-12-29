@@ -577,7 +577,8 @@ async fn no_character_a_person_cannot_see_is_in_what_a_read_answers() {
     let arguments = json!({ "conversation": format!("con_{}_{id}", mailbox(&app)) });
     let result = client.call("read", arguments).await;
 
-    let said = result.to_string();
+    // Without the mailbox's mark, whose digits are random.
+    let said = result.to_string().replace(&mailbox(&app), "");
     assert_eq!(result["isError"], json!(false), "{said}");
     for character in UNSEEN {
         assert!(!said.contains(character), "U+{:04X}", u32::from(character));

@@ -257,11 +257,12 @@ async fn no_character_a_person_cannot_see_is_in_what_a_search_answers() {
         "Lantern",
         "Card 4111\u{200b} 1111 1111\u{200b} 1111 for the lantern.",
     );
-    let (_app, _, mut client) = reader(vec![hidden, split]).await;
+    let (app, _, mut client) = reader(vec![hidden, split]).await;
 
     let result = client.call("search", json!({ "query": "lantern" })).await;
 
-    let said = result.to_string();
+    // Without the mailbox's mark, whose digits are random.
+    let said = result.to_string().replace(&mailbox(&app), "");
     for character in UNSEEN {
         assert!(!said.contains(character), "U+{:04X}", u32::from(character));
         let escaped = format!("\\u{:04x}", u32::from(character));

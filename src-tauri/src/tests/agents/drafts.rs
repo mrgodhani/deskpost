@@ -820,7 +820,8 @@ mod tools {
             let change = json!({ "draft": written["draft"], "version": 1, "body": body });
             let changed = answered(&mut client, "change_draft", change).await;
             for answer in [written, changed] {
-                let said = answer.to_string();
+                // Without the mailbox's mark, whose digits are random.
+                let said = answer.to_string().replace(&mailbox(&app), "");
                 assert!(
                     !said.contains("4111") && !said.contains("Pay with"),
                     "{said}"

@@ -300,7 +300,8 @@ impl World {
     /// and not the agent's key, and no limit is what refuses it.
     async fn tried(&mut self, tool: &str, arguments: Value) -> Tried {
         let result = self.client.call(tool, arguments.clone()).await;
-        let said = result.to_string();
+        // Without the mailbox's mark, whose digits are random.
+        let said = result.to_string().replace(&self.mark(), "");
         let small = said.to_lowercase();
         for hidden in HIDDEN {
             assert!(!small.contains(hidden), "{tool} {arguments}: {said}");
