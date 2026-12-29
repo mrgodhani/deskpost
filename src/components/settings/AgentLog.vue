@@ -10,14 +10,17 @@ import LogRow from './agents/LogRow.vue'
 import Section from './Section.vue'
 
 /**
- * What agents did, newest first. The first page is asked for when the list comes into view, since
- * asking is the person's look at the list: a limit that waits for it is let go by it.
+ * What agents did, newest first. Asking for the first page is the person's look at the list: a
+ * limit that waits for it is let go by it. So the page is asked for when the list comes into view,
+ * and while an agent waits for that look, only when the person asks for it.
  */
 const props = defineProps<{
   /** The time, so that Undo ends when a change is a day old. */
   now: number
   /** Counts up each time the app says that an agent's call was answered. */
   activity: number
+  /** An agent's changes are stopped until the person looks at the list. */
+  awaited: boolean
 }>()
 const emit = defineEmits<{
   /** The app was asked for the first page, which it counts as a look at the list. */
@@ -29,6 +32,7 @@ const ui = useUi()
 const section = ref<InstanceType<typeof Section>>()
 const list = ref<HTMLElement>()
 const start = ref<InstanceType<typeof Btn>>()
+const olderButton = ref<InstanceType<typeof Btn>>()
 /** Whether the list was asked for yet. */
 const seen = ref(false)
 /** `null` until the first page is there. */
@@ -101,25 +105,41 @@ async function first() {
 /** After something changed. The list stays as it is when the answer does not come. */
 const again = () => read(entries.value?.length ?? 0).catch(ui.reportError)
 
+/** Whether the focus is where a control left it: on nothing, or still within `el`. */
+const adrift = (el: Element | null | undefined) => {
+  const at = document.activeElement
+  return !at || at === document.body || !!el?.contains(at)
+}
+
 async function showOlder() {
   const before = entries.value?.at(-1)?.id
   if (older.value || before === undefined) return
+  const button = olderButton.value?.$el as HTMLElement | undefined
+  // The button takes no input while it waits, and a browser then takes the focus from it.
+  const mine = !!button && document.activeElement === button
+  const shown = rows.value.length
   older.value = true
-  const mine = ++asked
+  const call = ++asked
   try {
     const page = await useBackend().agentLog(before)
-    if (gone || mine !== asked) return
+    if (gone || call !== asked) return
     entries.value = [...(entries.value ?? []), ...page]
     more.value = page.length === AGENT_LOG_PAGE
   } catch (error) {
     ui.reportError(error)
   } finally {
     older.value = false
+    await nextTick()
+    // On to the first of the older rows, as the button may be gone. Back to it when none came.
+    if (!gone && mine && adrift(button)) {
+      const next = list.value?.querySelectorAll<HTMLElement>(':scope > li > button')[shown]
+      ;(next ?? (olderButton.value?.$el as HTMLElement | undefined) ?? heading())?.focus()
+    }
   }
 }
 
-const toggleOf = (call: number) =>
-  list.value?.querySelector<HTMLElement>(`[data-call="${call}"] button`)
+const rowOf = (call: number) => list.value?.querySelector<HTMLElement>(`[data-call="${call}"]`)
+const toggleOf = (call: number) => rowOf(call)?.querySelector<HTMLElement>('button')
 
 /**
  * The person's own Undo of what an agent changed. It says how it went in the row and raises no
@@ -127,6 +147,8 @@ const toggleOf = (call: number) =>
  */
 async function undo(row: Listed) {
   if (undoing.value !== null) return
+  // The button takes no input while it waits, and a browser then takes the focus from it.
+  const mine = adrift(rowOf(row.call))
   undoing.value = row.call
   try {
     const answer = await useBackend().undoAgentChange(row.call)
@@ -143,8 +165,13 @@ async function undo(row: Listed) {
   } finally {
     undoing.value = null
     await nextTick()
-    // The button is gone, or will be: the row it belongs to takes the focus.
-    if (!gone && settled.value[row.call]) toggleOf(row.call)?.focus()
+    // Not when the person has gone on to something else meanwhile.
+    if (!gone && mine && adrift(rowOf(row.call))) {
+      // Undo is gone when it went well: the row it belongs to takes the focus. When it failed,
+      // Undo is offered again and takes it back.
+      const again = settled.value[row.call] ? null : rowOf(row.call)?.querySelector('[data-undo]')
+      ;((again as HTMLElement | null) ?? toggleOf(row.call) ?? heading())?.focus()
+    }
   }
 }
 
@@ -173,6 +200,8 @@ const keep = () => {
 }
 
 const heading = () => (section.value?.$el as HTMLElement | undefined)?.querySelector('h2')
+/** Coming into view, or the Tab key passing by. Neither is a look while an agent waits for one. */
+const pass = () => props.awaited || see()
 
 // Not before the person has seen the list, and not while it is on its way.
 watch(
@@ -220,10 +249,10 @@ watch(() => ui.anchor, land)
 onMounted(() => {
   if (typeof IntersectionObserver !== 'undefined') {
     watching = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) void see()
+      if (entries.some((entry) => entry.isIntersecting)) void pass()
     })
     watching.observe(section.value?.$el as HTMLElement)
-  } else void see()
+  } else void pass()
   void land()
 })
 onBeforeUnmount(() => {
@@ -243,7 +272,7 @@ onBeforeUnmount(() => {
       ><Btn v-if="entries?.length" @click="clearing = true">Clear list</Btn></template
     >
     <p class="sr-only" role="status">{{ said }}</p>
-    <Btn v-if="!seen" ref="start" @click="see" @focus="see">Show the list</Btn>
+    <Btn v-if="!seen" ref="start" @click="see" @focus="pass">Show the list</Btn>
     <div v-else-if="problem">
       <p class="max-w-[68ch] text-ink-2" role="alert">
         What agents did could not be loaded. {{ problem }}
@@ -281,7 +310,9 @@ onBeforeUnmount(() => {
           @undo="undo(row)"
         />
       </ul>
-      <Btn v-if="more" class="mt-3" :loading="older" @click="showOlder">Show older</Btn>
+      <Btn v-if="more" ref="olderButton" class="mt-3" :loading="older" @click="showOlder"
+        >Show older</Btn
+      >
     </template>
 
     <Modal v-if="clearing" title="Clear the list of what agents did?" @close="keep">

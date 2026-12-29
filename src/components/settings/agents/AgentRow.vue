@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ChevronDown } from '@lucide/vue'
-import { computed, ref, useId, watch } from 'vue'
+import { computed, nextTick, ref, useId, watch } from 'vue'
 import { useBackend } from '@/lib/api'
 import { plural } from '@/lib/format'
 import type { Account, AgentLevel, AgentStatus } from '@/lib/types'
@@ -61,6 +61,7 @@ const busy = ref(false)
 /** A key that was just made. It is gone when the row closes. */
 const fresh = ref<string | null>(null)
 const kind = ref<AgentKind>('other')
+const freshHeading = ref<HTMLElement>()
 
 watch(
   () => props.open,
@@ -152,6 +153,10 @@ async function renew() {
   kind.value = kindOf(props.agent.name)
   fresh.value = key
   renewing.value = false
+  // The dialog gives the focus back to its button first. Then a screen reader reads the heading
+  // of what is new, which stands above that button.
+  await nextTick()
+  freshHeading.value?.focus()
 }
 
 async function remove() {
@@ -180,7 +185,8 @@ const unlessBusy = (close: () => void) => () => busy.value || close()
         >
         <span v-if="agent.paused" class="text-ink-3">Paused by you</span>
         <span v-else-if="until" class="text-warn"
-          >Changes paused until <time :datetime="until.iso">{{ until.text }}</time></span
+          >Changes paused until
+          <time class="tabular" :datetime="until.iso">{{ until.text }}</time></span
         >
         <span v-else-if="stop" class="text-warn">Changes stopped until you review</span>
         <span v-else class="text-ink-2">{{ use }}</span>
@@ -195,7 +201,8 @@ const unlessBusy = (close: () => void) => () => busy.value || close()
     <div v-if="open" :id="`${id}-panel`" class="px-1 pb-5">
       <p v-if="until" class="mb-3 max-w-[68ch] text-ink-2">
         <span class="text-warn"
-          >Changes paused until <time :datetime="until.iso">{{ until.text }}</time>.</span
+          >Changes paused until
+          <time class="tabular" :datetime="until.iso">{{ until.text }}</time>.</span
         >
         It changed {{ MOST.changes.toLocaleString() }} conversations in {{ MOST.minutes }} minutes,
         the most Sortwren allows. It can still read. Review what it did below.
@@ -217,7 +224,9 @@ const unlessBusy = (close: () => void) => () => busy.value || close()
 
       <div v-if="fresh && helper" class="mb-4 border-y border-line py-4">
         <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
-          <h3 class="min-w-48 flex-1 font-medium">The new command</h3>
+          <h3 ref="freshHeading" tabindex="-1" class="min-w-48 flex-1 rounded-sm font-medium">
+            The new command
+          </h3>
           <select v-model="kind" class="field w-44!" aria-label="Show the command for">
             <option v-for="k in KINDS" :key="k.id" :value="k.id">{{ k.name }}</option>
           </select>

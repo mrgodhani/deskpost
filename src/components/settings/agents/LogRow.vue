@@ -90,6 +90,21 @@ const notes = computed(() => {
 
 /** What a read handed over, once asked for. It is gone when the row closes. */
 const handed = ref<AgentHandedOver | null>(null)
+/** A read that was answered with nothing: there is nothing to show again. */
+const emptyRead = computed(
+  () =>
+    first.value.tool === 'read' &&
+    first.value.refusal === null &&
+    !unanswered.value &&
+    !props.row.returned,
+)
+/** How much of the conversation the call handed over: "3 of 12 messages". */
+const share = computed(() => {
+  const { given = 0, now = 0 } = handed.value ?? {}
+  return given < now
+    ? `${given.toLocaleString()} of ${plural(now, 'message')}`
+    : plural(given, 'message')
+})
 const loading = ref(false)
 const problem = ref('')
 let asked = 0
@@ -149,9 +164,11 @@ async function read(threadId: number) {
         ><span class="block text-ink-3 [overflow-wrap:anywhere]">{{ who }}</span
         ><span v-if="said" class="block text-ink-3">{{ said }}</span></span
       >
-      <time class="shrink-0 text-sm text-ink-3" :datetime="new Date(first.at).toISOString()">{{
-        fullDate(first.at)
-      }}</time>
+      <time
+        class="tabular shrink-0 text-sm text-ink-3"
+        :datetime="new Date(first.at).toISOString()"
+        >{{ fullDate(first.at) }}</time
+      >
     </button>
     <div
       v-if="offered || aligned"
@@ -162,6 +179,7 @@ async function read(threadId: number) {
         v-if="offered"
         variant="ghost"
         class="px-2.5!"
+        data-undo
         :disabled="undoing"
         :aria-label="`Undo: ${what.charAt(0).toLowerCase()}${what.slice(1)}, ${fullDate(first.at)}`"
         @click="emit('undo')"
@@ -212,15 +230,17 @@ async function read(threadId: number) {
           </ul>
         </template>
 
-        <template v-if="first.tool === 'read' && first.refusal === null && !unanswered">
+        <p v-if="emptyRead">It was given nothing in this call.</p>
+        <template v-else-if="first.tool === 'read' && first.refusal === null && !unanswered">
           <Btn class="mt-1!" :loading="loading" :aria-expanded="!!handed" @click="show">{{
             handed ? 'Hide what was handed over' : 'Show what was handed over'
           }}</Btn>
           <p v-if="problem" role="alert">{{ problem }}</p>
           <template v-if="handed">
             <p class="pt-1 text-ink-3">
-              Built again from the mail as it is now, with the details that Sortwren recognises
-              replaced, as they were for the agent. A message that came since is in it too.
+              The agent was given {{ share }} in this call. This is the whole conversation as it is
+              now, built again with the details that Sortwren recognises replaced, as they were for
+              the agent. A message that came since is in it too.
             </p>
             <div
               tabindex="0"

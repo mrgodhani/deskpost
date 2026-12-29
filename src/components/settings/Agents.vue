@@ -171,9 +171,11 @@ async function removed() {
       <Row
         label="Allow agents to connect"
         :note="
-          state.allowed
-            ? 'While Sortwren is open, it waits for agents on this computer.'
-            : 'Off. Nothing waits for agents, and none can connect.'
+          !state.allowed
+            ? 'Off. Nothing waits for agents, and none can connect.'
+            : state.listening
+              ? 'While Sortwren is open, it waits for agents on this computer.'
+              : undefined
         "
       >
         <Switch
@@ -183,6 +185,10 @@ async function removed() {
           @update:model-value="$event ? (turningOn = true) : allow(false)"
         />
       </Row>
+      <p v-if="state.allowed && !state.listening" class="mt-3 max-w-[68ch] text-warn">
+        Sortwren is not waiting for agents right now, so none can connect.
+        {{ state.notListening }}
+      </p>
       <h3 class="mt-4 font-medium">What no agent can do</h3>
       <ul class="mt-1.5 columns-2 gap-x-8 text-ink-2 max-lg:columns-1">
         <li v-for="line in NEVER" :key="line" class="mb-1.5 flex break-inside-avoid gap-2">
@@ -261,7 +267,12 @@ async function removed() {
       </p>
     </Section>
 
-    <AgentLog :now="now" :activity="activity" @looked="refresh" />
+    <AgentLog
+      :now="now"
+      :activity="activity"
+      :awaited="agents.some((agent) => agent.changesStopped?.type === 'review')"
+      @looked="refresh"
+    />
 
     <Modal
       v-if="turningOn"

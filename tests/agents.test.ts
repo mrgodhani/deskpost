@@ -320,6 +320,42 @@ describe('Settings, Agents', () => {
   })
 
   describe('agent access as a whole', () => {
+    it('says so, with the reason, when the switch is on and nothing waits for agents', async () => {
+      let reason: string | null = 'The folder for agents could not be made.'
+      const { tell } = await agentsPage('inUse', (sample) => ({
+        agentsState: async (): Promise<AgentsState> => ({
+          ...(await sample.agentsState()),
+          listening: false,
+          notListening: reason,
+        }),
+      }))
+      expect(master().attributes('aria-checked')).toBe('true')
+      const said = [...page().querySelectorAll('p')].find((p) =>
+        p.textContent!.includes('Sortwren is not waiting for agents'),
+      )!
+      expect(said.textContent!.replace(/\s+/g, ' ').trim()).toBe(
+        'Sortwren is not waiting for agents right now, so none can connect. The folder for agents could not be made.',
+      )
+      expect(said.className).toContain('text-warn')
+      expect(pageText()).not.toContain('it waits for agents on this computer')
+      // The words follow the switch, before the list of what no agent can do.
+      expect(
+        said.compareDocumentPosition(master().element) & Node.DOCUMENT_POSITION_PRECEDING,
+      ).toBeTruthy()
+
+      reason = null
+      await tell('agents-changed', null)
+      expect(said.textContent!.trim()).toBe(
+        'Sortwren is not waiting for agents right now, so none can connect.',
+      )
+    })
+
+    it('says nothing of that while it waits for agents, or while the switch is off', async () => {
+      await agentsPage('inUse')
+      expect(pageText()).not.toContain('Sortwren is not waiting for agents')
+      expect(pageText()).toContain('While Sortwren is open, it waits for agents on this computer.')
+    })
+
     it('is off at first, and says what it is and what no agent can do', async () => {
       await agentsPage()
       expect(master().attributes('aria-checked')).toBe('false')
@@ -857,6 +893,9 @@ describe('Settings, Agents', () => {
       expect(calls.renewAgentKey.mock.calls).toEqual([[id]])
       expect(dialog()).toBeNull()
       expect(command()).toMatch(/^claude mcp add --env SORTWREN_AGENT_KEY=sortwren_agent_/)
+      // A screen reader reads the heading of what is new, as after adding an agent.
+      expect(document.activeElement!.tagName).toBe('H3')
+      expect(document.activeElement!.textContent!.trim()).toBe('The new command')
       // The name says which agent it is, and the person can say otherwise.
       await fill('Show the command for', 'codex')
       expect(command()).toMatch(/^codex mcp add sortwren /)
@@ -920,6 +959,8 @@ const entryOf = (words: string | RegExp) => {
   if (!found) throw new Error(`No entry that says ${words}`)
   return found
 }
+/** A browser takes the focus from a button that stops taking input. jsdom leaves it there. */
+const loseFocus = () => (document.activeElement as HTMLElement | null)?.blur()
 const undoOf = (entry: Element) =>
   [...entry.querySelectorAll('button')].find((b) => b.textContent!.trim() === 'Undo')
 async function openEntry(words: string | RegExp) {
@@ -967,22 +1008,54 @@ describe('Settings, Agents, what agents did', () => {
     vi.unstubAllGlobals()
   })
 
-  it('is asked for when it comes into view, and that is the look that lets changes go on', async () => {
+  it('is asked for when it comes into view', async () => {
     const agentLog = vi.fn()
-    await agentsPage('review', (sample) => ({
+    await agentsPage('changed', (sample) => ({
       agentLog: (before) => (agentLog(before), sample.agentLog(before)),
     }))
     expect(logText()).toContain('What agents did')
     expect(entries()).toHaveLength(0)
     expect(control('Show the list', log())).toBeDefined()
     expect(logText()).not.toContain('Nothing is listed')
-    expect(rowText('Claude Code')).toContain('Changes stopped until you review')
     expect(agentLog).not.toHaveBeenCalled()
 
     await seeList()
     expect(agentLog).toHaveBeenCalledWith(null)
     expect(entries().length).toBeGreaterThan(10)
+  })
+
+  it('waits to be asked for while changes are stopped until the person reviews', async () => {
+    const agentLog = vi.fn()
+    await agentsPage('review', (sample) => ({
+      agentLog: (before) => (agentLog(before), sample.agentLog(before)),
+    }))
+    expect(rowText('Claude Code')).toContain('Changes stopped until you review')
+    // In view from the start, as in a tall window: that is not yet a look at the list.
+    await seeList()
+    // Nor is the Tab key passing over the button.
+    const show = control('Show the list', log())
+    ;(show.element as HTMLElement).focus()
+    await settle()
+    expect(agentLog).not.toHaveBeenCalled()
+    expect(entries()).toHaveLength(0)
+    expect(rowText('Claude Code')).toContain('Changes stopped until you review')
+
+    await show.trigger('click')
+    await settle()
+    expect(agentLog).toHaveBeenCalledWith(null)
+    expect(entries().length).toBeGreaterThan(10)
     expect(rowText('Claude Code')).not.toContain('Changes stopped')
+    expect(document.activeElement).toBe(log().querySelector('h2'))
+  })
+
+  it('does not ask by itself either where the window cannot say what is in view', async () => {
+    vi.stubGlobal('IntersectionObserver', undefined)
+    const agentLog = vi.fn()
+    await agentsPage('review', (sample) => ({
+      agentLog: (before) => (agentLog(before), sample.agentLog(before)),
+    }))
+    expect(agentLog).not.toHaveBeenCalled()
+    expect(control('Show the list', log())).toBeDefined()
   })
 
   it('is reached by Tab too: a button stands for it, and the focus goes to the heading', async () => {
@@ -1133,7 +1206,7 @@ describe('Settings, Agents, what agents did', () => {
     expect(shown.textContent).toContain(handed.messages[0]!.from.email)
     expect(shown.textContent).toMatch(/\d+ details? replaced/)
     expect(read.textContent).toContain(
-      'Built again from the mail as it is now, with the details that Sortwren recognises replaced, as they were for the agent. A message that came since is in it too.',
+      `The agent was given ${handed.messages.length === 1 ? '1 message' : `${handed.messages.length} messages`} in this call. This is the whole conversation as it is now, built again with the details that Sortwren recognises replaced, as they were for the agent. A message that came since is in it too.`,
     )
     // The button stays and puts it away again, so the focus keeps its place.
     const hide = control('Hide what was handed over', read)
@@ -1150,6 +1223,40 @@ describe('Settings, Agents, what agents did', () => {
     expect(read.querySelector('[aria-label="What was handed over"]')).toBeNull()
   })
 
+  it('says how much of a long conversation the agent was given in the call', async () => {
+    const handed = AGENT.mail[1]!
+    const answer = (given: number, now: number) => ({
+      ...handed,
+      category: null,
+      reason: null,
+      messages: handed.messages.map((message) => ({ ...message, date: Date.now() })),
+      given,
+      now,
+    })
+    let said = answer(3, 12)
+    await listPage('changed', () => ({
+      agentLog: async () => [entry({ returned: 3 })],
+      agentHandedOver: async () => said,
+    }))
+    const read = await openEntry(/^Read/)
+    await click('Show what was handed over', read)
+    expect(read.textContent).toContain(
+      'The agent was given 3 of 12 messages in this call. This is the whole conversation as it is now, built again',
+    )
+    // A message has gone since: "of" would be wrong.
+    said = answer(3, 2)
+    await click('Hide what was handed over', read)
+    await click('Show what was handed over', read)
+    expect(read.textContent).toContain('The agent was given 3 messages in this call. This is')
+  })
+
+  it('does not offer to show what a read handed over when that was nothing', async () => {
+    await listPage('changed', () => ({ agentLog: async () => [entry({ returned: 0 })] }))
+    const read = await openEntry(/^Read/)
+    expect(read.textContent).not.toContain('Show what was handed over')
+    expect(read.textContent).toContain('It was given nothing in this call.')
+  })
+
   it('names the files of a message, and never shows what is in them', async () => {
     const at = AGENT.mail.findIndex((mail) => mail?.messages.some((m) => m.attachments.length))
     const handed = AGENT.mail[at]!
@@ -1160,6 +1267,8 @@ describe('Settings, Agents, what agents did', () => {
         category: 'Clients',
         reason: 'you chose it',
         messages: handed.messages.map((message) => ({ ...message, date: Date.now() })),
+        given: handed.messages.length,
+        now: handed.messages.length,
       }),
     }))
     const read = await openEntry(/^Read/)
@@ -1405,16 +1514,35 @@ describe('Settings, Agents, what agents did', () => {
       expect(ui.lastUndo).toBe(own)
     })
 
-    it('says so when it failed, and offers it again', async () => {
+    it('says so when it failed, and offers it again with the focus on it', async () => {
       await listPage('changed', () => ({
         undoAgentChange: async () => {
+          loseFocus()
           throw AGENT.errors.noChange
         },
       }))
-      undoOf(entryOf('Put 1 conversation in ‘Clients’'))!.click()
+      const undo = undoOf(entryOf('Put 1 conversation in ‘Clients’'))!
+      undo.focus()
+      undo.click()
       await settle()
       expect(useUi().toasts.map((toast) => toast.text)).toEqual([AGENT.errors.noChange.message])
-      expect(undoOf(entryOf('Put 1 conversation in ‘Clients’'))).toBeDefined()
+      const again = undoOf(entryOf('Put 1 conversation in ‘Clients’'))!
+      expect(again.disabled).toBe(false)
+      expect(document.activeElement).toBe(again)
+    })
+
+    it('leaves the focus where the person took it while Undo was on its way', async () => {
+      await listPage('changed', (sample) => ({
+        undoAgentChange: async (call) => {
+          ;(control('Clear list', log()).element as HTMLElement).focus()
+          return sample.undoAgentChange(call)
+        },
+      }))
+      const undo = undoOf(entryOf('Put 1 conversation in ‘Clients’'))!
+      undo.focus()
+      undo.click()
+      await settle()
+      expect(document.activeElement).toBe(control('Clear list', log()).element)
     })
   })
 
@@ -1472,9 +1600,12 @@ describe('Settings, Agents, what agents did', () => {
     // The row that the page may have cut in two waits for the next page.
     const shown = listed(all).length - 1
     expect(entries()).toHaveLength(shown)
+    // By keyboard: the focus goes on to the first of the older rows, as the button may be gone.
+    ;(control('Show older').element as HTMLElement).focus()
     await click('Show older')
     expect(entries().length).toBeGreaterThan(shown + 20)
     expect(() => control('Show older')).toThrow()
+    expect(document.activeElement).toBe(opener(entries()[shown]!))
     const calls = entries().map((row) => row.getAttribute('data-call'))
     expect(new Set(calls).size).toBe(calls.length)
   })
@@ -1491,13 +1622,15 @@ describe('Settings, Agents, what agents did', () => {
   it('says so when older entries could not be loaded, and keeps the button', async () => {
     await listPage('changed', (sample) => ({
       agentLog: async (before) => {
-        if (before !== null) throw { code: 'io', message: 'The list could not be read.' }
-        return sample.agentLog(before)
+        if (before === null) return sample.agentLog(before)
+        loseFocus()
+        throw { code: 'io', message: 'The list could not be read.' }
       },
     }))
+    ;(control('Show older').element as HTMLElement).focus()
     await click('Show older')
     expect(useUi().toasts.map((toast) => toast.text)).toEqual(['The list could not be read.'])
-    expect(control('Show older')).toBeDefined()
+    expect(document.activeElement).toBe(control('Show older').element)
   })
 
   it('says that nothing is listed, and offers no Clear list', async () => {
