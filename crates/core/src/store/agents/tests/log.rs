@@ -252,6 +252,66 @@ fn what_was_returned_and_replaced_is_added_before_the_answer_leaves() {
     assert!(all(&store).is_empty(), "a late answer brings nothing back");
 }
 
+/// A search finds a page, and of that page only what fits in the answer
+/// leaves. The entries then hold the conversations that left and no other,
+/// in the same write as how many they are.
+#[test]
+fn a_search_keeps_listed_only_the_conversations_that_were_given() {
+    let store = store();
+    add_account(&store, "b", OTHER, MailProvider::Custom);
+    let (id, _) = added(&store, "Claude Code");
+    let subjects_in_a = ["Invoice", "Lunch", "Rota"];
+    let in_a: Vec<ThreadId> = (1u32..)
+        .zip(subjects_in_a)
+        .map(|(uid, subject)| ingest_one(&store, mail(uid, "ada@client.example", subject)))
+        .collect();
+    let elsewhere = IncomingMessage {
+        account_id: "b".into(),
+        ..mail(9, "bo@client.example", "Lease")
+    };
+    let in_b = ingest_one(&store, elsewhere);
+    let other = log(&store, id, AgentTool::Read, NOW, entry("a", &[in_a[0]]));
+    let entries = [entry("a", &in_a), entry("b", &[in_b])];
+    let call = store
+        .log_agent_call(id, AgentTool::Search, NOW, &entries)
+        .expect("writes");
+    let result = |account: &str, returned| AgentLogResult {
+        account_id: account.into(),
+        returned,
+        replaced: 0,
+    };
+    let listed = |store: &Store| -> Vec<(Option<u32>, Vec<String>)> {
+        let entries = store.agent_log_call(call).expect("reads");
+        let listed = entries.iter().map(|entry| {
+            let subjects = subjects(entry).into_iter().map(str::to_owned);
+            (entry.returned, subjects.collect())
+        });
+        listed.collect()
+    };
+    let names = |names: &[&str]| -> Vec<String> { names.iter().map(|&n| n.to_owned()).collect() };
+
+    // Without its entry nothing leaves, and nothing is taken off the list.
+    let no_entry = store.finish_agent_search(call, &[result("c", 1)], &[]);
+    assert_eq!(code(no_entry), "not_found");
+    assert_eq!(listed(&store)[0], (None, names(&subjects_in_a)));
+
+    // The first and the last of "a" were given, and none of "b".
+    let given = [in_a[2], in_a[0]];
+    store
+        .finish_agent_search(call, &[result("a", 2), result("b", 0)], &given)
+        .expect("adds");
+    assert_eq!(
+        listed(&store),
+        [
+            (Some(2), names(&["Invoice", "Rota"])),
+            (Some(0), names(&[]))
+        ]
+    );
+    // Another call that lists one of them keeps it.
+    let read = store.agent_log_call(other).expect("reads");
+    assert_eq!(subjects(&read[0]), ["Invoice"]);
+}
+
 #[test]
 fn refusals_of_one_kind_are_one_entry_per_agent_and_10_minutes() {
     let store = store();

@@ -9,7 +9,7 @@ mod search;
 
 use serde_json::{Map, Value, json};
 use sortwren_core::Store;
-use sortwren_core::model::{AccountId, AgentListed, AgentLogResult, AgentTool, AppError};
+use sortwren_core::model::{AccountId, AgentListed, AgentLogResult, AgentTool, AppError, ThreadId};
 
 use super::gate::{Admitted, Kind, Refused};
 use crate::state::{Core, now};
@@ -401,17 +401,24 @@ fn refuse(
 }
 
 /// The second write of a search or a read: how much is returned and how many
-/// details were replaced. Only then the answer leaves. If the write fails,
-/// it does not.
+/// details were replaced. For a search, `given` are the conversations that
+/// leave: its entries keep those and let go of what was found and did not
+/// fit. Only then the answer leaves. If the write fails, it does not.
 fn hand_over(
     core: &Core,
     call: i64,
     results: &[AgentLogResult],
+    given: Option<&[ThreadId]>,
     answer: Value,
 ) -> Result<Value, Refused> {
     #[cfg(test)]
     core.gate.between_writes();
-    core.store.finish_agent_log(call, results).map_err(failed)?;
+    let store = &core.store;
+    let finished = match given {
+        Some(given) => store.finish_agent_search(call, results, given),
+        None => store.finish_agent_log(call, results),
+    };
+    finished.map_err(failed)?;
     Ok(answer)
 }
 

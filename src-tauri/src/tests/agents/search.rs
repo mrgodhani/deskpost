@@ -531,6 +531,15 @@ async fn an_answer_stays_under_40000_characters_and_the_next_page_goes_on() {
         let arguments = json!({ "query": "lantern", "limit": 50, "cursor": cursor });
         let result = client.call("search", arguments).await;
         let answer = content(&result);
+        // The list holds the conversations of this answer and no other: what
+        // was found and did not fit is listed with the page that gives it.
+        let entry = entries(&app).remove(0);
+        // A subject is cut for the agent, so they are told by their number.
+        let number = |subject: &str| subject.split(' ').next().unwrap().to_owned();
+        let listed: Vec<String> = entry.threads.iter().map(|t| number(&t.subject)).collect();
+        let given: Vec<String> = subjects(answer).into_iter().map(number).collect();
+        assert_eq!(listed, given, "page {pages}");
+        assert_eq!(entry.returned, u32::try_from(given.len()).ok());
         assert!(length(answer) < ANSWER, "{}", length(answer));
         // The answer is sent once more as a text, which is the same answer.
         // The bound is for each of the two.
@@ -554,10 +563,10 @@ async fn an_answer_stays_under_40000_characters_and_the_next_page_goes_on() {
         .collect();
     let newest_first: Vec<u32> = (1..=60).rev().collect();
     assert_eq!(numbers, newest_first, "none twice and none left out");
-    // The list names what was found, and says how much of it was returned.
+    // The first page found 50 and gave fewer, and its entry says the same.
     let first = entries(&app).pop().unwrap();
-    assert_eq!(first.threads.len(), 50);
     assert!(first.returned.unwrap() < 50);
+    assert_eq!(first.threads.len(), first.returned.unwrap() as usize);
 }
 
 #[tokio::test]

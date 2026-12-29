@@ -9,7 +9,7 @@ use super::{TEN_MINUTES, name_of};
 use crate::error::{Result, not_found};
 use crate::model::{
     AccountId, AgentId, AgentLogEntry, AgentLogResult, AgentLogThread, AgentNews, AgentTool,
-    AgentUndone, AppError, Millis, NewAgentLogEntry,
+    AgentUndone, AppError, Millis, NewAgentLogEntry, ThreadId,
 };
 use crate::store::undo::KEEP;
 use crate::store::wipe::clear_unused;
@@ -228,6 +228,23 @@ pub(in crate::store) fn settle(tx: &Transaction<'_>, call: i64, now: Millis) -> 
     .map(drop)
 }
 
+/// Adds to the entries of a call what can be told only when the answer is
+/// ready to leave. Fails when an entry is gone.
+fn finish(tx: &Transaction<'_>, call: i64, results: &[AgentLogResult]) -> Result<()> {
+    for result in results {
+        let finished = run(
+            tx,
+            "UPDATE agent_log SET returned = ?3, replaced = ?4
+             WHERE call_id = ?1 AND account_id = ?2",
+            params![call, result.account_id, result.returned, result.replaced],
+        )?;
+        if finished == 0 {
+            return Err(not_found("entry"));
+        }
+    }
+    Ok(())
+}
+
 fn read_entry(connection: &Connection, row: &Row<'_>) -> Result<AgentLogEntry> {
     let id: i64 = row.get(0)?;
     let threads = collect(
@@ -305,19 +322,30 @@ impl Store {
     /// were replaced. This is the last step before an answer leaves, so it
     /// fails when an entry is gone: nothing is handed over that is not listed.
     pub fn finish_agent_log(&self, call: i64, results: &[AgentLogResult]) -> Result<()> {
+        self.write(|tx| finish(tx, call, results))
+    }
+
+    /// As `finish_agent_log`, for a search: of the page it found, only what
+    /// fits in the answer leaves. `given` are the conversations that do, and
+    /// in the same write the entries of the call let go of every other one,
+    /// so the list names what the agent was given, not what was found. What
+    /// did not fit is listed with the page that gives it.
+    pub fn finish_agent_search(
+        &self,
+        call: i64,
+        results: &[AgentLogResult],
+        given: &[ThreadId],
+    ) -> Result<()> {
+        let given = serde_json::to_string(given)?;
         self.write(|tx| {
-            for result in results {
-                let finished = run(
-                    tx,
-                    "UPDATE agent_log SET returned = ?3, replaced = ?4
-                     WHERE call_id = ?1 AND account_id = ?2",
-                    params![call, result.account_id, result.returned, result.replaced],
-                )?;
-                if finished == 0 {
-                    return Err(not_found("entry"));
-                }
-            }
-            Ok(())
+            run(
+                tx,
+                "DELETE FROM agent_log_threads
+                 WHERE entry_id IN (SELECT id FROM agent_log WHERE call_id = ?1)
+                   AND thread_id NOT IN (SELECT value FROM json_each(?2))",
+                params![call, given],
+            )?;
+            finish(tx, call, results)
         })
     }
 

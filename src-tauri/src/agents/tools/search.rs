@@ -1,14 +1,15 @@
 //! The `search` tool. The store checks the agent's access and the limit,
 //! reads the page and lists the search, all in one transaction. Then the
 //! details are replaced here, outside the database. Then the entries get how
-//! much was returned and replaced, and only then the answer leaves.
+//! much was returned and replaced and let go of the conversations that did
+//! not fit in the answer, and only then the answer leaves.
 
 use std::collections::BTreeMap;
 
 use serde_json::{Map, Value, json};
 use sortwren_core::model::{
     AccountId, AgentFound, AgentLogResult, AgentPlace, AgentRefused, AgentSearch,
-    AgentSearchFilters, AgentSearched, AgentTool,
+    AgentSearchFilters, AgentSearched, AgentTool, ThreadId,
 };
 
 use super::given::{self, ANSWER, Given, WITHHELD};
@@ -126,11 +127,11 @@ pub(super) fn search(
     };
 
     // From here on nothing holds the database.
-    let mut conversations: Vec<(AccountId, u32, Value)> = Vec::new();
+    let mut conversations: Vec<(&AgentFound, u32, Value)> = Vec::new();
     for found in &page.items {
         let mut given = Given::default();
         let conversation = conversation(&mut given, &call.mark, found);
-        conversations.push((found.account_id.clone(), given.replaced, conversation));
+        conversations.push((found, given.replaced, conversation));
     }
     let answer = loop {
         // What does not fit waits for the next page, which begins after the
@@ -167,14 +168,17 @@ pub(super) fn search(
             (account.clone(), nothing)
         })
         .collect();
-    for (account, replaced, _) in &conversations {
-        if let Some(result) = results.get_mut(account) {
+    for (found, replaced, _) in &conversations {
+        if let Some(result) = results.get_mut(&found.account_id) {
             result.returned += 1;
             result.replaced = result.replaced.saturating_add(*replaced);
         }
     }
     let results: Vec<AgentLogResult> = results.into_values().collect();
-    hand_over(core, page.call, &results, answer)
+    // The list keeps the conversations that leave, not those that were found
+    // and did not fit: they are listed with the page that gives them.
+    let given: Vec<ThreadId> = conversations.iter().map(|found| found.0.id).collect();
+    hand_over(core, page.call, &results, Some(&given), answer)
 }
 
 fn conversation(given: &mut Given, mark: &str, found: &AgentFound) -> Value {
