@@ -98,7 +98,7 @@ fn answering(subject: &str) -> String {
 
 /// The body with the signature under it, exactly once. AI drafts sign off with
 /// the person's name. The signature replaces that, not repeats it.
-fn signed(body: &str, signature: &str) -> String {
+pub(crate) fn signed(body: &str, signature: &str) -> String {
     let signature = signature.trim_matches(is_space);
     if signature.is_empty() {
         return body.to_owned();

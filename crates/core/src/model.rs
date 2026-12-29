@@ -842,6 +842,25 @@ pub enum AgentRefused {
     /// nothing, or every conversation of it has changed again since. For an
     /// agent also when what is left of it is out of its reach.
     NothingToPutBack,
+    /// The conversation to answer is in another account than the draft. Said
+    /// only of a conversation the agent may read.
+    OtherAccount,
+    /// An agent writes no forward.
+    Forward,
+    /// A reply names no conversation to answer.
+    NoSource,
+    /// A new message names a conversation.
+    NewWithSource,
+    /// Recipients or a subject for a reply. Sortwren works them out.
+    ReplyFields,
+    /// The agent wrote no draft with this id that is still there: it does not
+    /// exist, was sent or deleted, is the user's own or another agent's, or
+    /// its id is from before this mailbox was erased. One answer for all.
+    Draft,
+    /// The user has had the draft in the composer. It is the user's now.
+    Opened,
+    /// The draft is not as the agent last got it.
+    DraftChanged,
 }
 
 /// What an agent may do to conversations. There is no way to say more with it:
@@ -903,6 +922,54 @@ pub enum AgentUndo {
     /// changed again since were left as they are.
     PutBack {
         count: u32,
+    },
+    Refused(AgentRefusal),
+}
+
+/// A draft as an agent asks for it. There is no way to say Bcc or a file
+/// with it.
+#[derive(Debug, Clone)]
+pub struct AgentNewDraft {
+    /// The mark of the mailbox that the id of the conversation carries.
+    pub mark: String,
+    pub account_id: AccountId,
+    /// A new message, a reply or a reply to all. A forward is refused.
+    pub kind: DraftKind,
+    /// The conversation a reply answers: its last message.
+    pub thread: Option<ThreadId>,
+    /// For a new message only, as are `cc` and `subject`. A reply goes to
+    /// whom the composer would choose.
+    pub to: Option<Vec<Address>>,
+    pub cc: Option<Vec<Address>>,
+    pub subject: Option<String>,
+    /// The text without a signature, which is added.
+    pub body: String,
+}
+
+/// What an agent wants different in a draft it wrote. What is absent stays.
+#[derive(Debug, Clone, Default)]
+pub struct AgentDraftChange {
+    /// The mark of the mailbox that the id of the draft carries.
+    pub mark: String,
+    pub draft: i64,
+    /// The version the agent was last given for this draft.
+    pub version: i64,
+    /// For a new message only, as are `cc` and `subject`.
+    pub to: Option<Vec<Address>>,
+    pub cc: Option<Vec<Address>>,
+    pub subject: Option<String>,
+    /// The whole text without a signature, which is added.
+    pub body: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AgentDrafted {
+    /// It is listed already. `version` is what the next change of this draft
+    /// has to name.
+    Saved {
+        call: i64,
+        draft: i64,
+        version: i64,
     },
     Refused(AgentRefusal),
 }

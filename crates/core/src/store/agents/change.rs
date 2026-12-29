@@ -23,14 +23,14 @@ const MOST: usize = 50;
 
 /// A conversation is out of an agent's reach while it is in Junk, lets
 /// someone in or was not looked at yet.
-const OUT_OF_REACH: &str = "in_junk = 1 OR lets_someone_in IS NOT 0";
+pub(super) const OUT_OF_REACH: &str = "in_junk = 1 OR lets_someone_in IS NOT 0";
 
-fn refusal(why: AgentRefused, accounts: Vec<AccountId>) -> AgentRefusal {
+pub(super) fn refusal(why: AgentRefused, accounts: Vec<AccountId>) -> AgentRefusal {
     AgentRefusal { why, accounts }
 }
 
 /// Whether the ids an agent sent are of this mailbox.
-fn current(connection: &Connection, mark: &str) -> Result<bool> {
+pub(super) fn current(connection: &Connection, mark: &str) -> Result<bool> {
     let sql = "SELECT lower(hex(mark)) FROM agent_access";
     let stored: String = connection.query_row(sql, [], |row| row.get(0))?;
     Ok(stored == mark)

@@ -341,6 +341,16 @@ pub(super) fn read_message(connection: &Connection, row: &Row<'_>) -> Result<Mes
     })
 }
 
+/// The last of the messages a conversation shows: the one a reply answers
+/// when no other is chosen.
+pub(super) fn last_message(connection: &Connection, id: ThreadId) -> Result<Option<Message>> {
+    let sql = format!(
+        "{MESSAGE} WHERE m.thread_id = ?1 AND m.missing_since IS NULL AND {VISIBLE}
+         ORDER BY m.date DESC, m.id DESC LIMIT 1"
+    );
+    first(connection, &sql, [id], |row| read_message(connection, row))
+}
+
 /// The messages a conversation shows, as the list that is stored with it.
 pub(super) fn shown(mut messages: Vec<MessageId>) -> Result<String> {
     messages.sort_unstable();

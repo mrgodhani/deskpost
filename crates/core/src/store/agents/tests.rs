@@ -1,6 +1,7 @@
 //! Agents, their keys and their access, on made-up accounts.
 
 mod change;
+mod draft;
 mod limits;
 mod log;
 mod search;

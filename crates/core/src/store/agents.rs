@@ -3,6 +3,7 @@
 //! the mark of this mailbox.
 
 mod change;
+mod draft;
 pub(super) mod limits;
 pub(super) mod log;
 mod search;
