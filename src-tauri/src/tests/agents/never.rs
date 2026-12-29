@@ -608,6 +608,9 @@ async fn no_value(values: impl Fn(&World) -> Vec<String>) {
             }
         }
         same(&world.kept(), &before, tool);
+        // Whatever was written, no draft holds the agent's key.
+        let drafts = format!("{:?}", world.drafts()).to_lowercase();
+        assert!(!drafts.contains(&world.key.to_lowercase()), "{tool}");
         if !arguments_of(tool).is_empty() {
             assert!(
                 refused > 0,
@@ -1444,6 +1447,16 @@ async fn an_agent_never_touches_accounts_secrets_settings_or_its_own_access() {
         values.push(format!("acc_{mark}_new"));
         values.push(format!("agt_{mark}_{}", world.agent));
         values
+    })
+    .await;
+    // Its own key, which is kept nowhere: not in a draft either.
+    no_value(|world| {
+        let key = &world.key;
+        vec![
+            key.clone(),
+            key.to_uppercase(),
+            format!("{key}@them.example"),
+        ]
     })
     .await;
 
