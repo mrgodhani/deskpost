@@ -59,7 +59,7 @@ These count:
 - a draft by an agent with Bcc, with a file, or with recipients the agent chose for a reply
 - anything that an agent sends
 - a read or a change that is missing from the list of what agents did
-- an agent's key in the database, a log, an error or the list of running programs
+- an agent's key in the database, a log, an error or the arguments of the helper
 - anything else that the settings list under "What no agent can do", and a way past the limits on how much an agent may search, read and change
 
 ## What does not count

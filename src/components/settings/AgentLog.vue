@@ -266,7 +266,7 @@ onBeforeUnmount(() => {
     ref="section"
     :anchor="ANCHOR"
     title="What agents did"
-    :note="`Every search, read, change and draft of an agent, and every call that was refused, until you clear this list or remove the account. The list is stored only on this computer and keeps the newest ${LISTED.toLocaleString()} entries. A change can be undone here for ${UNDO_HOURS} hours, as far as the mail has not changed again since.`"
+    :note="`Every search, read, change and draft of an agent, and the calls that Sortwren refused it, until you clear this list or remove the account. The list is stored only on this computer and keeps about ${LISTED.toLocaleString()} entries. A change can be undone here for ${UNDO_HOURS} hours, as far as the mail has not changed again since.`"
   >
     <template #action
       ><Btn v-if="entries?.length" @click="clearing = true">Clear list</Btn></template

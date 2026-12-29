@@ -71,7 +71,7 @@ Counted, not timed: `cargo test -p sortwren agents`.
 
 | What | Budget | Why |
 |---|---|---|
-| While agent access is off | no listener, no task and no socket | Off means that nothing waits for an agent |
+| While agent access is off | no listener, no socket and no task that waits for an agent | Off means that nothing waits for an agent. The task that notes which mail to hold back runs in every mailbox, on or off |
 
 ## Not covered
 

@@ -119,7 +119,7 @@ const STANDS: Record<string, string[]> = {
     `In any ${limits.minutes} minutes an agent can make at most ${n(limits.searches)} searches, read ${n(limits.reads)} conversations, change ${n(limits.changes)} and write or change ${n(limits.drafts)} drafts.`,
     `After ${n(limits.changesBeforeReview)} changed conversations it can change nothing more until you have opened the list of what agents did.`,
     `A change can be undone for ${limits.undoHours} hours`,
-    `the newest ${n(limits.listed)} entries`,
+    `about ${n(limits.listed)} entries`,
   ],
   'SECURITY.md': [
     "Sortwren's own AI requests:",
@@ -130,7 +130,7 @@ const STANDS: Record<string, string[]> = {
     'a draft by an agent with Bcc, with a file, or with recipients the agent chose for a reply',
     'anything that an agent sends',
     'a read or a change that is missing from the list of what agents did',
-    "an agent's key in the database, a log, an error or the list of running programs",
+    "an agent's key in the database, a log, an error or the arguments of the helper",
     'A message that talks an agent into something within the level you gave it.',
     'Sign-in mail or a sensitive detail that Sortwren fails to recognise before an agent reads it.',
     'for agents there is no preview',

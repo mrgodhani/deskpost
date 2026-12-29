@@ -20,7 +20,7 @@ The [privacy details](https://sortwren.email/privacy-details) describe each conn
 
 Sortwren uses this only to work as your mail app, for the AI features you use and for the agents you add:
 
-- **In an encrypted database:** your synced mail and attachments, contacts found in your mail, drafts, rules, settings, a log of AI requests, the agents you added with what each may do, and the list of what agents did.
+- **In an encrypted database:** your synced mail and attachments, contacts found in your mail, drafts, rules, settings, a log of AI requests, the agents you added with what each may do, the list of what agents did, and a note on which mail Sortwren would hold back from an agent. It makes that note whether or not you use agents.
 - **In your system's credential store:** your mail passwords, your AI keys and the key to the database. The Linux snap keeps them in an encrypted file instead.
 
 The log of AI requests holds the text that was sent and the original subject, with nothing hidden in the subject. It stays until you clear it, remove the account or erase everything.
@@ -82,7 +82,7 @@ Email addresses and phone numbers are not hidden from an agent, whatever you set
 
 **A message can try to give an agent instructions.** Mail is written by other people. Sortwren limits what the agent can then do. It cannot stop the attempt. Whatever a message says, an agent cannot send mail, delete it for good, unsubscribe, load remote images, open links, or change your accounts, rules or settings. How much it can search, read and change in 10 minutes is limited.
 
-**What Sortwren keeps about agents,** in the encrypted database: each agent's name, the SHA-256 of its key, not the key itself, what it may do in each account, the list of what agents did, and what it counts and notes to keep the limits and to hold mail back. The list has every search with its words, every read, change and draft, and every refused call, with the time, the agent, the account and the subjects of the conversations. Subjects are kept as they were, with nothing hidden. The list stays until you clear it, remove the account or erase everything. The list keeps the newest 10,000 entries. You can undo an agent's change from the list for 24 hours.
+**What Sortwren keeps about agents,** in the encrypted database: each agent's name, the SHA-256 of its key, not the key itself, what it may do in each account, the list of what agents did, and what it counts and notes to keep the limits and to hold mail back. The list has every search with its words, every read, change, undo and draft, and the calls that Sortwren refused once it knew the agent, with the time, the agent, the account where there is one and the subjects of the conversations. A call with a wrong key, from a paused agent, or made while agent access is off is refused without an entry. Subjects are kept as they were, with nothing hidden. The list stays until you clear it, remove the account or erase everything. The list keeps about 10,000 entries. Past that the oldest are dropped, except a change that can still be undone, which stays until its 24 hours are over. You can undo an agent's change from the list for 24 hours.
 
 **The key.** Sortwren shows an agent's key once, in the command you copy. After that the key is in the agent's own settings file and, if you pasted the command, in your terminal's history. Any program that runs as you and can read those can use the key.
 

@@ -13,7 +13,8 @@ This page explains the [privacy policy](https://sortwren.email/privacy) in more 
 - categories, the reasons for them, sorting rules, signatures and settings
 - account and server names
 - the AI log, described below
-- if you use agent access: the agents you added, what each may do, the list of what agents did, and what Sortwren noted about your mail for them, all described under "AI agents on your computer"
+- if you use agent access: the agents you added, what each may do, and the list of what agents did, all described under "AI agents on your computer"
+- whether or not you use agent access: a note for each conversation on whether Sortwren recognised sign-in mail in it, such as a code, a sign-in link or a password reset, and a note for each message on whether it recognised a detail such as a card number. Sortwren makes these notes on your computer, in every version of the app, and sends nothing for them. They are what it goes by when it holds mail back from an agent
 
 **In your system's credential store:** your mail passwords, your AI keys and the key to the database. They are never written to the database or to logs. An agent's key is not among them: Sortwren keeps only its SHA-256, in the database, and the key itself is in the agent's own settings.
 
@@ -231,20 +232,20 @@ These are fixed too. They bound what a message that misleads an agent can make i
 
 All of it is in the encrypted database, on your computer only:
 
-- **Each agent:** the name you gave it, the SHA-256 of its key, not the key itself, whether you paused it, and when it was last used. The name that an agent's program gives for itself is not stored or shown.
-- **Access:** the level of each agent in each account, and that you agreed to it.
+- **Each agent:** the name you gave it, the SHA-256 of its key, not the key itself, whether you paused it, when you added it and when it was last used. The name that an agent's program gives for itself is not stored or shown.
+- **Access:** the level of each agent in each account, and when you agreed to it.
 - **The list of what agents did,** described below.
 - **Counts for the limits:** how many searches, reads, changes and drafts each agent made, and when.
 - **Notes on your mail:** for each conversation, whether Sortwren recognised it as one to hold back, and for each message, whether a detail in it is replaced for agents. Sortwren looks at your mail on your computer to make these notes, and sends nothing for it.
-- **On a draft:** the name of the agent that wrote it.
+- **On a draft:** the name of the agent that wrote it, and when you first opened it.
 
 ### The list of what agents did
 
-Sortwren lists every search, read, change, undo and draft of an agent, and every call that it refused. An entry is stored before the agent gets its answer. Each entry has the time, the agent's name, the account, and the conversations with their subjects as they were, with nothing hidden. For a search it has the words and filters and how many conversations were given. For a read it has how many details were replaced. For a change it has what changed, and whether it was undone. For a refusal it has the reason.
+Sortwren lists every search, read, change, undo and draft of an agent, and the calls that it refused once it knew the agent and had taken the call up. Refusals of one kind within 10 minutes are one entry with a count. Some refusals leave no entry: a wrong key, a paused agent, agent access being off, a problem with the mail file, too many calls waiting, or an id from before you erased everything. Sortwren only counts connections with a wrong key, and shows that count in the settings until it closes. An entry is stored before the agent gets its answer. Each entry has the time, the agent's name, the account, and the conversations with their subjects as they were, with nothing hidden. An entry keeps the subject also after you delete the conversation. For a search it has the words and filters and how many conversations were given. For a read it has how many details were replaced. For a change it has what changed, and whether it was undone. For a refusal it has the reason.
 
 It does not hold the text that was handed over. For a read, "Show what was handed over" builds the conversation again from the mail as it is now, with the recognised details replaced, and says how many messages that call handed over. A message that arrived later is in it too.
 
-The list keeps the newest 10,000 entries. They stay until you clear the list, remove the account or erase everything.
+The list keeps about 10,000 entries. Past that the oldest are dropped, except a change that can still be undone, which stays until its 24 hours are over. They stay until you clear the list, remove the account or erase everything.
 
 A change can be undone for 24 hours, from the list or by the agent itself. Undo puts back each conversation that has not changed again in the same way since. Clearing the list undoes nothing and ends these offers.
 
@@ -259,7 +260,7 @@ Each agent has a key of its own, made on your computer. Sortwren shows it once, 
 
 ### The connection
 
-The agent starts a small helper program that comes with Sortwren, `sortwren-mcp`, and gives it the key in an environment variable, so the key is not in the list of running programs. The helper passes the agent's calls to the running app over a Unix socket: a file in a folder that only your user account can open. Sortwren checks that the program on the other side runs as you.
+The agent starts a small helper program that comes with Sortwren, `sortwren-mcp`, and gives it the key in an environment variable, so the key is not in the list of running programs while the agent works. The command for Claude Code or Codex that you paste once carries the key as an argument: for the moment that command runs, other users of your computer can see it in that list. The helper passes the agent's calls to the running app over a Unix socket: a file in a folder that only your user account can open. Sortwren checks that the program on the other side runs as you.
 
 - Sortwren makes no connection for agents and listens on no network port. Another computer cannot reach the socket.
 - It is not encrypted on the way, because it never leaves your computer.

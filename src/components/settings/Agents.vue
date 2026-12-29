@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Check, Info, Plus } from '@lucide/vue'
+import { Info, Plus, X } from '@lucide/vue'
 import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { toAppError, useBackend } from '@/lib/api'
 import type { AgentsState, AgentStatus } from '@/lib/types'
@@ -192,7 +192,7 @@ async function removed() {
       <h3 class="mt-4 font-medium">What no agent can do</h3>
       <ul class="mt-1.5 columns-2 gap-x-8 text-ink-2 max-lg:columns-1">
         <li v-for="line in NEVER" :key="line" class="mb-1.5 flex break-inside-avoid gap-2">
-          <Check class="mt-0.75 size-4 shrink-0 text-ok" aria-hidden="true" />{{ line }}
+          <X class="mt-0.75 size-4 shrink-0 text-ink-3" aria-hidden="true" />{{ line }}
         </li>
       </ul>
       <ul class="mt-4 max-w-[68ch] space-y-1.5 text-ink-2">

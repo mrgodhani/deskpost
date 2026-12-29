@@ -74,7 +74,7 @@ When you ask Sortwren's own AI about a conversation, Sortwren first shows where 
 - **An agent you add is separate too.** It is off by default. An agent reads mail in the accounts you chose for it, without a preview. Sortwren first holds back sign-in mail and replaces the same details, where it recognises them, but not email addresses and phone numbers. Sortwren can miss some, and with no preview nothing catches a miss.
 - **Every request is in a log** on your computer, and so is what each agent searched for, read and changed.
 
-What a provider does with a request is up to its own terms, and so is what the company behind an agent does with the mail the agent reads. Sortwren cannot see or change either. The [privacy details](docs/privacy-details.md) say what each one states.
+What a provider does with a request is up to its own terms, and so is what the company behind an agent does with the mail the agent reads. Sortwren cannot see or change either. The [privacy details](docs/privacy-details.md) say what each AI provider states. Sortwren does not know which company is behind an agent.
 
 ## Where your mail goes
 
