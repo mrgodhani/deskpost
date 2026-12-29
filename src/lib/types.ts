@@ -387,6 +387,12 @@ export interface AgentsState {
   notListening: string | null
   /** What the mail window says of agents until the list of what they did is opened. */
   news: AgentNews
+  /**
+   * Every agent waits for the user to open the list of what agents did: more of its entries are
+   * new since it was last opened than it keeps. Those can be searches, drafts and refusals, which
+   * are no `news`.
+   */
+  waitForReview: boolean
 }
 
 /**

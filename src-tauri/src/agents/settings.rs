@@ -54,6 +54,7 @@ impl Core {
             listening: self.listens_for_agents(),
             not_listening: self.why_no_agent_connects()?,
             news: self.store.agent_news()?,
+            wait_for_review: self.store.agents_wait_for_review()?,
         })
     }
 

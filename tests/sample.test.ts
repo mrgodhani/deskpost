@@ -344,6 +344,7 @@ describe('agents in the sample mailbox', () => {
       listening: false,
       notListening: null,
       news: { agents: 0, name: null, read: 0, changed: 0 },
+      waitForReview: false,
     })
     await api.allowAgents(true)
     expect(await api.agentsState()).toMatchObject({ allowed: true, listening: true })

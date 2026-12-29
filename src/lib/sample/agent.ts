@@ -614,6 +614,8 @@ export function createAgents(
       listening: allowed && !inTheWay,
       notListening: allowed && inTheWay ? inTheWay.message : null,
       news: news(),
+      // No scenario fills the list with more than it keeps.
+      waitForReview: false,
     }),
     allowAgents: async (on) => {
       if (on && !offered) failAs(AGENT.errors.notOffered)

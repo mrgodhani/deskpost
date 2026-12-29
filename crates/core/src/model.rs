@@ -742,6 +742,11 @@ pub struct AgentsState {
     pub not_listening: Option<String>,
     /// What the mail window says of agents until the list is opened.
     pub news: AgentNews,
+    /// Every agent waits for the user to open the list of what agents did:
+    /// more of its entries are new since it was last opened than it keeps.
+    /// Those can be searches, drafts and refusals, which are no `news`, so
+    /// the mail window is told of the wait by itself.
+    pub wait_for_review: bool,
 }
 
 /// What agents read and changed since the user last opened the list of what

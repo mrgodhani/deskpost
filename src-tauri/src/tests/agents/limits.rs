@@ -496,6 +496,9 @@ async fn more_new_entries_than_the_list_keeps_stop_all_work_until_the_list_is_op
     answered(&mut client, "read", json!({ "conversation": lease })).await;
     let status = |app: &App| app.core.agents().unwrap().remove(0);
     assert!(!status(&app).work_stopped);
+    // What the mail window is told, which has no list of agents.
+    let window = |app: &App| app.core.agents_state().unwrap();
+    assert!(!window(&app).wait_for_review);
 
     // As many searches for nothing as the list keeps, listed as the tool
     // lists them. The limits of 10 minutes spread them over more than a day.
@@ -535,13 +538,21 @@ async fn more_new_entries_than_the_list_keeps_stop_all_work_until_the_list_is_op
     assert_eq!(listed.changes_stopped, Some(AgentStop::Review));
     let said = serde_json::to_value(&listed).unwrap();
     assert_eq!(said["workStopped"], json!(true));
+    // Searches make no news, so the mail window needs to be told of the wait.
+    let told = window(&app);
+    assert!(told.wait_for_review);
+    assert_eq!((told.news.read, told.news.changed), (1, 0));
+    let said = serde_json::to_value(&told).unwrap();
+    assert_eq!(said["waitForReview"], json!(true));
     // What it may use is still told: that is not counted and hands no mail over.
     answered(&mut client, "accounts", json!({})).await;
 
     // An older page is no look. The first page is.
     app.core.agent_log(Some(2)).unwrap();
     assert!(status(&app).work_stopped);
+    assert!(window(&app).wait_for_review);
     app.core.agent_log(None).unwrap();
+    assert!(!window(&app).wait_for_review);
     let listed = status(&app);
     assert!(!listed.work_stopped);
     assert_eq!(listed.changes_stopped, None);

@@ -126,6 +126,7 @@ fn the_switch_is_refused_where_the_package_does_not_offer_agent_access() {
                 "listening": false,
                 "notListening": null,
                 "news": { "agents": 0, "name": null, "read": 0, "changed": 0 },
+                "waitForReview": false,
             })
         );
         // Off is where it is, and saying so again is no error.
