@@ -2,6 +2,8 @@
 //! that agents speak, in both of its ways. A scripted client plays the
 //! helper over a stream in memory.
 
+use std::time::Duration;
+
 use serde_json::{Value, json};
 use sortwren_core::model::AgentLevel;
 
@@ -9,7 +11,7 @@ use super::{CALLS_ITSELF, Client, ERAS, Era, content, desk, hello, refusal};
 use crate::agents::gate::Refused;
 use crate::agents::protocol::{KEY_WAIT, LONGEST_LINE, VERSION, greet};
 use crate::agents::tools::MAIL_IS_DATA;
-use crate::state::now;
+use crate::state::{lock, now};
 
 const NAMES: [&str; 8] = [
     "accounts",
@@ -406,4 +408,67 @@ async fn a_connection_that_finds_no_room_is_told_so_and_closed() {
         json!({ "refused": "Too many agents are connected to Sortwren. Close one that is not in use, then ask again." })
     );
     assert_eq!(refused["refused"], json!(Refused::Full.text()));
+}
+
+/// A call that the client takes back keeps its place among the 9 of its
+/// connection until its work has ended. The mail is closed before the last
+/// call, so only one that is refused unread can say "still answering".
+#[tokio::test]
+async fn a_call_that_is_taken_back_keeps_its_place_until_its_work_ends() {
+    const BUSY: &str = "Sortwren is still answering earlier calls of this agent. Wait for their answers, then ask again.";
+    let not_open = Refused::NotOpen.text();
+    let (app, agent, key) = desk();
+    let mut client = Client::known(&app, &key, Era::Now).await;
+    let (reached, held) = tokio::sync::oneshot::channel();
+    let (let_go, go_on) = std::sync::mpsc::channel::<()>();
+    let hold = move || {
+        let _ = reached.send(());
+        let _ = go_on.recv();
+    };
+    *lock(&app.core.gate.between_writes) = Some(Box::new(hold));
+    let search = json!({ "name": "search", "arguments": { "query": "lantern" } });
+    let accounts = json!({ "name": "accounts", "arguments": {} });
+
+    let taken_back = client.send("tools/call", search).await;
+    held.await.unwrap();
+    client
+        .say(&json!({
+            "jsonrpc": "2.0",
+            "method": "notifications/cancelled",
+            "params": { "requestId": taken_back },
+        }))
+        .await;
+    // What is said after it is read after it.
+    let listed = client.ask("tools/list", json!({})).await;
+    assert!(listed["result"].is_object(), "{listed}");
+    tokio::time::sleep(Duration::from_millis(50)).await;
+
+    let mut waiting = Vec::new();
+    for _ in 0..8 {
+        waiting.push(client.send("tools/call", accounts.clone()).await);
+    }
+    for _ in 0..2000 {
+        if app.core.gate.waiting(agent) == 8 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    assert_eq!(app.core.gate.waiting(agent), 8);
+    app.core.store.close().unwrap();
+
+    let ninth = client.ask("tools/call", accounts.clone()).await;
+    assert_eq!(refusal(&ninth["result"]), BUSY, "one too many, and unread");
+
+    // With the work, the place comes back.
+    let_go.send(()).unwrap();
+    for id in waiting {
+        let answer = client.answer(id).await;
+        assert_eq!(refusal(&answer["result"]), not_open);
+    }
+    let after = client.ask("tools/call", accounts).await;
+    assert_eq!(refusal(&after["result"]), not_open);
+    // The call that was taken back got no answer.
+    assert!(!client.answers.contains_key(&taken_back));
+    let about = |line: &String| line.contains(&format!("\"id\":{taken_back},"));
+    assert!(!client.heard.iter().any(about), "{:?}", client.heard);
 }

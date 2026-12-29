@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex, Weak};
 
 use serde_json::{Map, Value};
 use sortwren_core::model::{AgentId, AgentKey, AgentRefused, AgentStop, AppError};
-use tokio::sync::{OwnedMutexGuard, watch};
+use tokio::sync::{OwnedMutexGuard, OwnedSemaphorePermit, watch};
 
 use super::tools::{Offer, Wrong, given};
 use crate::state::{Core, Event, lock, now};
@@ -474,17 +474,27 @@ impl Core {
     /// Answers one call of a tool: the first step, the agent's turn, the
     /// first step again, since access may have changed while it waited, and
     /// then the work.
+    ///
+    /// `place` is the call's place among those its connection has under way.
+    /// It goes along with whatever runs aside, so it is given back when that
+    /// has ended, and not when the client takes the call back. While the
+    /// call only waits for its turn nothing runs, and taking it back gives
+    /// the place up at once.
     pub(crate) async fn agent_calls(
         self: &Arc<Self>,
         key: &AgentKey,
         offer: &'static Offer,
         arguments: &Map<String, Value>,
+        place: OwnedSemaphorePermit,
     ) -> Result<Value, Refused> {
         // Asked first, and judged only after the key.
         let ids = offer.ids_in(arguments);
         let named = ids.clone().unwrap_or_default();
-        let first = self.aside(key, move |core, key| core.admits(key, &named));
-        let agent = first.await?.agent;
+        let first = self.aside(key, move |core, key| {
+            let admitted = core.admits(key, &named)?;
+            Ok((admitted.agent, place))
+        });
+        let (agent, place) = first.await?;
         let ids = ids.ok_or(Refused::Id)?;
         let Some(turn) = self.gate.turn(agent).await else {
             return Err(Refused::Busy);
@@ -492,8 +502,8 @@ impl Core {
         let arguments = arguments.clone();
         let answer = self.aside(key, move |core, key| {
             // The turn ends with the work, also when nobody waits for the
-            // answer any more.
-            let _turn = turn;
+            // answer any more. The place comes back just before it.
+            let (_turn, _place) = (turn, place);
             let call = core.admits(key, &ids)?;
             // The agent went in this moment.
             let gone = |_: AppError| Refused::NoAccess;

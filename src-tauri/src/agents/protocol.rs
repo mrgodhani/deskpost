@@ -98,7 +98,7 @@ where
     drop(line);
     // Whoever says something else gets no word: it is not the helper.
     let key = AgentKey(hello?.key);
-    let calls = tokio::sync::Semaphore::new(UNDER_WAY);
+    let calls = Arc::new(tokio::sync::Semaphore::new(UNDER_WAY));
     let session = Session { core, key, calls };
     match session.admitted().await {
         Ok(admitted) => Some(Known {
@@ -225,8 +225,10 @@ fn plain(error: &mut ErrorData) {
 struct Session {
     core: Weak<Core>,
     key: AgentKey,
-    /// A place for each call that is under way on this connection.
-    calls: tokio::sync::Semaphore,
+    /// A place for each call that is under way on this connection. A call
+    /// keeps its place until its work has ended, also when the client took
+    /// it back meanwhile.
+    calls: Arc<tokio::sync::Semaphore>,
 }
 
 impl Session {
@@ -252,12 +254,12 @@ impl Session {
         let arguments = request.arguments.unwrap_or_default();
         // One call more than an agent can have under way is refused here,
         // before anything is read for it.
-        let Ok(_place) = self.calls.try_acquire() else {
+        let Ok(place) = self.calls.clone().try_acquire_owned() else {
             return in_words(Refused::Busy);
         };
         let answer = match self.core() {
             Ok(core) => {
-                let answer = core.agent_calls(&self.key, offer, &arguments).await;
+                let answer = core.agent_calls(&self.key, offer, &arguments, place).await;
                 leave_if_damaged(core, answer.as_ref().err().copied());
                 answer
             }
@@ -330,8 +332,9 @@ impl ServerHandler for Session {
         tokio::select! {
             answer = self.call(offer, request) => Ok(answer.into()),
             // The client took the call back, or the connection is over. A
-            // call that waits gives its place up. Work that has begun runs
-            // to its end and is listed, and only its answer is not sent.
+            // call that waits for its turn gives its place up. Work that
+            // has begun runs to its end and is listed, and keeps its place
+            // until then. Only its answer is not sent.
             () = context.ct.cancelled() => {
                 let back = "The call was taken back.";
                 Err(ErrorData::new(ErrorCode::INVALID_REQUEST, back, None))
