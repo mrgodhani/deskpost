@@ -19,7 +19,7 @@ use crate::state::now;
 
 const MINUTE: Millis = 60_000;
 const TEN_MINUTES: Millis = 10 * MINUTE;
-const REVIEW: &str = "Sortwren has stopped this agent until the person has looked at what it did, in Settings, Agents.";
+const REVIEW: &str = "Sortwren has stopped this agent until the person has opened the list of what agents did, in Settings, Agents.";
 
 /// One mailbox with an agent that has the highest level in "a", from one
 /// run of Sortwren to the next.
@@ -480,13 +480,12 @@ async fn after_2000_changes_only_the_person_looking_lets_changes_go_on() {
     assert_eq!(counts(&app, agent).changes_since_review, 1);
 }
 
-/// The list of what agents did is what the person has against an agent. An
-/// agent that reads and then fills the list cannot push the read out: no
-/// entry goes that the person has not seen, and once more of those are
+/// No entry goes that is new since the list was last opened, so a read stays
+/// listed while an agent fills the list after it. Once more new entries are
 /// listed than the list keeps, every tool that is counted waits for the
-/// person. The settings say so, and the person's look ends it.
+/// person. The settings say so, and opening the list ends it.
 #[tokio::test]
-async fn more_unseen_entries_than_the_list_keeps_stop_all_work_until_the_person_looks() {
+async fn more_new_entries_than_the_list_keeps_stop_all_work_until_the_list_is_opened() {
     let (app, agent, mut client) = reader(vec![message(1, "Lease", "A lantern.")]).await;
     let store = &app.core.store;
     store

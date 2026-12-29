@@ -700,11 +700,11 @@ describe('Settings, Agents', () => {
       await click(/^Claude Code/, page())
       const most = AGENT.limits.changesBeforeReview
       expect(pageText()).toContain(
-        `Changes limited until you review. It changed more than ${(most - 50).toLocaleString()} conversations since you last looked at what agents did. Sortwren allows ${most.toLocaleString()} and refuses a change that would pass that. It can still read. Review what it did below.`,
+        `Changes limited until you review. It changed more than ${(most - 50).toLocaleString()} conversations since you last opened the list of what agents did. Sortwren allows ${most.toLocaleString()} and refuses a change that would pass that. It can still read. Review what it did below.`,
       )
     })
 
-    it('says that all of its work is stopped while more is unseen than the list keeps', async () => {
+    it('says that all of its work is stopped while more is new than the list keeps', async () => {
       await agentsPage('changed', (sample) => ({
         agents: async () =>
           (await sample.agents()).map((agent) => ({
@@ -718,7 +718,7 @@ describe('Settings, Agents', () => {
       )
       await click(/^Claude Code/, page())
       expect(pageText()).toContain(
-        `Stopped until you review. The list below has more than ${AGENT.limits.listed.toLocaleString()} entries that you have not looked at, the most Sortwren keeps. Until you look, Sortwren refuses the searches, reads, changes and drafts of every agent.`,
+        `Stopped until you review. The list below has more than ${AGENT.limits.listed.toLocaleString()} entries that are new since you last opened it, the most Sortwren keeps. Until you open it again, Sortwren refuses the searches, reads, changes and drafts of every agent.`,
       )
       expect(pageText()).not.toContain('It can still read')
     })

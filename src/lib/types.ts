@@ -412,8 +412,8 @@ export interface AgentStatus extends Agent {
    */
   changesStopped: AgentStop | null
   /**
-   * None of its searches, reads, changes and drafts is accepted until the user has looked at the
-   * list of what agents did: the list holds more entries the user has not seen than it keeps.
+   * None of its searches, reads, changes and drafts is accepted until the user opens the list of
+   * what agents did: more of its entries are new since it was last opened than it keeps.
    */
   workStopped: boolean
 }

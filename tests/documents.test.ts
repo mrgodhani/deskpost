@@ -89,6 +89,7 @@ const STANDS: Record<string, string[]> = {
     'the SHA-256 of its key, not the key itself',
     'Nothing about your use of agents is sent to me or to anyone else by Sortwren.',
     'It is not encrypted on the way, because it never leaves your computer.',
+    'except entries that are new since you last opened the list. Opening it counts every entry up to then as seen.',
   ],
   'docs/privacy-details.md': [
     'Last updated 29 December 2026',
@@ -123,6 +124,8 @@ const STANDS: Record<string, string[]> = {
     `After ${n(limits.changesBeforeReview)} changed conversations it can change nothing more until you have opened the list of what agents did.`,
     `A change can be undone for ${limits.undoHours} hours`,
     `about ${n(limits.listed)} entries`,
+    'An entry that is new since you last opened the list stays until you open it.',
+    'Opening the list counts every entry up to then as seen, also the ones further down that were not on the screen.',
   ],
   'SECURITY.md': [
     "Sortwren's own AI requests:",
@@ -171,6 +174,10 @@ const STANDS: Record<string, string[]> = {
     'No agent can read anything until you add it and give it access to an account.',
     'Agent access is not available in this version of Sortwren yet. The Mac app and the .deb package for Linux have it.',
   ],
+  'PRODUCT.md': [
+    'but none that is new since the user last opened the list; opening it counts every entry up to then as seen',
+  ],
+  'docs/architecture.md': ['so "seen" means listed before the list was last opened, and no more'],
   'src/components/settings/agents/AgentRow.vue': [
     "under that company's terms. Sortwren cannot see where it goes and shows no preview.",
     "It may include other people's information.",
@@ -189,10 +196,34 @@ const STANDS: Record<string, string[]> = {
 }
 
 /**
+ * "Seen" is a marker, not a look: opening the list counts every entry up to then as seen,
+ * whatever part of it was on the screen. So no text may say that an entry stays until the person
+ * has seen or looked at it, or that an agent cannot push what it did out of the list.
+ */
+const ABOUT_THE_LIST = [
+  ...PRIVACY,
+  ...AGENT_INTERFACE,
+  'PRODUCT.md',
+  'docs/architecture.md',
+  'crates/core/src/store/agents/log.rs',
+  'crates/core/src/store/agents/limits.rs',
+  'crates/core/src/model.rs',
+  'src/lib/types.ts',
+]
+const SEEN_TOO_MUCH: [RegExp, string[]][] = [
+  [/(have|has) not (yet )?(seen|looked at)/, ABOUT_THE_LIST],
+  [/before you have seen/, ABOUT_THE_LIST],
+  [/push(es)? [^.]* out of the list/, ABOUT_THE_LIST],
+  [/no agent('s work)? (can|may) empty/, ABOUT_THE_LIST],
+  [/unseen/, [...PRIVACY, ...AGENT_INTERFACE, 'PRODUCT.md']],
+]
+
+/**
  * Sentences that said more than the app does: not every refusal of an agent is listed. One from
  * a paused agent leaves no entry, and neither does one of a call for its accounts or categories.
  */
 const SAID_TOO_MUCH: [RegExp, string[]][] = [
+  ...SEEN_TOO_MUCH,
   [/(?<!most )calls that (it|Sortwren) refused/, [...PRIVACY, ...AGENT_INTERFACE]],
   [/(each|every) refusal/, [...PRIVACY, ...AGENT_INTERFACE, 'PRODUCT.md']],
 ]

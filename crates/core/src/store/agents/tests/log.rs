@@ -472,8 +472,8 @@ fn the_list_keeps_at_most_10000_entries() {
     let open = change(&store, id, now - DAY + 1, thread, "undo-open");
     fill(&store, id, 9_997);
     assert_eq!(rows(&store, "agent_log"), 10_000);
-    // The user has seen all of them. What was not seen yet never goes, so
-    // the user looks again before each entry that is to make room.
+    // The list was opened with all of them in it. What is new since never
+    // goes, so it is opened again before each entry that is to make room.
     let seen = || store.agents_reviewed().expect("notes the look");
     seen();
 
@@ -597,11 +597,13 @@ fn stopped_for_review() -> AgentRefused {
     AgentRefused::Stopped(AgentStop::Review)
 }
 
-/// The list is what the user has against an agent, so the agent cannot
-/// empty it: an agent that reads and then searches for nothing, as often as
-/// its limits allow, pushes no read out that the user has not seen.
+/// An entry that is new since the list was last opened stays: an agent that
+/// reads and then searches for nothing, as often as its limits allow, drops
+/// no read before the list is opened again. Opening it counts every entry up
+/// to then as seen, the read as well, whatever part of the list was shown,
+/// and from then on the read may make room.
 #[test]
-fn an_agent_cannot_push_what_the_user_has_not_seen_out_of_the_list() {
+fn what_is_new_since_the_list_was_opened_stays_until_it_is_opened_again() {
     let store = store();
     let (id, _) = added(&store, "Claude Code");
     allow(&store, id, "a", AgentLevel::Read);
@@ -634,7 +636,7 @@ fn an_agent_cannot_push_what_the_user_has_not_seen_out_of_the_list() {
     assert_eq!(listed_reads(), 1, "the read is still listed");
     assert_eq!(store.agent_log_call(first.call).expect("reads").len(), 1);
 
-    // More than the list keeps is unseen: the agent waits for the user.
+    // More than the list keeps is new: the agent waits for the user.
     let later = at(ENTRIES + 1);
     let AgentSearched::Refused(refused) = search(later) else {
         panic!("one more search is accepted");
@@ -647,7 +649,7 @@ fn an_agent_cannot_push_what_the_user_has_not_seen_out_of_the_list() {
     assert_eq!(rows(&store, "agent_log"), ENTRIES + 1, "nothing was listed");
     assert_eq!(listed_reads(), 1);
 
-    // The user has looked. The agent works again, and what was seen may go.
+    // The list was opened. The agent works again, and what it held may go.
     store.agents_reviewed().expect("notes the look");
     let AgentSearched::Found(_) = search(later) else {
         panic!("still refused after the look");
@@ -657,7 +659,7 @@ fn an_agent_cannot_push_what_the_user_has_not_seen_out_of_the_list() {
 }
 
 #[test]
-fn more_unseen_entries_than_the_list_keeps_stop_every_agent_until_the_user_looks() {
+fn more_new_entries_than_the_list_keeps_stop_every_agent_until_the_list_is_opened() {
     use AgentTool::{Change, ChangeDraft, Read, Search, Undo, WriteDraft};
     let store = store();
     let (id, _) = added(&store, "Claude Code");
@@ -702,7 +704,7 @@ fn more_unseen_entries_than_the_list_keeps_stop_every_agent_until_the_user_looks
 }
 
 /// Each entry finds the oldest that may go by the list's own order, and
-/// whether too many are unseen by walking at most that many numbers.
+/// whether too many are new by walking at most that many numbers.
 #[test]
 fn the_list_is_trimmed_and_measured_by_its_own_order() {
     let store = store();

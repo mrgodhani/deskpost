@@ -246,7 +246,7 @@ Sortwren lists every search, read, change, undo and draft of an agent, and most 
 
 It does not hold the text that was handed over. For a read, "Show what was handed over" builds the conversation again from the mail as it is now, with the recognised details replaced, and says how many messages that call handed over. A message that arrived later is in it too.
 
-The list keeps about 10,000 entries. Past that the oldest are dropped, with two exceptions. A change that can still be undone stays until its 24 hours are over. An entry that is new since you last opened the list stays until you open it, so an agent cannot push what it did out of the list before you have seen it. The entries stay until you clear the list, remove the account or erase everything.
+The list keeps about 10,000 entries. Past that the oldest are dropped, with two exceptions. A change that can still be undone stays until its 24 hours are over. An entry that is new since you last opened the list stays until you open it. Opening the list counts every entry up to then as seen, also the ones further down that were not on the screen. The entries stay until you clear the list, remove the account or erase everything.
 
 A change can be undone for 24 hours, from the list or by the agent itself. Undo puts back each conversation that has not changed again in the same way since. Clearing the list undoes nothing and ends these offers.
 

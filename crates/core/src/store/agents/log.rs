@@ -16,8 +16,9 @@ use crate::store::wipe::clear_unused;
 use crate::store::{Store, collect, enum_from, enum_text, exists, first, run};
 
 /// How many entries the list keeps. Past that the oldest go, but for changes
-/// that can still be undone and for what the user has not seen. It is also how
-/// many unseen entries the agents may leave before they wait for the user.
+/// that can still be undone and for what is new since the list was last
+/// opened. It is also how many new entries the agents may leave before they
+/// wait for the user.
 pub(super) const ENTRIES: i64 = 10_000;
 
 /// The tables of the list.
@@ -47,8 +48,10 @@ fn first_of_its_call(tx: &Transaction<'_>, id: i64) -> Result<()> {
 
 /// Deletes the oldest entries past the most the list keeps, `?2`, that may
 /// go. They are found in the list's own order, from the oldest up to the last
-/// one the user has seen, so nothing is sorted and nothing newer is read: the
-/// two ends are one bound, or the unseen entries would be read to be passed.
+/// one that counts as seen, so nothing is sorted and nothing newer is read:
+/// the two ends are one bound, or the new entries would be read to be passed.
+/// "Seen" is a marker and no look: opening the list counts every entry up to
+/// then as seen, whatever part of it was shown.
 pub(super) const OLDEST_SEEN: &str = "DELETE FROM agent_log WHERE id IN (
        SELECT id FROM agent_log
        WHERE id < min(?3, (SELECT reviewed FROM agent_access) + 1)
@@ -56,13 +59,12 @@ pub(super) const OLDEST_SEEN: &str = "DELETE FROM agent_log WHERE id IN (
        ORDER BY id
        LIMIT max((SELECT COUNT(*) FROM agent_log) - ?2, 0))";
 
-/// Drops the oldest entries past the most the list keeps, but never one the
-/// user has not seen: one newer than the last look at the list. The list is
-/// what the user has against an agent, so no agent's work may empty it. A
-/// change stays as well while its Undo is offered: until it is undone or a day
-/// old. So does what the call has just written, from its entry `first` on.
-/// When nothing older may go, the list is longer for a while; the limits stop
-/// the agents once more entries are unseen than the list keeps.
+/// Drops the oldest entries past the most the list keeps, but never one that
+/// is new since the list was last opened. A change stays as well while its
+/// Undo is offered: until it is undone or a day old. So does what the call
+/// has just written, from its entry `first` on. When nothing older may go,
+/// the list is longer for a while; the limits stop the agents once more
+/// entries are new than the list keeps.
 fn drop_oldest(tx: &Transaction<'_>, now: Millis, first: i64) -> Result<()> {
     run(tx, OLDEST_SEEN, params![now - KEEP, ENTRIES, first]).map(drop)
 }

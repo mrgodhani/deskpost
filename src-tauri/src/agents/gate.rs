@@ -71,7 +71,7 @@ fn again(stop: AgentStop, work: &str, doing: &str) -> String {
             given::time(at)
         ),
         AgentStop::Review => {
-            "Sortwren has stopped this agent until the person has looked at what it did, in Settings, Agents.".into()
+            "Sortwren has stopped this agent until the person has opened the list of what agents did, in Settings, Agents.".into()
         }
     }
 }

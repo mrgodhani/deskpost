@@ -205,9 +205,9 @@ const unlessBusy = (close: () => void) => () => busy.value || close()
     <div v-if="open" :id="`${id}-panel`" class="px-1 pb-5">
       <p v-if="agent.workStopped" class="mb-3 max-w-[68ch] text-ink-2">
         <span class="text-warn">Stopped until you review.</span>
-        The list below has more than {{ MOST.listed.toLocaleString() }} entries that you have not
-        looked at, the most Sortwren keeps. Until you look, Sortwren refuses the searches, reads,
-        changes and drafts of every agent.
+        The list below has more than {{ MOST.listed.toLocaleString() }} entries that are new since
+        you last opened it, the most Sortwren keeps. Until you open it again, Sortwren refuses the
+        searches, reads, changes and drafts of every agent.
       </p>
       <p v-else-if="until" class="mb-3 max-w-[68ch] text-ink-2">
         <span class="text-warn"
@@ -221,7 +221,7 @@ const unlessBusy = (close: () => void) => () => busy.value || close()
       <p v-else-if="stop" class="mb-3 max-w-[68ch] text-ink-2">
         <span class="text-warn">Changes limited until you review.</span>
         It changed more than {{ (MOST.beforeReview - MOST.call).toLocaleString() }} conversations
-        since you last looked at what agents did. Sortwren allows
+        since you last opened the list of what agents did. Sortwren allows
         {{ MOST.beforeReview.toLocaleString() }} and refuses a change that would pass that. It can
         still read. Review what it did below.
       </p>

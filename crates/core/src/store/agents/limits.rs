@@ -3,9 +3,9 @@
 //! database, apart from that list, so that neither a restart nor clearing the
 //! list resets a limit.
 //!
-//! One limit is read from the list itself: how many of its entries the user
-//! has not seen. No entry goes unseen, so past the most the list keeps the
-//! agents wait for the user.
+//! One limit is read from the list itself: how many of its entries are new
+//! since the user last opened it. None of those is dropped, so past the most
+//! the list keeps the agents wait for the user.
 
 use rusqlite::{Connection, Transaction, params};
 use serde::Serialize;
@@ -80,7 +80,7 @@ fn counted(tool: AgentTool) -> Option<(&'static str, u32)> {
 pub(super) const UNSEEN: &str = "SELECT 1 FROM agent_log
      WHERE id > (SELECT reviewed FROM agent_access) ORDER BY id LIMIT 1 OFFSET ?1";
 
-/// Whether the list holds more entries the user has not seen than it keeps.
+/// Whether more entries are new since the list was last opened than it keeps.
 /// They are the entries of all agents: the list is one, and one look at it
 /// ends the wait for all.
 fn too_many_unseen(connection: &Connection) -> Result<bool> {
@@ -208,8 +208,8 @@ impl Store {
     }
 
     /// Whether every agent waits for the user's look at the list of what
-    /// agents did: it holds more entries that the user has not seen than it
-    /// keeps, and none of them may go. Then no search, read, change or draft
+    /// agents did: it holds more entries that are new since it was last opened
+    /// than it keeps, and none of them may go. Then no search, read, change or draft
     /// is accepted.
     pub fn agents_wait_for_review(&self) -> Result<bool> {
         self.read(too_many_unseen)
@@ -256,7 +256,8 @@ impl Store {
 
     /// The user has opened the list of what agents did: every agent may work
     /// and change mail again, as far as 10 minutes allow, and what the list
-    /// holds now is no news any more and may make room.
+    /// holds now is no news any more and may make room. All of it counts as
+    /// seen from here on, whatever part of the list is shown.
     pub fn agents_reviewed(&self) -> Result<()> {
         self.write(|tx| {
             run(tx, "DELETE FROM agent_reviews", [])?;

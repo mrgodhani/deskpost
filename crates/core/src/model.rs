@@ -772,8 +772,8 @@ pub struct AgentStatus {
     /// read unless `work_stopped`.
     pub changes_stopped: Option<AgentStop>,
     /// None of its searches, reads, changes and drafts is accepted until the
-    /// user has looked at the list of what agents did: the list holds more
-    /// entries that the user has not seen than it keeps. Then
+    /// user opens the list of what agents did: more of its entries are new
+    /// since it was last opened than it keeps. Then
     /// `changes_stopped` says the same of its changes.
     pub work_stopped: bool,
 }
