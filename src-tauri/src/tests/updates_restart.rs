@@ -610,6 +610,71 @@ async fn the_second_call_alone_installs_nothing() {
 
 // ---------- The install fails ----------
 
+/// The next call works without restarting the agent.
+#[cfg(unix)]
+#[tokio::test]
+async fn agents_cannot_connect_during_the_install_and_can_again_if_it_fails() {
+    use std::os::unix::net::UnixStream;
+
+    use crate::agents::listener::Place;
+
+    let listens = |place: &Place| UnixStream::connect(place.socket()).is_ok();
+    for allowed in [true, false] {
+        let desk = Desk::new().await;
+        let parent = tempfile::tempdir().unwrap();
+        let place = Place::new(parent.path().join("agents"));
+        desk.core().agents_at(UpdatePlace::Mac, place.clone());
+        desk.core().store.allow_agents(allowed).unwrap();
+        desk.core().start().unwrap();
+        assert_eq!(listens(&place), allowed);
+
+        let seen = Arc::new(std::sync::Mutex::new(None));
+        let (saw, there) = (seen.clone(), place.clone());
+        *lock(&desk.installer.during) = Some(Box::new(move || {
+            *lock(&saw) = Some(there.socket().exists());
+        }));
+        *lock(&desk.installer.failure) = Some(Error::BinaryNotFoundInArchive);
+        assert_eq!(desk.restart(false).await.unwrap(), UpdateRestart::Save);
+        assert_eq!(listens(&place), allowed, "nothing is installed yet");
+        desk.restart(true).await.unwrap_err();
+
+        assert_eq!(*lock(&seen), Some(false));
+        assert_eq!(listens(&place), allowed);
+        assert_eq!(place.folder().exists(), allowed);
+        assert!(super::agents::told(&desk.app).is_empty());
+        desk.core().close().unwrap();
+        assert!(!place.socket().exists());
+    }
+}
+
+/// Sortwren ends right after it, and the new version listens.
+#[cfg(unix)]
+#[tokio::test]
+async fn agents_cannot_connect_once_the_update_is_installed() {
+    use crate::agents::listener::Place;
+
+    let desk = Desk::new().await;
+    let parent = tempfile::tempdir().unwrap();
+    let place = Place::new(parent.path().join("agents"));
+    desk.core().agents_at(UpdatePlace::Mac, place.clone());
+    desk.core().store.allow_agents(true).unwrap();
+    desk.core().start().unwrap();
+    assert!(place.socket().exists());
+
+    assert_eq!(desk.restart(false).await.unwrap(), UpdateRestart::Save);
+    let second = desk.click(true);
+    sleep(MOMENT).await;
+
+    assert_eq!(desk.mac.restarts.load(Ordering::SeqCst), 1);
+    assert!(!place.socket().exists());
+    assert!(
+        desk.core().store.agents_allowed().unwrap(),
+        "for the new version"
+    );
+    second.abort();
+    desk.core().close().unwrap();
+}
+
 #[tokio::test]
 async fn after_a_failed_install_everything_goes_on() {
     for (failure, state, code, says) in [
