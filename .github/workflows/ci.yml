@@ -252,6 +252,9 @@ jobs:
           pnpm tauri build --target universal-apple-darwin --no-bundle
           ls -l target/universal-apple-darwin/release
           lipo -archs target/universal-apple-darwin/release/sortwren
+          # Tauri joins only the app: look for the helper of each kind, then join it as the release does.
+          ls -l target/aarch64-apple-darwin/release target/x86_64-apple-darwin/release
+          lipo -create target/aarch64-apple-darwin/release/sortwren-mcp target/x86_64-apple-darwin/release/sortwren-mcp -output target/universal-apple-darwin/release/sortwren-mcp
           lipo -archs target/universal-apple-darwin/release/sortwren-mcp
       - name: Keep only the two programs, as the signing job gets them
         if: runner.os == 'macOS'

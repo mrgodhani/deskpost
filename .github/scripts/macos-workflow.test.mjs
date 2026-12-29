@@ -49,6 +49,14 @@ test('the job that compiles has no environment and no secret', () => {
   assert.match(build, /pnpm tauri build --target universal-apple-darwin --no-bundle$/m)
 })
 
+test('joins the helper for both kinds of Mac, which Tauri does only for the app', () => {
+  const join = step('macos-build', 'name: Join the helper')
+  for (const kind of ['aarch64', 'x86_64']) {
+    assert.match(join, new RegExp(`^ +target/${kind}-apple-darwin/release/sortwren-mcp$`, 'm'))
+  }
+  assert.match(join, /^ +-output target\/universal-apple-darwin\/release\/sortwren-mcp$/m)
+})
+
 test('no secret is for the whole workflow or for a whole job', () => {
   assert.doesNotMatch(workflow.split(/^jobs:$/m)[0], /secrets/)
   assert.doesNotMatch(job('macos').split(/^ {4}steps:\n/m)[0], /secrets|APPLE_/)
@@ -181,8 +189,8 @@ test('Tauri runs no command while it packs, and makes no update file of its own'
 
 test('a release never gets the configuration of a rehearsal', () => {
   // Tauri also takes it as "-c", and from this variable. A command can go on in the next line,
-  // so no command here may have a "-c".
-  const another = /--config|TAURI_CONFIG|\s-c/
+  // so no command here may have a "-c". The one word let through is lipo's "-create".
+  const another = /--config|TAURI_CONFIG|\s-c(?!reate\s)/
   for (const command of [
     'pnpm tauri build --config a.json',
     'pnpm tauri build -c a.json',
