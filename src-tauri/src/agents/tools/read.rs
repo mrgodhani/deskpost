@@ -90,7 +90,7 @@ pub(super) fn read(
     if lets_in(&read.thread) {
         // Noted, so that no search finds it. That fails when the mail has
         // changed meanwhile, and then it is looked at again anyway.
-        let _ = store.note_letting_in(&[LookedAt::new(&read.thread, true)]);
+        let _ = store.note_letting_in(&[LookedAt::new(&read.thread, true, |_| true)]);
         let none = Refused::Read(AgentRefused::Conversation);
         return Err(refuse(core, call, TOOL, none, &[account]));
     }

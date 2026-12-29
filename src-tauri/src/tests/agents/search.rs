@@ -73,7 +73,8 @@ async fn a_search_is_listed_with_what_it_returned_before_its_answer_leaves() {
     ];
     let (app, id, mut client) = reader(mail).await;
 
-    search(&mut client, "lantern").await;
+    // Without words: no word finds a message with a replaced detail.
+    search(&mut client, "is:unread").await;
     search(&mut client, "nothing-like-this").await;
 
     let listed = entries(&app);
@@ -87,7 +88,7 @@ async fn a_search_is_listed_with_what_it_returned_before_its_answer_leaves() {
         (both.tool, both.account_id.as_deref()),
         (AgentTool::Search, Some("a"))
     );
-    assert_eq!(both.query.as_deref(), Some("lantern"));
+    assert_eq!(both.query.as_deref(), Some("is:unread"));
     let subjects: Vec<&str> = both.threads.iter().map(|t| t.subject.as_str()).collect();
     assert_eq!(subjects, ["Rent", "Lease"]);
     assert_eq!((both.returned, both.replaced), (Some(2), Some(3)));
@@ -166,8 +167,10 @@ async fn no_value_that_sortwren_recognises_is_in_what_a_search_answers() {
     }
     let (_app, _, mut client) = reader(mail).await;
 
+    // Found by their place. Words do not find a message with a replaced
+    // detail, see `words_do_not_find_a_message_with_a_replaced_detail`.
     let result = client
-        .call("search", json!({ "query": "lantern", "limit": 50 }))
+        .call("search", json!({ "query": "", "limit": 50 }))
         .await;
 
     let said = result.to_string();
@@ -201,7 +204,7 @@ async fn a_value_across_the_end_of_a_snippet_is_not_in_it() {
         .collect();
     let (_app, _, mut client) = reader(mail).await;
 
-    let answer = search(&mut client, "lantern").await;
+    let answer = search(&mut client, "").await;
 
     assert_eq!(found(&answer).len(), 21);
     for found in found(&answer) {
@@ -229,7 +232,7 @@ async fn a_value_across_the_end_of_what_a_snippet_is_made_from_is_not_in_it() {
         .collect();
     let (_app, _, mut client) = reader(mail).await;
 
-    let answer = search(&mut client, "lantern").await;
+    let answer = search(&mut client, "").await;
 
     assert_eq!(found(&answer).len(), 21);
     for found in found(&answer) {
@@ -259,7 +262,7 @@ async fn no_character_a_person_cannot_see_is_in_what_a_search_answers() {
     );
     let (app, _, mut client) = reader(vec![hidden, split]).await;
 
-    let result = client.call("search", json!({ "query": "lantern" })).await;
+    let result = client.call("search", json!({ "query": "" })).await;
 
     // Without the mailbox's mark, whose digits are random.
     let said = result.to_string().replace(&mailbox(&app), "");
@@ -270,6 +273,104 @@ async fn no_character_a_person_cannot_see_is_in_what_a_search_answers() {
     }
     assert!(said.contains("[card number hidden]"), "{said}");
     assert!(!said.contains("1111"), "{said}");
+}
+
+/// The honest limit of a search is that it confirms a detail guessed whole.
+/// So no words find a message in which a detail is replaced: a guess of one
+/// piece after the other would be answered with found or not found.
+#[tokio::test]
+async fn words_do_not_find_a_message_with_a_replaced_detail() {
+    let details = "Date of birth: 12/03/1985. The card is 4111 1111 1111 1111, cvv 123.";
+    let mut in_a_name = message(2, "Harbour dues", "The dues are paid.");
+    in_a_name.from.name = Some("Ana (DOB 1980-03-12)".into());
+    let mut in_a_file = message(3, "Harbour plan", "The plan is attached.");
+    in_a_file.attachments = vec![file("Card 4111 1111 1111 1111.pdf", false)];
+    let mail = vec![
+        message(1, "Passport", details),
+        in_a_name,
+        in_a_file,
+        message(4, "Card 4111 1111 1111 1111", "In the subject."),
+        message(5, "Harbour office", "The lantern is ready."),
+    ];
+    let (app, _, mut client) = reader(mail).await;
+    let all = [
+        "Harbour office",
+        "Card [card number hidden]",
+        "Harbour plan",
+        "Harbour dues",
+        "Passport",
+    ];
+    assert_eq!(subjects(&search(&mut client, "").await), all);
+
+    let none = search(&mut client, "nothing-like-this").await;
+    for guess in [
+        "\"date of birth 12\"",
+        "\"date of birth 12 03\"",
+        "\"date of birth 13\"",
+        "\"4111 1111\"",
+        "4111-1111",
+        "4111",
+        "\"cvv 123\"",
+        "cvv 123",
+        "birth 12",
+        "1985",
+        // Words beside the detail, in the same message.
+        "passport",
+        "dues",
+        "plan attached",
+        "subject:passport",
+        "subject:card",
+        "subject:4111",
+        "from:1980",
+        "from:ana 4111",
+        "from:ana dues",
+    ] {
+        let answer = search(&mut client, guess).await;
+        assert_eq!(answer, none, "{guess}: as if there were no such mail");
+    }
+    // A message without one is found by its words as before.
+    for words in ["harbour", "lantern", "from:ana lantern", "subject:office"] {
+        let answer = search(&mut client, words).await;
+        assert_eq!(subjects(&answer), ["Harbour office"], "{words}");
+    }
+    // The window's search is the person's own.
+    let query = ThreadQuery {
+        view: View::Inbox,
+        account_id: None,
+        category_id: None,
+        search: Some("\"date of birth 12\"".into()),
+        unread_only: false,
+        cursor: None,
+        limit: 50,
+    };
+    let found = app.core.store.threads(&query, now()).unwrap().items;
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].subject, "Passport");
+}
+
+/// A reply without a detail is found by its own words, in a conversation
+/// whose first message has one.
+#[tokio::test]
+async fn words_find_a_conversation_by_its_messages_without_a_replaced_detail() {
+    let mail = vec![
+        message(1, "Passport", "Date of birth: 12/03/1985."),
+        answering(
+            1,
+            message(2, "Re: Passport", "Thank you, the harbour office has it."),
+        ),
+    ];
+    let (_app, _, mut client) = reader(mail).await;
+
+    assert_eq!(
+        subjects(&search(&mut client, "harbour office").await),
+        ["Passport"]
+    );
+    for guess in ["\"date of birth 12\"", "1985", "harbour 1985", "birth"] {
+        assert!(
+            found(&search(&mut client, guess).await).is_empty(),
+            "{guess}"
+        );
+    }
 }
 
 /// C10. The answer is the same with and without the mail that is kept back.
@@ -360,6 +461,11 @@ async fn an_answer_stays_under_40000_characters_and_the_next_page_goes_on() {
         let result = client.call("search", arguments).await;
         let answer = content(&result);
         assert!(length(answer) < ANSWER, "{}", length(answer));
+        // The answer is sent once more as a text, which is the same answer.
+        // The bound is for each of the two.
+        let as_text = result["content"][0]["text"].as_str();
+        assert_eq!(as_text, Some(answer.to_string().as_str()));
+        assert_eq!(result["content"].as_array().unwrap().len(), 1);
         assert!(found(answer).len() <= 50);
         let subject = |found: &Value| found["subject"].as_str().unwrap().to_owned();
         seen.extend(found(answer).iter().map(subject));

@@ -15,7 +15,7 @@ fn from(account: &str, uid: u32, subject: &str) -> IncomingMessage {
 fn marked(store: &Store, id: ThreadId, lets_in: bool) {
     let read = store.thread(id).expect("has the conversation");
     store
-        .note_letting_in(&[LookedAt::new(&read, lets_in)])
+        .note_letting_in(&[LookedAt::new(&read, lets_in, |_| false)])
         .expect("notes whether it lets someone in");
 }
 

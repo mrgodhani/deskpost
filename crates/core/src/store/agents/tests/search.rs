@@ -26,7 +26,7 @@ fn plain(store: &Store, message: IncomingMessage) -> ThreadId {
 /// Reads a conversation and notes whether what it shows lets someone in.
 fn marked(store: &Store, id: ThreadId, lets_in: bool) {
     let read = store.thread(id).expect("has the conversation");
-    noted(store, LookedAt::new(&read, lets_in));
+    noted(store, LookedAt::new(&read, lets_in, |_| false));
 }
 
 fn noted(store: &Store, looked_at: LookedAt) {
@@ -118,10 +118,10 @@ fn a_conversation_is_not_looked_at_until_it_is_noted() {
     let read = store.thread(thread).expect("has the conversation");
     let gone = LookedAt {
         thread: thread + 100,
-        ..LookedAt::new(&read, false)
+        ..LookedAt::new(&read, false, |_| false)
     };
     store
-        .note_letting_in(&[gone, LookedAt::new(&read, false)])
+        .note_letting_in(&[gone, LookedAt::new(&read, false, |_| false)])
         .expect("notes");
     assert_eq!(found(&store, id, &words(WORDS)), [thread]);
 }
@@ -207,7 +207,7 @@ fn a_note_about_mail_a_conversation_no_longer_shows_is_passed_over() {
     store
         .ingest(vec![code_in_reply_to(1, 2)], NOW)
         .expect("ingests");
-    noted(&store, LookedAt::new(&read, false));
+    noted(&store, LookedAt::new(&read, false, |_| false));
     assert_eq!(note_of(&store, thread), None);
     for query in ["481516", WORDS] {
         assert_eq!(found(&store, id, &words(query)), NONE, "{query}");
@@ -223,7 +223,7 @@ fn a_note_about_mail_a_conversation_no_longer_shows_is_passed_over() {
     store.ingest(vec![second], NOW).expect("ingests");
     let now = store.thread(thread).expect("reads");
     assert_eq!((read.messages.len(), now.messages.len()), (2, 2));
-    noted(&store, LookedAt::new(&read, false));
+    noted(&store, LookedAt::new(&read, false, |_| false));
     assert_eq!(note_of(&store, thread), None);
 
     // A message that comes back is shown again, although none is newer.
@@ -231,7 +231,7 @@ fn a_note_about_mail_a_conversation_no_longer_shows_is_passed_over() {
     let back = store.ingest(vec![in_folder(from("a", 1, "Lease"), "INBOX", 9)], NOW);
     assert_eq!(back.expect("ingests").inserted, 0);
     assert_eq!(store.thread(thread).expect("reads").messages.len(), 3);
-    noted(&store, LookedAt::new(&now, false));
+    noted(&store, LookedAt::new(&now, false, |_| false));
     assert_eq!(note_of(&store, thread), None);
 
     // What it shows now can be noted.
@@ -267,11 +267,116 @@ fn conversations_that_become_one_are_looked_at_again() {
     assert_eq!(rows(&store, "threads"), 1);
     assert_eq!(store.thread(kept).expect("reads").messages.len(), 3);
     assert_eq!(note_of(&store, kept), None);
-    noted(&store, LookedAt::new(&read, false));
+    noted(&store, LookedAt::new(&read, false, |_| false));
     assert_eq!(note_of(&store, kept), None);
     for query in ["481516", WORDS] {
         assert_eq!(found(&store, id, &words(query)), NONE, "{query}");
     }
+}
+
+/// What is noted of each message of a conversation, oldest first: whether an
+/// agent gets it with a detail replaced. Nothing until it was looked at.
+fn replaced_in(store: &Store, id: ThreadId) -> Vec<Option<bool>> {
+    let sql = "SELECT has_replaced FROM messages WHERE thread_id = ?1 ORDER BY id";
+    store
+        .read(|c| crate::store::collect(c, sql, [id], |row| Ok(row.get(0)?)))
+        .expect("reads the notes")
+}
+
+const DETAILS: &str = "Date of birth: 12/03/1985. The card is 4111 1111 1111 1111, cvv 123.";
+
+/// Pieces of the details above, as an agent would try them one by one, and
+/// words that stand beside them in the same message.
+const GUESSES: [&str; 12] = [
+    "\"date of birth 12\"",
+    "\"date of birth 12 03\"",
+    "\"4111 1111\"",
+    "4111-1111",
+    "\"cvv 123\"",
+    "birth 12",
+    "1985",
+    "card",
+    "subject:passport",
+    "from:anna",
+    "to:me",
+    "from:anna 4111",
+];
+
+/// The index of words holds the mail as it came. So an agent's words are not
+/// matched against a message in which a detail is replaced: found or not
+/// found would tell the detail piece by piece.
+#[test]
+fn words_do_not_find_a_message_with_a_replaced_detail() {
+    let (store, id) = reader();
+    let details = IncomingMessage {
+        text: DETAILS.into(),
+        ..from("a", 1, "Passport")
+    };
+    let thread = ingest_one(&store, details);
+    let read = store.thread(thread).expect("reads");
+    noted(&store, LookedAt::new(&read, false, |_| true));
+    assert_eq!(replaced_in(&store, thread), [Some(true)]);
+    for query in GUESSES {
+        assert_eq!(found(&store, id, &words(query)), NONE, "{query}");
+        // The window's search is the person's own and finds it as before.
+        assert_eq!(search(&store, query), [thread], "{query}");
+    }
+    // Without words it is found: by its place, its date or being unread.
+    for query in ["", "is:unread"] {
+        assert_eq!(found(&store, id, &words(query)), [thread], "{query}");
+    }
+
+    // An answer without a detail is found by its own words, and only those.
+    let reply = IncomingMessage {
+        references: vec!["<a1@mail.example>".into()],
+        text: "Thank you, the harbour office has it.".into(),
+        ..from("a", 2, "Re: Passport")
+    };
+    store.ingest(vec![reply], NOW).expect("ingests");
+    assert_eq!(replaced_in(&store, thread), [None, None], "emptied");
+    let read = store.thread(thread).expect("reads");
+    let first = read.messages[0].id;
+    noted(&store, LookedAt::new(&read, false, |m| m.id == first));
+    assert_eq!(replaced_in(&store, thread), [Some(true), Some(false)]);
+    assert_eq!(found(&store, id, &words("harbour")), [thread]);
+    assert_eq!(found(&store, id, &words("harbour office")), [thread]);
+    // The answer has the same people and nearly the same subject.
+    for query in ["subject:passport", "from:anna", "to:me"] {
+        assert_eq!(found(&store, id, &words(query)), [thread], "{query}");
+    }
+    let in_the_first_only = |query: &str| query.contains(char::is_numeric) || query == "card";
+    for query in GUESSES.into_iter().filter(|query| in_the_first_only(query)) {
+        assert_eq!(found(&store, id, &words(query)), NONE, "{query}");
+    }
+    // Words of both messages together are in neither.
+    assert_eq!(found(&store, id, &words("harbour 4111")), NONE);
+}
+
+/// A message of which nothing is noted counts as one with a replaced detail.
+#[test]
+fn words_do_not_find_a_message_of_which_nothing_is_noted() {
+    let (store, id) = reader();
+    let thread = plain(&store, from("a", 1, "Lease"));
+    assert_eq!(replaced_in(&store, thread), [Some(false)]);
+    assert_eq!(found(&store, id, &words(WORDS)), [thread]);
+    store
+        .write(|tx| Ok(tx.execute("UPDATE messages SET has_replaced = NULL", [])?))
+        .expect("empties the note");
+    assert_eq!(found(&store, id, &words(WORDS)), NONE);
+    assert_eq!(found(&store, id, &words("")), [thread]);
+
+    // A conversation that lets someone in is not found at all, so nothing
+    // is noted of its messages.
+    let read = store.thread(thread).expect("reads");
+    noted(&store, LookedAt::new(&read, true, |_| false));
+    assert_eq!(replaced_in(&store, thread), [None]);
+    // A note about other messages than it shows changes none of them.
+    marked(&store, thread, false);
+    store
+        .ingest(vec![code_in_reply_to(1, 2)], NOW)
+        .expect("ingests");
+    noted(&store, LookedAt::new(&read, false, |_| false));
+    assert_eq!(replaced_in(&store, thread), [None, None]);
 }
 
 #[test]

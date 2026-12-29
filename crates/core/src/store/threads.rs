@@ -284,8 +284,15 @@ fn build_query(
         // An agent finds a conversation only by words of the messages it
         // shows, which are those that were looked at. The window also finds
         // it by a draft's copy that the server keeps.
+        //
+        // And only by words of a message that it gets as it is stored. The
+        // index holds the mail as it came, so in a message with a replaced
+        // detail, found or not found would tell that detail word by word.
+        // Such a message, and one of which this is not noted, is found by
+        // the other filters only. That covers every column of the index:
+        // `from:`, `to:` and `subject:` are part of the same match.
         let shown = match agent {
-            Some(_) => format!(" AND {VISIBLE}"),
+            Some(_) => format!(" AND {VISIBLE} AND m.has_replaced = 0"),
             None => String::new(),
         };
         filters.push(format!(
@@ -363,6 +370,21 @@ pub(super) fn shown(mut messages: Vec<MessageId>) -> Result<String> {
     Ok(serde_json::to_string(&messages)?)
 }
 
+/// Empties what is noted of the messages of a conversation that is about to
+/// show other messages than `shows`: whether an agent gets them with a detail
+/// replaced. It is noted again when the conversation is looked at again.
+/// Before the conversation's own row changes, since it is compared with that.
+fn forget_replaced(tx: &Transaction<'_>, id: ThreadId, shows: &str) -> Result<()> {
+    run(
+        tx,
+        "UPDATE messages SET has_replaced = NULL
+         WHERE thread_id = ?1 AND has_replaced IS NOT NULL
+           AND (SELECT shown_messages FROM threads WHERE id = ?1) IS NOT ?2",
+        params![id, shows],
+    )?;
+    Ok(())
+}
+
 struct Part {
     id: MessageId,
     from: Address,
@@ -413,6 +435,7 @@ pub(super) fn refresh_thread(tx: &Transaction<'_>, id: ThreadId) -> Result<()> {
 
     let (Some(oldest), Some(newest)) = (parts.first(), parts.last()) else {
         if exists(tx, "SELECT 1 FROM messages WHERE thread_id = ?1", [id])? {
+            forget_replaced(tx, id, "[]")?;
             run(
                 tx,
                 "UPDATE threads SET message_count = 0, unread = 0, favourite = 0, has_attachments = 0,
@@ -440,6 +463,9 @@ pub(super) fn refresh_thread(tx: &Transaction<'_>, id: ThreadId) -> Result<()> {
     // showed. Every way to show others ends here: new mail, conversations that
     // become one, a message that comes back, a draft's copy that was sent. So
     // the note is emptied here, with the change, and not where each begins.
+    // What is noted of its messages goes with it.
+    let shows = shown(parts.iter().map(|part| part.id).collect())?;
+    forget_replaced(tx, id, &shows)?;
     run(
         tx,
         "UPDATE threads SET subject = ?2, participants = ?3, snippet = ?4, last_date = ?5,
@@ -464,7 +490,7 @@ pub(super) fn refresh_thread(tx: &Transaction<'_>, id: ThreadId) -> Result<()> {
             any(TRASH),
             any(JUNK),
             any(INBOX | ARCHIVE | SENT | OTHER),
-            shown(parts.iter().map(|part| part.id).collect())?,
+            shows,
         ],
     )?;
     Ok(())

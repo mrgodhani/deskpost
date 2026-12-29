@@ -217,7 +217,7 @@ fn twenty_thousand_messages_stay_fast() {
         .enumerate()
         .map(|(n, id)| {
             let read = store.thread(*id).expect("reads");
-            LookedAt::new(&read, n % 3 == 0)
+            LookedAt::new(&read, n % 3 == 0, |_| false)
         })
         .collect();
     store.note_letting_in(&looked_at).expect("notes");

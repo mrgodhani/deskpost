@@ -3,6 +3,10 @@
 //! there before this was noted, what arrives, and every conversation that
 //! shows other mail than when it was read. The store empties its note then.
 //!
+//! The same look notes for every message whether an agent gets it with a
+//! detail replaced. An agent's words find only messages that are known to
+//! have none: the index of words holds the mail as it came.
+//!
 //! This runs in every mailbox, with agent access on or off. It asks no server
 //! for anything.
 
@@ -10,9 +14,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use sortwren_ai::lets_someone_in;
+use sortwren_ai::{for_agent, lets_someone_in};
 use sortwren_core::LookedAt;
-use sortwren_core::model::{AppError, ThreadDetail};
+use sortwren_core::model::{AppError, Message, ThreadDetail};
 use tauri::async_runtime::JoinHandle;
 
 use crate::state::Core;
@@ -71,6 +75,25 @@ pub(crate) fn lets_in(thread: &ThreadDetail) -> bool {
         || lets_someone_in(thread)
 }
 
+/// Whether an agent gets this message with a detail replaced, in anything a
+/// search matches its words against: the subject, the names and addresses of
+/// the people, and the text. The names of files are looked at too, so that
+/// the note is about all an agent gets of a message. Each text is looked at
+/// by itself and whole, as `tools/given.rs` hands it over.
+pub(crate) fn replaces(message: &Message) -> bool {
+    let replaced = |text: &str| for_agent(text).replaced > 0;
+    let people = std::iter::once(&message.from)
+        .chain(&message.to)
+        .chain(&message.cc);
+    let mut people =
+        people.flat_map(|person| person.name.as_deref().into_iter().chain([&*person.email]));
+    let mut files = message.attachments.iter().map(|file| &*file.filename);
+    replaced(&message.subject)
+        || people.any(replaced)
+        || files.any(replaced)
+        || replaced(&message.text)
+}
+
 /// Goes once through the conversations that were not looked at, in the order
 /// of their ids. The database is held to list a few, to read each one and to
 /// note what was found, and never while `judge` goes through a text.
@@ -102,7 +125,9 @@ pub(crate) fn mark(
                 continue;
             };
             let lets_in = judge(&read);
-            looked_at.push(LookedAt::new(&read, lets_in));
+            // Nothing is found of a conversation that lets someone in.
+            let replaced = |message: &Message| lets_in || replaces(message);
+            looked_at.push(LookedAt::new(&read, lets_in, replaced));
         }
         if !wanted() {
             return Ok(());

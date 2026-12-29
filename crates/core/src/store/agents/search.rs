@@ -9,8 +9,8 @@ use super::{limits, log, name_of};
 use crate::error::Result;
 use crate::model::{
     AccountId, Address, AgentFound, AgentId, AgentPlace, AgentRefused, AgentSearch,
-    AgentSearchPage, AgentSearched, AgentTool, MessageId, Millis, NewAgentLogEntry, ThreadDetail,
-    ThreadId, ThreadQuery, ThreadSummary, View,
+    AgentSearchPage, AgentSearched, AgentTool, Message, MessageId, Millis, NewAgentLogEntry,
+    ThreadDetail, ThreadId, ThreadQuery, ThreadSummary, View,
 };
 use crate::search;
 use crate::store::threads::{ForAgent, VISIBLE, agent_page, shown};
@@ -23,14 +23,24 @@ pub struct LookedAt {
     /// Every message the conversation showed when it was read.
     pub messages: Vec<MessageId>,
     pub lets_in: bool,
+    /// Those of the messages that an agent gets with a detail replaced. An
+    /// agent's words do not find them.
+    pub replaced: Vec<MessageId>,
 }
 
 impl LookedAt {
-    pub fn new(read: &ThreadDetail, lets_in: bool) -> Self {
+    /// `replaced` says of a message whether an agent gets it with a detail
+    /// replaced, in anything a search matches words against.
+    pub fn new(read: &ThreadDetail, lets_in: bool, replaced: impl Fn(&Message) -> bool) -> Self {
+        let messages = read.messages.iter();
         Self {
             thread: read.summary.id,
-            messages: read.messages.iter().map(|message| message.id).collect(),
+            messages: messages.clone().map(|message| message.id).collect(),
             lets_in,
+            replaced: messages
+                .filter(|message| replaced(message))
+                .map(|message| message.id)
+                .collect(),
         }
     }
 }
@@ -242,13 +252,25 @@ impl Store {
     /// one message left and another came. The newest alone is the same after
     /// an older conversation was joined to this one, or an older message
     /// came back to its folder.
+    ///
+    /// With the note, each of those messages gets whether an agent's words
+    /// may find it: only one in which no detail is replaced. A conversation
+    /// that lets someone in is not found at all, so its messages get nothing.
     pub fn note_letting_in(&self, conversations: &[LookedAt]) -> Result<()> {
         self.write(|tx| {
             for looked_at in conversations {
                 let sql = "UPDATE threads SET lets_someone_in = ?3
                            WHERE id = ?1 AND shown_messages = ?2";
                 let read = shown(looked_at.messages.clone())?;
-                run(tx, sql, params![looked_at.thread, read, looked_at.lets_in])?;
+                let lets_in = looked_at.lets_in;
+                if run(tx, sql, params![looked_at.thread, read, lets_in])? == 0 {
+                    continue;
+                }
+                let sql = "UPDATE messages SET has_replaced = CASE WHEN ?3 THEN NULL ELSE
+                             EXISTS (SELECT 1 FROM json_each(?2) WHERE value = messages.id) END
+                           WHERE id IN (SELECT value FROM json_each(?1))";
+                let replaced = shown(looked_at.replaced.clone())?;
+                run(tx, sql, params![read, replaced, lets_in])?;
             }
             Ok(())
         })

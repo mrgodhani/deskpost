@@ -26,6 +26,11 @@ async fn all(client: &mut Client, conversation: &str) -> (Vec<Value>, Vec<(Strin
     loop {
         let result = client.call("read", arguments.clone()).await;
         let answer = content(&result).clone();
+        // The answer is sent once more as a text, which is the same answer.
+        // So what holds for the length of one holds for the other.
+        let as_text = result["content"][0]["text"].as_str();
+        assert_eq!(as_text, Some(answer.to_string().as_str()));
+        assert_eq!(result["content"].as_array().unwrap().len(), 1);
         for message in messages(&answer) {
             let id = message["id"].as_str().unwrap().to_owned();
             let text = message["text"].as_str().unwrap();
@@ -287,7 +292,7 @@ async fn a_read_looks_at_the_conversation_again_itself() {
     .await;
     let store = &app.core.store;
     let id = thread(&app, "Your lantern code");
-    let stale = LookedAt::new(&store.thread(id).unwrap(), false);
+    let stale = LookedAt::new(&store.thread(id).unwrap(), false, |_| false);
     store.note_letting_in(&[stale]).unwrap();
     assert_eq!(
         subjects(&search(&mut client, "lantern").await),
