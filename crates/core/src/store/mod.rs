@@ -2,6 +2,7 @@
 
 mod accounts;
 mod actions;
+mod agents;
 mod categories;
 mod content;
 mod encryption;
@@ -47,6 +48,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("006.sql"),
     include_str!("007.sql"),
     include_str!("008.sql"),
+    include_str!("009.sql"),
 ];
 
 /// How long something that cannot be found on the server is kept.

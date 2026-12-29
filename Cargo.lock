@@ -4222,6 +4222,7 @@ name = "sortwren-core"
 version = "0.1.0"
 dependencies = [
  "ammonia",
+ "getrandom 0.4.4",
  "percent-encoding",
  "rusqlite",
  "serde",

@@ -321,6 +321,35 @@ export interface AiLogEntry {
   error: string | null
 }
 
+/** What an agent may do in one account. Each level includes the ones before. */
+export type AgentLevel = 'none' | 'read' | 'organise' | 'draft'
+
+export interface AgentAccess {
+  accountId: string
+  level: AgentLevel
+}
+
+/** An AI program on this computer that the user added, under the name the user gave it. */
+export interface Agent {
+  id: number
+  name: string
+  /** Switched off by the user. Its levels stay. */
+  paused: boolean
+  createdAt: number
+  lastUsedAt: number | null
+  /**
+   * The accounts the user agreed to for this agent, also when the level is back at 'none'.
+   * In every other account it has no access, and the first level there needs consent.
+   */
+  access: AgentAccess[]
+}
+
+/** A new agent with its key, which is shown once and never handed out again. */
+export interface AddedAgent {
+  agent: Agent
+  key: string
+}
+
 export interface Settings {
   theme: 'system' | 'light' | 'dark'
   density: 'comfortable' | 'compact'

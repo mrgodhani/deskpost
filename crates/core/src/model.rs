@@ -653,6 +653,65 @@ pub struct AiLogEntry {
     pub error: Option<String>,
 }
 
+// ---------- Agents ----------
+
+pub type AgentId = i64;
+
+/// What an agent may do in one account. Each level includes the ones before.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AgentLevel {
+    None,
+    Read,
+    Organise,
+    Draft,
+}
+
+/// An AI program on this computer that the user added. The name is the one the
+/// user gave it, never one the program reports about itself.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Agent {
+    pub id: AgentId,
+    pub name: String,
+    /// Switched off by the user. Its levels stay for when it is allowed again.
+    pub paused: bool,
+    pub created_at: Millis,
+    /// The time of its last accepted call.
+    pub last_used_at: Option<Millis>,
+    /// The accounts the user agreed to for this agent, also when the level is
+    /// back at `None`. In every other account it has no access, and the first
+    /// level there needs the user's consent.
+    pub access: Vec<AgentAccess>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentAccess {
+    pub account_id: AccountId,
+    pub level: AgentLevel,
+}
+
+/// The key an agent shows to be let in. It is handed out once, by what makes
+/// it, and only its SHA-256 is stored. It hides itself in logs.
+#[derive(Clone, Serialize)]
+#[serde(transparent)]
+pub struct AgentKey(pub String);
+
+impl std::fmt::Debug for AgentKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("AgentKey(***)")
+    }
+}
+
+/// A new agent with its key. The key is not handed out again.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AddedAgent {
+    pub agent: Agent,
+    pub key: AgentKey,
+}
+
 // ---------- Settings ----------
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
