@@ -1,0 +1,6242 @@
+{
+  "accounts": [
+    {
+      "id": "work",
+      "email": "sam@okafor.example",
+      "signature": "Sam Okafor\nOkafor Design"
+    },
+    {
+      "id": "home",
+      "email": "sam.okafor@postbox.example",
+      "signature": "Sam"
+    },
+    {
+      "id": "plain",
+      "email": "Kim.Baum@Postbox.example",
+      "signature": ""
+    },
+    {
+      "id": "blank",
+      "email": "kim@baum.example",
+      "signature": " \n\t"
+    },
+    {
+      "id": "titled",
+      "email": "elodie@durand.example",
+      "signature": "\n  Dr.  Élodie Durand \nLabor Nord\n"
+    }
+  ],
+  "cases": [
+    {
+      "name": "sample conversation 1, \"Contract redline, clause 7\", message 1",
+      "messageId": 1,
+      "account": "work",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Sam Okafor",
+          "email": "sam@okafor.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Priya Nair",
+            "email": "priya@nairlegal.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Contract redline, clause 7"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Priya Nair",
+            "email": "priya@nairlegal.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Contract redline, clause 7",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "sample conversation 1, \"Contract redline, clause 7\", message 1",
+      "messageId": 1,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Sam Okafor",
+          "email": "sam@okafor.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Priya Nair",
+            "email": "priya@nairlegal.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Contract redline, clause 7"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Priya Nair",
+            "email": "priya@nairlegal.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Contract redline, clause 7",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "sample conversation 1, \"Contract redline, clause 7\", message 2",
+      "messageId": 2,
+      "account": "work",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Priya Nair",
+          "email": "priya@nairlegal.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Contract redline, clause 7"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Priya Nair",
+            "email": "priya@nairlegal.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Contract redline, clause 7",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "sample conversation 1, \"Contract redline, clause 7\", message 2",
+      "messageId": 2,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Priya Nair",
+          "email": "priya@nairlegal.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Contract redline, clause 7"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Priya Nair",
+            "email": "priya@nairlegal.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Contract redline, clause 7",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "sample conversation 2, \"Invoice 2041 is due Friday\", message 1",
+      "messageId": 3,
+      "account": "work",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Halden Studio",
+          "email": "accounts@haldenstudio.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Invoice 2041 is due Friday"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Halden Studio",
+            "email": "accounts@haldenstudio.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Invoice 2041 is due Friday",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "sample conversation 2, \"Invoice 2041 is due Friday\", message 1",
+      "messageId": 3,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Halden Studio",
+          "email": "accounts@haldenstudio.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Invoice 2041 is due Friday"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Halden Studio",
+            "email": "accounts@haldenstudio.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Invoice 2041 is due Friday",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "sample conversation 3, \"Thursday call, new time\", message 1",
+      "messageId": 4,
+      "account": "work",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Tomas Lind",
+          "email": "tomas@northlight.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Thursday call, new time"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Tomas Lind",
+            "email": "tomas@northlight.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Thursday call, new time",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "sample conversation 3, \"Thursday call, new time\", message 1",
+      "messageId": 4,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Tomas Lind",
+          "email": "tomas@northlight.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Thursday call, new time"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Tomas Lind",
+            "email": "tomas@northlight.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Thursday call, new time",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "sample conversation 4, \"Your booking to Leeds, Tuesday 07:12\", message 1",
+      "messageId": 5,
+      "account": "work",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Rail North",
+          "email": "no-reply@railnorth.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your booking to Leeds, Tuesday 07:12"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Rail North",
+            "email": "no-reply@railnorth.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Your booking to Leeds, Tuesday 07:12",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "sample conversation 4, \"Your booking to Leeds, Tuesday 07:12\", message 1",
+      "messageId": 5,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Rail North",
+          "email": "no-reply@railnorth.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your booking to Leeds, Tuesday 07:12"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Rail North",
+            "email": "no-reply@railnorth.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Your booking to Leeds, Tuesday 07:12",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "sample conversation 5, \"Photos from Sunday\", message 1",
+      "messageId": 6,
+      "account": "home",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Ines Moreau",
+          "email": "ines.moreau@postbox.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam.okafor@postbox.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Photos from Sunday"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Ines Moreau",
+            "email": "ines.moreau@postbox.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Photos from Sunday",
+        "body": "\n\nSam"
+      }
+    },
+    {
+      "name": "sample conversation 5, \"Photos from Sunday\", message 1",
+      "messageId": 6,
+      "account": "home",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Ines Moreau",
+          "email": "ines.moreau@postbox.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam.okafor@postbox.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Photos from Sunday"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Ines Moreau",
+            "email": "ines.moreau@postbox.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Photos from Sunday",
+        "body": "\n\nSam"
+      }
+    },
+    {
+      "name": "sample conversation 6, \"Issue 118: small tools, long projects\", message 1",
+      "messageId": 7,
+      "account": "work",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Fieldnotes Weekly",
+          "email": "hello@fieldnotes.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Issue 118: small tools, long projects"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Fieldnotes Weekly",
+            "email": "hello@fieldnotes.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Issue 118: small tools, long projects",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "sample conversation 6, \"Issue 118: small tools, long projects\", message 1",
+      "messageId": 7,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Fieldnotes Weekly",
+          "email": "hello@fieldnotes.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Issue 118: small tools, long projects"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Fieldnotes Weekly",
+            "email": "hello@fieldnotes.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Issue 118: small tools, long projects",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "sample conversation 7, \"Your November statement is ready\", message 1",
+      "messageId": 8,
+      "account": "home",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Northbank",
+          "email": "no-reply@northbank.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam.okafor@postbox.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your November statement is ready"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Northbank",
+            "email": "no-reply@northbank.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Your November statement is ready",
+        "body": "\n\nSam"
+      }
+    },
+    {
+      "name": "sample conversation 7, \"Your November statement is ready\", message 1",
+      "messageId": 8,
+      "account": "home",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Northbank",
+          "email": "no-reply@northbank.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam.okafor@postbox.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your November statement is ready"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Northbank",
+            "email": "no-reply@northbank.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Your November statement is ready",
+        "body": "\n\nSam"
+      }
+    },
+    {
+      "name": "sample conversation 8, \"Draft proposal v3\", message 1",
+      "messageId": 9,
+      "account": "work",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Oskar Weil",
+          "email": "oskar@weilundpartner.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Draft proposal v3"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Oskar Weil",
+            "email": "oskar@weilundpartner.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Draft proposal v3",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "sample conversation 8, \"Draft proposal v3\", message 1",
+      "messageId": 9,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Oskar Weil",
+          "email": "oskar@weilundpartner.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Draft proposal v3"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Oskar Weil",
+            "email": "oskar@weilundpartner.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Draft proposal v3",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "sample conversation 9, \"Your parcel was left on your porch\", message 1",
+      "messageId": 10,
+      "account": "home",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Parcelway",
+          "email": "tracking@parcelway.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam.okafor@postbox.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your parcel was left on your porch"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Parcelway",
+            "email": "tracking@parcelway.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Your parcel was left on your porch",
+        "body": "\n\nSam"
+      }
+    },
+    {
+      "name": "sample conversation 9, \"Your parcel was left on your porch\", message 1",
+      "messageId": 10,
+      "account": "home",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Parcelway",
+          "email": "tracking@parcelway.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam.okafor@postbox.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Your parcel was left on your porch"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Parcelway",
+            "email": "tracking@parcelway.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Your parcel was left on your porch",
+        "body": "\n\nSam"
+      }
+    },
+    {
+      "name": "sample conversation 10, \"Could you quote for a second phase?\", message 1",
+      "messageId": 11,
+      "account": "work",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Could you quote for a second phase?"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Could you quote for a second phase?",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "sample conversation 10, \"Could you quote for a second phase?\", message 1",
+      "messageId": 11,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Could you quote for a second phase?"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Could you quote for a second phase?",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "sample conversation 11, \"Copy sign-off for the spring pages\", message 1",
+      "messageId": 12,
+      "account": "work",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Dana Whitlock",
+          "email": "dana@northlight.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Copy sign-off for the spring pages"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Dana Whitlock",
+            "email": "dana@northlight.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Copy sign-off for the spring pages",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "sample conversation 11, \"Copy sign-off for the spring pages\", message 1",
+      "messageId": 12,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Dana Whitlock",
+          "email": "dana@northlight.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Copy sign-off for the spring pages"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Dana Whitlock",
+            "email": "dana@northlight.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Copy sign-off for the spring pages",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "sample conversation 12, \"Booking confirmed: two nights from 14 January\", message 1",
+      "messageId": 13,
+      "account": "work",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Harbour Hotel",
+          "email": "reservations@harbourhotel.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Booking confirmed: two nights from 14 January"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Harbour Hotel",
+            "email": "reservations@harbourhotel.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Booking confirmed: two nights from 14 January",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "sample conversation 12, \"Booking confirmed: two nights from 14 January\", message 1",
+      "messageId": 13,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Harbour Hotel",
+          "email": "reservations@harbourhotel.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Booking confirmed: two nights from 14 January"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Harbour Hotel",
+            "email": "reservations@harbourhotel.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Booking confirmed: two nights from 14 January",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "sample conversation 13, \"Receipt for order 7719\", message 1",
+      "messageId": 14,
+      "account": "work",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Paperlane",
+          "email": "receipts@paperlane.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Receipt for order 7719"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Paperlane",
+            "email": "receipts@paperlane.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Receipt for order 7719",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "sample conversation 13, \"Receipt for order 7719\", message 1",
+      "messageId": 14,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Paperlane",
+          "email": "receipts@paperlane.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Receipt for order 7719"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Paperlane",
+            "email": "receipts@paperlane.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Receipt for order 7719",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "sample conversation 14, \"Four soups for short days\", message 1",
+      "messageId": 15,
+      "account": "home",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "The Slow Kitchen",
+          "email": "letters@slowkitchen.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam.okafor@postbox.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Four soups for short days"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "The Slow Kitchen",
+            "email": "letters@slowkitchen.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Four soups for short days",
+        "body": "\n\nSam"
+      }
+    },
+    {
+      "name": "sample conversation 14, \"Four soups for short days\", message 1",
+      "messageId": 15,
+      "account": "home",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "The Slow Kitchen",
+          "email": "letters@slowkitchen.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam.okafor@postbox.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Four soups for short days"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "The Slow Kitchen",
+            "email": "letters@slowkitchen.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Four soups for short days",
+        "body": "\n\nSam"
+      }
+    },
+    {
+      "name": "sample conversation 15, \"Climbing on Saturday?\", message 1",
+      "messageId": 16,
+      "account": "home",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Leo Brandt",
+          "email": "leo.brandt@postbox.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam.okafor@postbox.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Climbing on Saturday?"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Leo Brandt",
+            "email": "leo.brandt@postbox.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Climbing on Saturday?",
+        "body": "\n\nSam"
+      }
+    },
+    {
+      "name": "sample conversation 15, \"Climbing on Saturday?\", message 1",
+      "messageId": 16,
+      "account": "home",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Leo Brandt",
+          "email": "leo.brandt@postbox.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam.okafor@postbox.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Climbing on Saturday?"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Leo Brandt",
+            "email": "leo.brandt@postbox.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Climbing on Saturday?",
+        "body": "\n\nSam"
+      }
+    },
+    {
+      "name": "sample conversation 16, \"Maintenance on Sunday, 02:00 to 03:00 UTC\", message 1",
+      "messageId": 17,
+      "account": "work",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Cloudyard",
+          "email": "no-reply@cloudyard.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Maintenance on Sunday, 02:00 to 03:00 UTC"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Cloudyard",
+            "email": "no-reply@cloudyard.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Maintenance on Sunday, 02:00 to 03:00 UTC",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "sample conversation 16, \"Maintenance on Sunday, 02:00 to 03:00 UTC\", message 1",
+      "messageId": 17,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Cloudyard",
+          "email": "no-reply@cloudyard.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Maintenance on Sunday, 02:00 to 03:00 UTC"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Cloudyard",
+            "email": "no-reply@cloudyard.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Maintenance on Sunday, 02:00 to 03:00 UTC",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "sample conversation 17, \"Signed NDA for your files\", message 1",
+      "messageId": 18,
+      "account": "work",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Priya Nair",
+          "email": "priya@nairlegal.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Signed NDA for your files"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Priya Nair",
+            "email": "priya@nairlegal.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Signed NDA for your files",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "sample conversation 17, \"Signed NDA for your files\", message 1",
+      "messageId": 18,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Priya Nair",
+          "email": "priya@nairlegal.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Signed NDA for your files"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Priya Nair",
+            "email": "priya@nairlegal.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Signed NDA for your files",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "sample conversation 18, \"Notes from Monday\", message 1",
+      "messageId": 19,
+      "account": "work",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Sam Okafor",
+          "email": "sam@okafor.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Tomas Lind",
+            "email": "tomas@northlight.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Notes from Monday"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Tomas Lind",
+            "email": "tomas@northlight.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Notes from Monday",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "sample conversation 18, \"Notes from Monday\", message 1",
+      "messageId": 19,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Sam Okafor",
+          "email": "sam@okafor.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Tomas Lind",
+            "email": "tomas@northlight.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Notes from Monday"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Tomas Lind",
+            "email": "tomas@northlight.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Notes from Monday",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "sample conversation 19, \"You have been selected\", message 1",
+      "messageId": 20,
+      "account": "work",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Prize Desk",
+          "email": "winner@claims-desk.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "You have been selected"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Prize Desk",
+            "email": "winner@claims-desk.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: You have been selected",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "sample conversation 19, \"You have been selected\", message 1",
+      "messageId": 20,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Prize Desk",
+          "email": "winner@claims-desk.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "You have been selected"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Prize Desk",
+            "email": "winner@claims-desk.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: You have been selected",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "your own message goes to the same people again",
+      "messageId": null,
+      "account": "work",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Sam Okafor",
+          "email": "sam@okafor.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          },
+          {
+            "name": "Jonas Weil",
+            "email": "jonas@weilundpartner.example"
+          }
+        ],
+        "cc": [
+          {
+            "name": null,
+            "email": "priya@nairlegal.example"
+          }
+        ],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          },
+          {
+            "name": "Jonas Weil",
+            "email": "jonas@weilundpartner.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "your own message goes to the same people again",
+      "messageId": null,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Sam Okafor",
+          "email": "sam@okafor.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          },
+          {
+            "name": "Jonas Weil",
+            "email": "jonas@weilundpartner.example"
+          }
+        ],
+        "cc": [
+          {
+            "name": null,
+            "email": "priya@nairlegal.example"
+          }
+        ],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          },
+          {
+            "name": "Jonas Weil",
+            "email": "jonas@weilundpartner.example"
+          }
+        ],
+        "cc": [
+          {
+            "name": null,
+            "email": "priya@nairlegal.example"
+          }
+        ],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "your own message that also went to you",
+      "messageId": null,
+      "account": "work",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Sam Okafor",
+          "email": "sam@okafor.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          },
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          },
+          {
+            "name": "Jonas Weil",
+            "email": "jonas@weilundpartner.example"
+          }
+        ],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          },
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "your own message that also went to you",
+      "messageId": null,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Sam Okafor",
+          "email": "sam@okafor.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          },
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          },
+          {
+            "name": "Jonas Weil",
+            "email": "jonas@weilundpartner.example"
+          }
+        ],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          },
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [
+          {
+            "name": "Jonas Weil",
+            "email": "jonas@weilundpartner.example"
+          }
+        ],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "your own note to yourself",
+      "messageId": null,
+      "account": "work",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Sam Okafor",
+          "email": "sam@okafor.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "your own note to yourself",
+      "messageId": null,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Sam Okafor",
+          "email": "sam@okafor.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "your own note to yourself, with others in Cc",
+      "messageId": null,
+      "account": "work",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Sam Okafor",
+          "email": "sam@okafor.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          },
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "your own note to yourself, with others in Cc",
+      "messageId": null,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Sam Okafor",
+          "email": "sam@okafor.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          },
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "your own message that names you as the one to answer",
+      "messageId": null,
+      "account": "work",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Sam Okafor",
+          "email": "sam@okafor.example"
+        },
+        "replyTo": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "your own message that names you as the one to answer",
+      "messageId": null,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Sam Okafor",
+          "email": "sam@okafor.example"
+        },
+        "replyTo": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "your own message to others that names someone to answer",
+      "messageId": null,
+      "account": "work",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Sam Okafor",
+          "email": "sam@okafor.example"
+        },
+        "replyTo": [
+          {
+            "name": "Jonas Weil",
+            "email": "jonas@weilundpartner.example"
+          }
+        ],
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [
+          {
+            "name": "Jonas Weil",
+            "email": "jonas@weilundpartner.example"
+          },
+          {
+            "name": null,
+            "email": "priya@nairlegal.example"
+          }
+        ],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "your own message to others that names someone to answer",
+      "messageId": null,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Sam Okafor",
+          "email": "sam@okafor.example"
+        },
+        "replyTo": [
+          {
+            "name": "Jonas Weil",
+            "email": "jonas@weilundpartner.example"
+          }
+        ],
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [
+          {
+            "name": "Jonas Weil",
+            "email": "jonas@weilundpartner.example"
+          },
+          {
+            "name": null,
+            "email": "priya@nairlegal.example"
+          }
+        ],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [
+          {
+            "name": "Jonas Weil",
+            "email": "jonas@weilundpartner.example"
+          },
+          {
+            "name": null,
+            "email": "priya@nairlegal.example"
+          }
+        ],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "your own message with no one in To",
+      "messageId": null,
+      "account": "work",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Sam Okafor",
+          "email": "sam@okafor.example"
+        },
+        "replyTo": [],
+        "to": [],
+        "cc": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "your own message with no one in To",
+      "messageId": null,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Sam Okafor",
+          "email": "sam@okafor.example"
+        },
+        "replyTo": [],
+        "to": [],
+        "cc": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [],
+        "cc": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "your own message with no one in To that names someone to answer",
+      "messageId": null,
+      "account": "work",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Sam Okafor",
+          "email": "sam@okafor.example"
+        },
+        "replyTo": [
+          {
+            "name": "Jonas Weil",
+            "email": "jonas@weilundpartner.example"
+          }
+        ],
+        "to": [],
+        "cc": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Jonas Weil",
+            "email": "jonas@weilundpartner.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "your own message with no one in To that names someone to answer",
+      "messageId": null,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Sam Okafor",
+          "email": "sam@okafor.example"
+        },
+        "replyTo": [
+          {
+            "name": "Jonas Weil",
+            "email": "jonas@weilundpartner.example"
+          }
+        ],
+        "to": [],
+        "cc": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Jonas Weil",
+            "email": "jonas@weilundpartner.example"
+          }
+        ],
+        "cc": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "your own message, with your address written in capitals",
+      "messageId": null,
+      "account": "work",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": null,
+          "email": "SAM@Okafor.Example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [
+          {
+            "name": "Sam",
+            "email": "Sam@okafor.example"
+          }
+        ],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "your own message, with your address written in capitals",
+      "messageId": null,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": null,
+          "email": "SAM@Okafor.Example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [
+          {
+            "name": "Sam",
+            "email": "Sam@okafor.example"
+          }
+        ],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "your own message from the other account is not yours here",
+      "messageId": null,
+      "account": "work",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Sam Okafor",
+          "email": "sam.okafor@postbox.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          },
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam.okafor@postbox.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "your own message from the other account is not yours here",
+      "messageId": null,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Sam Okafor",
+          "email": "sam.okafor@postbox.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          },
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam.okafor@postbox.example"
+          }
+        ],
+        "cc": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "your own message in an account whose address has capitals",
+      "messageId": null,
+      "account": "plain",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Kim Baum",
+          "email": "kim.baum@postbox.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          },
+          {
+            "name": "Kim Baum",
+            "email": "kim.baum@postbox.example"
+          }
+        ],
+        "cc": [
+          {
+            "name": "Jonas Weil",
+            "email": "jonas@weilundpartner.example"
+          }
+        ],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          },
+          {
+            "name": "Kim Baum",
+            "email": "kim.baum@postbox.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": ""
+      }
+    },
+    {
+      "name": "your own message in an account whose address has capitals",
+      "messageId": null,
+      "account": "plain",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Kim Baum",
+          "email": "kim.baum@postbox.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          },
+          {
+            "name": "Kim Baum",
+            "email": "kim.baum@postbox.example"
+          }
+        ],
+        "cc": [
+          {
+            "name": "Jonas Weil",
+            "email": "jonas@weilundpartner.example"
+          }
+        ],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          },
+          {
+            "name": "Kim Baum",
+            "email": "kim.baum@postbox.example"
+          }
+        ],
+        "cc": [
+          {
+            "name": "Jonas Weil",
+            "email": "jonas@weilundpartner.example"
+          }
+        ],
+        "subject": "Re: Phase two",
+        "body": ""
+      }
+    },
+    {
+      "name": "the website form names the visitor",
+      "messageId": null,
+      "account": "work",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Okafor Design website",
+          "email": "sam@okafor.example"
+        },
+        "replyTo": [
+          {
+            "name": "Noor Haddad",
+            "email": "noor@haddad.example"
+          }
+        ],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Noor Haddad",
+            "email": "noor@haddad.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the website form names the visitor",
+      "messageId": null,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Okafor Design website",
+          "email": "sam@okafor.example"
+        },
+        "replyTo": [
+          {
+            "name": "Noor Haddad",
+            "email": "noor@haddad.example"
+          }
+        ],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Noor Haddad",
+            "email": "noor@haddad.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the website form with a copy to someone",
+      "messageId": null,
+      "account": "work",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Sam Okafor",
+          "email": "sam@okafor.example"
+        },
+        "replyTo": [
+          {
+            "name": "Noor Haddad",
+            "email": "noor@haddad.example"
+          }
+        ],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [
+          {
+            "name": "Jonas Weil",
+            "email": "jonas@weilundpartner.example"
+          },
+          {
+            "name": "Noor Haddad",
+            "email": "noor@haddad.example"
+          },
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Noor Haddad",
+            "email": "noor@haddad.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the website form with a copy to someone",
+      "messageId": null,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Sam Okafor",
+          "email": "sam@okafor.example"
+        },
+        "replyTo": [
+          {
+            "name": "Noor Haddad",
+            "email": "noor@haddad.example"
+          }
+        ],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [
+          {
+            "name": "Jonas Weil",
+            "email": "jonas@weilundpartner.example"
+          },
+          {
+            "name": "Noor Haddad",
+            "email": "noor@haddad.example"
+          },
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Noor Haddad",
+            "email": "noor@haddad.example"
+          }
+        ],
+        "cc": [
+          {
+            "name": "Jonas Weil",
+            "email": "jonas@weilundpartner.example"
+          }
+        ],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the website form that names you and the visitor",
+      "messageId": null,
+      "account": "work",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Sam Okafor",
+          "email": "sam@okafor.example"
+        },
+        "replyTo": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          },
+          {
+            "name": "Noor Haddad",
+            "email": "noor@haddad.example"
+          }
+        ],
+        "to": [
+          {
+            "name": null,
+            "email": "SAM@OKAFOR.EXAMPLE"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          },
+          {
+            "name": "Noor Haddad",
+            "email": "noor@haddad.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the website form that names you and the visitor",
+      "messageId": null,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Sam Okafor",
+          "email": "sam@okafor.example"
+        },
+        "replyTo": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          },
+          {
+            "name": "Noor Haddad",
+            "email": "noor@haddad.example"
+          }
+        ],
+        "to": [
+          {
+            "name": null,
+            "email": "SAM@OKAFOR.EXAMPLE"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          },
+          {
+            "name": "Noor Haddad",
+            "email": "noor@haddad.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "a message to you and others",
+      "messageId": null,
+      "account": "work",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          },
+          {
+            "name": "Jonas Weil",
+            "email": "jonas@weilundpartner.example"
+          }
+        ],
+        "cc": [
+          {
+            "name": null,
+            "email": "priya@nairlegal.example"
+          },
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "a message to you and others",
+      "messageId": null,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          },
+          {
+            "name": "Jonas Weil",
+            "email": "jonas@weilundpartner.example"
+          }
+        ],
+        "cc": [
+          {
+            "name": null,
+            "email": "priya@nairlegal.example"
+          },
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [
+          {
+            "name": "Jonas Weil",
+            "email": "jonas@weilundpartner.example"
+          },
+          {
+            "name": null,
+            "email": "priya@nairlegal.example"
+          }
+        ],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "a message that names someone else to answer",
+      "messageId": null,
+      "account": "work",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [
+          {
+            "name": "Jonas Weil",
+            "email": "jonas@weilundpartner.example"
+          }
+        ],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          },
+          {
+            "name": null,
+            "email": "priya@nairlegal.example"
+          }
+        ],
+        "cc": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Jonas Weil",
+            "email": "jonas@weilundpartner.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "a message that names someone else to answer",
+      "messageId": null,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [
+          {
+            "name": "Jonas Weil",
+            "email": "jonas@weilundpartner.example"
+          }
+        ],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          },
+          {
+            "name": null,
+            "email": "priya@nairlegal.example"
+          }
+        ],
+        "cc": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Jonas Weil",
+            "email": "jonas@weilundpartner.example"
+          }
+        ],
+        "cc": [
+          {
+            "name": null,
+            "email": "priya@nairlegal.example"
+          },
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "a mailing list that takes the answers",
+      "messageId": null,
+      "account": "work",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [
+          {
+            "name": "Studio list",
+            "email": "studio@lists.example"
+          }
+        ],
+        "to": [
+          {
+            "name": "Studio list",
+            "email": "studio@lists.example"
+          }
+        ],
+        "cc": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Studio list",
+            "email": "studio@lists.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "a mailing list that takes the answers",
+      "messageId": null,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [
+          {
+            "name": "Studio list",
+            "email": "studio@lists.example"
+          }
+        ],
+        "to": [
+          {
+            "name": "Studio list",
+            "email": "studio@lists.example"
+          }
+        ],
+        "cc": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Studio list",
+            "email": "studio@lists.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "a message that names you as the one to answer",
+      "messageId": null,
+      "account": "work",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          },
+          {
+            "name": "Jonas Weil",
+            "email": "jonas@weilundpartner.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "a message that names you as the one to answer",
+      "messageId": null,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          },
+          {
+            "name": "Jonas Weil",
+            "email": "jonas@weilundpartner.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [
+          {
+            "name": "Jonas Weil",
+            "email": "jonas@weilundpartner.example"
+          }
+        ],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "a message that names the same person twice",
+      "messageId": null,
+      "account": "work",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [
+          {
+            "name": "Jonas Weil",
+            "email": "jonas@weilundpartner.example"
+          },
+          {
+            "name": "J. Weil",
+            "email": "JONAS@weilundpartner.example"
+          },
+          {
+            "name": null,
+            "email": "priya@nairlegal.example"
+          }
+        ],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [
+          {
+            "name": null,
+            "email": "priya@nairlegal.example"
+          }
+        ],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Jonas Weil",
+            "email": "jonas@weilundpartner.example"
+          },
+          {
+            "name": null,
+            "email": "priya@nairlegal.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "a message that names the same person twice",
+      "messageId": null,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [
+          {
+            "name": "Jonas Weil",
+            "email": "jonas@weilundpartner.example"
+          },
+          {
+            "name": "J. Weil",
+            "email": "JONAS@weilundpartner.example"
+          },
+          {
+            "name": null,
+            "email": "priya@nairlegal.example"
+          }
+        ],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [
+          {
+            "name": null,
+            "email": "priya@nairlegal.example"
+          }
+        ],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Jonas Weil",
+            "email": "jonas@weilundpartner.example"
+          },
+          {
+            "name": null,
+            "email": "priya@nairlegal.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "a message with the same people in To and Cc",
+      "messageId": null,
+      "account": "work",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Jonas Weil",
+            "email": "jonas@weilundpartner.example"
+          },
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          },
+          {
+            "name": null,
+            "email": "Jonas@WeilUndPartner.example"
+          },
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [
+          {
+            "name": "Jonas Weil",
+            "email": "jonas@weilundpartner.example"
+          },
+          {
+            "name": null,
+            "email": "priya@nairlegal.example"
+          },
+          {
+            "name": null,
+            "email": "priya@nairlegal.example"
+          }
+        ],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "a message with the same people in To and Cc",
+      "messageId": null,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Jonas Weil",
+            "email": "jonas@weilundpartner.example"
+          },
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          },
+          {
+            "name": null,
+            "email": "Jonas@WeilUndPartner.example"
+          },
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [
+          {
+            "name": "Jonas Weil",
+            "email": "jonas@weilundpartner.example"
+          },
+          {
+            "name": null,
+            "email": "priya@nairlegal.example"
+          },
+          {
+            "name": null,
+            "email": "priya@nairlegal.example"
+          }
+        ],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [
+          {
+            "name": "Jonas Weil",
+            "email": "jonas@weilundpartner.example"
+          },
+          {
+            "name": null,
+            "email": "priya@nairlegal.example"
+          }
+        ],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "a message with you only in Bcc",
+      "messageId": null,
+      "account": "work",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Jonas Weil",
+            "email": "jonas@weilundpartner.example"
+          }
+        ],
+        "cc": [
+          {
+            "name": null,
+            "email": "priya@nairlegal.example"
+          }
+        ],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "a message with you only in Bcc",
+      "messageId": null,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Jonas Weil",
+            "email": "jonas@weilundpartner.example"
+          }
+        ],
+        "cc": [
+          {
+            "name": null,
+            "email": "priya@nairlegal.example"
+          }
+        ],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [
+          {
+            "name": "Jonas Weil",
+            "email": "jonas@weilundpartner.example"
+          },
+          {
+            "name": null,
+            "email": "priya@nairlegal.example"
+          }
+        ],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "a message with no one in To",
+      "messageId": null,
+      "account": "work",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": null,
+          "email": "priya@nairlegal.example"
+        },
+        "replyTo": [],
+        "to": [],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": null,
+            "email": "priya@nairlegal.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "a message with no one in To",
+      "messageId": null,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": null,
+          "email": "priya@nairlegal.example"
+        },
+        "replyTo": [],
+        "to": [],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": null,
+            "email": "priya@nairlegal.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "a message to the other account",
+      "messageId": null,
+      "account": "home",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam.okafor@postbox.example"
+          },
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [
+          {
+            "name": "Jonas Weil",
+            "email": "jonas@weilundpartner.example"
+          }
+        ],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam"
+      }
+    },
+    {
+      "name": "a message to the other account",
+      "messageId": null,
+      "account": "home",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam.okafor@postbox.example"
+          },
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [
+          {
+            "name": "Jonas Weil",
+            "email": "jonas@weilundpartner.example"
+          }
+        ],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          },
+          {
+            "name": "Jonas Weil",
+            "email": "jonas@weilundpartner.example"
+          }
+        ],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam"
+      }
+    },
+    {
+      "name": "the subject \"Re: Phase two\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the subject \"Re: Phase two\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the subject \"RE: Phase two\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "RE: Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "RE: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the subject \"RE: Phase two\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "RE: Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "RE: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the subject \"re:Phase two\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "re:Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "re:Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the subject \"re:Phase two\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "re:Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "re:Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the subject \" \\tRe : Phase two\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": " \tRe : Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": " \tRe : Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the subject \" \\tRe : Phase two\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": " \tRe : Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": " \tRe : Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the subject \" Re: Phase two\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": " Re: Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": " Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the subject \" Re: Phase two\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": " Re: Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": " Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the subject \"Re Phase two\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Re Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the subject \"Re Phase two\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Re Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the subject \"Regarding phase two\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Regarding phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Regarding phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the subject \"Regarding phase two\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Regarding phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Regarding phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the subject \"AW: Phase two\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "AW: Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: AW: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the subject \"AW: Phase two\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "AW: Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: AW: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the subject \"Fwd: Phase two\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Fwd: Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Fwd: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the subject \"Fwd: Phase two\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Fwd: Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Fwd: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the subject \"Re\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Re",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the subject \"Re\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Re",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the subject \"\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": ""
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: ",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the subject \"\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": ""
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: ",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the subject \"﻿Re : Phase two\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "﻿Re : Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "﻿Re : Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the subject \"﻿Re : Phase two\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "﻿Re : Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "﻿Re : Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the subject \"Re: Phase two\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the subject \"Re: Phase two\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the body \"Hello Amara,\\n\\nTuesday works.\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "reply",
+      "body": "Hello Amara,\n\nTuesday works.",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "Hello Amara,\n\nTuesday works.\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the body \"Hello Amara,\\n\\nTuesday works.\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "Hello Amara,\n\nTuesday works.",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "Hello Amara,\n\nTuesday works.\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the body \"Hello Amara,\\n\\nTuesday works.\\n\\nBest,\\nSam Okafor\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "reply",
+      "body": "Hello Amara,\n\nTuesday works.\n\nBest,\nSam Okafor",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "Hello Amara,\n\nTuesday works.\n\nBest,\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the body \"Hello Amara,\\n\\nTuesday works.\\n\\nBest,\\nSam Okafor\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "Hello Amara,\n\nTuesday works.\n\nBest,\nSam Okafor",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "Hello Amara,\n\nTuesday works.\n\nBest,\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the body \"Hello Amara,\\n\\nTuesday works.\\n\\nBest,\\nSam\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "reply",
+      "body": "Hello Amara,\n\nTuesday works.\n\nBest,\nSam",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "Hello Amara,\n\nTuesday works.\n\nBest,\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the body \"Hello Amara,\\n\\nTuesday works.\\n\\nBest,\\nSam\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "Hello Amara,\n\nTuesday works.\n\nBest,\nSam",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "Hello Amara,\n\nTuesday works.\n\nBest,\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the body \"Hello Amara,\\n\\nTuesday works.\\n\\nBest,\\n  sam OKAFOR  \\n\\n\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "reply",
+      "body": "Hello Amara,\n\nTuesday works.\n\nBest,\n  sam OKAFOR  \n\n",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "Hello Amara,\n\nTuesday works.\n\nBest,\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the body \"Hello Amara,\\n\\nTuesday works.\\n\\nBest,\\n  sam OKAFOR  \\n\\n\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "Hello Amara,\n\nTuesday works.\n\nBest,\n  sam OKAFOR  \n\n",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "Hello Amara,\n\nTuesday works.\n\nBest,\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the body \"Hello Amara,\\r\\n\\r\\nTuesday works.\\r\\n\\r\\nBest,\\r\\nSam Okafor\\r\\n\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "reply",
+      "body": "Hello Amara,\r\n\r\nTuesday works.\r\n\r\nBest,\r\nSam Okafor\r\n",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "Hello Amara,\r\n\r\nTuesday works.\r\n\r\nBest,\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the body \"Hello Amara,\\r\\n\\r\\nTuesday works.\\r\\n\\r\\nBest,\\r\\nSam Okafor\\r\\n\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "Hello Amara,\r\n\r\nTuesday works.\r\n\r\nBest,\r\nSam Okafor\r\n",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "Hello Amara,\r\n\r\nTuesday works.\r\n\r\nBest,\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the body \"Hello Amara,\\n\\nTuesday works.\\n\\nBest,\\nSamuel\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "reply",
+      "body": "Hello Amara,\n\nTuesday works.\n\nBest,\nSamuel",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "Hello Amara,\n\nTuesday works.\n\nBest,\nSamuel\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the body \"Hello Amara,\\n\\nTuesday works.\\n\\nBest,\\nSamuel\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "Hello Amara,\n\nTuesday works.\n\nBest,\nSamuel",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "Hello Amara,\n\nTuesday works.\n\nBest,\nSamuel\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the body \"Hello Amara,\\n\\nTuesday works.\\n\\nBest, Sam\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "reply",
+      "body": "Hello Amara,\n\nTuesday works.\n\nBest, Sam",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "Hello Amara,\n\nTuesday works.\n\nBest, Sam\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the body \"Hello Amara,\\n\\nTuesday works.\\n\\nBest, Sam\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "Hello Amara,\n\nTuesday works.\n\nBest, Sam",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "Hello Amara,\n\nTuesday works.\n\nBest, Sam\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the body \"Tuesday works.\\n\\nSam Okafor\\nOkafor Design\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "reply",
+      "body": "Tuesday works.\n\nSam Okafor\nOkafor Design",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "Tuesday works.\n\nSam Okafor\nOkafor Design\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the body \"Tuesday works.\\n\\nSam Okafor\\nOkafor Design\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "Tuesday works.\n\nSam Okafor\nOkafor Design",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "Tuesday works.\n\nSam Okafor\nOkafor Design\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the body \"Sam\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "reply",
+      "body": "Sam",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the body \"Sam\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "Sam",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the body \"Sam Okafor\\n\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "reply",
+      "body": "Sam Okafor\n",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the body \"Sam Okafor\\n\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "Sam Okafor\n",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the body \"\\n\\nSam\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "reply",
+      "body": "\n\nSam",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the body \"\\n\\nSam\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "\n\nSam",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the body \"  \\n\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "reply",
+      "body": "  \n",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the body \"  \\n\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "  \n",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the body \"Tuesday works.  \\n\\n\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "reply",
+      "body": "Tuesday works.  \n\n",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "Tuesday works.\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the body \"Tuesday works.  \\n\\n\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "Tuesday works.  \n\n",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "Tuesday works.\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the body \"Best,\\n Sam﻿\\n\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "reply",
+      "body": "Best,\n Sam﻿\n",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "Best,\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the body \"Best,\\n Sam﻿\\n\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "Best,\n Sam﻿\n",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "Best,\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the body \"Best,\\nSam\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "reply",
+      "body": "Best,\nSam",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "Best,\nSam\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "the body \"Best,\\nSam\"",
+      "messageId": null,
+      "account": "work",
+      "kind": "replyAll",
+      "body": "Best,\nSam",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam@okafor.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "Best,\nSam\n\nSam Okafor\nOkafor Design"
+      }
+    },
+    {
+      "name": "a one-word signature after \"Thanks,\\nSam\"",
+      "messageId": null,
+      "account": "home",
+      "kind": "reply",
+      "body": "Thanks,\nSam",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam.okafor@postbox.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "Thanks,\n\nSam"
+      }
+    },
+    {
+      "name": "a one-word signature after \"Thanks,\\nSam\"",
+      "messageId": null,
+      "account": "home",
+      "kind": "replyAll",
+      "body": "Thanks,\nSam",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam.okafor@postbox.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "Thanks,\n\nSam"
+      }
+    },
+    {
+      "name": "a one-word signature after \"Thanks,\\nSam Okafor\"",
+      "messageId": null,
+      "account": "home",
+      "kind": "reply",
+      "body": "Thanks,\nSam Okafor",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam.okafor@postbox.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "Thanks,\nSam Okafor\n\nSam"
+      }
+    },
+    {
+      "name": "a one-word signature after \"Thanks,\\nSam Okafor\"",
+      "messageId": null,
+      "account": "home",
+      "kind": "replyAll",
+      "body": "Thanks,\nSam Okafor",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam.okafor@postbox.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "Thanks,\nSam Okafor\n\nSam"
+      }
+    },
+    {
+      "name": "a one-word signature after \"Thanks,\\nSAM\\n\"",
+      "messageId": null,
+      "account": "home",
+      "kind": "reply",
+      "body": "Thanks,\nSAM\n",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam.okafor@postbox.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "Thanks,\n\nSam"
+      }
+    },
+    {
+      "name": "a one-word signature after \"Thanks,\\nSAM\\n\"",
+      "messageId": null,
+      "account": "home",
+      "kind": "replyAll",
+      "body": "Thanks,\nSAM\n",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam.okafor@postbox.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "Thanks,\n\nSam"
+      }
+    },
+    {
+      "name": "a one-word signature after \"Sam\"",
+      "messageId": null,
+      "account": "home",
+      "kind": "reply",
+      "body": "Sam",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam.okafor@postbox.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam"
+      }
+    },
+    {
+      "name": "a one-word signature after \"Sam\"",
+      "messageId": null,
+      "account": "home",
+      "kind": "replyAll",
+      "body": "Sam",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Sam Okafor",
+            "email": "sam.okafor@postbox.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "\n\nSam"
+      }
+    },
+    {
+      "name": "no signature after \"\"",
+      "messageId": null,
+      "account": "plain",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Kim Baum",
+            "email": "kim.baum@postbox.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": ""
+      }
+    },
+    {
+      "name": "no signature after \"\"",
+      "messageId": null,
+      "account": "plain",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Kim Baum",
+            "email": "kim.baum@postbox.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": ""
+      }
+    },
+    {
+      "name": "no signature after \"Thanks,\\nKim\"",
+      "messageId": null,
+      "account": "plain",
+      "kind": "reply",
+      "body": "Thanks,\nKim",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Kim Baum",
+            "email": "kim.baum@postbox.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "Thanks,\nKim"
+      }
+    },
+    {
+      "name": "no signature after \"Thanks,\\nKim\"",
+      "messageId": null,
+      "account": "plain",
+      "kind": "replyAll",
+      "body": "Thanks,\nKim",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Kim Baum",
+            "email": "kim.baum@postbox.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "Thanks,\nKim"
+      }
+    },
+    {
+      "name": "no signature after \"Thanks,\\nKim  \\n\\n\"",
+      "messageId": null,
+      "account": "plain",
+      "kind": "reply",
+      "body": "Thanks,\nKim  \n\n",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Kim Baum",
+            "email": "kim.baum@postbox.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "Thanks,\nKim  \n\n"
+      }
+    },
+    {
+      "name": "no signature after \"Thanks,\\nKim  \\n\\n\"",
+      "messageId": null,
+      "account": "plain",
+      "kind": "replyAll",
+      "body": "Thanks,\nKim  \n\n",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Kim Baum",
+            "email": "kim.baum@postbox.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "Thanks,\nKim  \n\n"
+      }
+    },
+    {
+      "name": "a signature of spaces after \"\"",
+      "messageId": null,
+      "account": "blank",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": null,
+            "email": "kim@baum.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": ""
+      }
+    },
+    {
+      "name": "a signature of spaces after \"\"",
+      "messageId": null,
+      "account": "blank",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": null,
+            "email": "kim@baum.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": ""
+      }
+    },
+    {
+      "name": "a signature of spaces after \"Thanks,\\nKim  \\n\"",
+      "messageId": null,
+      "account": "blank",
+      "kind": "reply",
+      "body": "Thanks,\nKim  \n",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": null,
+            "email": "kim@baum.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "Thanks,\nKim  \n"
+      }
+    },
+    {
+      "name": "a signature of spaces after \"Thanks,\\nKim  \\n\"",
+      "messageId": null,
+      "account": "blank",
+      "kind": "replyAll",
+      "body": "Thanks,\nKim  \n",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": null,
+            "email": "kim@baum.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "Thanks,\nKim  \n"
+      }
+    },
+    {
+      "name": "a signature to tidy after \"\"",
+      "messageId": null,
+      "account": "titled",
+      "kind": "reply",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Élodie Durand",
+            "email": "elodie@durand.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "\n\nDr.  Élodie Durand \nLabor Nord"
+      }
+    },
+    {
+      "name": "a signature to tidy after \"\"",
+      "messageId": null,
+      "account": "titled",
+      "kind": "replyAll",
+      "body": "",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Élodie Durand",
+            "email": "elodie@durand.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "\n\nDr.  Élodie Durand \nLabor Nord"
+      }
+    },
+    {
+      "name": "a signature to tidy after \"Merci,\\nDr. Élodie Durand\"",
+      "messageId": null,
+      "account": "titled",
+      "kind": "reply",
+      "body": "Merci,\nDr. Élodie Durand",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Élodie Durand",
+            "email": "elodie@durand.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "Merci,\nDr. Élodie Durand\n\nDr.  Élodie Durand \nLabor Nord"
+      }
+    },
+    {
+      "name": "a signature to tidy after \"Merci,\\nDr. Élodie Durand\"",
+      "messageId": null,
+      "account": "titled",
+      "kind": "replyAll",
+      "body": "Merci,\nDr. Élodie Durand",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Élodie Durand",
+            "email": "elodie@durand.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "Merci,\nDr. Élodie Durand\n\nDr.  Élodie Durand \nLabor Nord"
+      }
+    },
+    {
+      "name": "a signature to tidy after \"Merci,\\nDR.  ÉLODIE DURAND\"",
+      "messageId": null,
+      "account": "titled",
+      "kind": "reply",
+      "body": "Merci,\nDR.  ÉLODIE DURAND",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Élodie Durand",
+            "email": "elodie@durand.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "Merci,\n\nDr.  Élodie Durand \nLabor Nord"
+      }
+    },
+    {
+      "name": "a signature to tidy after \"Merci,\\nDR.  ÉLODIE DURAND\"",
+      "messageId": null,
+      "account": "titled",
+      "kind": "replyAll",
+      "body": "Merci,\nDR.  ÉLODIE DURAND",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Élodie Durand",
+            "email": "elodie@durand.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "Merci,\n\nDr.  Élodie Durand \nLabor Nord"
+      }
+    },
+    {
+      "name": "a signature to tidy after \"Merci,\\nDr.\"",
+      "messageId": null,
+      "account": "titled",
+      "kind": "reply",
+      "body": "Merci,\nDr.",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Élodie Durand",
+            "email": "elodie@durand.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "Merci,\n\nDr.  Élodie Durand \nLabor Nord"
+      }
+    },
+    {
+      "name": "a signature to tidy after \"Merci,\\nDr.\"",
+      "messageId": null,
+      "account": "titled",
+      "kind": "replyAll",
+      "body": "Merci,\nDr.",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Élodie Durand",
+            "email": "elodie@durand.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "Merci,\n\nDr.  Élodie Durand \nLabor Nord"
+      }
+    },
+    {
+      "name": "a signature to tidy after \"Merci,\\nÉlodie\"",
+      "messageId": null,
+      "account": "titled",
+      "kind": "reply",
+      "body": "Merci,\nÉlodie",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Élodie Durand",
+            "email": "elodie@durand.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "Merci,\nÉlodie\n\nDr.  Élodie Durand \nLabor Nord"
+      }
+    },
+    {
+      "name": "a signature to tidy after \"Merci,\\nÉlodie\"",
+      "messageId": null,
+      "account": "titled",
+      "kind": "replyAll",
+      "body": "Merci,\nÉlodie",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Élodie Durand",
+            "email": "elodie@durand.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "Merci,\nÉlodie\n\nDr.  Élodie Durand \nLabor Nord"
+      }
+    },
+    {
+      "name": "a signature to tidy after \"Merci,\\nDr.  Élodie Durand\\nLabor Nord\"",
+      "messageId": null,
+      "account": "titled",
+      "kind": "reply",
+      "body": "Merci,\nDr.  Élodie Durand\nLabor Nord",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Élodie Durand",
+            "email": "elodie@durand.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "Merci,\nDr.  Élodie Durand\nLabor Nord\n\nDr.  Élodie Durand \nLabor Nord"
+      }
+    },
+    {
+      "name": "a signature to tidy after \"Merci,\\nDr.  Élodie Durand\\nLabor Nord\"",
+      "messageId": null,
+      "account": "titled",
+      "kind": "replyAll",
+      "body": "Merci,\nDr.  Élodie Durand\nLabor Nord",
+      "message": {
+        "from": {
+          "name": "Amara Osei",
+          "email": "amara@fernhouse.example"
+        },
+        "replyTo": [],
+        "to": [
+          {
+            "name": "Élodie Durand",
+            "email": "elodie@durand.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Phase two"
+      },
+      "gives": {
+        "to": [
+          {
+            "name": "Amara Osei",
+            "email": "amara@fernhouse.example"
+          }
+        ],
+        "cc": [],
+        "subject": "Re: Phase two",
+        "body": "Merci,\nDr.  Élodie Durand\nLabor Nord\n\nDr.  Élodie Durand \nLabor Nord"
+      }
+    }
+  ]
+}
