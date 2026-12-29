@@ -12,10 +12,10 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
 use serde_json::{Map, Value};
-use sortwren_core::model::{AgentId, AgentKey, AppError};
+use sortwren_core::model::{AgentId, AgentKey, AgentRefused, AgentStop, AppError};
 use tokio::sync::OwnedMutexGuard;
 
-use super::tools::Offer;
+use super::tools::{Offer, Wrong, given};
 use crate::state::{Core, lock, now};
 
 /// How many calls of one agent may wait for the one that is being answered.
@@ -39,15 +39,34 @@ pub(crate) enum Refused {
     Busy,
     /// The agent may not read in any account.
     NoAccount,
-    /// One of the six tools that come later.
+    /// One of the four tools that come later.
     NotYet,
     /// The store failed. Its own words are for the person at the window.
     Failed,
+    /// An argument is not what the tool takes.
+    Argument(Wrong),
+    /// A search that the store refused.
+    Search(AgentRefused),
+    /// A read that the store refused.
+    Read(AgentRefused),
+}
+
+/// When a limit accepts work again, in words.
+fn again(stop: AgentStop, work: &str, doing: &str) -> String {
+    match stop {
+        AgentStop::Until { at } => format!(
+            "This agent has {work} as much as Sortwren allows in 10 minutes. {doing} is possible again at {}.",
+            given::time(at)
+        ),
+        AgentStop::Review => {
+            "Sortwren has stopped this agent until the person has looked at what it did, in Settings, Agents.".into()
+        }
+    }
 }
 
 impl Refused {
-    pub(crate) fn text(self) -> &'static str {
-        match self {
+    pub(crate) fn text(self) -> String {
+        let fixed = match self {
             Self::NotOpen => {
                 "Sortwren is not open, or agent access is off in Settings, Agents. Open Sortwren, check the setting, then ask again."
             }
@@ -55,7 +74,10 @@ impl Refused {
                 "This agent has no access. The person can check Settings, Agents in Sortwren."
             }
             Self::Damaged => "Sortwren has a problem with its mail file. Open Sortwren.",
-            Self::Id => "No conversation with this id is available to this agent.",
+            // One text for an id that names nothing, whatever the reason.
+            Self::Id | Self::Read(AgentRefused::Conversation) => {
+                "No conversation with this id is available to this agent."
+            }
             Self::Busy => {
                 "Sortwren is still answering earlier calls of this agent. Wait for their answers, then ask again."
             }
@@ -63,10 +85,26 @@ impl Refused {
                 "This agent may not read mail in any account. The person can change that in Settings, Agents in Sortwren."
             }
             Self::NotYet => "Sortwren does not offer this tool yet.",
-            Self::Failed => {
+            Self::Argument(wrong) => wrong.text(),
+            // An account that does not exist is answered the same.
+            Self::Search(AgentRefused::Access) => {
+                "This agent may not read mail in this account. `accounts` lists those it may use. The person can change that in Settings, Agents in Sortwren."
+            }
+            Self::Search(AgentRefused::QueryTooLong) => {
+                "This search is too long. A search takes at most 24 words of at most 100 characters each, and 4,096 characters in all. Nothing was searched."
+            }
+            Self::Search(AgentRefused::Stopped(stop)) => {
+                return again(stop, "searched", "Searching");
+            }
+            Self::Read(AgentRefused::Stopped(stop)) => {
+                return again(stop, "read", "Reading");
+            }
+            // The store has no other refusal for a search or a read.
+            Self::Failed | Self::Search(_) | Self::Read(_) => {
                 "Sortwren could not do this. Ask again. If it goes on, the person can open Sortwren to see why."
             }
-        }
+        };
+        fixed.to_owned()
     }
 }
 
@@ -75,6 +113,10 @@ impl Refused {
 pub(crate) enum Kind {
     Account,
     Category,
+    Conversation,
+    Message,
+    /// Where the next page of a search begins. It is of one mailbox too.
+    Cursor,
 }
 
 impl Kind {
@@ -82,13 +124,23 @@ impl Kind {
         match self {
             Self::Account => "acc",
             Self::Category => "cat",
+            Self::Conversation => "con",
+            Self::Message => "msg",
+            Self::Cursor => "cur",
         }
     }
 
     /// An id as an agent gets it. It carries the mark of the mailbox, so one
     /// from before "Erase everything" or "Start over" names nothing.
-    pub(crate) fn id(self, mark: &str, own: &str) -> String {
+    pub(crate) fn id(self, mark: &str, own: impl std::fmt::Display) -> String {
         format!("{}_{mark}_{own}", self.word())
+    }
+
+    /// Sortwren's own id in one an agent sent, if it is of this kind and of
+    /// this mailbox.
+    pub(crate) fn own<'a>(self, mark: &str, id: &'a str) -> Option<&'a str> {
+        let rest = id.strip_prefix(self.word())?.strip_prefix('_')?;
+        rest.strip_prefix(mark)?.strip_prefix('_')
     }
 }
 
@@ -138,11 +190,14 @@ impl Drop for Place {
 }
 
 /// What `Core` keeps for agents' calls. Nothing of it is stored.
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub(crate) struct Gate {
     lines: Mutex<HashMap<AgentId, Arc<Line>>>,
     /// How often a key was shown that no agent has, since the start.
     without_key: AtomicU32,
+    /// What a test does between the two writes of a search or a read.
+    #[cfg(test)]
+    pub(crate) between_writes: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
 impl Gate {
@@ -157,6 +212,14 @@ impl Gate {
         let turn = line.turn.clone().lock_owned().await;
         drop(place);
         Some(turn)
+    }
+
+    /// Runs once, before the second write of the next search or read.
+    #[cfg(test)]
+    pub(crate) fn between_writes(&self) {
+        if let Some(hook) = lock(&self.between_writes).take() {
+            hook();
+        }
     }
 
     /// How many calls of this agent wait for their turn now.
@@ -228,6 +291,7 @@ impl Core {
         let Some(turn) = self.gate.turn(agent).await else {
             return Err(Refused::Busy);
         };
+        let arguments = arguments.clone();
         let answer = self.aside(key, move |core, key| {
             // The turn ends with the work, also when nobody waits for the
             // answer any more.
@@ -236,7 +300,7 @@ impl Core {
             // The agent went in this moment.
             let gone = |_: AppError| Refused::NoAccess;
             core.store.agent_used(call.agent, now()).map_err(gone)?;
-            offer.answer(&core.store, &call)
+            offer.answer(core, &call, &arguments)
         });
         answer.await
     }

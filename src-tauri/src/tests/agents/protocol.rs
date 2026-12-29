@@ -257,12 +257,12 @@ async fn categories_names_the_categories() {
 
 /// Until their tasks are done. Each still passes the first step of the gate.
 #[tokio::test]
-async fn the_other_six_tools_say_that_they_are_not_offered_yet() {
+async fn the_other_four_tools_say_that_they_are_not_offered_yet() {
     for era in ERAS {
         let (app, _, key) = desk();
         let mut client = Client::known(&app, &key, era).await;
 
-        for tool in &NAMES[2..] {
+        for tool in &NAMES[4..] {
             let result = client.call(tool, json!({})).await;
             assert_eq!(refusal(&result), "Sortwren does not offer this tool yet.");
         }
