@@ -12,7 +12,7 @@ use sortwren_core::model::*;
 use super::hostile::{arrive, mailbox, message, thread};
 use super::{Client, Era, desk};
 use crate::agents::gate::Refused;
-use crate::agents::listener::not_offered;
+use crate::agents::listener::{already_running, not_offered};
 use crate::agents::marking::lets_in;
 use crate::agents::tools::given::{self, WITHHELD};
 use crate::agents::tools::read::handed_over;
@@ -151,7 +151,13 @@ fn errors() -> Value {
         ..NewAgentLogEntry::default()
     };
     let call = store.log_agent_call(id, AgentTool::Read, now(), &[read]);
-    call.expect("lists a read");
+    let handed = AgentLogResult {
+        account_id: "a".into(),
+        returned: 1,
+        replaced: 0,
+    };
+    let finished = store.finish_agent_log(call.expect("lists a read"), &[handed]);
+    finished.expect("its answer left");
     // The conversation is deleted for good. Its entry stays.
     for action in [ThreadAction::Delete, ThreadAction::DeleteForever] {
         store.apply(&[lease], &action, now()).unwrap();
@@ -168,7 +174,41 @@ fn errors() -> Value {
         "noChange": said(core.undo_agent_change(9_999)),
         "noRead": said(core.agent_handed_over(9_999)),
         "mailGone": said(core.agent_handed_over(gone)),
+        "notListening": not_listening(),
     })
+}
+
+/// Why the switch cannot be turned on, and why nothing listens while it is
+/// on, when another Sortwren on the computer listens for agents already.
+#[cfg(unix)]
+fn not_listening() -> Value {
+    use std::os::unix::net::UnixListener;
+
+    use crate::agents::listener::Place;
+
+    let parent = tempfile::tempdir().unwrap();
+    let place = Place::new(parent.path().join("agents"));
+    std::fs::create_dir(place.folder()).unwrap();
+    let _other = UnixListener::bind(place.socket()).unwrap();
+    let app = super::super::app();
+    app.core.agents_at(UpdatePlace::Mac, place);
+    app.core.admit_agents();
+    let failed = said(app.core.allow_agents(true));
+    // The same words say why nothing listens after a start with it on.
+    app.core.store.allow_agents(true).unwrap();
+    app.core.admit_agents();
+    let state = app.core.agents_state().unwrap();
+    assert!(state.allowed && !state.listening);
+    assert_eq!(json!(state.not_listening), failed["message"]);
+    assert_eq!(failed, said::<()>(Err(already_running())));
+    failed
+}
+
+/// Nothing listens on Windows yet, so nothing can be in the way there. The
+/// words are the same.
+#[cfg(not(unix))]
+fn not_listening() -> Value {
+    said::<()>(Err(already_running()))
 }
 
 /// Why a conversation is in the category an agent put it in.
@@ -325,7 +365,9 @@ fn mail() -> Value {
         if lets_in(&thread) {
             Value::Null
         } else {
-            serde_json::to_value(handed_over(&thread, None)).unwrap()
+            // The sample's agent reads a conversation whole.
+            let all = u32::try_from(thread.messages.len()).unwrap();
+            serde_json::to_value(handed_over(&thread, None, all)).unwrap()
         }
     });
     handed.collect()

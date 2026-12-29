@@ -4,7 +4,8 @@
 //! Windows gets a named pipe of its own. Until then nothing listens there.
 //!
 //! `Core` keeps a [`Door`], which listens only while the stored switch is on and
-//! the mail is open. A connection of the user's own programs is handed to
+//! the mail is open, and not while it is held shut for a restart or for
+//! closing. A connection of the user's own programs is handed to
 //! [`super::protocol`], which asks for an agent's key before anything else.
 
 use std::path::PathBuf;
@@ -59,6 +60,14 @@ pub(crate) fn listen(
 
 const NOT_OFFERED: &str = "agents_not_offered";
 
+/// Why nothing listens while the door is held shut.
+const HELD: &str = "No agent can connect while Sortwren starts, restarts or closes.";
+
+/// Why nothing listens when no reason is known: the listening ended, and
+/// nothing has started it again.
+const NOT_STARTED: &str =
+    "Sortwren is not listening for agents now. Turn agent access off and on again.";
+
 pub(crate) fn not_offered() -> AppError {
     AppError::new(
         NOT_OFFERED,
@@ -66,18 +75,82 @@ pub(crate) fn not_offered() -> AppError {
     )
 }
 
+/// Something answers where this Sortwren would listen.
+#[cfg(any(unix, test))]
+pub(crate) fn already_running() -> AppError {
+    AppError::retryable(
+        "agents_running",
+        "Another Sortwren on this computer already listens for agents. Quit it, then try again.",
+    )
+}
+
 /// What `Core` keeps of this: where agents would connect, and what listens
 /// there now.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(crate) struct Door {
     at: Option<(UpdatePlace, Place)>,
     listener: Option<Listener>,
+    /// Held shut: before the background work starts, after it ended, and
+    /// while Sortwren installs an update or closes. The switch is stored all
+    /// the same, and nothing listens until `admit` lets go.
+    held: bool,
+    /// Why the last try to listen failed, in words for the user.
+    failed: Option<String>,
+}
+
+impl Default for Door {
+    /// Held shut until the background work starts.
+    fn default() -> Self {
+        Self {
+            at: None,
+            listener: None,
+            held: true,
+            failed: None,
+        }
+    }
 }
 
 impl Door {
     pub(crate) fn at(&mut self, here: UpdatePlace, place: Place) {
         self.shut();
         self.at = Some((here, place));
+    }
+
+    /// Ends the listening and keeps it ended, whatever the switch says and
+    /// whoever turns it, until `admit`.
+    pub(crate) fn hold(&mut self) {
+        self.held = true;
+        self.shut();
+    }
+
+    /// Lets go and listens if `allowed`, the stored switch, says so.
+    pub(crate) fn admit(&mut self, allowed: bool, core: &Weak<Core>) -> Result<(), AppError> {
+        self.held = false;
+        self.open(allowed, core)
+    }
+
+    /// Whether an agent can connect now.
+    pub(crate) fn listening(&self) -> bool {
+        self.listener.is_some()
+    }
+
+    /// Why nothing listens although the switch is on and nothing is wrong
+    /// with the mail, in words for the user. Nothing while something listens.
+    pub(crate) fn not_listening(&self) -> Option<String> {
+        if self.listening() {
+            return None;
+        }
+        if !self.offers() {
+            return Some(not_offered().message);
+        }
+        if self.held {
+            return Some(HELD.to_owned());
+        }
+        Some(
+            self.failed
+                .clone()
+                .unwrap_or_else(|| NOT_STARTED.to_owned()),
+        )
     }
 
     /// Whether agents can connect to this copy of Sortwren at all: it knows
@@ -90,14 +163,19 @@ impl Door {
 
     /// Listens if `allowed`, the stored switch, says so, and goes on if it
     /// does already. Otherwise nothing listens afterwards, and a socket that a
-    /// crash left behind is gone.
+    /// crash left behind is gone. While the door is held shut, nothing
+    /// happens: whoever lets go reads the switch again.
     pub(crate) fn open(&mut self, allowed: bool, core: &Weak<Core>) -> Result<(), AppError> {
+        if self.held {
+            return Ok(());
+        }
         let Some((here, place)) = self.at.clone() else {
             return Ok(());
         };
         if !offered(here) {
             return Ok(());
         }
+        self.failed = None;
         if !allowed {
             self.shut();
             // Whatever is in the way stays, and nobody asked for agents.
@@ -111,7 +189,9 @@ impl Door {
             if matches!(&started, Err(error) if error.code == NOT_OFFERED) {
                 return Ok(());
             }
-            self.listener = Some(started?);
+            self.listener = Some(started.inspect_err(|error| {
+                self.failed = Some(error.message.clone());
+            })?);
         }
         Ok(())
     }
@@ -236,10 +316,7 @@ mod sockets {
                 return Err(not_ours());
             }
             if answers(&socket).map_err(|error| failed(&error))? {
-                return Err(AppError::retryable(
-                    "agents_running",
-                    "Another Sortwren on this computer already listens for agents. Quit it, then try again.",
-                ));
+                return Err(super::already_running());
             }
             gone(fs::remove_file(&socket)).map_err(|error| failed(&error))
         }

@@ -148,34 +148,40 @@ fn envelope(given: &mut Given, mark: &str, message: &Message) -> Map<String, Val
 /// What a read hands over of a conversation, for the person to see in the
 /// list of what agents did: the same texts through the same replacing, with
 /// the same people and files left out past the twentieth. Only the cuts of
-/// an answer are not made: all messages, each with its whole text.
-pub(crate) fn handed_over(thread: &ThreadDetail, category: Option<&str>) -> AgentHandedOver {
-    let mut given = Given::default();
+/// an answer are not made: all messages, each with its whole text. That can
+/// be more than the read handed over, so it says both: `given`, the messages
+/// in that answer, and how many the conversation has now.
+pub(crate) fn handed_over(
+    thread: &ThreadDetail,
+    category: Option<&str>,
+    given: u32,
+) -> AgentHandedOver {
+    let mut replacing = Given::default();
     let summary = &thread.summary;
-    let subject = given.line(&summary.subject);
-    let category = category.map(|name| given.name(name));
-    let reason = summary.reason.as_ref().map(|why| given.line(&why.text));
+    let subject = replacing.line(&summary.subject);
+    let category = category.map(|name| replacing.name(name));
+    let reason = summary.reason.as_ref().map(|why| replacing.line(&why.text));
     let mut messages = Vec::new();
     for message in &thread.messages {
         let mut some = |people: &[Address]| -> Vec<Address> {
             let listed = people.iter().take(LISTED);
-            listed.map(|person| given.person(person)).collect()
+            listed.map(|person| replacing.person(person)).collect()
         };
         let (to, cc) = (some(&message.to), some(&message.cc));
         // A picture in the text is no file of its own.
         let files = message.attachments.iter().filter(|file| !file.inline);
         let attachments = files.take(LISTED).map(|file| AgentHandedFile {
-            name: given.name(&file.filename),
+            name: replacing.name(&file.filename),
             size: file.size,
         });
         let attachments = attachments.collect();
         messages.push(AgentHandedMessage {
-            from: given.person(&message.from),
+            from: replacing.person(&message.from),
             to,
             cc,
             date: message.date,
-            subject: given.line(&message.subject),
-            text: given.whole(&message.text),
+            subject: replacing.line(&message.subject),
+            text: replacing.whole(&message.text),
             attachments,
         });
     }
@@ -183,8 +189,10 @@ pub(crate) fn handed_over(thread: &ThreadDetail, category: Option<&str>) -> Agen
         subject,
         category,
         reason,
+        now: u32::try_from(messages.len()).unwrap_or(u32::MAX),
         messages,
-        replaced: given.replaced,
+        replaced: replacing.replaced,
+        given,
     }
 }
 

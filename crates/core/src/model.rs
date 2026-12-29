@@ -733,6 +733,13 @@ pub struct AgentsState {
     /// How many connections and calls were refused for want of a valid key
     /// since Sortwren started.
     pub refused: u32,
+    /// Whether an agent can connect now. The switch can be on while nothing
+    /// listens: after a start at which the listening failed, with a damaged
+    /// mail file, or while Sortwren restarts or closes.
+    pub listening: bool,
+    /// Why nothing listens although the switch is on, in words for the user.
+    /// Absent while it is off, and while something listens.
+    pub not_listening: Option<String>,
     /// What the mail window says of agents until the list is opened.
     pub news: AgentNews,
 }
@@ -1187,8 +1194,9 @@ pub enum AgentUndoOutcome {
 /// What an agent's read handed over, built again from the mail as it is
 /// now by the function that answered the agent: every recognised detail
 /// replaced, and no character a person cannot see. It is the whole
-/// conversation. A long one was handed over in parts, and a message that
-/// came since the read is in it too.
+/// conversation, which can be more than that read handed over: a long one is
+/// handed over in parts, and a message that came since the read is in it
+/// too. `given` and `now` say how much more.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentHandedOver {
@@ -1201,6 +1209,11 @@ pub struct AgentHandedOver {
     pub messages: Vec<AgentHandedMessage>,
     /// How many details are replaced in all of it.
     pub replaced: u32,
+    /// How many messages that read handed over, the last of them perhaps in
+    /// part.
+    pub given: u32,
+    /// How many messages the conversation has now: as many as `messages`.
+    pub now: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

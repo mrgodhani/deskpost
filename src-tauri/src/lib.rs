@@ -343,8 +343,8 @@ fn quit<R: Runtime>(app: &AppHandle<R>) {
     tauri::async_runtime::spawn(async move {
         if let Some(core) = core(&app) {
             core.forget_previews();
-            // At once, not after the last message.
-            core.turn_agents_away();
+            // At once, not after the last message, and for good.
+            core.keep_agents_out();
             send_last(&core, &updates).await;
         }
         app.exit(0);

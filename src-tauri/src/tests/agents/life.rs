@@ -273,6 +273,90 @@ mod sockets {
         app.core.close().unwrap();
     }
 
+    /// As for the install of an update and for closing: the switch is kept,
+    /// and no command starts the listening against a version that is going.
+    #[tokio::test]
+    async fn the_switch_turned_on_while_agents_are_kept_out_starts_nothing() {
+        let (app, place, _parent) = desk(HERE);
+        app.core.start().unwrap();
+        app.core.keep_agents_out();
+
+        app.core.allow_agents(true).unwrap();
+
+        assert!(!place.folder().exists(), "nothing listens");
+        assert!(app.core.store.agents_allowed().unwrap(), "it is stored");
+        let state = app.core.agents_state().unwrap();
+        assert!(state.allowed && !state.listening);
+        assert_eq!(
+            state.not_listening.as_deref(),
+            Some("No agent can connect while Sortwren starts, restarts or closes.")
+        );
+        // Said again, and turned off and on: still nothing.
+        app.core.allow_agents(false).unwrap();
+        assert_eq!(app.core.agents_state().unwrap().not_listening, None);
+        app.core.allow_agents(true).unwrap();
+        assert!(!listens(&place));
+        // The install failed: whatever lets agents in again reads the switch.
+        app.core.admit_agents();
+        assert!(listens(&place));
+        let state = app.core.agents_state().unwrap();
+        assert!(state.listening);
+        assert_eq!(state.not_listening, None);
+        assert!(told(&app).is_empty());
+        app.core.close().unwrap();
+        assert!(!listens(&place));
+    }
+
+    /// The switch does not read as on with nothing behind it: the settings
+    /// are told that nothing listens, and why.
+    #[tokio::test]
+    async fn a_start_at_which_nothing_can_listen_says_so_while_the_switch_is_on() {
+        let (app, place, _parent) = desk(HERE);
+        // Something that is no folder is where the folder would be.
+        fs::write(place.folder(), b"").unwrap();
+        app.core.store.allow_agents(true).unwrap();
+
+        app.core.start().unwrap();
+
+        let notices = told(&app);
+        assert_eq!(notices.len(), 1, "{notices:?}");
+        let state = app.core.agents_state().unwrap();
+        assert!(state.allowed, "the switch is as the user left it");
+        assert!(!state.listening);
+        assert_eq!(state.not_listening.as_ref(), Some(&notices[0]));
+        let said = serde_json::to_value(&state).unwrap();
+        assert_eq!(said["listening"], json!(false));
+        assert_eq!(said["notListening"], json!(notices[0]));
+
+        // Another Sortwren listens there instead.
+        fs::remove_file(place.folder()).unwrap();
+        fs::create_dir(place.folder()).unwrap();
+        let other = UnixListener::bind(place.socket()).unwrap();
+        app.core.admit_agents();
+        let state = app.core.agents_state().unwrap();
+        assert!(state.allowed && !state.listening);
+        assert_eq!(
+            state.not_listening.as_deref(),
+            Some(
+                "Another Sortwren on this computer already listens for agents. Quit it, then try again."
+            )
+        );
+
+        // Once nothing is in the way, the next try listens and has no reason.
+        drop(other);
+        app.core.admit_agents();
+        assert!(listens(&place));
+        let state = app.core.agents_state().unwrap();
+        assert!(state.listening);
+        assert_eq!(state.not_listening, None);
+        // Off, there is nothing to explain.
+        app.core.allow_agents(false).unwrap();
+        let state = app.core.agents_state().unwrap();
+        assert!(!state.allowed && !state.listening);
+        assert_eq!(state.not_listening, None);
+        app.core.close().unwrap();
+    }
+
     #[tokio::test]
     async fn the_switch_stays_off_when_nothing_can_listen() {
         let (app, place, _parent) = desk(HERE);
@@ -431,6 +515,12 @@ mod sockets {
         core.start().unwrap();
 
         assert!(!place.folder().exists());
+        let state = core.agents_state().unwrap();
+        assert!(state.allowed && !state.listening);
+        assert_eq!(
+            state.not_listening.as_deref(),
+            Some("Sortwren has a problem with its mail file, so no agent can connect.")
+        );
         core.close().unwrap();
     }
 

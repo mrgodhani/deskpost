@@ -48,6 +48,10 @@
       "code": "agent_entry",
       "message": "Only a read that is still in the list can be shown again. Load the list again."
     },
+    "notListening": {
+      "code": "agents_running",
+      "message": "Another Sortwren on this computer already listens for agents. Quit it, then try again."
+    },
     "notOffered": {
       "code": "agents_not_offered",
       "message": "This package of Sortwren does not offer agent access yet."
@@ -70,6 +74,7 @@
   "mail": [
     {
       "category": null,
+      "given": 2,
       "messages": [
         {
           "attachments": [],
@@ -111,12 +116,14 @@
           ]
         }
       ],
+      "now": 2,
       "reason": null,
       "replaced": 0,
       "subject": "Contract redline, clause 7"
     },
     {
       "category": null,
+      "given": 1,
       "messages": [
         {
           "attachments": [
@@ -141,12 +148,14 @@
           ]
         }
       ],
+      "now": 1,
       "reason": null,
       "replaced": 0,
       "subject": "Invoice 2041 is due Friday"
     },
     {
       "category": null,
+      "given": 1,
       "messages": [
         {
           "attachments": [],
@@ -166,12 +175,14 @@
           ]
         }
       ],
+      "now": 1,
       "reason": null,
       "replaced": 0,
       "subject": "Thursday call, new time"
     },
     {
       "category": null,
+      "given": 1,
       "messages": [
         {
           "attachments": [
@@ -196,12 +207,14 @@
           ]
         }
       ],
+      "now": 1,
       "reason": null,
       "replaced": 0,
       "subject": "Your booking to Leeds, Tuesday 07:12"
     },
     {
       "category": null,
+      "given": 1,
       "messages": [
         {
           "attachments": [
@@ -230,12 +243,14 @@
           ]
         }
       ],
+      "now": 1,
       "reason": null,
       "replaced": 0,
       "subject": "Photos from Sunday"
     },
     {
       "category": null,
+      "given": 1,
       "messages": [
         {
           "attachments": [],
@@ -255,12 +270,14 @@
           ]
         }
       ],
+      "now": 1,
       "reason": null,
       "replaced": 0,
       "subject": "Issue 118: small tools, long projects"
     },
     {
       "category": null,
+      "given": 1,
       "messages": [
         {
           "attachments": [],
@@ -280,12 +297,14 @@
           ]
         }
       ],
+      "now": 1,
       "reason": null,
       "replaced": 0,
       "subject": "Your November statement is ready"
     },
     {
       "category": null,
+      "given": 1,
       "messages": [
         {
           "attachments": [
@@ -310,12 +329,14 @@
           ]
         }
       ],
+      "now": 1,
       "reason": null,
       "replaced": 0,
       "subject": "Draft proposal v3"
     },
     {
       "category": null,
+      "given": 1,
       "messages": [
         {
           "attachments": [],
@@ -335,12 +356,14 @@
           ]
         }
       ],
+      "now": 1,
       "reason": null,
       "replaced": 0,
       "subject": "Your parcel was left on your porch"
     },
     {
       "category": null,
+      "given": 1,
       "messages": [
         {
           "attachments": [],
@@ -360,12 +383,14 @@
           ]
         }
       ],
+      "now": 1,
       "reason": null,
       "replaced": 0,
       "subject": "Could you quote for a second phase?"
     },
     {
       "category": null,
+      "given": 1,
       "messages": [
         {
           "attachments": [],
@@ -385,12 +410,14 @@
           ]
         }
       ],
+      "now": 1,
       "reason": null,
       "replaced": 0,
       "subject": "Copy sign-off for the spring pages"
     },
     {
       "category": null,
+      "given": 1,
       "messages": [
         {
           "attachments": [],
@@ -410,12 +437,14 @@
           ]
         }
       ],
+      "now": 1,
       "reason": null,
       "replaced": 0,
       "subject": "Booking confirmed: two nights from 14 January"
     },
     {
       "category": null,
+      "given": 1,
       "messages": [
         {
           "attachments": [],
@@ -435,12 +464,14 @@
           ]
         }
       ],
+      "now": 1,
       "reason": null,
       "replaced": 0,
       "subject": "Receipt for order 7719"
     },
     {
       "category": null,
+      "given": 1,
       "messages": [
         {
           "attachments": [],
@@ -460,12 +491,14 @@
           ]
         }
       ],
+      "now": 1,
       "reason": null,
       "replaced": 0,
       "subject": "Four soups for short days"
     },
     {
       "category": null,
+      "given": 1,
       "messages": [
         {
           "attachments": [],
@@ -485,12 +518,14 @@
           ]
         }
       ],
+      "now": 1,
       "reason": null,
       "replaced": 0,
       "subject": "Climbing on Saturday?"
     },
     {
       "category": null,
+      "given": 1,
       "messages": [
         {
           "attachments": [],
@@ -510,12 +545,14 @@
           ]
         }
       ],
+      "now": 1,
       "reason": null,
       "replaced": 0,
       "subject": "Maintenance on Sunday, 02:00 to 03:00 UTC"
     },
     {
       "category": null,
+      "given": 1,
       "messages": [
         {
           "attachments": [
@@ -540,12 +577,14 @@
           ]
         }
       ],
+      "now": 1,
       "reason": null,
       "replaced": 0,
       "subject": "Signed NDA for your files"
     },
     {
       "category": null,
+      "given": 1,
       "messages": [
         {
           "attachments": [],
@@ -565,12 +604,14 @@
           ]
         }
       ],
+      "now": 1,
       "reason": null,
       "replaced": 0,
       "subject": "Notes from Monday"
     },
     {
       "category": null,
+      "given": 1,
       "messages": [
         {
           "attachments": [],
@@ -590,6 +631,7 @@
           ]
         }
       ],
+      "now": 1,
       "reason": null,
       "replaced": 0,
       "subject": "You have been selected"

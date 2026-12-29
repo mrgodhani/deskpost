@@ -3,6 +3,7 @@
 //! clearing it, what a read handed over, and what the window is told.
 
 use serde_json::json;
+use sortwren_core::LookedAt;
 use sortwren_core::model::*;
 
 use super::super::App;
@@ -131,6 +132,13 @@ fn the_settings_say_what_agents_did_since_the_list_was_opened() {
     let store = &app.core.store;
     let listed = store.log_agent_call(id, AgentTool::Read, now(), &read);
     let oldest = listed.unwrap();
+    assert_eq!(news(&app), AgentNews::default(), "its answer has not left");
+    let handed = AgentLogResult {
+        account_id: "a".into(),
+        returned: 1,
+        replaced: 0,
+    };
+    store.finish_agent_log(oldest, &[handed]).unwrap();
     changed(&app, id, &["Lease", "Rota"], AgentAction::Archive, now());
 
     let state = serde_json::to_value(app.core.agents_state().unwrap()).unwrap();
@@ -240,7 +248,8 @@ fn the_users_undo_leaves_what_changed_again_and_says_how_many_it_put_back() {
 }
 
 /// C17, the third outcome: when none can be put back, nothing changes and
-/// the answer says why.
+/// the answer says why. The list keeps that, so that it says the same and
+/// offers no Undo after it is loaded again.
 #[test]
 fn the_users_undo_changes_nothing_when_all_of_the_mail_has_changed_since() {
     let (app, id) = organiser(&["Lease"]);
@@ -262,7 +271,46 @@ fn the_users_undo_changes_nothing_when_all_of_the_mail_has_changed_since() {
     assert!(!unread(&app, "Lease"));
     assert!(lock(&app.events).is_empty(), "nobody was told");
     let listed = app.core.agent_log(None).unwrap();
-    assert_eq!(listed[0].undone, None);
+    let settled = listed[0].undone.as_ref().expect("it is settled");
+    assert_eq!((settled.count, settled.by_agent), (0, 0));
+    assert_eq!(settled.by, None);
+    // Asked again, as from a list that was not loaded again.
+    let again = app.core.undo_agent_change(change).unwrap();
+    assert_eq!(again, AgentUndoOutcome::Changed);
+    assert_eq!(
+        app.core.agent_log(None).unwrap()[0].undone,
+        listed[0].undone
+    );
+    assert!(lock(&app.events).is_empty(), "nobody was told");
+}
+
+/// The agent took some of it back, and the rest has changed since: the
+/// answer counts what the agent put back, and the change is settled.
+#[test]
+fn the_users_undo_that_finds_nothing_left_says_what_the_agent_put_back() {
+    let (app, id) = organiser(&["Lease", "Invoice", "Rota"]);
+    let all = ["Lease", "Invoice", "Rota"];
+    let change = changed(&app, id, &all, AgentAction::MarkRead, now());
+    let rota = thread(&app, "Rota");
+    let store = &app.core.store;
+    // One is out of the agent's reach when it takes the change back.
+    store.apply(&[rota], &ThreadAction::Junk, now()).unwrap();
+    let by_agent = store.agent_undo(id, &mailbox(&app), change, now()).unwrap();
+    assert_eq!(by_agent, AgentUndo::PutBack { count: 2 });
+    for action in [ThreadAction::MarkUnread, ThreadAction::MarkRead] {
+        store.apply(&[rota], &action, now()).unwrap();
+    }
+    lock(&app.events).clear();
+
+    let outcome = app.core.undo_agent_change(change).unwrap();
+
+    assert_eq!(outcome, AgentUndoOutcome::Undone { count: 2, of: 3 });
+    assert!(lock(&app.events).is_empty(), "nothing was put back now");
+    let listed = store.agent_log_call(change).unwrap();
+    let undone = listed[0].undone.as_ref().expect("it is settled");
+    assert_eq!((undone.count, undone.by_agent), (2, 2));
+    let again = app.core.undo_agent_change(change).unwrap();
+    assert_eq!(again, AgentUndoOutcome::Undone { count: 2, of: 3 });
 }
 
 /// C17, the fourth outcome: 24 hours and one minute after the change it is
@@ -412,8 +460,75 @@ async fn a_listed_read_shows_what_was_handed_over_with_its_details_replaced() {
     let keys: Vec<&String> = keys.as_object().unwrap().keys().collect();
     assert_eq!(
         keys,
-        ["category", "messages", "reason", "replaced", "subject"]
+        [
+            "category", "given", "messages", "now", "reason", "replaced", "subject"
+        ]
     );
+    assert_eq!((shown.given, shown.now), (1, 1));
+}
+
+/// What is shown is the whole conversation as it is now. It says how many
+/// messages that read handed over, so that nobody takes the rest for handed
+/// over: a long conversation is read in parts, and mail arrives later.
+#[tokio::test]
+async fn what_is_shown_says_how_many_messages_that_read_handed_over() {
+    let mut mail = vec![message(1, "Lease", &filler(15_000))];
+    for uid in 2..=4 {
+        let text = filler(15_000);
+        mail.push(answering(1, message(uid, "Re: Lease", &text)));
+    }
+    let (app, _, mut client) = reader(mail).await;
+    let conversation = con(&app, "Lease");
+    let answer = read(&mut client, &conversation).await;
+    assert_eq!(messages(&answer).len(), 2, "the answer has room for two");
+    let entry = &entries(&app)[0];
+    assert_eq!(entry.returned, Some(2));
+
+    let shown = app.core.agent_handed_over(entry.id).unwrap();
+
+    assert_eq!((shown.given, shown.now), (2, 4));
+    assert_eq!(shown.messages.len(), 4);
+    // A message that came since the read is in it, and is counted as such.
+    let late = answering(1, message(5, "Re: Lease", "One more thing."));
+    arrive(&app, vec![late]);
+    let shown = app.core.agent_handed_over(entry.id).unwrap();
+    assert_eq!((shown.given, shown.now), (2, 5));
+    assert_eq!(
+        serde_json::to_value(&shown).unwrap()["given"],
+        json!(2),
+        "a whole number"
+    );
+}
+
+/// A read is listed before its answer is made. When the conversation turns
+/// out to let someone in only then, the read stays in the list without an
+/// answer, and nothing of the mail is shown as handed over.
+#[tokio::test]
+async fn a_read_whose_answer_never_left_has_nothing_to_show() {
+    let code = message(1, "Your lantern code", "Your sign-in code is 481516.");
+    let (app, _, mut client) = reader(vec![code]).await;
+    let store = &app.core.store;
+    let id = thread(&app, "Your lantern code");
+    let stale = LookedAt::new(&store.thread(id).unwrap(), false, |_| false);
+    store.note_letting_in(&[stale]).unwrap();
+    let conversation = con(&app, "Your lantern code");
+    let result = client
+        .call("read", json!({ "conversation": conversation }))
+        .await;
+    refusal(&result);
+    let listed = entries(&app);
+    let begun = listed
+        .iter()
+        .find(|entry| entry.tool == AgentTool::Read && entry.refusal.is_none())
+        .expect("the read is listed");
+    assert_eq!(begun.returned, None);
+
+    let error = app.core.agent_handed_over(begun.id).unwrap_err();
+
+    assert_eq!(error.code, "agent_entry");
+    assert!(!error.message.contains("481516"));
+    // Nor does the mail window count it as read.
+    assert_eq!(app.core.agents_state().unwrap().news, AgentNews::default());
 }
 
 #[tokio::test]

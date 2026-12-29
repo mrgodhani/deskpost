@@ -51,6 +51,8 @@ impl Core {
                 .then(|| helper_beside(&updates::program()))
                 .flatten(),
             refused: listening::refused_without_key(self),
+            listening: self.listens_for_agents(),
+            not_listening: self.why_no_agent_connects()?,
             news: self.store.agent_news()?,
         })
     }
@@ -58,7 +60,9 @@ impl Core {
     /// The switch "Allow agents to connect". On, something listens from now
     /// on; off, every connection ends at once and the next call of any agent
     /// finds nothing. A package that does not offer agent access refuses to
-    /// turn it on.
+    /// turn it on. While agents are kept out, as before the background work
+    /// starts, for the install of an update and for closing, the switch is
+    /// stored and nothing listens: whatever lets them in again reads it.
     pub fn allow_agents(&self, allowed: bool) -> Answer<()> {
         if allowed && !self.offers_agents() {
             return Err(not_offered());
@@ -66,11 +70,6 @@ impl Core {
         self.store.allow_agents(allowed)?;
         if !allowed {
             self.turn_agents_away();
-            return Ok(());
-        }
-        // While the background work is stopped, as for an update, nothing
-        // listens. Whatever starts it again reads the switch.
-        if !self.runs() {
             return Ok(());
         }
         self.open_to_agents().inspect_err(|_| {
@@ -179,15 +178,18 @@ impl Core {
         let entries = self.store.agent_log_call(change)?;
         let size = |entry: &AgentLogEntry| u32::try_from(entry.threads.len()).unwrap_or(u32::MAX);
         let of = total(entries.iter().map(size));
-        let back = || entries.iter().filter_map(|entry| entry.undone.as_ref());
-        let count = total(back().map(|undone| undone.count));
+        let back = entries.iter().filter_map(|entry| entry.undone.as_ref());
+        let count = total(back.map(|undone| undone.count));
         match refused {
             None => Ok(AgentUndoOutcome::Undone { count, of }),
             Some(AgentRefused::TooOld) => Ok(AgentUndoOutcome::TooOld),
-            // Asked twice, as from a list that was not loaded again.
-            Some(AgentRefused::NothingToPutBack) if back().next().is_some() => {
+            // Asked twice, as from a list that was not loaded again, or the
+            // agent put some of it back and the rest has changed since.
+            Some(AgentRefused::NothingToPutBack) if count > 0 => {
                 Ok(AgentUndoOutcome::Undone { count, of })
             }
+            // The store keeps it as settled, so the list says the same when
+            // it is loaded again.
             Some(AgentRefused::NothingToPutBack) => Ok(AgentUndoOutcome::Changed),
             Some(_) => Err(AppError::new(
                 "agent_change",
@@ -197,8 +199,10 @@ impl Core {
     }
 
     /// What the read of a listed entry handed over, built again from the
-    /// mail as it is now. Only a read that was answered has something to
-    /// show.
+    /// mail as it is now: the whole conversation, with how many of its
+    /// messages that read handed over. Only a read whose answer left has
+    /// something to show. One that was listed and then refused, or whose
+    /// answer could not be listed, handed nothing over.
     pub fn agent_handed_over(&self, entry: i64) -> Answer<AgentHandedOver> {
         // The newest entry that is not newer than this one.
         let found = self.store.agent_log(entry.checked_add(1), 1)?;
@@ -206,8 +210,11 @@ impl Core {
             .into_iter()
             .find(|found| found.id == entry && found.tool == AgentTool::Read)
             .filter(|found| found.refusal.is_none());
-        let thread = read.and_then(|read| read.threads.into_iter().next());
-        let Some(thread) = thread else {
+        let shown = read.and_then(|read| {
+            let thread = read.threads.into_iter().next()?;
+            Some((thread, read.returned?))
+        });
+        let Some((thread, given)) = shown else {
             return Err(AppError::new(
                 "agent_entry",
                 "Only a read that is still in the list can be shown again. Load the list again.",
@@ -228,7 +235,7 @@ impl Core {
             let found = categories.into_iter().find(|category| category.id == *id);
             found.map(|category| category.name)
         });
-        listening::handed_over(&thread, category.as_deref())
+        listening::handed_over(&thread, category.as_deref(), given)
     }
 }
 
@@ -255,8 +262,9 @@ mod listening {
     pub(super) fn handed_over(
         thread: &ThreadDetail,
         category: Option<&str>,
+        given: u32,
     ) -> Result<AgentHandedOver, AppError> {
-        Ok(read::handed_over(thread, category))
+        Ok(read::handed_over(thread, category, given))
     }
 }
 
@@ -282,6 +290,7 @@ mod listening {
     pub(super) fn handed_over(
         _: &ThreadDetail,
         _: Option<&str>,
+        _: u32,
     ) -> Result<AgentHandedOver, AppError> {
         Err(not_offered())
     }

@@ -83,7 +83,8 @@ pub struct Core {
     sender: Mutex<Option<JoinHandle<()>>>,
     marker: Mutex<Option<Marker>>,
     /// Where agents connect. Something listens there only while the stored
-    /// switch is on and the background work runs.
+    /// switch is on and the background work runs, and never while they are
+    /// kept out for an update's install or for closing.
     agents: Mutex<Door>,
     /// What the calls of agents share: whose turn it is, and how often a key
     /// was refused.
@@ -93,6 +94,9 @@ pub struct Core {
     me: Weak<Core>,
     erasures: AtomicU32,
 }
+
+/// Why nothing listens for agents while damage to the mail file is noted.
+const AGENTS_DAMAGED: &str = "Sortwren has a problem with its mail file, so no agent can connect.";
 
 impl Core {
     pub fn new(
@@ -153,7 +157,7 @@ impl Core {
         if let Some(marker) = lock(&self.marker).take() {
             marker.stop();
         }
-        self.turn_agents_away();
+        self.keep_agents_out();
         sync::stop_all(self);
         self.forget();
         self.store.close()
@@ -168,18 +172,27 @@ impl Core {
     /// Lets agents connect, if the stored switch is on and no damage to the
     /// mail file is noted. With the switch off it only removes a socket that
     /// a crash left behind. The mail does not depend on any of this, so a
-    /// failure is told to the user and nothing else stops.
+    /// failure is told to the user and nothing else stops: the switch stays
+    /// on, and the settings say that nothing listens and why. This also ends
+    /// what `keep_agents_out` began.
     pub(crate) fn admit_agents(&self) {
-        if let Err(error) = self.open_to_agents() {
+        let admitted = self
+            .agents_wanted()
+            .and_then(|wanted| lock(&self.agents).admit(wanted, &self.me));
+        if let Err(error) = admitted {
             self.emit(Event::Notice(error.message));
         }
     }
 
     /// Listens if the stored switch is on and no damage is noted, and ends
-    /// the listening if not.
+    /// the listening if not. Nothing starts while agents are kept out.
     pub(crate) fn open_to_agents(&self) -> Result<(), AppError> {
-        let allowed = self.store.agents_allowed()? && !self.store.damage_noted();
-        lock(&self.agents).open(allowed, &self.me)
+        let wanted = self.agents_wanted()?;
+        lock(&self.agents).open(wanted, &self.me)
+    }
+
+    fn agents_wanted(&self) -> Result<bool, AppError> {
+        Ok(self.store.agents_allowed()? && !self.store.damage_noted())
     }
 
     /// Whether this package of Sortwren offers agent access at all.
@@ -187,15 +200,35 @@ impl Core {
         lock(&self.agents).offers()
     }
 
-    /// Whether the background work runs. Only then anything listens.
-    pub(crate) fn runs(&self) -> bool {
-        lock(&self.sender).is_some()
+    /// Whether an agent can connect now.
+    pub(crate) fn listens_for_agents(&self) -> bool {
+        lock(&self.agents).listening()
+    }
+
+    /// Why no agent can connect although the stored switch is on, in words
+    /// for the user. Nothing while one can, and while the switch is off.
+    pub(crate) fn why_no_agent_connects(&self) -> Result<Option<String>, AppError> {
+        if !self.store.agents_allowed()? {
+            return Ok(None);
+        }
+        let door = lock(&self.agents);
+        if !door.listening() && door.offers() && self.store.damage_noted() {
+            return Ok(Some(AGENTS_DAMAGED.to_owned()));
+        }
+        Ok(door.not_listening())
     }
 
     /// Ends the listener and every connection, and removes the socket. The
     /// stored switch stays as it is.
     pub(crate) fn turn_agents_away(&self) {
         lock(&self.agents).shut();
+    }
+
+    /// The same, and nothing listens again until `admit_agents`, whatever
+    /// the switch says and whoever turns it: for the install of an update,
+    /// for closing, and while the background work is stopped.
+    pub(crate) fn keep_agents_out(&self) {
+        lock(&self.agents).hold();
     }
 
     pub(crate) fn forget(&self) {

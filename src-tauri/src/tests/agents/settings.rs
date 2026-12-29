@@ -96,6 +96,8 @@ fn agent_access_is_offered_outside_the_stores_and_is_off_at_first() {
         assert_eq!(state.offered, cfg!(unix), "{here:?}");
         assert!(!state.allowed);
         assert_eq!(state.refused, 0);
+        assert!(!state.listening);
+        assert_eq!(state.not_listening, None, "nobody asked for agents");
         assert_eq!(state.helper, None, "no helper is beside a test");
     }
 }
@@ -121,6 +123,8 @@ fn the_switch_is_refused_where_the_package_does_not_offer_agent_access() {
                 "allowed": false,
                 "helper": null,
                 "refused": 0,
+                "listening": false,
+                "notListening": null,
                 "news": { "agents": 0, "name": null, "read": 0, "changed": 0 },
             })
         );
