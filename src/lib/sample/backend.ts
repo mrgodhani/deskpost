@@ -1,21 +1,15 @@
 import { AI_LOG_PAGE, type Backend, type BackendEvents } from '../api'
 import type * as T from '../types'
-import { createAgents } from './agent'
+import { createAgents, type SampleAgent } from './agent'
 import { type AddingAccounts, createFirstRun } from './firstrun'
 import { PRESETS, presetFor } from './presets'
 import { FACTS, type ProviderFacts, SAMPLE_CATEGORIES, SAMPLE_RULES, SAMPLE_THREADS } from './mail'
 import { reply } from './reply'
 import { buildRequest } from './request'
-import { clone, fail } from './shared'
+import { clone, fail, type Stored } from './shared'
 import { createUpdates, type SampleUpdate } from './updates'
 
 const HOUR = 3_600_000
-
-interface Stored {
-  detail: T.ThreadDetail
-  view: T.View
-  html: string | null
-}
 
 const PROVIDERS = Object.fromEntries(
   FACTS.providers.map((facts) => [facts.provider, facts]),
@@ -28,6 +22,12 @@ export interface SampleOptions {
   pace?: number
   /** What updates look like at the start. */
   update?: SampleUpdate
+  /**
+   * What agents have done at the start. With any but `noContact` and `notOffered`, an agent that
+   * is added reaches Sortwren four steps later, and asks what is unread four steps after it first
+   * gets access to an account.
+   */
+  agent?: SampleAgent
 }
 
 /** The full mailbox is only looked at. An account of one's own would not fit in it. */
@@ -220,7 +220,6 @@ export function createSampleBackend(now = Date.now(), options: SampleOptions = {
   )
   const previews = new Map<string, { preview: T.AiPreview; threadId: number }>()
   let log: { accountId: string; entry: T.AiLogEntry }[] = []
-  const agents = createAgents((id) => accounts.some((a) => a.id === id))
 
   /** Whatever relied on a provider ends when it can no longer be used. */
   const forget = (provider: T.AiProvider) => {
@@ -323,6 +322,19 @@ export function createSampleBackend(now = Date.now(), options: SampleOptions = {
           })
     }
   }
+
+  const agents = createAgents(
+    {
+      now,
+      pace: options.pace ?? 0,
+      accounts: () => accounts,
+      categories: () => categories,
+      threads,
+      act,
+      tell: emit,
+    },
+    options.agent,
+  )
 
   const providerState = (provider: T.AiProvider): T.AiProviderState => {
     const key = keys.get(provider)
