@@ -2,6 +2,7 @@
 //! each may do in each account, the switch that lets any of them connect, and
 //! the mark of this mailbox.
 
+mod change;
 pub(super) mod limits;
 pub(super) mod log;
 mod search;

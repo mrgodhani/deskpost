@@ -815,6 +815,88 @@ pub enum AgentRefused {
     QueryTooLong,
     /// A limit.
     Stopped(AgentStop),
+    /// A conversation the call names is not available to the agent: it does
+    /// not exist, is in an account without access, is in Junk, lets someone
+    /// in or was not looked at yet, or its id is from before this mailbox was
+    /// erased. One answer for all of them, so that guessing ids tells nothing.
+    Conversation,
+    /// A change names no conversation, or more than 50.
+    TooMany,
+    /// The category of a change does not exist.
+    Category,
+    /// The time of a snooze has passed.
+    SnoozePassed,
+    /// None of the conversations to snooze is in the inbox.
+    NotInInbox,
+    /// The agent made no change with this id that is still listed.
+    Change,
+    /// The change is more than 24 hours old.
+    TooOld,
+    /// Nothing of the change can be put back: it was undone already, changed
+    /// nothing, or every conversation of it has changed again since.
+    NothingToPutBack,
+}
+
+/// What an agent may do to conversations. There is no way to say more with it:
+/// nothing is deleted for good, nothing goes to Junk, and putting mail in a
+/// category never sorts future mail.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AgentAction {
+    MarkRead,
+    MarkUnread,
+    Favourite,
+    Unfavourite,
+    Archive,
+    MoveToInbox,
+    /// Moves to Trash.
+    Trash,
+    Snooze {
+        until: Millis,
+    },
+    Unsnooze,
+    /// Puts in a category that exists.
+    Categorize {
+        category_id: CategoryId,
+    },
+}
+
+/// A change as an agent asks for it.
+#[derive(Debug, Clone)]
+pub struct AgentChange {
+    /// The mark of the mailbox that the ids of the conversations carry.
+    pub mark: String,
+    /// 1 to 50 conversations.
+    pub threads: Vec<ThreadId>,
+    pub action: AgentAction,
+}
+
+/// That the store did not do what an agent asked for, and the accounts to
+/// list the refusal under: those of the call that the agent may use.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AgentRefusal {
+    pub why: AgentRefused,
+    pub accounts: Vec<AccountId>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AgentChanged {
+    /// It is listed already. `change` is what undoes it, `threads` are the
+    /// conversations that changed; the others were as asked for before.
+    Changed {
+        change: i64,
+        threads: Vec<ThreadId>,
+    },
+    Refused(AgentRefusal),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AgentUndo {
+    /// How many conversations were put back. Those whose same property was
+    /// changed again since were left as they are.
+    PutBack {
+        count: u32,
+    },
+    Refused(AgentRefusal),
 }
 
 #[derive(Debug, Clone)]
