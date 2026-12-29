@@ -1,7 +1,9 @@
 //! The first step every call of an agent passes, outside any transaction:
-//! agent access is on, the key is known, the agent is not paused, no damage to
-//! the mail file is noted, and every id in the call is of this mailbox. What
-//! is refused here leaves no entry in the list of what agents did.
+//! the key is shaped like one, agent access is on, the key is known, the
+//! agent is not paused, no damage to the mail file is noted, and every id in
+//! the call is of this mailbox. What is not shaped like a key is refused
+//! before the mail file is asked anything. What is refused here leaves no
+//! entry in the list of what agents did.
 //!
 //! Then one call at a time for each agent, over all its connections, and the
 //! first step once more for a call that waited. The store checks the rest:
@@ -337,6 +339,12 @@ impl Core {
     /// The first step of the gate. It reads, and it changes nothing but the
     /// count of keys that no agent has.
     pub(crate) fn admits(&self, key: &AgentKey, ids: &[String]) -> Result<Admitted, Refused> {
+        // Before the first read: what is not shaped like a key is no
+        // agent's, whatever the mail file says.
+        if !key.well_formed() {
+            self.gate.without_key.fetch_add(1, Ordering::SeqCst);
+            return Err(Refused::NoKey);
+        }
         // A file with damage may refuse every read. That is said as what it
         // is, whichever read met it.
         let closed = |_: AppError| {

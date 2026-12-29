@@ -55,6 +55,14 @@ fn well_formed(key: &str) -> bool {
     })
 }
 
+impl AgentKey {
+    /// Whether this has the shape of a key. What has not is no agent's, and
+    /// nobody has to ask the database to know it.
+    pub fn well_formed(&self) -> bool {
+        well_formed(&self.0)
+    }
+}
+
 fn new_key() -> Result<AgentKey> {
     let mut bytes = [0_u8; KEY_DIGITS / 2];
     getrandom::fill(&mut bytes).map_err(|_| {

@@ -350,3 +350,32 @@ async fn a_connection_that_closes_leaves_no_call_waiting() {
     let answer = client.answer(waits).await;
     assert_eq!(content(&answer["result"])["accounts"][0]["level"], "read");
 }
+
+/// C3. A text that is not shaped like a key is refused and counted without
+/// a look at the mail file, which is closed here: a key of the right shape
+/// meets the closed file.
+#[tokio::test]
+async fn a_text_that_is_no_key_causes_no_read_of_the_mail_file() {
+    let (app, _, key) = desk();
+    app.core.store.close().unwrap();
+    let no_key = [
+        String::new(),
+        "x".into(),
+        "sortwren_agent_".into(),
+        key.to_uppercase(),
+        format!("{key}0"),
+        format!(" {key}"),
+        key.replace("sortwren_agent_", "sortwren_agent-"),
+    ];
+
+    for (tried, text) in no_key.iter().enumerate() {
+        let refused = app.core.admits(&AgentKey(text.clone()), &[]).err();
+
+        assert_eq!(refused, Some(Refused::NoKey), "{text:?}");
+        let counted = app.core.gate.refused_without_key();
+        assert_eq!(usize::try_from(counted).unwrap(), tried + 1);
+    }
+    let refused = app.core.admits(&AgentKey(key), &[]).err();
+    assert_eq!(refused, Some(Refused::NotOpen));
+    assert_eq!(app.core.gate.refused_without_key(), 7, "not this one");
+}
