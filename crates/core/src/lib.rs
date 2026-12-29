@@ -7,12 +7,14 @@ extern crate self as sortwren_core;
 
 mod error;
 pub mod model;
+mod reply;
 mod sanitize;
 mod search;
 mod sorter;
 mod store;
 mod text;
 
+pub use reply::{Reply, ReplyKind, reply};
 pub use sanitize::MAIL_CSP;
 pub use store::{
     DatabaseFile, FileId, FileKey, IngestReport, Part, Reading, Remains, ReplyContext, Store,
