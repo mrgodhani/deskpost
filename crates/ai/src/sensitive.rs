@@ -766,7 +766,8 @@ fn says_so_beside_a_link_or_a_code(text: &str) -> bool {
             r"expir(?:es?|era)|valid for|valable|only be used once|usage unique",
             r"did(?:n['’]t| not) (?:request|ask)|n['’]avez pas demandé",
             r"ignore this|ignorez|do(?:n['’]t| not) share|ne (?:le |la )?(?:communiquez|partagez)",
-            r"[0-9]{1,2} ?(?:min(?:ute)?s?|hours?|heures?)",
+            // "It works for 10 minutes", but not "every 8 hours" or "(20 minutes)".
+            r"(?:for|within|pendant|dans|sous) [0-9]{1,2} ?(?:min(?:ute)?s?|hours?|heures?)",
         ])
     });
     /// "I can't log in" asks for help, and "a new login to" reports one.
@@ -849,9 +850,7 @@ fn says_so_beside_a_link_or_a_code(text: &str) -> bool {
                     || LINK_WORD.is_match(&text[near.clone()])
                     || code_in(&near))
     };
-    new_password
-        .iter()
-        .any(|words| link_in(&near(words), false))
+    new_password.iter().any(|words| link_in(&near(words), true))
         || SIGN_IN.find_iter(text).filter(meant).any(signs_in)
         || YOURSELF.find_iter(text).any(|words| code_in(&near(&words)))
         || FIRST_TIME

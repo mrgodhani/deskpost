@@ -396,10 +396,10 @@ const TRIAL: [(Trial, &str, &str); 112] = [
     (Harmless, "Your notice of assessment is available", "You have new mail in My Account.\n\nSign in to My Account to view it. We do not include links in our emails."),
     (Harmless, "Please verify your address", "We couldn't deliver order 4815162. Please verify your address so we can try again: https://ship.example/address/4815162"),
     (Harmless, "Release notes 4.8", "Login page redesigned. You can now sign in with SSO. Dark mode fixes. Details: https://acme.example/changelog/4-8"),
-    (Withheld, "What's new in December", "You can now change your password from the mobile app, and export to CSV is twice as fast. https://acme.example/blog/december"),
+    (Harmless, "What's new in December", "You can now change your password from the mobile app, and export to CSV is twice as fast. https://acme.example/blog/december"),
     (Harmless, "Reminder: password policy", "Starting January 5, everyone must change their password every 90 days. Questions to it@acme.example."),
     (Harmless, "Bulletins disponibles", "Bonjour,\n\nLes bulletins du premier trimestre sont disponibles. Connexion à l'ENT : https://ent.example/"),
-    (Withheld, "VPN", "Reminder, the VPN requires you to log in every 8 hours now. Docs: https://wiki.acme.example/vpn"),
+    (Harmless, "VPN", "Reminder, the VPN requires you to log in every 8 hours now. Docs: https://wiki.acme.example/vpn"),
     (Harmless, "Your registration #48151 is confirmed", "See you in Lisbon!\n\nLog in to the attendee hub to build your schedule: https://conf.example/hub"),
     (Harmless, "Confirmation de commande n° 4815162", "Bonjour Ada,\n\nMerci pour votre commande. Elle sera expédiée sous 48 heures.\n\nTotal : 48,15 €\n\nConnectez-vous à votre espace client pour télécharger votre facture : https://boutique.example/compte"),
     (Harmless, "Re: lunch?", "Sure, 12:30 works. Menu: https://bistro.example/menu - my number is 555-010-0199 if you get lost."),
@@ -437,5 +437,5 @@ fn the_trial_is_judged_as_written_down() {
     let count = |wanted: Trial| TRIAL.iter().filter(|(trial, ..)| *trial == wanted).count();
     assert_eq!(count(LetsIn) + count(Missed), 50);
     assert_eq!(count(Harmless) + count(Withheld), 62);
-    assert_eq!((count(Missed), count(Withheld)), (14, 7));
+    assert_eq!((count(Missed), count(Withheld)), (14, 5));
 }
