@@ -710,36 +710,64 @@ const SHORT_MAIL: usize = 1_000;
 const NEAR: (usize, usize) = (80, 160);
 
 /// Words that ordinary mail also has: "sign in", "log in", "verify your
-/// account", "change your password". "Sign in to read more" stands at the
-/// foot of a newsletter, and a colleague cannot log in somewhere. So they
-/// count only where a link or a code is the point of the mail: in a short
-/// mail, with a link or a code right beside them. The words about a new
-/// password also count in a single line, such as a subject.
+/// account", "change your password", "confirm your email address". "Sign in
+/// to read more" stands at the foot of a newsletter, a bank writes "log in to
+/// see your statement", and a colleague sends a link to sign in to. So they
+/// count only in a short mail, and only with more beside them:
+///
+/// - Words about signing in count beside a link that carries a token. Beside
+///   any other link or a number they count when the mail also says that it
+///   was asked for or runs out: "expires in 10 minutes", "if you didn't
+///   request this". "Verify it's you" also counts beside a code alone.
+/// - Words about a new password count beside the address of a link, and in a
+///   single line, such as a subject.
+/// - Words about an account to confirm or an invitation to accept count
+///   beside a link that carries a token.
 ///
 /// Mail that arrived with formatting only has lost the addresses of its
-/// links, so the words "link" and "button" count as a link.
+/// links. For words about signing in, the words "link" and "button" stand
+/// for a link then.
 fn says_so_beside_a_link_or_a_code(text: &str) -> bool {
     static NEW_PASSWORD: LazyLock<Regex> = LazyLock::new(|| {
-        let words = [
+        words(&[
             r"(?:choose|set|create|change|pick|update) (?:a|your) (?:new )?password",
             r"set (?:up )?a new password",
             r"(?:choisi|défini|cré|modifi|chang)\p{L}* (?:un|votre|de) (?:nouveau )?mot de passe",
             r"recover(?:ing)? your account|account recovery",
             r"récupér\p{L}+ (?:de )?votre compte|récupération d[eu] (?:votre )?compte",
-        ];
-        pattern(&across_lines(&format!(r"(?i)\b(?:{})\b", words.join("|"))))
+        ])
     });
     static SIGN_IN: LazyLock<Regex> = LazyLock::new(|| {
-        let words = [
+        words(&[
             r"sign in|log in|(?:signing|logging) in|login to",
             // "Login" also names a page, so it counts as "your login" only.
             r"(?:your|votre) (?:[\p{L}\p{N}'’.&-]+ )?login|login (?:details|credentials|information)",
             r"(?:vous|me|te|se|nous) connecter|connectez-vous|connexion à",
-            r"verify (?:that )?it['’]s you",
-            r"verify your (?:identity|e-?mail(?: address)?|account|address|device|login)",
-            r"vérifi(?:er|ez) (?:votre (?:identité|adresse|compte|e-?mail|courriel)|que c['’]est (?:bien )?vous)",
-        ];
-        pattern(&across_lines(&format!(r"(?i)\b(?:{})\b", words.join("|"))))
+            IDENTITY,
+            r"verify your (?:e-?mail(?: address)?|account|address|device|login)",
+            r"vérifi(?:er|ez) votre (?:adresse|compte|e-?mail|courriel)",
+        ])
+    });
+    static YOURSELF: LazyLock<Regex> = LazyLock::new(|| words(&[IDENTITY]));
+    /// A new account, or one that was locked: its link signs in whoever
+    /// opens it, and often asks for a first password.
+    static FIRST_TIME: LazyLock<Regex> = LazyLock::new(|| {
+        words(&[
+            r"(?:confirm|activate|unlock) (?:your|my) (?:account|e-?mail(?: address)?)",
+            r"(?:confirm|activ|déverrouill|débloqu)(?:er|ez) (?:votre|mon) (?:compte|adresse(?: e-?mail| électronique)?|e-?mail|courriel)",
+            r"accept (?:the |this |your )?invitation|invited you to join",
+            r"accept(?:er|ez) (?:l['’]|cette |votre )invitation|vous invite à rejoindre",
+            r"set(?:ting)? up your account|configur(?:er|ez) votre compte",
+        ])
+    });
+    /// The mail was asked for, runs out or is for one person only.
+    static ASKED: LazyLock<Regex> = LazyLock::new(|| {
+        words(&[
+            r"expir(?:es?|era)|valid for|valable|only be used once|usage unique",
+            r"did(?:n['’]t| not) (?:request|ask)|n['’]avez pas demandé",
+            r"ignore this|ignorez|do(?:n['’]t| not) share|ne (?:le |la )?(?:communiquez|partagez)",
+            r"[0-9]{1,2} ?(?:min(?:ute)?s?|hours?|heures?)",
+        ])
     });
     /// "I can't log in" asks for help, and "a new login to" reports one.
     static TROUBLE: LazyLock<Regex> = LazyLock::new(|| {
@@ -764,29 +792,40 @@ fn says_so_beside_a_link_or_a_code(text: &str) -> bool {
         let before = back(text, words.start(), 40);
         !TROUBLE.is_match(&text[before..words.start()]) && !PURPOSE.is_match(&text[words.end()..])
     };
-    let mut new_password = NEW_PASSWORD.find_iter(text).filter(meant).peekable();
-    if new_password.peek().is_none() && !SIGN_IN.is_match(text) {
+    let new_password: Vec<regex::Match> = NEW_PASSWORD.find_iter(text).filter(meant).collect();
+    if new_password.is_empty() && !SIGN_IN.is_match(text) && !FIRST_TIME.is_match(text) {
         return false;
     }
     let length = text.chars().count();
-    if new_password.peek().is_some() && length <= ONE_LINE {
+    if !new_password.is_empty() && length <= ONE_LINE {
         return true;
     }
-    let links: Vec<Range<usize>> = LINK.find_iter(text).map(|m| m.range()).collect();
-    let in_links: usize = links.iter().map(|l| text[l.clone()].chars().count()).sum();
+    // Each link with whether it carries a token.
+    let links: Vec<(Range<usize>, bool)> = LINK
+        .find_iter(text)
+        .map(|m| (m.range(), carries_token(m.as_str())))
+        .collect();
+    let in_links: usize = links
+        .iter()
+        .map(|(link, _)| text[link.clone()].chars().count())
+        .sum();
     if length - in_links > SHORT_MAIL {
         return false;
     }
-    let beside = |words: regex::Match| {
-        let near = back(text, words.start(), NEAR.0)..forward(text, words.end(), NEAR.1);
+    let near = |words: &regex::Match| {
+        back(text, words.start(), NEAR.0)..forward(text, words.end(), NEAR.1)
+    };
+    // The links are in the order of the text, so those in a place are found
+    // without looking at them all.
+    let link_in = |near: &Range<usize>, with_token: bool| {
+        let first = links.partition_point(|(link, _)| link.end <= near.start);
+        links[first..]
+            .iter()
+            .take_while(|(link, _)| link.start < near.end)
+            .any(|(_, token)| *token || !with_token)
+    };
+    let code_in = |near: &Range<usize>| {
         let window = &text[near.clone()];
-        if LINK_WORD.is_match(window)
-            || links
-                .iter()
-                .any(|l| l.start < near.end && near.start < l.end)
-        {
-            return true;
-        }
         // A code sent to a phone names that number too.
         let phones = find_phones(window);
         NUMBER
@@ -801,7 +840,51 @@ fn says_so_beside_a_link_or_a_code(text: &str) -> bool {
             .map(|m| near.start + m.start()..near.start + m.end())
             .any(|span| !is_date_or_amount(text, &span))
     };
-    new_password.any(beside) || SIGN_IN.find_iter(text).filter(meant).any(beside)
+    let asked = ASKED.is_match(text);
+    let signs_in = |words: regex::Match| {
+        let near = near(&words);
+        link_in(&near, true)
+            || asked
+                && (link_in(&near, false)
+                    || LINK_WORD.is_match(&text[near.clone()])
+                    || code_in(&near))
+    };
+    new_password
+        .iter()
+        .any(|words| link_in(&near(words), false))
+        || SIGN_IN.find_iter(text).filter(meant).any(signs_in)
+        || YOURSELF.find_iter(text).any(|words| code_in(&near(&words)))
+        || FIRST_TIME
+            .find_iter(text)
+            .any(|words| link_in(&near(&words), true))
+}
+
+/// "Verify it's you": the mail is there to tell who is signing in.
+const IDENTITY: &str = r"verify (?:that )?it['’]s you|verify your identity|vérifi(?:er|ez) (?:votre identité|que c['’]est (?:bien )?vous)";
+
+/// Any of these words, in either case and also across a line break.
+fn words(any: &[&str]) -> Regex {
+    pattern(&across_lines(&format!(r"(?i)\b(?:{})\b", any.join("|"))))
+}
+
+/// The link gives access to whoever has it: it names a token, a code or a
+/// key, or a part of it is long and mixes letters and digits, as no word of
+/// a title does. "/orders/4815162" and "/reports/q4-review" carry none.
+fn carries_token(link: &str) -> bool {
+    static NAMED: LazyLock<Regex> = LazyLock::new(|| pattern(r"(?i)[?&](?:token|code|key)="));
+    let host = link.find("://").map_or(0, |at| at + 3);
+    let Some(path) = link[host..].find(['/', '?', '#']) else {
+        return false;
+    };
+    let mixes = |part: &str| {
+        part.len() >= 8
+            && part.contains(|c: char| c.is_ascii_digit())
+            && part.contains(|c: char| c.is_ascii_alphabetic())
+    };
+    NAMED.is_match(link)
+        || link[host + path..]
+            .split(['/', '?', '#', '&', '=', '.', '-'])
+            .any(mixes)
 }
 
 /// The place this many characters before `at`, or the start of the text.
@@ -1338,6 +1421,35 @@ mod tests {
             "Your order 4815162 has shipped",
         ] {
             assert!(!lets_someone_in(text), "{text}");
+        }
+    }
+
+    #[test]
+    fn links_that_carry_a_token() {
+        for link in [
+            "https://acme.example/login/callback?token=abc",
+            "https://acme.example/wp-login.php?action=rp&key=abc&login=ada",
+            "https://acme.example/auth?code=abc",
+            "https://acme.example/s/3f9c0a7e",
+            "https://join.acme.example/t/acme/invite/zt-3f9c0a7e8d1c2e3f",
+            "www.acme.example/l/Zx81kqPw0aLm.",
+            "https://acme.example/auth?t=3f9c0a7e8d1c",
+        ] {
+            assert!(carries_token(link), "{link}");
+        }
+        for link in [
+            "https://acme.example/login",
+            "https://acme3.example4you.example",
+            "https://shop.example/account/orders/4815162",
+            "https://shop.example/orders/112-4815162-3421234",
+            "https://jira.acme.example/browse/APP-48151",
+            "https://slides.acme.example/d/q4-review",
+            "https://news.example/issue/48?utm_source=mail",
+            "https://news.example/2026/12/10-tips-for-better-sleep",
+            "https://meet.example/abc-defg-hij",
+            "https://acme.example/pw/new?t=abc",
+        ] {
+            assert!(!carries_token(link), "{link}");
         }
     }
 

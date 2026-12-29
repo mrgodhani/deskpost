@@ -1,7 +1,8 @@
 //! Times what an agent's call waits for while details are replaced: a page of
 //! 50 search results and a conversation of 40,000 characters. Also times the
 //! look at every conversation for mail that lets someone in, which the app
-//! takes in the background. Synthetic mail.
+//! takes in the background, and checks that mail written to stall it does
+//! not. Synthetic mail.
 //! See the numbers with
 //! `cargo test --release -p sortwren-ai --test performance -- --nocapture`.
 //!
@@ -18,8 +19,9 @@ const CONVERSATION: usize = 40_000;
 /// A long mail. Most are shorter, so most pages are faster than this one.
 const MESSAGE: usize = 4_000;
 
-/// A mailbox that is looked at in the background, three messages each.
-const CONVERSATIONS: usize = 1_000;
+/// A mailbox that is looked at in the background, three messages each. A
+/// build without optimisation is many times slower, so it looks at fewer.
+const CONVERSATIONS: usize = if cfg!(debug_assertions) { 200 } else { 1_000 };
 /// Most mail is about this long.
 const SHORT_MESSAGE: usize = 1_500;
 
@@ -197,4 +199,88 @@ fn looking_for_mail_that_lets_someone_in_is_timed() {
     let (time, found) = once(&long);
     println!("One ordinary message of {CONVERSATION} characters: {time:.1?}");
     assert_eq!(found, 0);
+}
+
+/// Far longer than mail is. A build without optimisation is many times
+/// slower, so it reads a small part of it.
+const HUGE: usize = if cfg!(debug_assertions) {
+    50_000
+} else {
+    2_000_000
+};
+
+/// Text of about `HUGE` bytes: `piece` again and again.
+fn again(piece: &str) -> String {
+    piece.repeat(HUGE / piece.len())
+}
+
+/// Mail written to keep the rules busy: the start of what they look for,
+/// again and again, and never or only late its end. Reading it must take a
+/// time that grows with its length and no faster, or one mail could stall the
+/// look at a whole mailbox. At two million characters, twice as long a mail
+/// taking four times as long would be minutes.
+#[test]
+fn mail_written_to_stall_is_read_in_time() {
+    let link = |path: &str| format!("https://acme.example/{path}");
+    let hostile: Vec<(&str, String)> = vec![
+        ("sign in", again("sign in ")),
+        ("log in to your", again("log in to your ")),
+        ("words and blank lines", again("confirm\n\n\n your\n\n\n ")),
+        ("one word, then spaces", format!("confirm{}", again(" "))),
+        ("verify it's", again("verify it's ")),
+        (
+            "accept the",
+            again("accept the invited you to set up your "),
+        ),
+        (
+            "change your",
+            again("can't change your new password change a "),
+        ),
+        ("digits", again("1 12 1 12 min ")),
+        ("did not", again("did not didn't do not ne le ")),
+        ("accents", again("vérifiez votre défini ")),
+        ("your code", again("your code\n481516 x\n")),
+        (
+            "one link of pieces",
+            format!("Sign in: {}", link(&again("a1b2c3/"))),
+        ),
+        (
+            "one link of names",
+            format!("Sign in: {}", link(&again("?a=1&to=ken&"))),
+        ),
+        (
+            "one link of words",
+            format!("Sign in: {}", link(&again("connectez-vous/"))),
+        ),
+        (
+            "900 links of words",
+            format!(
+                "Il expire. {}",
+                format!("{} ", link(&"connectez-vous/".repeat(HUGE / 900 / 15))).repeat(900)
+            ),
+        ),
+        (
+            "words between 100 links",
+            format!("{} sign in ", link(&"a1b2c3/".repeat(HUGE / 100 / 7))).repeat(100),
+        ),
+        (
+            "short links",
+            again("log in https://a.example/1 confirm your account www.b.example/2 "),
+        ),
+    ];
+    // The patterns are compiled on the first mail.
+    assert!(lets_someone_in(&conversation(
+        1,
+        "Acme",
+        vec!["Your sign-in code is 481516".into()]
+    )));
+    for (name, text) in hostile {
+        let length = text.len();
+        let mail = conversation(1, "Acme", vec![text]);
+        let start = Instant::now();
+        let found = lets_someone_in(&mail);
+        let time = start.elapsed();
+        println!("Written to stall, {name}, {length} bytes: {time:.1?}, {found}");
+        assert!(time < Duration::from_secs(20), "{name}: {time:?}");
+    }
 }
