@@ -103,14 +103,26 @@ fn load_mail(tx: &Transaction<'_>, thread: &Thread) -> Result<Vec<Mail>> {
     Ok(mail)
 }
 
+/// Why a thread is in the category the user chose for it.
+const YOU_CHOSE: &str = "you chose it";
+
+/// What an action did: the threads it changed, and what undoes it, which is
+/// absent when the action cannot be undone.
+pub(super) struct Change {
+    pub undo_token: Option<String>,
+    pub threads: Vec<ThreadId>,
+}
+
 /// Applies an action to threads, in the transaction of the caller, so that
-/// more can be saved or given up together with it.
+/// more can be saved or given up together with it. `reason` is what a thread
+/// that is put in a category shows as the reason, as the user's own choice.
 pub(super) fn apply(
     tx: &Transaction<'_>,
     threads: &[ThreadId],
     action: &ThreadAction,
+    reason: &str,
     now: Millis,
-) -> Result<Applied> {
+) -> Result<Change> {
     let ids: BTreeSet<ThreadId> = threads.iter().copied().collect();
     let mut found = Vec::new();
     for id in &ids {
@@ -128,7 +140,7 @@ pub(super) fn apply(
 
     let mut undo = UndoState::new(aspect_of(action));
     for thread in &found {
-        if let Some(change) = change_thread(tx, thread, action, now)? {
+        if let Some(change) = change_thread(tx, thread, action, reason, now)? {
             refresh_thread(tx, thread.id)?;
             undo.threads.push(change);
         }
@@ -145,10 +157,9 @@ pub(super) fn apply(
             }
         }
     }
-    let affected = u32::try_from(undo.threads.len()).unwrap_or(u32::MAX);
-    Ok(Applied {
+    Ok(Change {
         undo_token: record(tx, &undo, now)?,
-        affected,
+        threads: undo.threads.iter().map(|change| change.thread).collect(),
     })
 }
 
@@ -159,7 +170,11 @@ impl Store {
         action: &ThreadAction,
         now: Millis,
     ) -> Result<Applied> {
-        self.write(|tx| apply(tx, threads, action, now))
+        let change = self.write(|tx| apply(tx, threads, action, YOU_CHOSE, now))?;
+        Ok(Applied {
+            undo_token: change.undo_token,
+            affected: u32::try_from(change.threads.len()).unwrap_or(u32::MAX),
+        })
     }
 }
 
@@ -227,6 +242,7 @@ fn change_thread(
     tx: &Transaction<'_>,
     thread: &Thread,
     action: &ThreadAction,
+    reason: &str,
     now: Millis,
 ) -> Result<Option<ThreadUndo>> {
     let mut undo = ThreadUndo::new(thread.id);
@@ -289,8 +305,8 @@ fn change_thread(
             run(
                 tx,
                 "UPDATE threads SET category_id = ?2, reason_source = 'you',
-                   reason_text = 'you chose it', reason_rule_id = NULL WHERE id = ?1",
-                params![thread.id, category_id],
+                   reason_text = ?3, reason_rule_id = NULL WHERE id = ?1",
+                params![thread.id, category_id, reason],
             )?;
         }
         // Handled before this point, because it cannot be undone.
@@ -527,7 +543,7 @@ fn move_thread(
 }
 
 /// Removes mail in Trash and Junk for good, here and on the server.
-fn delete_forever(tx: &Transaction<'_>, threads: &[Thread], now: Millis) -> Result<Applied> {
+fn delete_forever(tx: &Transaction<'_>, threads: &[Thread], now: Millis) -> Result<Change> {
     if threads
         .iter()
         .any(|thread| !thread.in_trash && !thread.in_junk)
@@ -570,9 +586,9 @@ fn delete_forever(tx: &Transaction<'_>, threads: &[Thread], now: Millis) -> Resu
         refresh_thread(tx, thread.id)?;
     }
     clear_unused(tx, None)?;
-    Ok(Applied {
+    Ok(Change {
         undo_token: None,
-        affected: u32::try_from(threads.len()).unwrap_or(u32::MAX),
+        threads: threads.iter().map(|thread| thread.id).collect(),
     })
 }
 

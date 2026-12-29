@@ -56,7 +56,7 @@ impl UndoState {
 
 #[derive(Debug, Serialize, Deserialize)]
 pub(super) struct ThreadUndo {
-    thread: ThreadId,
+    pub thread: ThreadId,
     pub flags: Vec<FlagState>,
     pub places: Vec<PlaceState>,
     pub ops: Vec<OpRef>,
