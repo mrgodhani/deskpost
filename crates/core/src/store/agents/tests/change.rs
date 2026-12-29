@@ -880,6 +880,65 @@ fn what_an_agents_undo_passed_over_stays_for_the_user_to_put_back() {
     assert_eq!(unread_now(&store), [true; 4]);
 }
 
+/// The list must not offer Undo again for a change of which nothing is left:
+/// the user's Undo that finds nothing to put back settles it, with no count.
+#[test]
+fn the_users_undo_that_finds_nothing_left_settles_the_change() {
+    let (store, id, threads) = organiser(3);
+    let (change, _) = changed(&store, id, &threads, AgentAction::Archive);
+    store
+        .apply(&threads, &ThreadAction::MoveToInbox, NOW)
+        .expect("the user moves all three back");
+    let nothing = not_undone(AgentRefused::NothingToPutBack, &["a"]);
+    // The agent's own undo settles nothing: it may only be out of its reach.
+    assert_eq!(undone(&store, id, change), nothing);
+    assert!(entries(&store)[0].undone.is_none());
+
+    let user = store.undo_agent_change(change, NOW + MINUTE);
+
+    assert_eq!(user.expect("answers"), nothing);
+    assert_eq!(list(&store, View::Inbox).len(), 3, "nothing moved");
+    let settled = AgentUndone {
+        at: NOW + MINUTE,
+        by: None,
+        count: 0,
+        by_agent: 0,
+    };
+    assert_eq!(entries(&store)[0].undone, Some(settled.clone()));
+    // Asked again, it is as it was.
+    let twice = store.undo_agent_change(change, NOW + 2 * MINUTE);
+    assert_eq!(twice.expect("answers"), nothing);
+    assert_eq!(entries(&store)[0].undone, Some(settled));
+
+    // What the agent put back before stays counted.
+    let (change, _) = changed(&store, id, &threads, AgentAction::MarkRead);
+    marked(&store, threads[0], Some(true));
+    assert_eq!(undone_at(&store, id, change, NOW + MINUTE), put_back(2));
+    for action in [ThreadAction::MarkUnread, ThreadAction::MarkRead] {
+        store
+            .apply(&threads[..1], &action, NOW)
+            .expect("the user changes the third");
+    }
+    let user = store.undo_agent_change(change, NOW + 3 * MINUTE);
+    assert_eq!(user.expect("answers"), nothing);
+    let of_change = store.agent_log_call(change).expect("reads");
+    let partly = AgentUndone {
+        at: NOW + 3 * MINUTE,
+        by: Some("Claude Code".into()),
+        count: 2,
+        by_agent: 2,
+    };
+    assert_eq!(of_change[0].undone, Some(partly));
+
+    // A change that changed nothing is settled the same way.
+    let (change, were) = changed(&store, id, &threads[1..2], AgentAction::MoveToInbox);
+    assert!(were.is_empty());
+    let user = store.undo_agent_change(change, NOW + 4 * MINUTE);
+    assert_eq!(user.expect("answers"), nothing);
+    let of_change = store.agent_log_call(change).expect("reads");
+    assert_eq!(of_change[0].undone.as_ref().map(|u| u.count), Some(0));
+}
+
 #[test]
 fn an_agents_category_is_the_users_choice_and_names_the_agent() {
     let (store, id, threads) = organiser(1);

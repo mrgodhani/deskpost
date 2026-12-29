@@ -227,8 +227,16 @@ fn undo_change(
     if at < now - KEEP {
         return refused(AgentRefused::TooOld, accounts);
     }
+    // For the user that is the end of it, and the list says so from now on.
+    // For an agent the rest may only be out of its reach.
+    let nothing_left = |accounts| {
+        if by.is_none() {
+            log::settle(tx, change, now)?;
+        }
+        refused(AgentRefused::NothingToPutBack, accounts)
+    };
     let Some(token) = token.filter(|_| !undone) else {
-        return refused(AgentRefused::NothingToPutBack, accounts);
+        return nothing_left(accounts);
     };
     // What is left of the change: the conversations whose same property was
     // not changed again. An agent's undo passes over what is out of its reach,
@@ -242,7 +250,7 @@ fn undo_change(
             Ok((row.get(0)?, row.get(1)?))
         })?;
     if back.is_empty() {
-        return refused(AgentRefused::NothingToPutBack, accounts);
+        return nothing_left(accounts);
     }
     let threads: Vec<ThreadId> = back.iter().map(|(thread, _)| *thread).collect();
     undo::undo_of(tx, &token, Some(&threads), now)?;
@@ -308,7 +316,9 @@ impl Store {
     /// agents did, within 24 hours. It is the user's own undo, so it does not
     /// depend on the agent: it works whatever the agent may do now, when the
     /// agent is paused or was removed, and when agents are switched off. It
-    /// also puts back what the agent's own undo had to pass over.
+    /// also puts back what the agent's own undo had to pass over. When it
+    /// finds nothing left to put back, the change is kept as undone with what
+    /// was put back before, which may be nothing.
     pub fn undo_agent_change(&self, change: i64, now: Millis) -> Result<AgentUndo> {
         self.write(|tx| undo_change(tx, None, change, now))
     }

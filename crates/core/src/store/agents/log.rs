@@ -209,6 +209,19 @@ pub(in crate::store) fn undone(
     .map(drop)
 }
 
+/// Keeps a change as settled of which the user's Undo found nothing left to
+/// put back: the mail has changed since. What was put back before stays
+/// counted, and the list does not offer Undo for it again.
+pub(in crate::store) fn settle(tx: &Transaction<'_>, call: i64, now: Millis) -> Result<()> {
+    run(
+        tx,
+        "UPDATE agent_log SET undone_at = ?2, undone_count = coalesce(undone_count, 0)
+         WHERE call_id = ?1 AND tool = 'change' AND refusal IS NULL AND undone_at IS NULL",
+        params![call, now],
+    )
+    .map(drop)
+}
+
 fn read_entry(connection: &Connection, row: &Row<'_>) -> Result<AgentLogEntry> {
     let id: i64 = row.get(0)?;
     let threads = collect(
