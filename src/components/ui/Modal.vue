@@ -38,7 +38,9 @@ onBeforeUnmount(() => {
     <div class="flex max-h-[86vh] flex-col">
       <h2 v-if="hideTitle" :id="id" class="sr-only">{{ title }}</h2>
       <header v-else class="flex shrink-0 items-center gap-3 pt-4 pr-3 pl-5">
-        <h2 :id="id" class="min-w-0 flex-1 text-lg font-semibold">{{ title }}</h2>
+        <h2 :id="id" class="min-w-0 flex-1 text-lg font-semibold [overflow-wrap:anywhere]">
+          {{ title }}
+        </h2>
         <IconBtn :icon="X" label="Close" @click="emit('close')" />
       </header>
       <slot />
