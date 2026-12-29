@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createSampleBackend } from '@/lib/sample/backend'
 import { useCompose } from '@/stores/compose'
 import { useMail } from '@/stores/mail'
 import { useSettings } from '@/stores/settings'
@@ -592,5 +593,145 @@ describe('moving through the list without opening', () => {
     await keyOn('ArrowDown', { shiftKey: true })
     expect([...mail.checked]).toEqual([ids[1], ids[2]])
     expect(mail.openId).toBeNull()
+  })
+})
+
+describe('keys while a reply is being worked out', () => {
+  /** The sample mailbox, with the answers about replies held back from `hold()` until `go()`. */
+  async function slow() {
+    const waiting: (() => void)[] = []
+    let held = false
+    const sample = createSampleBackend(Date.now())
+    const { api } = await start({
+      reply: async (message, kind, body) => {
+        if (held) await new Promise<void>((done) => waiting.push(done))
+        return sample.reply(message, kind, body)
+      },
+    })
+    await press('j')
+    const mail = useMail()
+    return {
+      api,
+      mail,
+      compose: useCompose(),
+      open: mail.openId!,
+      hold: () => (held = true),
+      /** Lets the answers go, the first one asked for first unless `order` says otherwise. */
+      go: async (order: (list: (() => void)[]) => (() => void)[] = (list) => list) => {
+        held = false
+        for (const done of order(waiting.splice(0))) {
+          done()
+          await settle()
+        }
+      },
+    }
+  }
+
+  it('leaves the conversation in place when E follows R, and opens the reply', async () => {
+    const { mail, compose, open, hold, go } = await slow()
+    hold()
+    await press('r')
+    await press('e')
+    expect(mail.openId).toBe(open)
+    await go()
+    expect(mail.openId).toBe(open)
+    expect(mail.threads.some((t) => t.id === open)).toBe(true)
+    expect(compose.draft?.kind).toBe('reply')
+    expect(mail.detail!.messages.map((m) => m.id)).toContain(compose.draft!.sourceMessageId)
+    await press('e')
+    expect(mail.openId).not.toBe(open)
+  })
+
+  it('opens one reply, to all, when A follows R, and saves no other draft', async () => {
+    const { api, compose, hold, go } = await slow()
+    const save = vi.spyOn(api, 'saveDraft')
+    const before = await api.drafts()
+    hold()
+    await press('r')
+    await press('a')
+    // The answer to the key pressed last is the first to arrive.
+    await go((list) => list.reverse())
+    expect(compose.draft?.kind).toBe('replyAll')
+    expect(save).not.toHaveBeenCalled()
+    expect(await api.drafts()).toEqual(before)
+  })
+
+  it('forwards when F follows R', async () => {
+    const { api, compose, hold, go } = await slow()
+    const before = await api.drafts()
+    hold()
+    await press('r')
+    await press('f')
+    expect(compose.draft?.kind).toBe('forward')
+    expect(compose.pending).toBe(false)
+    await go()
+    expect(compose.draft?.kind).toBe('forward')
+    expect(await api.drafts()).toEqual(before)
+  })
+
+  it('opens no reply in a conversation that was left meanwhile', async () => {
+    const { mail, compose, open, hold, go } = await slow()
+    hold()
+    await press('r')
+    expect(compose.pending).toBe(true)
+    await press('Escape')
+    expect(mail.openId).toBeNull()
+    expect(compose.pending).toBe(false)
+    // The keys work again, although the answer never came.
+    await press('j')
+    await press('j')
+    expect(mail.openId).not.toBe(open)
+    await go()
+    expect(compose.draft).toBeNull()
+  })
+
+  it('gives way to a message that was started meanwhile', async () => {
+    const { compose, hold, go } = await slow()
+    hold()
+    await press('r')
+    await click('New message')
+    expect(compose.draft?.kind).toBe('new')
+    await go()
+    expect(compose.draft?.kind).toBe('new')
+  })
+
+  it('takes keys again after a reply could not be worked out', async () => {
+    const { mail, compose, open } = await start({
+      reply: () => Promise.reject(new Error('No reply')),
+    }).then(async () => {
+      await press('j')
+      return { mail: useMail(), compose: useCompose(), open: useMail().openId! }
+    })
+    await press('r')
+    expect(text()).toContain('No reply')
+    expect(compose.draft).toBeNull()
+    expect(compose.pending).toBe(false)
+    await press('e')
+    expect(mail.openId).not.toBe(open)
+  })
+
+  it('still opens the command palette', async () => {
+    const { hold } = await slow()
+    hold()
+    await press('r')
+    await press('k', { ctrlKey: true, metaKey: true })
+    expect(useUi().palette).toBe(true)
+  })
+
+  it('names the reply button after the conversation that is open, not one left behind', async () => {
+    const { hold, go } = await slow()
+    const name = () => document.querySelector('button.field')!.textContent!.trim()
+    const first = name()
+    expect(first).toMatch(/^Reply to /)
+    await press('j')
+    const second = name()
+    expect(second).not.toBe(first)
+    hold()
+    await press('k')
+    await press('j')
+    expect(name()).toBe('Reply')
+    // The answer for the conversation that was left comes after the one for this one.
+    await go((list) => list.reverse())
+    expect(name()).toBe(second)
   })
 })

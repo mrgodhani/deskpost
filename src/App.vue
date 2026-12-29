@@ -204,8 +204,15 @@ async function choose(id: CommandId) {
   await nextTick()
   execute(id)
 }
+/**
+ * A reply is worked out in Rust before it opens. A key pressed meanwhile is meant for the reply,
+ * not for the mail behind it, so it does nothing. Another way to answer takes the place of the
+ * first, and the palette opens as it does over everything else.
+ */
+const waits = (id: CommandId) =>
+  compose.pending && !['reply', 'replyAll', 'forward', 'palette'].includes(id)
 const read = createKeyReader(
-  execute,
+  (id) => void (waits(id) || execute(id)),
   () =>
     phase.value !== 'ready' ||
     ui.shortcuts ||

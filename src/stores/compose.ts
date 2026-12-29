@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { computed, onScopeDispose, ref } from 'vue'
+import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useBackend } from '@/lib/api'
 import type { Address, Draft, DraftKind, Message, OutboxItem } from '@/lib/types'
 import { useMail } from './mail'
@@ -107,24 +107,49 @@ export const useCompose = defineStore('compose', () => {
     return !!accountId && start({ ...blank(accountId), to, subject, body })
   }
 
+  /** Set while Rust works out a reply. The keys wait for it, so that they act on what follows. */
+  const pending = ref(false)
+  /** Counts what was asked for, so that only the last answer opens a message. */
+  let asked = 0
+  // Leaving the conversation gives the reply up, also when the answer never comes.
+  watch(
+    () => mail.openId,
+    () => {
+      asked++
+      pending.value = false
+    },
+    { flush: 'sync' },
+  )
+
   /**
    * Answers or forwards a message, the last of the open conversation unless one is given. Who a
    * reply goes to, its Cc, its subject and its signature come from Rust, which has the one rule
    * for them. `body` is the text of a reply so far. False when the reply could not be worked out,
-   * or when the message being written could not make room for it.
+   * when the message being written could not make room for it, or when something else was asked
+   * for before Rust answered: another reply, another conversation or another message to write.
    */
   async function respond(kind: Exclude<DraftKind, 'new'>, message?: Message, body = '') {
     const source = message ?? mail.detail?.messages.at(-1)
     const accountId = mail.detail?.summary.accountId
     if (!source || !accountId) return false
+    const mine = ++asked
+    const from = mail.detail?.summary.id
+    const before = draft.value
     const next = { ...blank(accountId), kind, sourceMessageId: source.id }
-    if (kind === 'forward')
+    if (kind === 'forward') {
+      pending.value = false
       return start({ ...next, subject: forwarding(source.subject), body: signature(accountId) })
+    }
+    pending.value = true
     try {
-      return await start({ ...next, ...(await useBackend().reply(source, kind, body)) })
+      const reply = await useBackend().reply(source, kind, body)
+      if (mine !== asked || mail.detail?.summary.id !== from || draft.value !== before) return false
+      return await start({ ...next, ...reply })
     } catch (error) {
-      ui.reportError(error)
+      if (mine === asked) ui.reportError(error)
       return false
+    } finally {
+      if (mine === asked) pending.value = false
     }
   }
 
@@ -288,6 +313,7 @@ export const useCompose = defineStore('compose', () => {
     typed,
     fresh,
     recalled,
+    pending,
     create,
     write,
     open,
