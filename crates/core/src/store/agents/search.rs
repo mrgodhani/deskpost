@@ -121,6 +121,22 @@ impl Store {
         })
     }
 
+    /// The next conversations that were not looked at yet, by id, after the
+    /// one given. Those that show no message are left out: there is nothing
+    /// to look at, and no search finds them.
+    pub fn not_looked_at(&self, after: Option<ThreadId>, limit: u32) -> Result<Vec<ThreadId>> {
+        self.read(|c| {
+            collect(
+                c,
+                "SELECT id FROM threads
+                 WHERE lets_someone_in IS NULL AND shown_messages <> '[]' AND id > ?1
+                 ORDER BY id LIMIT ?2",
+                params![after.unwrap_or(ThreadId::MIN), limit],
+                |row| Ok(row.get(0)?),
+            )
+        })
+    }
+
     /// Notes for each conversation whether it lets someone in: whether it
     /// holds a sign-in code or link, a password reset, a password or a key.
     /// Until that is noted an agent's search leaves the conversation out.

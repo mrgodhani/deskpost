@@ -121,6 +121,49 @@ fn a_conversation_is_not_looked_at_until_it_is_noted() {
 }
 
 #[test]
+fn the_conversations_not_looked_at_yet_come_in_pages_by_id() {
+    let (store, _) = reader();
+    let ids: Vec<ThreadId> = (1..=5)
+        .map(|uid| ingest_one(&store, from("a", uid, &format!("Lease {uid}"))))
+        .collect();
+    assert_eq!(store.not_looked_at(None, 2).expect("lists"), ids[..2]);
+    let after = Some(ids[1]);
+    assert_eq!(store.not_looked_at(after, 2).expect("lists"), ids[2..4]);
+    assert_eq!(store.not_looked_at(Some(ids[4]), 2).expect("lists"), NONE);
+
+    // Noted either way, a conversation is no longer listed.
+    marked(&store, ids[0], false);
+    marked(&store, ids[3], true);
+    let left = [ids[1], ids[2], ids[4]];
+    assert_eq!(store.not_looked_at(None, 10).expect("lists"), left);
+
+    // New mail in it puts it back on the list.
+    let reply = code_in_reply_to(1, 6);
+    assert_eq!(store.ingest(vec![reply], NOW).expect("ingests").inserted, 1);
+    assert_eq!(store.not_looked_at(None, 1).expect("lists"), [ids[0]]);
+}
+
+/// The list is asked for after every change to the mail, so it must not read
+/// the conversations that were looked at.
+#[test]
+fn the_conversations_not_looked_at_yet_are_found_by_an_index() {
+    let (store, _) = reader();
+    let plan: Vec<String> = store
+        .read(|c| {
+            crate::store::collect(
+                c,
+                "EXPLAIN QUERY PLAN SELECT id FROM threads
+                 WHERE lets_someone_in IS NULL AND shown_messages <> '[]' AND id > ?1
+                 ORDER BY id LIMIT ?2",
+                rusqlite::params![0, 50],
+                |row| Ok(row.get(3)?),
+            )
+        })
+        .expect("explains");
+    assert!(plan.join(" ").contains("threads_not_looked_at"), "{plan:?}");
+}
+
+#[test]
 fn new_mail_in_a_conversation_has_it_looked_at_again() {
     let (store, id) = reader();
     let thread = plain(&store, from("a", 1, "Lease"));
