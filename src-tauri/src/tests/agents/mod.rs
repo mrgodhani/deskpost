@@ -13,6 +13,7 @@ mod marking;
 mod never;
 mod protocol;
 mod read;
+mod sample;
 mod search;
 mod settings;
 
