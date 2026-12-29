@@ -67,6 +67,29 @@ fn bad_name(message: &str) -> AppError {
     AppError::new("agent_name", message)
 }
 
+/// Whether a character breaks the line, does not show or turns the text
+/// around. With one of these a name would take two lines, or look like
+/// another name.
+fn hidden(c: char) -> bool {
+    c.is_control()
+        || matches!(
+            c,
+            '\u{2028}' | '\u{2029}'
+                | '\u{200b}'..='\u{200f}'
+                | '\u{202a}'..='\u{202e}'
+                | '\u{2066}'..='\u{2069}'
+                | '\u{feff}'
+        )
+}
+
+/// A name as it is compared with others: capitals, and the kind and number of
+/// spaces between words, make no difference. SQLite's `NOCASE` only knows the
+/// letters of ASCII, so the comparison is made here.
+fn folded(name: &str) -> String {
+    let words: Vec<&str> = name.split_whitespace().collect();
+    words.join(" ").to_lowercase()
+}
+
 fn checked_name(connection: &Connection, name: &str) -> Result<String> {
     let name = name.trim();
     if name.is_empty() {
@@ -74,13 +97,16 @@ fn checked_name(connection: &Connection, name: &str) -> Result<String> {
             "Give the agent a name, so that you can tell it from others.",
         ));
     }
-    if name.chars().count() > NAME_LENGTH || name.chars().any(char::is_control) {
+    if name.chars().count() > NAME_LENGTH || name.chars().any(hidden) {
         return Err(bad_name(
-            "An agent's name can have up to 40 characters on one line. Choose a shorter name.",
+            "An agent's name can have up to 40 characters on one line, all of them visible. Choose a shorter name, or type it again.",
         ));
     }
-    let taken = "SELECT 1 FROM agents WHERE name = ?1 COLLATE NOCASE";
-    if exists(connection, taken, [name])? {
+    let wanted = folded(name);
+    let names = collect(connection, "SELECT name FROM agents", [], |row| {
+        Ok(row.get::<_, String>(0)?)
+    })?;
+    if names.iter().any(|other| folded(other) == wanted) {
         return Err(bad_name(
             "Another agent has this name. Choose a different one, so that you can tell them apart.",
         ));

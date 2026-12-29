@@ -413,6 +413,37 @@ fn an_agent_needs_a_name_of_its_own() {
         .add_agent(&"é".repeat(40), NOW)
         .expect("is short enough");
     assert_eq!(store.agents().expect("lists").len(), 2);
+    // A name stays on one line and holds nothing that does not show or that
+    // turns the text around.
+    for hidden in [
+        '\u{2028}', '\u{2029}', '\u{200b}', '\u{200d}', '\u{200f}', '\u{202a}', '\u{202e}',
+        '\u{2066}', '\u{2069}', '\u{feff}',
+    ] {
+        let name = format!("Harbour{hidden}master");
+        assert_eq!(code(store.add_agent(&name, NOW)), "agent_name", "{name:?}");
+    }
+    // Two names that look the same are one name: capitals outside ASCII and
+    // the kind and number of spaces make no difference.
+    store.add_agent("Éclair", NOW).expect("adds");
+    store.add_agent("Harbour  master", NOW).expect("adds");
+    for same in [
+        "ÉCLAIR",
+        "éclair",
+        "Harbour master",
+        "Harbour\u{a0}master",
+        "harbour\tMASTER",
+        "Claude  Code",
+        "Claude\u{a0}code",
+    ] {
+        assert_eq!(code(store.add_agent(same, NOW)), "agent_name", "{same:?}");
+    }
+    let names: Vec<String> = store
+        .agents()
+        .expect("lists")
+        .into_iter()
+        .map(|a| a.name)
+        .collect();
+    assert_eq!(names[2..], ["Éclair", "Harbour  master"]);
     // The name is free again once its agent is removed.
     store.remove_agent(id).expect("removes");
     store.add_agent("Claude Code", NOW).expect("adds");
