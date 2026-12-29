@@ -185,7 +185,52 @@ const STANDS: Record<string, string[]> = {
   ],
 }
 
+/**
+ * Sentences that said more than the app does: not every refusal of an agent is listed. One from
+ * a paused agent leaves no entry, and neither does one of a call for its accounts or categories.
+ */
+const SAID_TOO_MUCH: [RegExp, string[]][] = [
+  [/(?<!most )calls that (it|Sortwren) refused/, [...PRIVACY, ...AGENT_INTERFACE]],
+  [/(each|every) refusal/, [...PRIVACY, ...AGENT_INTERFACE, 'PRODUCT.md']],
+]
+
+/** Where the list of what agents did is described, and what each place says is not in it. */
+const NOT_LISTED: Record<string, string[]> = {
+  'src/components/settings/AgentLog.vue': [
+    'most calls that Sortwren refused it',
+    'Some refused calls leave no entry: one from a paused agent, one with a wrong key, and one that asks for its accounts or categories.',
+  ],
+  'PRODUCT.md': [
+    'and most refusals of such a call',
+    "Not listed: a refused call from a paused agent or with a wrong key, and a refused call for an agent's accounts or categories.",
+  ],
+  'docs/privacy.md': [
+    'most calls that Sortwren refused once it knew the agent',
+    "A call with a wrong key, from a paused agent, or made while agent access is off is refused without an entry. So is a refused call for the agent's accounts or categories.",
+  ],
+  'docs/privacy-details.md': [
+    'most calls that it refused once it knew the agent and had taken the call up',
+    'Some refusals leave no entry: a wrong key, a paused agent, agent access being off, a problem with the mail file, too many calls waiting, too many agents connected, or an id from before you erased everything.',
+    'Two calls are not listed at all, answered or refused: the one for the accounts an agent may use, and the one for your categories.',
+  ],
+  'docs/architecture.md': [
+    'accounts and categories are not listed among what agents did, answered or refused.',
+  ],
+}
+
 describe('the documents', () => {
+  it('say which refusals are not in the list of what agents did, wherever they describe it', () => {
+    const left = SAID_TOO_MUCH.flatMap(([pattern, files]) =>
+      files.filter((path) => pattern.test(read(path))).map((path) => `${path}: ${pattern.source}`),
+    )
+    expect(left).toEqual([])
+    const missing = Object.entries(NOT_LISTED).flatMap(([path, sentences]) => {
+      const text = read(path)
+      return sentences.filter((s) => !text.includes(plain(s))).map((s) => `${path}: ${s}`)
+    })
+    expect(missing).toEqual([])
+  })
+
   it('leave no sentence standing that agent access made untrue', () => {
     const left = NO_LONGER_TRUE.flatMap(([pattern, files]) =>
       files.filter((path) => pattern.test(read(path))).map((path) => `${path}: ${pattern.source}`),

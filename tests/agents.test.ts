@@ -1148,7 +1148,7 @@ describe('Settings, Agents, what agents did', () => {
     expect(UNDO_HOURS).toBe(AGENT.limits.undoHours)
     expect(LISTED).toBe(AGENT.limits.listed)
     expect(logText()).toContain(
-      'Every search, read, change and draft of an agent, and the calls that Sortwren refused it, until you clear this list or remove the account. The list is stored only on this computer and keeps about 10,000 entries. A change can be undone here for 24 hours, as far as the mail has not changed again since.',
+      'Every search, read, change and draft of an agent, and most calls that Sortwren refused it, until you clear this list or remove the account. Some refused calls leave no entry: one from a paused agent, one with a wrong key, and one that asks for its accounts or categories. The list is stored only on this computer and keeps about 10,000 entries. A change can be undone here for 24 hours, as far as the mail has not changed again since.',
     )
   })
 
