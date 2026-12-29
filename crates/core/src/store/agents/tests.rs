@@ -1,5 +1,8 @@
 //! Agents, their keys and their access, on made-up accounts.
 
+mod limits;
+mod log;
+
 use std::path::Path;
 
 use super::sha256::sha256;
@@ -33,6 +36,13 @@ fn allow(store: &Store, id: AgentId, account: &str, level: AgentLevel) {
 
 fn code(result: Result<impl Sized, AppError>) -> String {
     result.err().expect("is refused").code
+}
+
+fn rows(store: &Store, table: &str) -> i64 {
+    let sql = format!("SELECT COUNT(*) FROM {table}");
+    store
+        .read(|c| Ok(c.query_row(&sql, [], |row| row.get(0))?))
+        .expect("counts")
 }
 
 fn on_file() -> (tempfile::TempDir, std::path::PathBuf, Store) {
@@ -329,16 +339,7 @@ fn erasing_everything_leaves_no_agent_data_and_agent_access_off() {
     assert!(store.agent_for_key(&key).expect("looks").is_none());
     assert_eq!(level(&store, id, "a"), AgentLevel::None);
     for table in ["agents", "agent_accounts"] {
-        let rows: i64 = store
-            .read(|c| {
-                Ok(
-                    c.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| {
-                        row.get(0)
-                    })?,
-                )
-            })
-            .expect("counts");
-        assert_eq!(rows, 0, "{table}");
+        assert_eq!(rows(&store, table), 0, "{table}");
     }
     assert_ne!(store.mailbox_mark().expect("reads"), mark);
 

@@ -13,7 +13,8 @@ use super::{ARCHIVE, JUNK, OTHER, Store, TRASH, collect, exists, first, role_fro
 use crate::error::Result;
 use crate::model::{AppError, Millis, RemoteChange, ThreadId};
 
-const KEEP: Millis = 24 * 60 * 60 * 1000;
+/// How long a change can be undone.
+pub(super) const KEEP: Millis = 24 * 60 * 60 * 1000;
 
 /// The part of a thread an action changes. A newer change to the same part
 /// makes an older undo for it void.

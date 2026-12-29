@@ -712,6 +712,118 @@ pub struct AddedAgent {
     pub key: AgentKey,
 }
 
+/// The tools whose calls are listed. `accounts` and `categories` are not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AgentTool {
+    Search,
+    Read,
+    Change,
+    Undo,
+    WriteDraft,
+    ChangeDraft,
+}
+
+/// Why a limit does not accept an agent's work now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum AgentStop {
+    /// It did as much as 10 minutes allow. `at` is when this much is accepted
+    /// again.
+    Until { at: Millis },
+    /// It changed as much as is allowed before the user has looked at the list
+    /// of what agents did.
+    Review,
+}
+
+/// What counts towards an agent's limits: the last 10 minutes, and the
+/// conversations changed since the user last opened the list of what agents
+/// did. Clearing that list changes none of them.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentCounts {
+    pub searches: u32,
+    pub reads: u32,
+    pub changes: u32,
+    pub drafts: u32,
+    pub changes_since_review: u32,
+}
+
+/// What a call did in one account, to be listed.
+#[derive(Debug, Clone, Default)]
+pub struct NewAgentLogEntry {
+    pub account_id: AccountId,
+    /// The conversations found, read, changed or answered, all in this account.
+    pub threads: Vec<ThreadId>,
+    /// The words of a search.
+    pub query: Option<String>,
+    /// The filters of a search, as JSON.
+    pub filters: Option<String>,
+    pub change: Option<ThreadAction>,
+    /// What undoes the change.
+    pub undo_token: Option<String>,
+}
+
+/// What can be told of an entry only when the answer is ready to leave.
+#[derive(Debug, Clone)]
+pub struct AgentLogResult {
+    pub account_id: AccountId,
+    pub returned: u32,
+    /// How many details were replaced in what the agent was given.
+    pub replaced: u32,
+}
+
+/// One thing an agent did or was refused, in one account. A call that touched
+/// several accounts has an entry in each, with the same `call`.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentLogEntry {
+    pub id: i64,
+    pub call: i64,
+    pub at: Millis,
+    pub agent_id: AgentId,
+    /// The name the agent had then. The agent may be gone.
+    pub agent_name: String,
+    pub account_id: AccountId,
+    pub tool: AgentTool,
+    pub threads: Vec<AgentLogThread>,
+    pub query: Option<String>,
+    pub filters: Option<String>,
+    /// Absent until the answer was ready to leave, as is `replaced`.
+    pub returned: Option<u32>,
+    pub replaced: Option<u32>,
+    pub change: Option<ThreadAction>,
+    pub undo_token: Option<String>,
+    pub undone: Option<AgentUndone>,
+    /// Why the call was refused. Refusals of one kind share an entry for 10
+    /// minutes, and `times` counts them.
+    pub refusal: Option<String>,
+    pub times: u32,
+}
+
+/// A conversation by reference, with the subject it had then. It may be gone.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentLogThread {
+    pub thread_id: ThreadId,
+    pub subject: String,
+}
+
+/// That a change was undone, in this entry's account.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentUndone {
+    pub at: Millis,
+    /// The agent's name, or nothing when the user undid it.
+    pub by: Option<String>,
+    /// How many conversations were put back.
+    pub count: u32,
+}
+
 // ---------- Settings ----------
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

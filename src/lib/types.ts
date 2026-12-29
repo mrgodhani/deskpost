@@ -350,6 +350,64 @@ export interface AddedAgent {
   key: string
 }
 
+/** The tools whose calls are listed. */
+export type AgentTool = 'search' | 'read' | 'change' | 'undo' | 'write_draft' | 'change_draft'
+
+/**
+ * Why a limit does not accept an agent's work now: until a time, or until the user has looked at
+ * the list of what agents did.
+ */
+export type AgentStop = { type: 'until'; at: number } | { type: 'review' }
+
+/**
+ * What counts towards an agent's limits: the last 10 minutes, and the conversations changed since
+ * the user last opened the list of what agents did.
+ */
+export interface AgentCounts {
+  searches: number
+  reads: number
+  changes: number
+  drafts: number
+  changesSinceReview: number
+}
+
+/** A conversation by reference, with the subject it had then. It may be gone. */
+export interface AgentLogThread {
+  threadId: number
+  subject: string
+}
+
+/**
+ * One thing an agent did or was refused, in one account. A call that touched several accounts has
+ * an entry in each, with the same `call`.
+ */
+export interface AgentLogEntry {
+  id: number
+  call: number
+  at: number
+  agentId: number
+  /** The name the agent had then. The agent may be gone. */
+  agentName: string
+  accountId: string
+  tool: AgentTool
+  threads: AgentLogThread[]
+  /** The words of a search. */
+  query: string | null
+  /** The filters of a search, as JSON. */
+  filters: string | null
+  /** `null` until the answer was ready to leave, as is `replaced`. */
+  returned: number | null
+  /** How many details were replaced in what the agent was given. */
+  replaced: number | null
+  change: ThreadAction | null
+  undoToken: string | null
+  /** `by` is the agent's name, or `null` when the user undid it. */
+  undone: { at: number; by: string | null; count: number } | null
+  /** Why the call was refused. Refusals of one kind share an entry for 10 minutes. */
+  refusal: string | null
+  times: number
+}
+
 export interface Settings {
   theme: 'system' | 'light' | 'dark'
   density: 'comfortable' | 'compact'

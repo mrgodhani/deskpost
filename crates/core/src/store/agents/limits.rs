@@ -1,0 +1,187 @@
+//! How much an agent may do in any 10 minutes, and how much it may change
+//! before the user has looked at the list of what agents did. Counted in the
+//! database, apart from that list, so that neither a restart nor clearing the
+//! list resets a limit.
+
+use rusqlite::{Connection, Transaction, params};
+
+use super::TEN_MINUTES;
+use crate::error::{Result, not_found};
+use crate::model::{AgentCounts, AgentId, AgentStop, AgentTool, Millis};
+use crate::store::{Store, collect, exists, first, run};
+
+/// Searches in any 10 minutes.
+pub(super) const SEARCHES: u32 = 60;
+/// Conversations read in any 10 minutes.
+pub(super) const READS: u32 = 200;
+/// Conversations changed in any 10 minutes, as the sum over accepted calls.
+pub(super) const CHANGES: u32 = 500;
+/// Drafts written or changed in any 10 minutes.
+pub(super) const DRAFTS: u32 = 50;
+/// Conversations changed between two visits of the user to the list.
+pub(super) const UNREVIEWED: u32 = 2000;
+
+/// What a tool's calls count towards, and how much of it 10 minutes allow.
+/// Undo is never held back.
+fn counted(tool: AgentTool) -> Option<(&'static str, u32)> {
+    match tool {
+        AgentTool::Search => Some(("search", SEARCHES)),
+        AgentTool::Read => Some(("read", READS)),
+        AgentTool::Change => Some(("change", CHANGES)),
+        AgentTool::WriteDraft | AgentTool::ChangeDraft => Some(("draft", DRAFTS)),
+        AgentTool::Undo => None,
+    }
+}
+
+fn unreviewed(connection: &Connection, agent: AgentId) -> Result<u32> {
+    let sql = "SELECT changed FROM agent_reviews WHERE agent_id = ?1";
+    Ok(first(connection, sql, [agent], |row| Ok(row.get(0)?))?.unwrap_or(0))
+}
+
+/// Why `amount` more of a tool's work is not accepted now, if it is not. A call
+/// is accepted whole or not at all. Callers keep `amount` to what one call may
+/// ask for, which is far below every limit.
+pub(in crate::store) fn stop(
+    connection: &Connection,
+    agent: AgentId,
+    tool: AgentTool,
+    amount: u32,
+    now: Millis,
+) -> Result<Option<AgentStop>> {
+    let Some((kind, limit)) = counted(tool) else {
+        return Ok(None);
+    };
+    // Named first, because waiting does not end it.
+    if tool == AgentTool::Change
+        && u64::from(unreviewed(connection, agent)?) + u64::from(amount) > u64::from(UNREVIEWED)
+    {
+        return Ok(Some(AgentStop::Review));
+    }
+    let recent: Vec<(Millis, u32)> = collect(
+        connection,
+        "SELECT at, amount FROM agent_counts
+         WHERE agent_id = ?1 AND kind = ?2 AND at > ?3 ORDER BY at, id",
+        params![agent, kind, now - TEN_MINUTES],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )?;
+    let mut would_be = recent.iter().fold(u64::from(amount), |sum, (_, amount)| {
+        sum + u64::from(*amount)
+    });
+    if would_be <= u64::from(limit) {
+        return Ok(None);
+    }
+    // The time at which enough of the oldest work is 10 minutes old.
+    for (at, amount) in recent {
+        would_be -= u64::from(amount);
+        if would_be <= u64::from(limit) {
+            return Ok(Some(AgentStop::Until {
+                at: at + TEN_MINUTES,
+            }));
+        }
+    }
+    Ok(Some(AgentStop::Until {
+        at: now + TEN_MINUTES,
+    }))
+}
+
+/// Counts `amount` of a tool's work, unless a limit refuses it: then nothing is
+/// counted and the answer says why. To be called in the transaction of the work.
+pub(in crate::store) fn count(
+    tx: &Transaction<'_>,
+    agent: AgentId,
+    tool: AgentTool,
+    amount: u32,
+    now: Millis,
+) -> Result<Option<AgentStop>> {
+    if !exists(tx, "SELECT 1 FROM agents WHERE id = ?1", [agent])? {
+        return Err(not_found("agent"));
+    }
+    if let Some(stop) = stop(tx, agent, tool, amount, now)? {
+        return Ok(Some(stop));
+    }
+    let Some((kind, _)) = counted(tool) else {
+        return Ok(None);
+    };
+    if amount == 0 {
+        return Ok(None);
+    }
+    // What is 10 minutes old counts no more, for any agent.
+    run(
+        tx,
+        "DELETE FROM agent_counts WHERE at <= ?1",
+        [now - TEN_MINUTES],
+    )?;
+    run(
+        tx,
+        "INSERT INTO agent_counts (agent_id, kind, at, amount) VALUES (?1, ?2, ?3, ?4)",
+        params![agent, kind, now, amount],
+    )?;
+    if tool == AgentTool::Change {
+        run(
+            tx,
+            "INSERT INTO agent_reviews (agent_id, changed) VALUES (?1, ?2)
+             ON CONFLICT (agent_id) DO UPDATE SET changed = changed + excluded.changed",
+            params![agent, amount],
+        )?;
+    }
+    Ok(None)
+}
+
+impl Store {
+    /// Why a limit would not accept `amount` more of a tool's work from the
+    /// agent now, if it would not. Counts nothing.
+    pub fn agent_stop(
+        &self,
+        id: AgentId,
+        tool: AgentTool,
+        amount: u32,
+        now: Millis,
+    ) -> Result<Option<AgentStop>> {
+        self.read(|c| stop(c, id, tool, amount, now))
+    }
+
+    /// Counts `amount` of a tool's work towards the agent's limits: one for a
+    /// search, a read or a draft, and the number of conversations for a change.
+    /// When a limit refuses it, nothing is counted and the answer says why.
+    pub fn count_agent_work(
+        &self,
+        id: AgentId,
+        tool: AgentTool,
+        amount: u32,
+        now: Millis,
+    ) -> Result<Option<AgentStop>> {
+        self.write(|tx| count(tx, id, tool, amount, now))
+    }
+
+    /// What counts towards the agent's limits now.
+    pub fn agent_counts(&self, id: AgentId, now: Millis) -> Result<AgentCounts> {
+        self.read(|c| {
+            let mut counts = AgentCounts {
+                changes_since_review: unreviewed(c, id)?,
+                ..AgentCounts::default()
+            };
+            let recent: Vec<(String, u32)> = collect(
+                c,
+                "SELECT kind, SUM(amount) FROM agent_counts
+                 WHERE agent_id = ?1 AND at > ?2 GROUP BY kind",
+                params![id, now - TEN_MINUTES],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )?;
+            for (kind, sum) in recent {
+                match kind.as_str() {
+                    "search" => counts.searches = sum,
+                    "read" => counts.reads = sum,
+                    "change" => counts.changes = sum,
+                    _ => counts.drafts = sum,
+                }
+            }
+            Ok(counts)
+        })
+    }
+
+    /// The user has opened the list of what agents did: every agent may change
+    /// mail again, as far as 10 minutes allow.
+    pub fn agents_reviewed(&self) -> Result<()> {
+        self.write(|tx| run(tx, "DELETE FROM agent_reviews", []).map(drop))
+    }
+}

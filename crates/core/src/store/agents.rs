@@ -2,6 +2,8 @@
 //! each may do in each account, the switch that lets any of them connect, and
 //! the mark of this mailbox.
 
+pub(super) mod limits;
+pub(super) mod log;
 mod sha256;
 #[cfg(test)]
 mod tests;
@@ -25,8 +27,14 @@ const KEY_DIGITS: usize = 64;
 /// The longest name an agent can have, in characters.
 const NAME_LENGTH: usize = 40;
 
-/// The tables that hold something of an agent.
-const AGENTS: Option<&[&str]> = Some(&["agents", "agent_accounts"]);
+/// The time over which limits count, and for which refusals of one kind share
+/// an entry.
+pub(super) const TEN_MINUTES: Millis = 10 * 60 * 1000;
+
+/// The tables that hold something of an agent and go with it. What it did
+/// stays listed.
+const AGENTS: Option<&[&str]> =
+    Some(&["agents", "agent_accounts", "agent_counts", "agent_reviews"]);
 
 const AGENT: &str = "SELECT id, name, paused, created_at, last_used_at FROM agents";
 
@@ -111,6 +119,12 @@ fn level(connection: &Connection, agent: AgentId, account_id: &str) -> Result<Ag
         |row| enum_from(row.get(0)?),
     )?;
     Ok(stored.unwrap_or(AgentLevel::None))
+}
+
+/// The name the user gave the agent, for what is written down about it.
+fn name_of(connection: &Connection, agent: AgentId) -> Result<String> {
+    let sql = "SELECT name FROM agents WHERE id = ?1";
+    first(connection, sql, [agent], |row| Ok(row.get(0)?))?.ok_or_else(|| not_found("agent"))
 }
 
 fn changed(tx: &Transaction<'_>, sql: &str, params: impl rusqlite::Params) -> Result<()> {
@@ -213,7 +227,8 @@ impl Store {
         Ok(key)
     }
 
-    /// Removes the agent with its key and its access.
+    /// Removes the agent with its key, its access and what counted towards its
+    /// limits. What it did stays listed, under the name it had.
     pub fn remove_agent(&self, id: AgentId) -> Result<()> {
         self.write(|tx| {
             changed(tx, "DELETE FROM agents WHERE id = ?1", [id])?;
