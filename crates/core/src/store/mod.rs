@@ -16,6 +16,11 @@ mod undo;
 mod wipe;
 mod writing;
 
+/// The made-up accounts and mail of the tests outside, for the tests in here.
+#[cfg(test)]
+#[path = "../../tests/common/mod.rs"]
+mod common;
+
 use std::sync::{Arc, Mutex, MutexGuard, Once, PoisonError};
 
 use rusqlite::{Connection, Params, Row, Transaction, TransactionBehavior};

@@ -8,9 +8,7 @@ use rusqlite::types::Value;
 use super::*;
 use crate::model::*;
 
-#[path = "../../../tests/common/mod.rs"]
-mod common;
-use common::*;
+use crate::store::common::*;
 
 /// Every row of every table that is kept in the file.
 type Rows = Vec<(String, Vec<Vec<Value>>)>;
