@@ -43,16 +43,18 @@ fn first_of_its_call(tx: &Transaction<'_>, id: i64) -> Result<()> {
 }
 
 /// Drops the oldest entries past the most the list keeps. A change stays while
-/// its Undo is offered: until it is undone or a day old.
-fn drop_oldest(tx: &Transaction<'_>, now: Millis) -> Result<()> {
+/// its Undo is offered: until it is undone or a day old. So does what the call
+/// has just written, from its entry `first` on: when nothing older may go, the
+/// list is longer for a while.
+fn drop_oldest(tx: &Transaction<'_>, now: Millis, first: i64) -> Result<()> {
     run(
         tx,
         "DELETE FROM agent_log WHERE id IN (
            SELECT id FROM agent_log
-           WHERE undo_token IS NULL OR undone_at IS NOT NULL OR at < ?1
+           WHERE id < ?3 AND (undo_token IS NULL OR undone_at IS NOT NULL OR at < ?1)
            ORDER BY id
            LIMIT max((SELECT COUNT(*) FROM agent_log) - ?2, 0))",
-        params![now - KEEP, ENTRIES],
+        params![now - KEEP, ENTRIES, first],
     )
     .map(drop)
 }
@@ -123,7 +125,7 @@ pub(in crate::store) fn write(
             "Sortwren could not list what the agent asked for, so it did not do it. Nothing was changed.",
         ));
     };
-    drop_oldest(tx, now)?;
+    drop_oldest(tx, now, call)?;
     Ok(call)
 }
 
@@ -158,8 +160,9 @@ pub(in crate::store) fn refuse(
          VALUES (0, ?1, ?2, ?3, ?4, ?5, ?6)",
         params![now, agent, name, account_id, tool, reason],
     )?;
-    first_of_its_call(tx, tx.last_insert_rowid())?;
-    drop_oldest(tx, now)
+    let id = tx.last_insert_rowid();
+    first_of_its_call(tx, id)?;
+    drop_oldest(tx, now, id)
 }
 
 /// Notes on the entries of a change that it was undone: by an agent, or by the

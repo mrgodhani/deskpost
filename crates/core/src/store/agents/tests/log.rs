@@ -360,6 +360,69 @@ fn the_list_keeps_at_most_10000_entries() {
 }
 
 #[test]
+fn a_full_list_of_changes_that_can_be_undone_never_drops_the_entry_just_written() {
+    let store = store();
+    let (id, _) = added(&store, "Claude Code");
+    let thread = ingest_one(
+        &store,
+        mail(1, "ada@client.example", "Invoice for November"),
+    );
+    // 10,000 changes, each with its Undo still offered.
+    store
+        .write(|tx| {
+            let sql = "WITH RECURSIVE n(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM n WHERE n < ?2)
+                 INSERT INTO agent_log (call_id, at, agent_id, agent_name, account_id, tool,
+                   change, undo_token)
+                 SELECT 0, ?3, ?1, 'Claude Code', 'a', 'change', '{\"type\":\"archive\"}',
+                   'undo-' || n FROM n";
+            crate::store::run(tx, sql, rusqlite::params![id, ENTRIES, NOW]).map(drop)
+        })
+        .expect("fills");
+    let oldest = |store: &Store| -> i64 {
+        store
+            .read(|c| Ok(c.query_row("SELECT MIN(id) FROM agent_log", [], |row| row.get(0))?))
+            .expect("reads the oldest")
+    };
+    let first = oldest(&store);
+
+    // A search is listed, and its answer may leave.
+    let search = NewAgentLogEntry {
+        query: Some("invoice".into()),
+        ..entry("a", &[thread])
+    };
+    let call = log(&store, id, AgentTool::Search, NOW + 1, search);
+    let result = AgentLogResult {
+        account_id: "a".into(),
+        returned: 1,
+        replaced: 0,
+    };
+    store
+        .finish_agent_log(call, &[result])
+        .expect("the entry is there");
+    let newest = page(&store, None, 1);
+    assert_eq!((newest[0].id, newest[0].returned), (call, Some(1)));
+    assert_eq!(subjects(&newest[0]), ["Invoice for November"]);
+
+    // So is an agent's undo.
+    let undo = log(&store, id, AgentTool::Undo, NOW + 2, entry("a", &[thread]));
+    let newest = page(&store, None, 1);
+    assert_eq!((newest[0].id, newest[0].tool), (undo, AgentTool::Undo));
+
+    // A refusal is listed, and the next of its kind is counted on it.
+    refuse(&store, id, AgentTool::Change, "a", NOW + 3);
+    refuse(&store, id, AgentTool::Change, "a", NOW + 4);
+    let newest = page(&store, None, 1);
+    assert_eq!(newest[0].refusal.as_deref(), Some(NOT_ALLOWED));
+    assert_eq!((newest[0].times, newest[0].at), (2, NOW + 3));
+
+    // Each made room for the next, and no change went for any of them.
+    assert_eq!(rows(&store, "agent_log"), ENTRIES + 1);
+    assert_eq!(oldest(&store), first);
+    let changes = rows(&store, "agent_log WHERE undo_token IS NOT NULL");
+    assert_eq!(changes, ENTRIES);
+}
+
+#[test]
 fn an_undone_change_says_who_undid_it_and_for_how_many() {
     let store = store();
     add_account(&store, "b", OTHER, MailProvider::Custom);
