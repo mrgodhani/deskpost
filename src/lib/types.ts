@@ -240,6 +240,11 @@ export interface Draft {
   kind: DraftKind
   attachments: DraftAttachment[]
   updatedAt: number
+  /**
+   * The name of the agent that wrote it, as it was then. Only an agent's own tool sets it: a
+   * save from the window keeps what is stored. Absent or null for the user's own draft.
+   */
+  writtenBy?: string | null
 }
 
 export interface OutboxItem {

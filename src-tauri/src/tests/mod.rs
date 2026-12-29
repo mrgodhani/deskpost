@@ -216,5 +216,6 @@ pub fn draft(subject: &str) -> Draft {
         kind: DraftKind::New,
         attachments: Vec::new(),
         updated_at: 0,
+        written_by: None,
     }
 }

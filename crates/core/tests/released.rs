@@ -129,6 +129,7 @@ fn fill(store: &Store) {
             size: 4,
         }],
         updated_at: 0,
+        written_by: None,
     };
     store.save_draft(draft("Unfinished"), NOW).expect("saves");
     let failed = store.enqueue(draft("Refused"), NOW).expect("queues");

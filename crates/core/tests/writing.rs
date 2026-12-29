@@ -17,6 +17,7 @@ fn draft(to: &[&str]) -> Draft {
         kind: DraftKind::New,
         attachments: Vec::new(),
         updated_at: 0,
+        written_by: None,
     }
 }
 
@@ -483,4 +484,46 @@ fn settings_and_logs_round_trip() {
     store.kv_delete("client").expect("finds nothing to do");
     assert_eq!(store.kv_get("client").expect("reads"), None);
     assert_eq!(store.kv_get("other").expect("reads").as_deref(), Some("3"));
+}
+
+#[test]
+fn a_draft_from_the_window_names_no_agent_whatever_it_says() {
+    let store = store();
+    let claimed = || Draft {
+        written_by: Some("Claude Code".into()),
+        ..draft(&["x@y.example"])
+    };
+    let saved = store.save_draft(claimed(), NOW).expect("saves");
+    assert_eq!(saved.written_by, None);
+    let again = Draft {
+        id: saved.id,
+        ..claimed()
+    };
+    let again = store.save_draft(again, NOW + 1).expect("saves");
+    assert_eq!(again.written_by, None);
+    assert_eq!(store.drafts().expect("lists")[0].written_by, None);
+
+    // Opening it in the composer changes nothing of it, and a draft that is
+    // gone by then is no failure.
+    store.draft_opened(saved.id, NOW + 2).expect("notes");
+    store.draft_opened(saved.id + 1, NOW + 2).expect("notes");
+    let listed = store.drafts().expect("lists");
+    assert_eq!((listed.len(), listed[0].updated_at), (1, NOW + 1));
+
+    let sent = Draft {
+        id: saved.id,
+        ..claimed()
+    };
+    let queued = store.enqueue(sent, NOW).expect("queues");
+    assert_eq!(queued.draft.written_by, None);
+    assert_eq!(
+        store
+            .enqueue(claimed(), NOW)
+            .expect("queues")
+            .draft
+            .written_by,
+        None
+    );
+    let back = store.cancel_send(queued.id, NOW).expect("takes it back");
+    assert_eq!(back.written_by, None);
 }

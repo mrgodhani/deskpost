@@ -63,6 +63,7 @@ fn fill(path: &Path) -> Store {
                 kind: DraftKind::New,
                 attachments: Vec::new(),
                 updated_at: NOW,
+                written_by: None,
             },
             NOW,
         )

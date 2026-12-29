@@ -346,6 +346,7 @@ fn deleted_drafts_leave_no_copies() {
         kind: DraftKind::New,
         attachments: Vec::new(),
         updated_at: 0,
+        written_by: None,
     };
     let mut drafts: Vec<_> = (0..60)
         .map(|n| store.save_draft(draft(n), NOW).expect("saves"))

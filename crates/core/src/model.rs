@@ -471,6 +471,11 @@ pub struct Draft {
     pub kind: DraftKind,
     pub attachments: Vec<DraftAttachment>,
     pub updated_at: Millis,
+    /// The name of the agent that wrote it, as it was then. Only an agent's
+    /// own tool sets it: a save from the window keeps what is stored, whatever
+    /// it says here.
+    #[serde(default)]
+    pub written_by: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
