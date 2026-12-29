@@ -37,7 +37,7 @@ use tokio::io::{
     WriteHalf,
 };
 
-use super::gate::{Admitted, Refused, WAITING};
+use super::gate::{Admitted, Refused, WAITING, Way};
 use super::tools::{self, Offer};
 use crate::state::{Core, Event};
 
@@ -80,8 +80,10 @@ pub(crate) struct Known<S> {
 
 /// Says the version and hears the key. `None` when the key is not let in:
 /// that is said, and the connection is closed by then. Whoever gets a
-/// [`Known`] says the third line, with `serve` or `turn_away`.
-pub(crate) async fn greet<S>(core: Weak<Core>, stream: S) -> Option<Known<S>>
+/// [`Known`] says the third line, with `serve` or `turn_away`. `way` is the
+/// listener's that accepted the connection: once it is shut, nothing is
+/// answered here any more.
+pub(crate) async fn greet<S>(core: Weak<Core>, stream: S, way: Way) -> Option<Known<S>>
 where
     S: AsyncRead + AsyncWrite + Send + 'static,
 {
@@ -99,7 +101,12 @@ where
     // Whoever says something else gets no word: it is not the helper.
     let key = AgentKey(hello?.key);
     let calls = Arc::new(tokio::sync::Semaphore::new(UNDER_WAY));
-    let session = Session { core, key, calls };
+    let session = Session {
+        core,
+        key,
+        way,
+        calls,
+    };
     match session.admitted().await {
         Ok(admitted) => Some(Known {
             session,
@@ -225,6 +232,8 @@ fn plain(error: &mut ErrorData) {
 struct Session {
     core: Weak<Core>,
     key: AgentKey,
+    /// How the connection came in.
+    way: Way,
     /// A place for each call that is under way on this connection. A call
     /// keeps its place until its work has ended, also when the client took
     /// it back meanwhile.
@@ -238,9 +247,9 @@ impl Session {
 
     /// The gate's first step, for a connection that named no tool yet.
     async fn admitted(&self) -> Result<Admitted, Refused> {
-        let (core, key) = (self.core()?, self.key.clone());
+        let (core, key, way) = (self.core()?, self.key.clone(), self.way.clone());
         let asked = tokio::task::spawn_blocking(move || {
-            let admitted = core.admits(&key, &[]);
+            let admitted = core.admits(&key, &way, &[]);
             (core, admitted)
         });
         let Ok((core, admitted)) = asked.await else {
@@ -259,7 +268,8 @@ impl Session {
         };
         let answer = match self.core() {
             Ok(core) => {
-                let answer = core.agent_calls(&self.key, offer, &arguments, place).await;
+                let calls = core.agent_calls(&self.key, &self.way, offer, &arguments, place);
+                let answer = calls.await;
                 leave_if_damaged(core, answer.as_ref().err().copied());
                 answer
             }

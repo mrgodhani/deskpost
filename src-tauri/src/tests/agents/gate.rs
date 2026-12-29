@@ -7,8 +7,8 @@ use sortwren_core::model::{AgentId, AgentKey, AgentLevel};
 
 use super::super::App;
 use super::{Client, ERAS, Era, content, desk, refusal};
-use crate::agents::gate::{Refused, WAITING};
-use crate::state::now;
+use crate::agents::gate::{Refused, WAITING, Way};
+use crate::state::{Event, lock, now};
 
 const NOT_OPEN: &str = "Sortwren is not open, or agent access is off in Settings, Agents. Open Sortwren, check the setting, then ask again.";
 const NO_ACCESS: &str =
@@ -71,6 +71,62 @@ async fn a_call_is_refused_once_agent_access_is_off() {
         }
         assert_eq!(app.core.gate.refused_without_key(), 0);
     }
+}
+
+/// The stored switch stays on while an update is installed, so it is the
+/// listener's end that refuses: a call that a connection still got in is
+/// not answered, leaves no trace of a use and tells the window nothing.
+#[tokio::test]
+async fn a_call_is_refused_once_the_listener_of_its_connection_has_stopped() {
+    for era in ERAS {
+        let (app, _, key) = desk();
+        let way = Way::default();
+        let mut client = Client::connect_by(&app, way.clone()).await;
+        client.era = era;
+        client.hear().await.unwrap();
+        assert_eq!(client.show(&key).await, Some(json!({ "welcome": true })));
+        if era == Era::Before {
+            client.ask("initialize", super::hello()).await;
+            let done = json!({ "jsonrpc": "2.0", "method": "notifications/initialized" });
+            client.say(&done).await;
+        }
+        client.call("accounts", json!({})).await;
+        let used = app.core.store.agents().unwrap()[0].last_used_at;
+        assert!(used.is_some());
+        lock(&app.events).clear();
+
+        way.shut();
+
+        assert!(app.core.store.agents_allowed().unwrap(), "the switch is on");
+        for tool in ["accounts", "categories", "search"] {
+            let result = client.call(tool, json!({})).await;
+            assert_eq!(refusal(&result), NOT_OPEN);
+        }
+        assert_eq!(app.core.store.agents().unwrap()[0].last_used_at, used);
+        assert!(app.core.store.agent_log(None, 10).unwrap().is_empty());
+        let activity = |event: &&Event| matches!(event, Event::AgentActivity);
+        assert_eq!(lock(&app.events).iter().filter(activity).count(), 0);
+        // Nor is another connection let in that way.
+        let mut late = Client::connect_by(&app, way).await;
+        late.hear().await.unwrap();
+        assert_eq!(late.show(&key).await, Some(json!({ "refused": NOT_OPEN })));
+        assert_eq!(app.core.gate.refused_without_key(), 0);
+    }
+}
+
+/// What has no shape of a key is counted first, as ever.
+#[test]
+fn a_listener_that_has_stopped_refuses_after_the_shape_of_the_key() {
+    let (app, _, key) = desk();
+    let way = Way::default();
+    way.shut();
+
+    let no_key = app.core.admits(&AgentKey("x".into()), &way, &[]).err();
+    let known = app.core.admits(&AgentKey(key), &way, &[]).err();
+
+    assert_eq!(no_key, Some(Refused::NoKey));
+    assert_eq!(known, Some(Refused::NotOpen));
+    assert_eq!(app.core.gate.refused_without_key(), 1);
 }
 
 #[tokio::test]
@@ -198,21 +254,24 @@ async fn an_id_from_before_everything_was_erased_is_refused() {
 #[tokio::test]
 async fn the_first_step_reads_and_changes_nothing_but_the_count() {
     let (app, id, key) = desk();
-    let core = &app.core;
+    let (core, way) = (&app.core, Way::default());
     let mark = core.store.mailbox_mark().unwrap();
 
-    let admitted = core.admits(&AgentKey(key.clone()), &[]).unwrap();
+    let admitted = core.admits(&AgentKey(key.clone()), &way, &[]).unwrap();
     assert_eq!(
         (admitted.agent, admitted.mark.as_str()),
         (id, mark.as_str())
     );
     let stale = [format!("acc_{mark}_a"), "acc_x_a".to_owned()];
     assert_eq!(
-        core.admits(&AgentKey(key), &stale).unwrap_err(),
+        core.admits(&AgentKey(key), &way, &stale).unwrap_err(),
         Refused::Id
     );
     let unknown = AgentKey("sortwren_agent_".to_owned() + &"ab".repeat(32));
-    assert_eq!(core.admits(&unknown, &stale).unwrap_err(), Refused::NoKey);
+    assert_eq!(
+        core.admits(&unknown, &way, &stale).unwrap_err(),
+        Refused::NoKey
+    );
 
     assert_eq!(core.gate.refused_without_key(), 1);
     assert_eq!(core.store.agents().unwrap()[0].last_used_at, None);
@@ -357,6 +416,7 @@ async fn a_connection_that_closes_leaves_no_call_waiting() {
 #[tokio::test]
 async fn a_text_that_is_no_key_causes_no_read_of_the_mail_file() {
     let (app, _, key) = desk();
+    let way = Way::default();
     app.core.store.close().unwrap();
     let no_key = [
         String::new(),
@@ -369,13 +429,13 @@ async fn a_text_that_is_no_key_causes_no_read_of_the_mail_file() {
     ];
 
     for (tried, text) in no_key.iter().enumerate() {
-        let refused = app.core.admits(&AgentKey(text.clone()), &[]).err();
+        let refused = app.core.admits(&AgentKey(text.clone()), &way, &[]).err();
 
         assert_eq!(refused, Some(Refused::NoKey), "{text:?}");
         let counted = app.core.gate.refused_without_key();
         assert_eq!(usize::try_from(counted).unwrap(), tried + 1);
     }
-    let refused = app.core.admits(&AgentKey(key), &[]).err();
+    let refused = app.core.admits(&AgentKey(key), &way, &[]).err();
     assert_eq!(refused, Some(Refused::NotOpen));
     assert_eq!(app.core.gate.refused_without_key(), 7, "not this one");
 }

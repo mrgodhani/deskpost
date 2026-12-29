@@ -215,6 +215,36 @@ mod sockets {
         app.core.close().unwrap();
     }
 
+    /// Turning agents away does not return before their connections have
+    /// ended. Nothing waits here for the listener's tasks: each connection
+    /// is at its end the moment the call is back, with or without a key.
+    #[tokio::test]
+    async fn every_connection_has_ended_by_the_time_agents_were_turned_away() {
+        let (app, place, _parent) = desk(HERE);
+        app.core.store.allow_agents(true).unwrap();
+        let (_, key) = agent(&app.core.store);
+        app.core.start().unwrap();
+        let mut open: Vec<Line> = (0..24).map(|_| Line::known(&place, &key)).collect();
+        for _ in 0..4 {
+            let write = UnixStream::connect(place.socket()).unwrap();
+            let read = BufReader::new(write.try_clone().unwrap());
+            let mut line = Line { read, write };
+            assert!(line.hear().unwrap()["sortwren"].is_string());
+            open.push(line);
+        }
+
+        app.core.turn_agents_away();
+
+        for (which, line) in open.iter_mut().enumerate() {
+            // Whatever is not there yet is not waited for.
+            line.write.set_nonblocking(true).unwrap();
+            let mut rest = String::new();
+            let read = line.read.read_line(&mut rest).map_err(|error| error.kind());
+            assert_eq!((read, rest.as_str()), (Ok(0), ""), "connection {which}");
+        }
+        app.core.close().unwrap();
+    }
+
     /// C2, with the switch as the settings turn it.
     #[tokio::test]
     async fn the_switch_starts_the_listening_and_ends_every_connection_when_turned_off() {

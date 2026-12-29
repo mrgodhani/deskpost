@@ -196,7 +196,8 @@ impl Door {
         Ok(())
     }
 
-    /// Ends the listener and every connection, and removes the socket.
+    /// Ends the listener and every connection, and removes the socket. The
+    /// connections have ended when this returns.
     pub(crate) fn shut(&mut self) {
         // Without a pattern: on Windows there is never one to match.
         self.listener.take().iter().for_each(Listener::stop);
@@ -229,14 +230,17 @@ impl Place {
 
 #[cfg(unix)]
 mod sockets {
+    use std::collections::HashMap;
     #[cfg(test)]
     use std::ffi::OsStr;
     use std::fs::{self, DirBuilder, Metadata, Permissions};
     use std::io::{self, ErrorKind};
+    use std::net::Shutdown;
+    use std::os::fd::AsFd;
     use std::os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt, PermissionsExt};
     use std::os::unix::net as system;
     use std::path::{Path, PathBuf};
-    use std::sync::{Arc, Weak};
+    use std::sync::{Arc, Mutex, Weak};
     use std::time::Duration;
 
     use sortwren_core::model::AppError;
@@ -246,8 +250,9 @@ mod sockets {
     use tokio::task::JoinSet;
 
     use super::Place;
+    use crate::agents::gate::Way;
     use crate::agents::{protocol, wire};
-    use crate::state::Core;
+    use crate::state::{Core, lock};
 
     /// The longest path of a socket, in bytes. A Mac takes 104 with the byte
     /// that ends it, Linux a few more.
@@ -338,6 +343,71 @@ mod sockets {
         }
     }
 
+    /// The connections of one listener that are open, each by a handle of
+    /// its own to the same socket. Stopping ends them through these, and
+    /// waits for no task to do it.
+    #[derive(Debug, Default)]
+    struct Open {
+        /// Shut with the first of the connections, and under the same lock:
+        /// whatever was read from one before goes no further than the gate.
+        way: Way,
+        streams: Mutex<Streams>,
+    }
+
+    #[derive(Debug, Default)]
+    struct Streams {
+        next: u64,
+        open: HashMap<u64, system::UnixStream>,
+    }
+
+    impl Open {
+        /// Notes a connection that was accepted, until what is returned is
+        /// dropped. `None` when the listener has stopped meanwhile, or the
+        /// system has no handle left: the connection is closed then.
+        fn enter(self: &Arc<Self>, stream: &UnixStream) -> Option<Entered> {
+            let ours = stream.as_fd().try_clone_to_owned().ok()?;
+            let mut streams = lock(&self.streams);
+            if self.way.is_shut() {
+                return None;
+            }
+            let id = streams.next;
+            streams.next += 1;
+            streams.open.insert(id, system::UnixStream::from(ours));
+            Some(Entered {
+                among: self.clone(),
+                id,
+            })
+        }
+
+        /// Ends every connection, for both sides and now: nothing more is
+        /// read from one or leaves on it, whichever task still holds it.
+        fn end(&self) {
+            let mut streams = lock(&self.streams);
+            self.way.shut();
+            for (_, stream) in streams.open.drain() {
+                let _ = stream.shutdown(Shutdown::Both);
+            }
+        }
+    }
+
+    /// A connection that is noted as open.
+    struct Entered {
+        among: Arc<Open>,
+        id: u64,
+    }
+
+    impl Entered {
+        fn way(&self) -> Way {
+            self.among.way.clone()
+        }
+    }
+
+    impl Drop for Entered {
+        fn drop(&mut self) {
+            lock(&self.among.streams).open.remove(&self.id);
+        }
+    }
+
     /// Accepts connections until it is stopped.
     #[derive(Debug)]
     pub(crate) struct Listener {
@@ -345,6 +415,7 @@ mod sockets {
         socket: PathBuf,
         /// Which file the socket is, so that stopping removes no other.
         file: (u64, u64),
+        open: Arc<Open>,
     }
 
     impl Listener {
@@ -380,21 +451,29 @@ mod sockets {
                 let _ = fs::remove_file(&socket);
                 failed(&error)
             })?;
+            let open = Arc::<Open>::default();
             Ok(Self {
-                task: tauri::async_runtime::spawn(serve(listener, me, core)),
+                task: tauri::async_runtime::spawn(serve(listener, me, core, open.clone())),
                 socket,
                 file,
+                open,
             })
         }
 
         /// Ends the listener and every connection, and removes the socket.
+        /// The connections have ended when this returns: the tasks that
+        /// hold them, and those of the library, are only told to end and
+        /// take a moment, in which they can neither read nor answer.
         pub(crate) fn stop(&self) {
-            self.task.abort();
+            // The socket first: whoever sees a connection end finds nothing
+            // to connect to any more.
             let ours = fs::symlink_metadata(&self.socket)
                 .is_ok_and(|found| (found.dev(), found.ino()) == self.file);
             if ours {
                 let _ = fs::remove_file(&self.socket);
             }
+            self.open.end();
+            self.task.abort();
         }
     }
 
@@ -440,7 +519,7 @@ mod sockets {
         with_key: Arc<Semaphore>,
     }
 
-    async fn serve(listener: UnixListener, me: u32, core: Weak<Core>) {
+    async fn serve(listener: UnixListener, me: u32, core: Weak<Core>, open: Arc<Open>) {
         // Dropped with this task, which ends every connection.
         let mut connections = JoinSet::new();
         let room = Room {
@@ -452,9 +531,13 @@ mod sockets {
             tokio::select! {
                 accepted = listener.accept() => match accepted {
                     Ok((stream, _)) if admits(&stream, me) => {
-                        // Too many that wait already: this one is closed.
-                        if let Ok(waits) = room.waiting.clone().try_acquire_owned() {
-                            connections.spawn(answer(core.clone(), stream, room.clone(), waits));
+                        // Too many that wait already: this one is closed. So
+                        // is one that came as the listener stopped.
+                        let waits = room.waiting.clone().try_acquire_owned().ok();
+                        let entered = waits.zip(open.enter(&stream));
+                        if let Some((waits, entered)) = entered {
+                            let (core, room) = (core.clone(), room.clone());
+                            connections.spawn(answer(core, stream, room, waits, entered));
                         }
                     }
                     Ok(_) => {}
@@ -475,14 +558,20 @@ mod sockets {
     /// a word if no place among those without a key is free within a second.
     /// That place is free again once its key is known, or it is closed. With
     /// a key it needs a place among those, for as long as it is open.
-    async fn answer(core: Weak<Core>, stream: UnixStream, room: Room, waits: OwnedSemaphorePermit) {
+    async fn answer(
+        core: Weak<Core>,
+        stream: UnixStream,
+        room: Room,
+        waits: OwnedSemaphorePermit,
+        entered: Entered,
+    ) {
         // In the order they came, and nobody goes past those that wait.
         let place = tokio::time::timeout(PLACE_WAIT, room.without_key.acquire_owned());
         let Ok(Ok(place)) = place.await else {
             return;
         };
         drop(waits);
-        let known = protocol::greet(core, stream).await;
+        let known = protocol::greet(core, stream, entered.way()).await;
         drop(place);
         let Some(known) = known else {
             return;
