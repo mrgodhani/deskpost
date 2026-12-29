@@ -17,10 +17,14 @@
 //! and only after Sortwren has said the helper's own version. The helper
 //! never starts Sortwren and never listens anywhere.
 //!
+//! The agent's environment need not be the one Sortwren was started in, so
+//! the helper looks in every folder where this user's Sortwren can listen,
+//! and holds each to the same rule.
+//!
 //! It uses nothing of the app but `../agents/wire.rs`, which says where the
 //! app listens.
 
-use std::io::{self, BufRead, ErrorKind, Read, Write};
+use std::io::{self, BufRead, Read, Write};
 use std::process::ExitCode;
 
 use serde_json::{Value, json};
@@ -42,6 +46,10 @@ const LONGEST_KEY: usize = 128;
 /// answer stays under 40,000 twice.
 const LONGEST_LINE: u64 = 4 << 20;
 
+/// How much of a line that is too long is held at once while it is passed
+/// over.
+const PIECE: u64 = 64 << 10;
+
 /// What the app answers to the handshake and to `tools/list`, without its
 /// version. A test of the app compares the file with the app.
 const RECORDED: &str = include_str!("../agents/helper.json");
@@ -54,7 +62,12 @@ const ABOUT_SERVER: &str = "io.modelcontextprotocol/serverInfo";
 #[cfg(unix)]
 const NOT_OPEN: &str = "Sortwren is not open, or agent access is off in Settings, Agents. Open Sortwren, check the setting, then ask again.";
 #[cfg(unix)]
-const UPDATED: &str = "Sortwren was updated. Restart the agent.";
+const UPDATED: &str =
+    "Sortwren was updated. Quit Sortwren and open it again, then restart the agent.";
+/// The app did not take the handshake that the helper took.
+#[cfg(unix)]
+const NO_HANDSHAKE: &str =
+    "Sortwren could not read what this agent said when it started, so it takes no call from it.";
 const NO_ACCESS: &str =
     "This agent has no access. The person can check Settings, Agents in Sortwren.";
 #[cfg(not(unix))]
@@ -66,6 +79,7 @@ const NO_METHOD: &str = "Sortwren has no such method.";
 const PARSE_ERROR: i64 = -32700;
 const INVALID_REQUEST: i64 = -32600;
 const METHOD_NOT_FOUND: i64 = -32601;
+const INVALID_PARAMS: i64 = -32602;
 
 fn main() -> ExitCode {
     let mut arguments = std::env::args_os().skip(1);
@@ -86,18 +100,61 @@ fn main() -> ExitCode {
     let mut helper = Helper::new(std::env::var(KEY).ok());
     let mut input = io::stdin().lock();
     loop {
-        let mut line = String::new();
-        match (&mut input).take(LONGEST_LINE).read_line(&mut line) {
+        let mut line = Vec::new();
+        let read = (&mut input).take(LONGEST_LINE).read_until(b'\n', &mut line);
+        let whole = line.ends_with(b"\n");
+        let full = u64::try_from(line.len()).is_ok_and(|length| length >= LONGEST_LINE);
+        match read {
             // The agent closed: it is over, also for calls that wait.
             Ok(0) => return ExitCode::SUCCESS,
-            Ok(_) if line.ends_with('\n') => helper.hears(line.trim()),
-            // Not text. The line is read and gone.
-            Err(error) if error.kind() == ErrorKind::InvalidData => helper.hears("\u{0}"),
-            // The end in the middle of a line, a line without end, or
-            // nothing more to read.
-            Ok(_) | Err(_) => return ExitCode::FAILURE,
+            // What is not text is no JSON either.
+            Ok(_) if whole => helper.hears(str::from_utf8(&line).unwrap_or("\u{0}").trim()),
+            // Too long. The rest of the line goes unread, and the helper
+            // goes on with the next, also for the calls that wait.
+            Ok(_) if full && passed(&mut input) => {
+                let long = "This line is too long for Sortwren's helper.";
+                tell(&error(&Value::Null, INVALID_REQUEST, long));
+            }
+            // The end in the middle of a line, or nothing more to read.
+            Ok(_) | Err(_) => {
+                eprintln!("sortwren-mcp: the agent's input ended in the middle of a line.");
+                return ExitCode::FAILURE;
+            }
         }
     }
+}
+
+/// Reads to the end of a line and keeps nothing of it, a piece at a time.
+/// Whether the line ended; if not, the input did.
+fn passed(input: &mut impl BufRead) -> bool {
+    let mut piece = Vec::new();
+    loop {
+        piece.clear();
+        match input.take(PIECE).read_until(b'\n', &mut piece) {
+            Ok(0) | Err(_) => return false,
+            Ok(_) if piece.ends_with(b"\n") => return true,
+            Ok(_) => {}
+        }
+    }
+}
+
+/// The id a request can have: a string or a whole number.
+fn names(id: &Value) -> bool {
+    id.is_string() || id.as_i64().is_some()
+}
+
+/// Whether Sortwren can read the line as a request. One it cannot read gets
+/// no answer there that says which call it was for, so it is not sent on.
+fn sound(said: &Value, id: &Value) -> bool {
+    let answers = said.get("result").is_some() || said.get("error").is_some();
+    said["jsonrpc"] == json!("2.0") && names(id) && !answers
+}
+
+/// Whether Sortwren takes it as what an agent says with `initialize`.
+fn greets(hello: &Value) -> bool {
+    hello["protocolVersion"].is_string()
+        && hello["capabilities"].is_object()
+        && hello["clientInfo"].is_object()
 }
 
 /// Writes one message of the protocol to the agent. Whole lines only, also
@@ -191,6 +248,11 @@ impl Helper {
         match method {
             "initialize" => {
                 let hello = params.cloned().unwrap_or_else(|| json!({}));
+                if !greets(&hello) {
+                    // Sortwren would refuse it too, and then every call.
+                    let unread = "Sortwren's helper could not read this handshake.";
+                    return tell(&error(id, INVALID_PARAMS, unread));
+                }
                 let mut welcome = self.fixed["initialize"].clone();
                 let asked = &hello["protocolVersion"];
                 let known = self.fixed["echoes"].as_array();
@@ -206,6 +268,11 @@ impl Helper {
             "tools/list" if now => tell(&answer(id, &self.fixed["tools_now"])),
             "tools/list" => tell(&answer(id, &self.fixed["tools_before"])),
             "ping" if !now => tell(&answer(id, &json!({}))),
+            "tools/call" if !sound(&said, id) => {
+                let id = if names(id) { id } else { &Value::Null };
+                let unread = "This is not a request that Sortwren can read.";
+                tell(&error(id, INVALID_REQUEST, unread));
+            }
             "tools/call" => {
                 if let Err(text) = self.relays(id, now, line) {
                     tell(&refusal(id, now, &text));
@@ -276,13 +343,13 @@ mod link {
     use std::os::fd::OwnedFd;
     use std::os::unix::fs::{FileTypeExt, MetadataExt};
     use std::os::unix::net::UnixStream;
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
     use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
     use std::time::Duration;
 
     use serde_json::{Value, json};
 
-    use super::{LONGEST_LINE, NOT_OPEN, UPDATED, VERSION, refusal, tell, wire};
+    use super::{LONGEST_LINE, NO_HANDSHAKE, NOT_OPEN, UPDATED, VERSION, refusal, tell, wire};
 
     pub(crate) const CLOSED: &str = NOT_OPEN;
 
@@ -315,19 +382,9 @@ mod link {
         /// Connects, if what listens is the user's own and says this
         /// version, and shows the key. `Err` has the words for the agent.
         pub(crate) fn opens(key: &str, hello: Option<&Value>) -> Result<Self, String> {
-            let folder = wire::folder();
-            let socket = wire::socket(&folder);
             let closed = |_: io::Error| NOT_OPEN.to_owned();
             let me = own().map_err(closed)?;
-            for (path, is_folder) in [(&folder, true), (&socket, false)] {
-                if !found(path)
-                    .map_err(closed)?
-                    .is_some_and(|found| ours(&found, me, is_folder))
-                {
-                    return Err(NOT_OPEN.into());
-                }
-            }
-            let stream = UnixStream::connect(&socket).map_err(closed)?;
+            let stream = reached(me).ok_or(NOT_OPEN)?;
             stream.set_read_timeout(Some(GREETING)).map_err(closed)?;
             stream.set_write_timeout(Some(GREETING)).map_err(closed)?;
             let mut read = BufReader::new(stream.try_clone().map_err(closed)?);
@@ -354,7 +411,11 @@ mod link {
                 let again =
                     json!({ "jsonrpc": "2.0", "id": 0, "method": "initialize", "params": hello });
                 say(&stream, &again.to_string()).map_err(closed)?;
-                first(&mut read, LONGEST_LINE).ok_or(NOT_OPEN)?;
+                let taken = first(&mut read, LONGEST_LINE).ok_or(NOT_OPEN)?;
+                if !taken["result"].is_object() {
+                    // Sortwren refused it, and would answer no call.
+                    return Err(NO_HANDSHAKE.into());
+                }
                 let done = json!({ "jsonrpc": "2.0", "method": "notifications/initialized" });
                 say(&stream, &done.to_string()).map_err(closed)?;
             }
@@ -458,6 +519,131 @@ mod link {
         }
     }
 
+    /// How long the system may take to say where the user's own temporary
+    /// folder is.
+    #[cfg(target_os = "macos")]
+    const ASKING: Duration = Duration::from_secs(2);
+
+    /// Connects to this user's Sortwren, wherever it listens: in the first
+    /// folder that is the user's own and where something answers. The
+    /// folders that cost something to learn of are asked for only when
+    /// nothing answers in the others.
+    fn reached(me: u32) -> Option<UnixStream> {
+        let near = near(me);
+        let new = |at: usize| !near[..at].contains(&near[at]);
+        (0..near.len())
+            .filter(|at| new(*at))
+            .find_map(|at| connected(&near[at], me))
+            .or_else(|| {
+                far(me)
+                    .iter()
+                    .filter(|folder| !near.contains(folder))
+                    .find_map(|folder| connected(folder, me))
+            })
+    }
+
+    /// Connects to the socket in a folder, if both are the user's own and
+    /// something listens. Nothing is sent.
+    fn connected(folder: &Path, me: u32) -> Option<UnixStream> {
+        let socket = wire::socket(folder);
+        for (path, is_folder) in [(folder, true), (socket.as_path(), false)] {
+            let found = found(path).ok().flatten()?;
+            if !ours(&found, me, is_folder) {
+                return None;
+            }
+        }
+        UnixStream::connect(&socket).ok()
+    }
+
+    /// Where Sortwren can listen on Linux, in the order the helper looks:
+    /// the runtime folder the agent was told of, the one the system has for
+    /// the user, which Sortwren was told of when the agent was not, and the
+    /// temporary folder, for a Sortwren that was told of none.
+    #[cfg(target_os = "linux")]
+    fn near(me: u32) -> Vec<PathBuf> {
+        near_under(wire::folder(me), &std::env::temp_dir(), me)
+    }
+
+    /// `told` is where a Sortwren with the helper's own environment listens:
+    /// in the runtime folder that the environment names, or else in the
+    /// temporary folder.
+    #[cfg(target_os = "linux")]
+    pub(crate) fn near_under(told: PathBuf, temporary: &Path, me: u32) -> Vec<PathBuf> {
+        let system = format!("/run/user/{me}");
+        let system = wire::folder_under(Some(system.as_ref()), temporary, me);
+        let shared = wire::folder_under(None, temporary, me);
+        if told == shared {
+            vec![system, shared]
+        } else {
+            vec![told, system, shared]
+        }
+    }
+
+    /// Where a Sortwren with the helper's own environment listens.
+    #[cfg(not(target_os = "linux"))]
+    fn near(me: u32) -> Vec<PathBuf> {
+        vec![wire::folder(me)]
+    }
+
+    /// A Mac gives every user a temporary folder of their own, and tells a
+    /// program of it in `TMPDIR`. An agent may have been told of another, or
+    /// of none. The system says which it is, once.
+    #[cfg(target_os = "macos")]
+    fn far(me: u32) -> Vec<PathBuf> {
+        static TEMPORARY: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+        let temporary = TEMPORARY.get_or_init(|| {
+            let mut ask = std::process::Command::new("/usr/bin/getconf");
+            said(ask.arg("DARWIN_USER_TEMP_DIR"), ASKING)
+        });
+        temporary
+            .iter()
+            .map(|temporary| wire::folder_under(None, temporary, me))
+            .collect()
+    }
+
+    /// Nowhere else.
+    #[cfg(not(target_os = "macos"))]
+    fn far(_: u32) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    /// The folder that a program of the system names on its standard output,
+    /// if it does so in time. The program gets nothing of the helper's
+    /// environment, and so no key.
+    #[cfg(any(target_os = "macos", test))]
+    pub(crate) fn said(ask: &mut std::process::Command, patience: Duration) -> Option<PathBuf> {
+        use std::process::Stdio;
+
+        let mut child = ask
+            .env_clear()
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .ok()?;
+        let until = std::time::Instant::now() + patience;
+        let well = loop {
+            match child.try_wait() {
+                Ok(Some(ended)) => break ended.success(),
+                Ok(None) if std::time::Instant::now() < until => {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                _ => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    break false;
+                }
+            }
+        };
+        // Not read from a program that was stopped: what it started may
+        // still hold the pipe open.
+        let mut line = String::new();
+        let out = child.stdout.take().filter(|_| well)?;
+        out.take(FIRST_LINE).read_to_string(&mut line).ok()?;
+        let folder = PathBuf::from(line.trim_end_matches(['\r', '\n']));
+        (folder.is_absolute() && !line.contains('\0')).then_some(folder)
+    }
+
     /// What is at a path, itself and not what a link there points to.
     /// `None` when nothing is.
     fn found(path: &Path) -> io::Result<Option<Metadata>> {
@@ -501,8 +687,73 @@ mod tests {
     use std::os::unix::fs::{MetadataExt, PermissionsExt};
     use std::os::unix::net::UnixListener;
 
-    use super::link::{ours, own};
+    use std::path::{Path, PathBuf};
+    use std::process::Command;
+    use std::time::{Duration, Instant};
+
+    #[cfg(target_os = "linux")]
+    use super::link::near_under;
+    use super::link::{ours, own, said};
     use super::shaped;
+    #[cfg(target_os = "linux")]
+    use super::wire;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn it_looks_where_it_was_told_then_where_the_system_and_the_app_have_the_folder() {
+        let temporary = Path::new("/tmp");
+        let system = PathBuf::from("/run/user/1000/sortwren-agents");
+        let shared = PathBuf::from("/tmp/sortwren-agents-1000");
+        let near = |told: Option<&str>| {
+            let told = wire::folder_under(told.map(str::as_ref), temporary, 1000);
+            near_under(told, temporary, 1000)
+        };
+        let told = PathBuf::from("/elsewhere/sortwren-agents");
+
+        assert_eq!(
+            near(Some("/elsewhere")),
+            [told, system.clone(), shared.clone()]
+        );
+        // Told of none, or of one that is no whole path.
+        for told in [None, Some(""), Some("run/user/1000")] {
+            assert_eq!(near(told), [system.clone(), shared.clone()], "{told:?}");
+        }
+    }
+
+    /// As a Mac is asked for the user's own temporary folder.
+    #[test]
+    fn a_program_of_the_system_is_asked_for_a_folder_and_not_waited_for_long() {
+        let shell = |script: &str| {
+            let mut command = Command::new("/bin/sh");
+            command.args(["-c", script]);
+            command
+        };
+        let long = Duration::from_secs(20);
+        let folder = PathBuf::from("/var/folders/zz/T/");
+
+        let told = said(&mut shell("echo /var/folders/zz/T/"), long);
+        assert_eq!(told.as_ref(), Some(&folder));
+        assert_eq!(folder.join("a"), Path::new("/var/folders/zz/T/a"));
+        // Nothing of the helper's environment is there, so no key.
+        let mut with_key = shell("echo /$SORTWREN_AGENT_KEY");
+        with_key.env("SORTWREN_AGENT_KEY", "a-key");
+        assert_eq!(said(&mut with_key, long), Some("/".into()));
+        // Not a folder's whole path, or not said well.
+        for script in [
+            "echo relative/T",
+            "echo",
+            "echo /a; exit 1",
+            "printf '/a\\0b'",
+        ] {
+            assert_eq!(said(&mut shell(script), long), None, "{script}");
+        }
+        assert_eq!(said(&mut Command::new("/no/such/program"), long), None);
+        // Too slow: it is stopped.
+        let started = Instant::now();
+        let slow = said(&mut shell("sleep 30; echo /a"), Duration::from_millis(200));
+        assert_eq!(slow, None);
+        assert!(started.elapsed() < Duration::from_secs(10));
+    }
 
     #[test]
     fn the_helper_knows_which_user_runs_it() {

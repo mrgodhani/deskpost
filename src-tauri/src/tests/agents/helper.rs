@@ -94,7 +94,7 @@ mod paired {
 
     use super::super::{Client, ERAS, Era, content, desk, hello, refusal};
     use crate::agents::gate::Refused;
-    use crate::agents::listener::Place;
+    use crate::agents::listener::{Place, own};
 
     fn built() -> Option<PathBuf> {
         let told = std::env::var_os("SORTWREN_HELPER").map(PathBuf::from);
@@ -103,6 +103,14 @@ mod paired {
             "CI has to say where the helper is, in SORTWREN_HELPER"
         );
         told
+    }
+
+    /// Where the helper looks first when both variables of its environment
+    /// name `parent`: on Linux the runtime folder, elsewhere the temporary
+    /// one.
+    fn place(parent: &tempfile::TempDir) -> Place {
+        let runtime = cfg!(target_os = "linux").then(|| parent.path().as_os_str());
+        Place::under(runtime, parent.path(), own().unwrap())
     }
 
     struct Helper {
@@ -203,8 +211,7 @@ mod paired {
         for era in ERAS {
             let (app, id, key) = desk();
             let parent = tempfile::tempdir().unwrap();
-            let place = Place::under(None, parent.path());
-            app.core.agents_at(UpdatePlace::Deb, place);
+            app.core.agents_at(UpdatePlace::Deb, place(&parent));
             app.core.start().unwrap();
             let mut direct = Client::known(&app, &key, era).await;
             let mut helper = Helper::start(&program, &parent, &key, era);
@@ -264,8 +271,7 @@ mod paired {
         let Some(program) = built() else { return };
         let (app, _, key) = desk();
         let parent = tempfile::tempdir().unwrap();
-        app.core
-            .agents_at(UpdatePlace::Deb, Place::under(None, parent.path()));
+        app.core.agents_at(UpdatePlace::Deb, place(&parent));
         app.core.start().unwrap();
         let other = key.replace(|digit: char| digit.is_ascii_digit(), "f");
         assert_ne!(other, key);

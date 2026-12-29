@@ -197,12 +197,13 @@ mod sockets {
     impl Place {
         /// Where this user's Sortwren listens, and where the helper looks.
         pub(crate) fn here() -> Self {
-            Self::new(wire::folder())
+            // Without the user's id nothing listens, whatever the folder.
+            Self::new(wire::folder(own().unwrap_or(u32::MAX)))
         }
 
         #[cfg(test)]
-        pub(crate) fn under(runtime: Option<&OsStr>, temporary: &Path) -> Self {
-            Self::new(wire::folder_under(runtime, temporary))
+        pub(crate) fn under(runtime: Option<&OsStr>, temporary: &Path, me: u32) -> Self {
+            Self::new(wire::folder_under(runtime, temporary, me))
         }
 
         pub(crate) fn socket(&self) -> PathBuf {

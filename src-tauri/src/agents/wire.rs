@@ -8,21 +8,23 @@ use std::path::{Path, PathBuf};
 const FOLDER: &str = "sortwren-agents";
 const SOCKET: &str = "agents.sock";
 
-/// The folder of this user's Sortwren. The application's own folder has too
+/// The folder of the Sortwren of the user with the id `me`, as far as the
+/// environment of this program says. The application's own folder has too
 /// long a path on a Mac.
-pub(crate) fn folder() -> PathBuf {
+pub(crate) fn folder(me: u32) -> PathBuf {
     let runtime = std::env::var_os("XDG_RUNTIME_DIR").filter(|_| cfg!(target_os = "linux"));
-    folder_under(runtime.as_deref(), &std::env::temp_dir())
+    folder_under(runtime.as_deref(), &std::env::temp_dir(), me)
 }
 
 /// The runtime folder is the user's alone and is emptied when they log out.
-/// Without one, and on a Mac, it is the temporary folder.
-pub(crate) fn folder_under(runtime: Option<&OsStr>, temporary: &Path) -> PathBuf {
-    let parent = runtime
-        .map(Path::new)
-        .filter(|folder| folder.is_absolute())
-        .unwrap_or(temporary);
-    parent.join(FOLDER)
+/// Without one, and on a Mac, it is the temporary folder. That one can be the
+/// same for every user of the computer, so the name says whose folder it is,
+/// and one user's Sortwren is never in the way of another's.
+pub(crate) fn folder_under(runtime: Option<&OsStr>, temporary: &Path, me: u32) -> PathBuf {
+    match runtime.map(Path::new).filter(|folder| folder.is_absolute()) {
+        Some(runtime) => runtime.join(FOLDER),
+        None => temporary.join(format!("{FOLDER}-{me}")),
+    }
 }
 
 pub(crate) fn socket(folder: &Path) -> PathBuf {

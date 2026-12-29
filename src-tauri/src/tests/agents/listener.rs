@@ -402,27 +402,34 @@ mod sockets {
         let temporary = Path::new("/var/folders/zz/zyxvpxvq6csfxvn_n0000000000000/T");
         let fits = |place: &Place| place.socket().as_os_str().len() <= LONGEST;
 
-        let place = Place::under(None, temporary);
+        // In a temporary folder the name says whose it is: the folder can
+        // be one for every user of the computer.
+        let place = Place::under(None, temporary, 501);
         assert_eq!(
             place.socket(),
-            temporary.join("sortwren-agents").join("agents.sock")
+            temporary.join("sortwren-agents-501").join("agents.sock")
         );
         assert!(fits(&place));
+        assert!(fits(&Place::under(None, temporary, u32::MAX)));
+        let other = Place::under(None, Path::new("/tmp"), 1001);
+        assert_eq!(other.folder(), Path::new("/tmp/sortwren-agents-1001"));
 
         // The runtime folder is the user's alone, where the system has one.
-        let runtime = Place::under(Some("/run/user/1000".as_ref()), temporary);
+        let runtime = Place::under(Some("/run/user/1000".as_ref()), temporary, 1000);
         assert_eq!(
             runtime.folder(),
             Path::new("/run/user/1000/sortwren-agents")
         );
         for unusable in ["", "run/user/1000"] {
-            let place = Place::under(Some(unusable.as_ref()), temporary);
-            assert_eq!(place.folder(), temporary.join("sortwren-agents"));
+            let place = Place::under(Some(unusable.as_ref()), temporary, 501);
+            assert_eq!(place.folder(), temporary.join("sortwren-agents-501"));
         }
 
         let here = Place::here();
+        let me = own().unwrap();
+        let named = format!("sortwren-agents-{me}");
         assert!(here.folder().is_absolute());
-        assert!(here.folder().ends_with("sortwren-agents"));
+        assert!(here.folder().ends_with("sortwren-agents") || here.folder().ends_with(named));
         assert!(fits(&here));
     }
 }
