@@ -191,7 +191,7 @@ mod sockets {
     async fn only_so_many_connections_are_open_with_a_key() {
         let (app, _, key) = desk();
         let parent = tempfile::tempdir().unwrap();
-        let place = Place::under(None, parent.path());
+        let place = Place::under(None, parent.path(), 501);
         app.core.agents_at(HERE, place.clone());
         app.core.start().unwrap();
         assert_eq!(WITH_KEY, 64);
