@@ -113,6 +113,8 @@ export const AI_LOG_PAGE = 50
 export interface BackendEvents {
   'mail-changed': null
   'outbox-changed': null
+  /** An agent wrote or changed a draft. */
+  'drafts-changed': null
   'sync-state': T.SyncState
   /** Background work failed, in words for the user. */
   notice: string

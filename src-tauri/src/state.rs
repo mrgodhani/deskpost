@@ -9,7 +9,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use sortwren_ai::Prepared;
 use sortwren_core::Store;
 use sortwren_core::model::{
-    AccountId, AppError, MessageId, Millis, SyncPhase, SyncState, ThreadId,
+    AccountId, AgentDraftChange, AgentDrafted, AgentId, AgentNewDraft, AppError, MessageId, Millis,
+    SyncPhase, SyncState, ThreadId,
 };
 use tauri::async_runtime::JoinHandle;
 use tokio::sync::Notify;
@@ -23,6 +24,8 @@ use crate::vault::Vault;
 pub enum Event {
     MailChanged,
     OutboxChanged,
+    /// An agent wrote or changed a draft.
+    DraftsChanged,
     Sync(SyncState),
     /// New conversations worth a notification.
     NewMail(Vec<ThreadId>),
@@ -149,6 +152,39 @@ impl Core {
             state
         };
         self.emit(Event::Sync(state));
+    }
+
+    /// Writes an agent's draft and tells the window, whose list then shows it
+    /// without a restart. A refusal left the drafts as they were, so there is
+    /// nothing to tell.
+    #[cfg_attr(not(test), expect(dead_code, reason = "the agent's tool calls it"))]
+    pub(crate) fn agent_write_draft(
+        &self,
+        id: AgentId,
+        draft: &AgentNewDraft,
+    ) -> Result<AgentDrafted, AppError> {
+        let drafted = self.store.agent_write_draft(id, draft, now())?;
+        self.drafted(&drafted);
+        Ok(drafted)
+    }
+
+    /// Changes a draft the agent wrote, and tells the window.
+    #[cfg_attr(not(test), expect(dead_code, reason = "the agent's tool calls it"))]
+    pub(crate) fn agent_change_draft(
+        &self,
+        id: AgentId,
+        change: &AgentDraftChange,
+    ) -> Result<AgentDrafted, AppError> {
+        let drafted = self.store.agent_change_draft(id, change, now())?;
+        self.drafted(&drafted);
+        Ok(drafted)
+    }
+
+    #[cfg_attr(not(test), expect(dead_code, reason = "the agent's tool calls it"))]
+    fn drafted(&self, drafted: &AgentDrafted) {
+        if matches!(drafted, AgentDrafted::Saved { .. }) {
+            self.emit(Event::DraftsChanged);
+        }
     }
 
     pub fn sync_states(&self) -> Vec<SyncState> {

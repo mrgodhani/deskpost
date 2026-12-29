@@ -285,6 +285,7 @@ fn on_event(app: &AppHandle, event: Event) {
     match event {
         Event::MailChanged => tell(app, "mail-changed", ()),
         Event::OutboxChanged => tell(app, "outbox-changed", ()),
+        Event::DraftsChanged => tell(app, "drafts-changed", ()),
         Event::Sync(state) => tell(app, "sync-state", state),
         Event::Notice(message) => tell(app, "notice", message),
         Event::NewMail(threads) => {

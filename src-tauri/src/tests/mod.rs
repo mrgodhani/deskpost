@@ -1,6 +1,7 @@
 //! The app without its window. Nothing here reaches a network or the real
 //! credential store.
 
+mod agents;
 mod ai;
 mod app;
 mod erasing;

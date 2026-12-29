@@ -92,6 +92,7 @@ async function boot(fresh = false) {
     stops = await Promise.all([
       api.on('mail-changed', () => void mail.changed()),
       api.on('outbox-changed', () => void compose.load()),
+      api.on('drafts-changed', () => void compose.load()),
       api.on('sync-state', mail.setSync),
       api.on('notice', (message) => ui.toast(message, { tone: 'error' })),
       api.on('link-clicked', follow),

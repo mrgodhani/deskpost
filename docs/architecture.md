@@ -33,6 +33,7 @@ Sortwren is a Tauri 2 desktop app. Mail stays in an encrypted SQLite file on the
 | Event | Payload | Meaning |
 |---|---|---|
 | `mail-changed`, `outbox-changed` | none | Load again |
+| `drafts-changed` | none | An agent wrote or changed a draft. Load the drafts again |
 | `sync-state` | `SyncState` | How one account's sync is going |
 | `notice` | text | Background work failed. Shown as an error |
 | `link-clicked` | address | A link in an email. Pages wait for confirmation; `mailto:` opens the composer |
