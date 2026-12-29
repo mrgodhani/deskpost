@@ -59,7 +59,8 @@ watch(
 </script>
 
 <template>
-  <div class="flex min-w-0 flex-1">
+  <!-- In one column this is an item of a column, which would grow with the page and never scroll. -->
+  <div class="flex min-h-0 min-w-0 flex-1">
     <nav
       id="sidebar"
       class="shrink-0 border-r border-line bg-app pb-3"
