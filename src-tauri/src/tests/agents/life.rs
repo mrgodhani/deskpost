@@ -215,6 +215,82 @@ mod sockets {
         app.core.close().unwrap();
     }
 
+    /// C2, with the switch as the settings turn it.
+    #[tokio::test]
+    async fn the_switch_starts_the_listening_and_ends_every_connection_when_turned_off() {
+        let (app, place, _parent) = desk(HERE);
+        let (_, key) = agent(&app.core.store);
+        app.core.start().unwrap();
+        assert!(!place.folder().exists(), "off at first");
+
+        app.core.allow_agents(true).unwrap();
+
+        assert!(app.core.store.agents_allowed().unwrap());
+        assert!(app.core.agents_state().unwrap().allowed);
+        let mut line = Line::known(&place, &key);
+        line.call(1, "accounts");
+        let answer = line.hear().unwrap();
+        assert!(
+            answer["result"]["structuredContent"].is_object(),
+            "{answer}"
+        );
+        let mut idle = Line::known(&place, &key);
+        // Said again, it goes on listening on the same socket.
+        let first = file(&place);
+        app.core.allow_agents(true).unwrap();
+        assert_eq!(file(&place), first);
+
+        let started = Instant::now();
+        app.core.allow_agents(false).unwrap();
+
+        assert_eq!(line.hear(), None);
+        assert_eq!(idle.hear(), None);
+        assert!(
+            started.elapsed() < Duration::from_secs(1),
+            "{:?}",
+            started.elapsed()
+        );
+        assert!(!place.socket().exists());
+        assert!(!listens(&place), "the next call of any agent finds nothing");
+        assert!(!app.core.store.agents_allowed().unwrap());
+        // It stays off over a restart.
+        app.core.close().unwrap();
+        assert!(!place.socket().exists());
+        assert!(told(&app).is_empty());
+    }
+
+    /// Nothing listens while the background work is stopped. Whatever starts
+    /// it again reads the switch.
+    #[tokio::test]
+    async fn the_switch_turned_on_while_nothing_runs_listens_from_the_next_start() {
+        let (app, place, _parent) = desk(HERE);
+
+        app.core.allow_agents(true).unwrap();
+
+        assert!(!place.folder().exists());
+        app.core.start().unwrap();
+        assert!(listens(&place));
+        app.core.close().unwrap();
+    }
+
+    #[tokio::test]
+    async fn the_switch_stays_off_when_nothing_can_listen() {
+        let (app, place, _parent) = desk(HERE);
+        app.core.start().unwrap();
+        // Something that is no folder is where the folder would be.
+        fs::write(place.folder(), b"").unwrap();
+
+        let failed = app.core.allow_agents(true).unwrap_err();
+
+        assert_eq!(failed.code, "agents_place");
+        assert!(
+            !app.core.store.agents_allowed().unwrap(),
+            "it does not say on"
+        );
+        assert!(told(&app).is_empty(), "the answer says it, and no notice");
+        app.core.close().unwrap();
+    }
+
     fn file(place: &Place) -> u64 {
         fs::symlink_metadata(place.socket()).unwrap().ino()
     }

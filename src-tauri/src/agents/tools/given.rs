@@ -81,8 +81,15 @@ impl Given {
 
     /// Who wrote or gets a message. Addresses are not hidden from agents.
     pub(crate) fn address(&mut self, address: &Address) -> Value {
+        let person = self.person(address);
+        json!({ "name": person.name, "address": person.email })
+    }
+
+    /// The same, for the window to show what an agent was given.
+    pub(crate) fn person(&mut self, address: &Address) -> Address {
         let name = address.name.as_deref().map(|name| self.name(name));
-        json!({ "name": name, "address": cut(&self.whole(&address.email), ADDRESS) })
+        let email = cut(&self.whole(&address.email), ADDRESS);
+        Address { name, email }
     }
 
     /// The first readable line or two of what a search found, cut from the

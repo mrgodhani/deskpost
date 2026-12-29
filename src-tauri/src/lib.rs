@@ -104,6 +104,18 @@ pub fn run() {
             commands::ai_run,
             commands::ai_log,
             commands::ai_log_clear,
+            commands::agents_state,
+            commands::agents_allow,
+            commands::agents_list,
+            commands::agent_add,
+            commands::agent_pause,
+            commands::agent_key_renew,
+            commands::agent_remove,
+            commands::agent_level_set,
+            commands::agent_log,
+            commands::agent_log_undo,
+            commands::agent_log_clear,
+            commands::agent_log_handed_over,
             commands::update_state,
             commands::update_check,
             commands::update_restart,
@@ -289,6 +301,12 @@ fn on_event(app: &AppHandle, event: Event) {
         Event::MailChanged => tell(app, "mail-changed", ()),
         Event::OutboxChanged => tell(app, "outbox-changed", ()),
         Event::DraftsChanged => tell(app, "drafts-changed", ()),
+        #[cfg(any(unix, test))]
+        Event::AgentContact(agent) => tell(app, "agent-contact", agent),
+        #[cfg(any(unix, test))]
+        Event::AgentsChanged => tell(app, "agents-changed", ()),
+        #[cfg(any(unix, test))]
+        Event::AgentActivity => tell(app, "agent-activity", ()),
         Event::Sync(state) => tell(app, "sync-state", state),
         Event::Notice(message) => tell(app, "notice", message),
         Event::NewMail(threads) => {

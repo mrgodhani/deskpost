@@ -12,8 +12,9 @@
 use serde_json::{Map, Value, json};
 use sortwren_core::LookedAt;
 use sortwren_core::model::{
-    Address, AgentConversation, AgentLogResult, AgentReading, AgentRefused, AgentTool, Message,
-    MessageId, ThreadId,
+    Address, AgentConversation, AgentHandedFile, AgentHandedMessage, AgentHandedOver,
+    AgentLogResult, AgentReading, AgentRefused, AgentTool, Message, MessageId, ThreadDetail,
+    ThreadId,
 };
 
 use super::given::{self, ANSWER, Given, MESSAGE_TEXT, WITHHELD};
@@ -141,6 +142,49 @@ fn envelope(given: &mut Given, mark: &str, message: &Message) -> Map<String, Val
     match envelope {
         Value::Object(envelope) => envelope,
         _ => Map::new(),
+    }
+}
+
+/// What a read hands over of a conversation, for the person to see in the
+/// list of what agents did: the same texts through the same replacing, with
+/// the same people and files left out past the twentieth. Only the cuts of
+/// an answer are not made: all messages, each with its whole text.
+pub(crate) fn handed_over(thread: &ThreadDetail, category: Option<&str>) -> AgentHandedOver {
+    let mut given = Given::default();
+    let summary = &thread.summary;
+    let subject = given.line(&summary.subject);
+    let category = category.map(|name| given.name(name));
+    let reason = summary.reason.as_ref().map(|why| given.line(&why.text));
+    let mut messages = Vec::new();
+    for message in &thread.messages {
+        let mut some = |people: &[Address]| -> Vec<Address> {
+            let listed = people.iter().take(LISTED);
+            listed.map(|person| given.person(person)).collect()
+        };
+        let (to, cc) = (some(&message.to), some(&message.cc));
+        // A picture in the text is no file of its own.
+        let files = message.attachments.iter().filter(|file| !file.inline);
+        let attachments = files.take(LISTED).map(|file| AgentHandedFile {
+            name: given.name(&file.filename),
+            size: file.size,
+        });
+        let attachments = attachments.collect();
+        messages.push(AgentHandedMessage {
+            from: given.person(&message.from),
+            to,
+            cc,
+            date: message.date,
+            subject: given.line(&message.subject),
+            text: given.whole(&message.text),
+            attachments,
+        });
+    }
+    AgentHandedOver {
+        subject,
+        category,
+        reason,
+        messages,
+        replaced: given.replaced,
     }
 }
 

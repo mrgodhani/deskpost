@@ -4,7 +4,7 @@
 mod change;
 mod draft;
 pub(crate) mod given;
-mod read;
+pub(crate) mod read;
 mod search;
 
 use serde_json::{Map, Value, json};

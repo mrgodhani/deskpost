@@ -7,6 +7,7 @@ pub(crate) mod listener;
 pub(crate) mod marking;
 #[cfg(any(unix, test))]
 pub(crate) mod protocol;
+pub(crate) mod settings;
 #[cfg(any(unix, test))]
 pub(crate) mod tools;
 /// The helper has this file too.

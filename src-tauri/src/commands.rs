@@ -363,6 +363,82 @@ pub fn ai_log_clear(core: Shared<'_>) -> Answer<()> {
     core.store.clear_ai_log()
 }
 
+// ---------- Agents ----------
+
+#[tauri::command(async)]
+pub fn agents_state(core: Shared<'_>) -> Answer<AgentsState> {
+    core.agents_state()
+}
+
+/// The switch. Refused where this package does not offer agent access.
+#[tauri::command(async)]
+pub fn agents_allow(core: Shared<'_>, allowed: bool) -> Answer<()> {
+    core.allow_agents(allowed)
+}
+
+#[tauri::command(async)]
+pub fn agents_list(core: Shared<'_>) -> Answer<Vec<AgentStatus>> {
+    core.agents()
+}
+
+/// The one answer that holds the new agent's key.
+#[tauri::command(async)]
+pub fn agent_add(core: Shared<'_>, name: String) -> Answer<AddedAgent> {
+    core.add_agent(&name)
+}
+
+#[tauri::command(async)]
+pub fn agent_pause(core: Shared<'_>, id: AgentId, paused: bool) -> Answer<()> {
+    core.pause_agent(id, paused)
+}
+
+/// The one answer that holds the agent's new key. The old one has ended.
+#[tauri::command(async)]
+pub fn agent_key_renew(core: Shared<'_>, id: AgentId) -> Answer<AgentKey> {
+    core.renew_agent_key(id)
+}
+
+#[tauri::command(async)]
+pub fn agent_remove(core: Shared<'_>, id: AgentId) -> Answer<()> {
+    core.remove_agent(id)
+}
+
+/// `consent`: the user was asked and agreed, for this agent in this account.
+#[tauri::command(async)]
+pub fn agent_level_set(
+    core: Shared<'_>,
+    id: AgentId,
+    account_id: String,
+    level: AgentLevel,
+    consent: bool,
+) -> Answer<()> {
+    core.set_agent_level(id, &account_id, level, consent)
+}
+
+/// One page of what agents did, newest first. `before` is the last entry
+/// already shown. The first page counts as the user's look at the list.
+#[tauri::command(async)]
+pub fn agent_log(core: Shared<'_>, before: Option<i64>) -> Answer<Vec<AgentLogEntry>> {
+    core.agent_log(before)
+}
+
+/// The user's own Undo of an agent's change. `change` is the entry's `call`.
+#[tauri::command(async)]
+pub fn agent_log_undo(core: Shared<'_>, change: i64) -> Answer<AgentUndoOutcome> {
+    core.undo_agent_change(change)
+}
+
+#[tauri::command(async)]
+pub fn agent_log_clear(core: Shared<'_>) -> Answer<()> {
+    core.clear_agent_log()
+}
+
+/// What the read of this entry handed over, built again.
+#[tauri::command(async)]
+pub fn agent_log_handed_over(core: Shared<'_>, id: i64) -> Answer<AgentHandedOver> {
+    core.agent_handed_over(id)
+}
+
 // ---------- Updates ----------
 // They work without an open mailbox. All but `update_state` fail with
 // `updates_elsewhere` where a store or nobody updates this copy.

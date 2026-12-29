@@ -7,12 +7,14 @@ mod helper;
 mod hostile;
 mod life;
 mod limits;
+mod list;
 mod listener;
 mod marking;
 mod never;
 mod protocol;
 mod read;
 mod search;
+mod settings;
 
 use std::collections::HashMap;
 use std::sync::Arc;
