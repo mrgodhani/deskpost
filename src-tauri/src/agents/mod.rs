@@ -9,3 +9,6 @@ pub(crate) mod marking;
 pub(crate) mod protocol;
 #[cfg(any(unix, test))]
 pub(crate) mod tools;
+/// The helper has this file too.
+#[cfg(unix)]
+pub(crate) mod wire;

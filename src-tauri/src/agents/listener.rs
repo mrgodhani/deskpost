@@ -139,6 +139,7 @@ impl Place {
 
 #[cfg(unix)]
 mod sockets {
+    #[cfg(test)]
     use std::ffi::OsStr;
     use std::fs::{self, DirBuilder, Metadata, Permissions};
     use std::io::{self, ErrorKind};
@@ -155,11 +156,8 @@ mod sockets {
     use tokio::task::JoinSet;
 
     use super::Place;
-    use crate::agents::protocol;
+    use crate::agents::{protocol, wire};
     use crate::state::Core;
-
-    const FOLDER: &str = "sortwren-agents";
-    const SOCKET: &str = "agents.sock";
 
     /// The longest path of a socket, in bytes. A Mac takes 104 with the byte
     /// that ends it, Linux a few more.
@@ -180,25 +178,18 @@ mod sockets {
     pub(crate) const WITHOUT_KEY: usize = 8;
 
     impl Place {
-        /// Where this user's Sortwren listens. The application's own folder
-        /// has too long a path on a Mac.
+        /// Where this user's Sortwren listens, and where the helper looks.
         pub(crate) fn here() -> Self {
-            let runtime = std::env::var_os("XDG_RUNTIME_DIR").filter(|_| cfg!(target_os = "linux"));
-            Self::under(runtime.as_deref(), &std::env::temp_dir())
+            Self::new(wire::folder())
         }
 
-        /// The runtime folder is the user's alone and is emptied when they
-        /// log out. Without one, and on a Mac, it is the temporary folder.
+        #[cfg(test)]
         pub(crate) fn under(runtime: Option<&OsStr>, temporary: &Path) -> Self {
-            let parent = runtime
-                .map(Path::new)
-                .filter(|folder| folder.is_absolute())
-                .unwrap_or(temporary);
-            Self::new(parent.join(FOLDER))
+            Self::new(wire::folder_under(runtime, temporary))
         }
 
         pub(crate) fn socket(&self) -> PathBuf {
-            self.folder.join(SOCKET)
+            wire::socket(&self.folder)
         }
 
         /// Removes a socket that a crash left behind, and only after nobody
