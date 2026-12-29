@@ -5,7 +5,9 @@
 //! returned and replaced, and only then the answer leaves.
 //!
 //! An agent gets the plain text of a message, never its HTML, and is told
-//! when there is HTML too. Nothing is fetched.
+//! when there is HTML too. Nothing is fetched. A message that came without
+//! plain text has the text that was made from its HTML when it arrived, and
+//! that holds what the HTML has but does not show.
 
 use serde_json::{Map, Value, json};
 use sortwren_core::LookedAt;
