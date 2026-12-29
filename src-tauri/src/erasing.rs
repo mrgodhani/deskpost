@@ -44,8 +44,14 @@ impl Core {
         }
         // No agent is in the middle of a call while the mail goes. Afterwards
         // agent access is off, so nothing starts this again.
-        self.turn_agents_away();
-        if let Err(error) = self.store.erase_all(&names) {
+        // The switch waits meanwhile: turned on between the two steps, it
+        // would leave a listener beside a switch that is stored as off.
+        let erased = {
+            let _one = self.switching();
+            self.turn_agents_away();
+            self.store.erase_all(&names)
+        };
+        if let Err(error) = erased {
             // Nothing was erased, so the accounts have to go on working.
             for account in &accounts {
                 sync::start(self, &account.id);
