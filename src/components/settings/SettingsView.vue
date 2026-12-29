@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
   ArrowLeft,
+  Bot,
   Info,
   Keyboard,
   ShieldCheck,
@@ -22,6 +23,7 @@ import Sorting from './Sorting.vue'
 // Not needed at the start.
 const AiProviders = defineAsyncComponent(() => import('./AiProviders.vue'))
 const About = defineAsyncComponent(() => import('./About.vue'))
+const Agents = defineAsyncComponent(() => import('./Agents.vue'))
 
 const ui = useUi()
 const panes = usePanes()
@@ -31,6 +33,7 @@ const pane = ref<HTMLElement>()
 const sections: { id: SettingsSection; label: string; icon: Component }[] = [
   { id: 'accounts', label: 'Accounts', icon: UserRound },
   { id: 'ai', label: 'AI providers', icon: Sparkles },
+  { id: 'agents', label: 'Agents', icon: Bot },
   { id: 'sorting', label: 'Sorting', icon: Tags },
   { id: 'general', label: 'General', icon: SlidersHorizontal },
   { id: 'privacy', label: 'Privacy and data', icon: ShieldCheck },
@@ -40,6 +43,7 @@ const sections: { id: SettingsSection; label: string; icon: Component }[] = [
 const views: Record<SettingsSection, Component> = {
   accounts: Accounts,
   ai: AiProviders,
+  agents: Agents,
   sorting: Sorting,
   general: General,
   privacy: Privacy,

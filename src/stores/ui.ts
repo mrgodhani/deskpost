@@ -3,7 +3,7 @@ import { ref, shallowRef } from 'vue'
 import { toAppError } from '@/lib/api'
 
 export type SettingsSection =
-  'accounts' | 'ai' | 'sorting' | 'general' | 'privacy' | 'shortcuts' | 'about'
+  'accounts' | 'ai' | 'agents' | 'sorting' | 'general' | 'privacy' | 'shortcuts' | 'about'
 
 export interface Toast {
   id: number
