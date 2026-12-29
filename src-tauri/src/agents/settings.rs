@@ -51,6 +51,7 @@ impl Core {
                 .then(|| helper_beside(&updates::program()))
                 .flatten(),
             refused: listening::refused_without_key(self),
+            news: self.store.agent_news()?,
         })
     }
 

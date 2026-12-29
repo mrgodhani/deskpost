@@ -216,8 +216,16 @@ impl Store {
     }
 
     /// The user has opened the list of what agents did: every agent may change
-    /// mail again, as far as 10 minutes allow.
+    /// mail again, as far as 10 minutes allow, and what the list holds now is
+    /// no news any more.
     pub fn agents_reviewed(&self) -> Result<()> {
-        self.write(|tx| run(tx, "DELETE FROM agent_reviews", []).map(drop))
+        self.write(|tx| {
+            run(tx, "DELETE FROM agent_reviews", [])?;
+            // An entry's number is never given twice, so an emptied list
+            // leaves the note where it is.
+            let sql = "UPDATE agent_access
+                 SET reviewed = max(reviewed, (SELECT COALESCE(MAX(id), 0) FROM agent_log))";
+            run(tx, sql, []).map(drop)
+        })
     }
 }

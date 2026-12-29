@@ -733,6 +733,22 @@ pub struct AgentsState {
     /// How many connections and calls were refused for want of a valid key
     /// since Sortwren started.
     pub refused: u32,
+    /// What the mail window says of agents until the list is opened.
+    pub news: AgentNews,
+}
+
+/// What agents read and changed since the user last opened the list of what
+/// they did, in conversations. A conversation counts once however often it
+/// was read, and once however often it was changed.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentNews {
+    /// How many agents read or changed anything.
+    pub agents: u32,
+    /// The name that agent had then, when it is one.
+    pub name: Option<String>,
+    pub read: u32,
+    pub changed: u32,
 }
 
 /// An agent as the settings list it.

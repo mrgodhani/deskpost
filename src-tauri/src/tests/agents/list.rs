@@ -116,6 +116,35 @@ fn what_agents_did_is_read_by_pages_of_50_newest_first() {
     assert!(app.core.agent_log(last).unwrap().is_empty());
 }
 
+/// C26: the mail window says what agents read and changed until the user has
+/// opened the list. An older page is no visit.
+#[test]
+fn the_settings_say_what_agents_did_since_the_list_was_opened() {
+    let (app, id) = organiser(&["Lease", "Rota"]);
+    let news = |app: &App| app.core.agents_state().unwrap().news;
+    assert_eq!(news(&app), AgentNews::default());
+    let read = [NewAgentLogEntry {
+        account_id: "a".into(),
+        threads: vec![thread(&app, "Rota")],
+        ..NewAgentLogEntry::default()
+    }];
+    let store = &app.core.store;
+    let listed = store.log_agent_call(id, AgentTool::Read, now(), &read);
+    let oldest = listed.unwrap();
+    changed(&app, id, &["Lease", "Rota"], AgentAction::Archive, now());
+
+    let state = serde_json::to_value(app.core.agents_state().unwrap()).unwrap();
+    assert_eq!(
+        state["news"],
+        json!({ "agents": 1, "name": "Claude Code", "read": 1, "changed": 2 })
+    );
+    app.core.agent_log(Some(oldest + 1)).unwrap();
+    assert_eq!(news(&app).changed, 2, "an older page is no visit");
+
+    app.core.agent_log(None).unwrap();
+    assert_eq!(news(&app), AgentNews::default());
+}
+
 /// C15: past 2,000 changes an agent changes nothing more until the user has
 /// opened the list. An older page is no visit.
 #[test]

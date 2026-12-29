@@ -9,3 +9,8 @@ ALTER TABLE messages ADD COLUMN has_replaced INTEGER;
 -- The notes of before say nothing of this, so every conversation is looked
 -- at again. Until then no agent finds it.
 UPDATE threads SET lets_someone_in = NULL WHERE lets_someone_in IS NOT NULL;
+
+-- The newest entry of what agents did when the user last opened that list.
+-- What agents read and changed since is said in the mail window until the
+-- list is opened again.
+ALTER TABLE agent_access ADD COLUMN reviewed INTEGER NOT NULL DEFAULT 0;

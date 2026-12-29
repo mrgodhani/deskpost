@@ -116,7 +116,13 @@ fn the_switch_is_refused_where_the_package_does_not_offer_agent_access() {
         let state = app.core.agents_state().unwrap();
         assert_eq!(
             serde_json::to_value(&state).unwrap(),
-            json!({ "offered": false, "allowed": false, "helper": null, "refused": 0 })
+            json!({
+                "offered": false,
+                "allowed": false,
+                "helper": null,
+                "refused": 0,
+                "news": { "agents": 0, "name": null, "read": 0, "changed": 0 },
+            })
         );
         // Off is where it is, and saying so again is no error.
         app.core.allow_agents(false).unwrap();

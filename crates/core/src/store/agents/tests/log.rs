@@ -768,3 +768,76 @@ fn a_database_from_before_the_list_gets_an_empty_one_and_keeps_its_agents() {
         AgentCounts::default()
     );
 }
+
+/// What the mail window says agents did since the person last opened the list.
+#[test]
+fn what_agents_did_since_the_list_was_opened_is_counted_in_conversations() {
+    let store = store();
+    let (claude, _) = added(&store, "Claude Code");
+    let (codex, _) = added(&store, "Codex");
+    let first = ingest_one(&store, mail(1, "ada@client.example", "Invoice"));
+    let second = ingest_one(&store, mail(2, "bo@client.example", "Lunch"));
+    let news = |store: &Store| store.agent_news().expect("counts");
+    assert_eq!(news(&store), AgentNews::default());
+
+    // A search and a refusal are listed, and are neither a read nor a change.
+    let search = entry("a", &[first, second]);
+    log(&store, claude, AgentTool::Search, NOW, search);
+    refuse(&store, claude, AgentTool::Read, "a", NOW);
+    assert_eq!(news(&store), AgentNews::default());
+
+    // A long conversation is read in parts: it is still one conversation.
+    for part in 0..2 {
+        let read = entry("a", &[first]);
+        log(&store, claude, AgentTool::Read, NOW + part, read);
+    }
+    change(&store, claude, NOW + 2, second, "t1");
+    let one = AgentNews {
+        agents: 1,
+        name: Some("Claude Code".into()),
+        read: 1,
+        changed: 1,
+    };
+    assert_eq!(news(&store), one);
+
+    log(
+        &store,
+        codex,
+        AgentTool::Read,
+        NOW + 3,
+        entry("a", &[second]),
+    );
+    let two = AgentNews {
+        agents: 2,
+        name: None,
+        read: 2,
+        changed: 1,
+    };
+    assert_eq!(news(&store), two);
+
+    // Removed, an agent has still done what it did.
+    store.remove_agent(codex).expect("removes");
+    assert_eq!(news(&store), two);
+
+    store.agents_reviewed().expect("notes the look");
+    assert_eq!(news(&store), AgentNews::default());
+    store
+        .agents_reviewed()
+        .expect("a second look changes nothing");
+
+    change(&store, claude, NOW + 4, first, "t2");
+    let after = AgentNews {
+        agents: 1,
+        name: Some("Claude Code".into()),
+        read: 0,
+        changed: 1,
+    };
+    assert_eq!(news(&store), after);
+
+    // An empty list has nothing to review, and a look at it is still a look.
+    store.clear_agent_log().expect("clears");
+    assert_eq!(news(&store), AgentNews::default());
+    store.agents_reviewed().expect("notes the look");
+    change(&store, claude, NOW + 5, first, "t3");
+    assert_eq!(news(&store), after);
+}

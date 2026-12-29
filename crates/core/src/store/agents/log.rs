@@ -8,8 +8,8 @@ use rusqlite::{Connection, Row, Transaction, params};
 use super::{TEN_MINUTES, name_of};
 use crate::error::{Result, not_found};
 use crate::model::{
-    AccountId, AgentId, AgentLogEntry, AgentLogResult, AgentLogThread, AgentTool, AgentUndone,
-    AppError, Millis, NewAgentLogEntry,
+    AccountId, AgentId, AgentLogEntry, AgentLogResult, AgentLogThread, AgentNews, AgentTool,
+    AgentUndone, AppError, Millis, NewAgentLogEntry,
 };
 use crate::store::undo::KEEP;
 use crate::store::wipe::clear_unused;
@@ -330,6 +330,35 @@ impl Store {
         self.read(|c| {
             let sql = format!("{ENTRY} WHERE call_id = ?1 ORDER BY id");
             collect(c, &sql, [call], |row| read_entry(c, row))
+        })
+    }
+
+    /// What agents read and changed since the user last opened the list, as
+    /// the list holds it: a refusal is neither, and an emptied list has no
+    /// news.
+    pub fn agent_news(&self) -> Result<AgentNews> {
+        const SINCE: &str = "FROM agent_log l JOIN agent_log_threads t ON t.entry_id = l.id
+             WHERE l.id > (SELECT reviewed FROM agent_access) AND l.refusal IS NULL";
+        self.read(|c| {
+            let count = |tool: &str| -> Result<u32> {
+                let sql = format!("SELECT COUNT(DISTINCT t.thread_id) {SINCE} AND l.tool = ?1");
+                Ok(first(c, &sql, [tool], |row| Ok(row.get(0)?))?.unwrap_or(0))
+            };
+            let both = "AND l.tool IN ('read', 'change')";
+            let sql = format!("SELECT COUNT(DISTINCT l.agent_id) {SINCE} {both}");
+            let agents: u32 = first(c, &sql, [], |row| Ok(row.get(0)?))?.unwrap_or(0);
+            let sql = format!("SELECT l.agent_name {SINCE} {both} ORDER BY l.id DESC LIMIT 1");
+            let name = if agents == 1 {
+                first(c, &sql, [], |row| Ok(row.get(0)?))?
+            } else {
+                None
+            };
+            Ok(AgentNews {
+                agents,
+                name,
+                read: count("read")?,
+                changed: count("change")?,
+            })
         })
     }
 
