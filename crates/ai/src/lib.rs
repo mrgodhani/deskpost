@@ -117,6 +117,19 @@ pub fn for_agent(text: &str) -> AgentText {
     AgentText { text, replaced }
 }
 
+/// Whether `for_agent` replaces more in this text than the tails of links: a
+/// card number, a date of birth, a password and the like. An agent's words
+/// find a message only where this is false of all it gets of it. The index
+/// of words holds the mail as it came, so a match would tell such a detail
+/// piece by piece.
+///
+/// The tail of a link does not count. Nearly all mail has one, and it is one
+/// word of the index, which a search confirms only when it is guessed whole.
+/// What another rule recognises inside a tail does count.
+pub fn hides_more_than_a_link(text: &str) -> bool {
+    sensitive::holds_more_than_link_details(&prompt::visible(text))
+}
+
 /// A text without the characters a person cannot see, and with every line
 /// ending as a line feed: the first step of `for_agent`, alone. A text that
 /// an agent wrote is compared with it, so that a draft holds nothing the

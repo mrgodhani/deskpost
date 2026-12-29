@@ -14,7 +14,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use sortwren_ai::{for_agent, lets_someone_in};
+use sortwren_ai::{hides_more_than_a_link, lets_someone_in};
 use sortwren_core::LookedAt;
 use sortwren_core::model::{AppError, Message, ThreadDetail};
 use tauri::async_runtime::JoinHandle;
@@ -80,8 +80,11 @@ pub(crate) fn lets_in(thread: &ThreadDetail) -> bool {
 /// the people, and the text. The names of files are looked at too, so that
 /// the note is about all an agent gets of a message. Each text is looked at
 /// by itself and whole, as `tools/given.rs` hands it over.
+///
+/// The tail of a link does not count, though an agent gets the link without
+/// it. Nearly all mail has such a link, and no word would find it.
 pub(crate) fn replaces(message: &Message) -> bool {
-    let replaced = |text: &str| for_agent(text).replaced > 0;
+    let replaced = hides_more_than_a_link;
     let people = std::iter::once(&message.from)
         .chain(&message.to)
         .chain(&message.cc);

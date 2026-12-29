@@ -1,7 +1,7 @@
 //! What an agent is given: details replaced in the whole text before anything
 //! is cut, placeholders without numbers, and no invisible characters.
 
-use crate::for_agent;
+use crate::{for_agent, hides_more_than_a_link};
 
 /// One value of every kind that `sensitive` recognises, with the words that
 /// announce it and the placeholder that takes its place.
@@ -283,4 +283,89 @@ fn joiners_and_selectors_that_a_script_or_an_emoji_needs_stay() {
     }
     let mail = format!("Hello {}, see you on Sunday.", written.join(" and "));
     assert_eq!(for_agent(&mail).text, mail);
+}
+
+/// Nearly all ordinary mail has a link with a query, and an agent gets it
+/// without that. Such mail is still found by its words.
+#[test]
+fn the_tail_of_a_link_alone_is_no_detail_that_keeps_words_from_finding_the_mail() {
+    let ordinary = [
+        "Track your parcel: https://shop.example/track?id=1",
+        "Read online: https://news.example/issue/48?utm_source=mail&utm_campaign=tide#top",
+        "Unsubscribe: https://news.example/u/3f9c0a7e8d1c2e3f4a5b",
+        "Track your parcel: https://ship.example/track/1Z999AA10123456784",
+        "The plan: https://docs.example/d/1Zx81kqPw0aLm3f9c0a7e/edit#heading=h.2",
+        "See www.shop.example/sale?ref=mail and shop.example/orders/4815162?view=all.",
+    ];
+    for mail in ordinary {
+        let given = for_agent(mail);
+        assert!(given.replaced >= 1, "{mail}");
+        assert!(given.text.contains("[link details hidden]"), "{mail}");
+        assert!(!hides_more_than_a_link(mail), "{mail}");
+    }
+    for plain in ["See you on Tuesday.", "https://shop.example/sale", ""] {
+        assert_eq!(for_agent(plain).replaced, 0, "{plain}");
+        assert!(!hides_more_than_a_link(plain), "{plain}");
+    }
+}
+
+/// Every other kind counts, also beside a link and behind a character that
+/// nobody sees.
+#[test]
+fn every_other_kind_keeps_words_from_finding_the_mail() {
+    for (label, value, _) in DETAILS
+        .iter()
+        .filter(|detail| !detail.0.starts_with("https"))
+    {
+        let alone = format!("{label}{value}");
+        let beside = format!("https://shop.example/track?id=1 {label}{value}");
+        let hidden = format!("{label}{}", value.replacen(' ', " \u{200b}", 1));
+        for mail in [alone, beside, hidden] {
+            assert!(hides_more_than_a_link(&mail), "{mail}");
+        }
+    }
+}
+
+/// What another rule recognises counts wherever it stands, so also in the
+/// tail of a link, where it is replaced as a link's detail.
+#[test]
+fn a_detail_inside_the_tail_of_a_link_counts() {
+    let links = [
+        "https://zoom.example/j/48151623421?pwd=bXlTZWNyZXQ9",
+        "https://api.example/v1/mail?api_key=12ab34cd56ef",
+        "https://pay.example/checkout?card=4111111111111111",
+        "https://app.example/open#eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abc",
+    ];
+    for link in links {
+        let given = for_agent(link);
+        assert_eq!(given.replaced, 1, "{}", given.text);
+        assert!(
+            given.text.ends_with("[link details hidden]"),
+            "{}",
+            given.text
+        );
+        assert!(hides_more_than_a_link(link), "{link}");
+    }
+}
+
+/// Whatever `for_agent` replaces that is no link's tail counts: the two never
+/// part ways the unsafe way round.
+#[test]
+fn nothing_but_a_link_is_replaced_where_it_says_so() {
+    let mails = [
+        "Pay with 4111 1111 1111 1111 at https://pay.example/checkout?order=7",
+        "https://pay.example/checkout?order=7 DOB 1980-03-12",
+        "Password: https://x.example/a?b=1",
+        "IBAN DE89 3704 0044 0532 0130 00",
+        "Track your parcel: https://shop.example/track?id=1",
+        "Lunch on Thursday?",
+    ];
+    for mail in mails {
+        let given = for_agent(mail);
+        let other = given.text.matches(" hidden]").count()
+            - given.text.matches("[link details hidden]").count();
+        if other > 0 {
+            assert!(hides_more_than_a_link(mail), "{mail}");
+        }
+    }
 }

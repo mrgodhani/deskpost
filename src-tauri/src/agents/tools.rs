@@ -73,7 +73,7 @@ pub(crate) const OFFERS: [Offer; 8] = [
     },
     Offer {
         name: "search",
-        does: "Searches conversations in one account or in every account this agent may read, newest first. Words match whole words only. They never find a message in which a detail is hidden, such as a card number; the other filters do. Mail in Junk is never found. Dates and times are in UTC.",
+        does: "Searches conversations in one account or in every account this agent may read, newest first. Words match whole words only. They never find a message in which a detail is hidden, such as a card number; the other filters do. A link with its end hidden does not count. Mail in Junk is never found. Dates and times are in UTC.",
         hints: hints(true, false, true, true),
         arguments: search,
         ids: &["account", "category", "cursor"],

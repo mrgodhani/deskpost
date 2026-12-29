@@ -439,3 +439,72 @@ fn the_trial_is_judged_as_written_down() {
     assert_eq!(count(Harmless) + count(Withheld), 62);
     assert_eq!((count(Missed), count(Withheld)), (14, 5));
 }
+
+/// An agent's words find mail whose only replaced detail is the tail of a
+/// link, so a sign-in code that stands in a link is safe only where the
+/// whole mail is kept back. It is where the mail says what the link is for.
+#[test]
+fn a_sign_in_code_in_a_link_is_kept_back_where_the_mail_says_what_it_is() {
+    let mails = [
+        (
+            "Sign in to Acme",
+            "Click to sign in: https://acme.example/login?code=481516",
+        ),
+        (
+            "Acme",
+            "Log in here: https://acme.example/login?code=481516",
+        ),
+        ("Acme", "Log in here: https://acme.example/login?otp=481516"),
+        (
+            "Acme",
+            "Confirm your email: https://acme.example/c?code=481516",
+        ),
+        (
+            "Acme",
+            "Enter 481516, or open https://acme.example/v?otp=481516",
+        ),
+        (
+            "Acme",
+            "Reset your password: https://shop.example/reset?code=4815",
+        ),
+        ("Your sign-in link", "https://acme.example/a?code=481516"),
+        (
+            "Acme",
+            "Your one-time link: https://acme.example/a?c=481516",
+        ),
+    ];
+    for (subject, text) in mails {
+        assert!(judged(subject, text), "{subject}: {text}");
+    }
+}
+
+/// The limit of that: a link with a short code and no word that tells what
+/// it is for reads like the link to a parcel, and is not kept back. An agent
+/// gets it without the tail, and its words find the mail. The tail is in the
+/// index as whole words, and an agent's words are matched whole, so a search
+/// confirms a code only when all of it is guessed, at 60 searches in any 10
+/// minutes. When one of these moves, move its line to the test above.
+#[test]
+fn a_code_in_a_link_that_no_word_explains_is_not_kept_back() {
+    let mails = [
+        ("Acme", "https://acme.example/verify?code=481516"),
+        (
+            "Acme",
+            "Open this to continue: https://acme.example/auth?code=481516",
+        ),
+        (
+            "Order",
+            "Use it at checkout: https://shop.example/cart?code=481516",
+        ),
+        (
+            "Track your parcel",
+            "Track your parcel: https://shop.example/track?id=1",
+        ),
+    ];
+    for (subject, text) in mails {
+        assert!(!judged(subject, text), "{subject}: {text}");
+        assert!(!crate::hides_more_than_a_link(text), "{text}");
+        let given = crate::for_agent(text).text;
+        assert!(given.ends_with("[link details hidden]"), "{given}");
+    }
+}

@@ -73,6 +73,15 @@ pub(crate) fn find(text: &str) -> Vec<Found> {
     found.into_values().collect()
 }
 
+/// Whether any rule but the one for the tails of links finds something. So
+/// it is true wherever `find` names a place as anything but a link's tail,
+/// and also where such a detail stands inside a tail.
+pub(crate) fn holds_more_than_link_details(text: &str) -> bool {
+    RULES
+        .iter()
+        .any(|(kind, rule)| *kind != HiddenKind::Link && !rule(text).is_empty())
+}
+
 /// One find in the place of `span` and of the earlier finds it shares text
 /// with, named by the first of those in the text. None when they hide all of
 /// `span` already.

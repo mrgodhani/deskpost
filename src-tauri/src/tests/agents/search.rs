@@ -373,6 +373,77 @@ async fn words_find_a_conversation_by_its_messages_without_a_replaced_detail() {
     }
 }
 
+/// Nearly all mail has a link with a query, which an agent gets without it.
+/// That alone keeps no word from finding the mail.
+#[tokio::test]
+async fn words_find_mail_whose_only_replaced_detail_is_the_tail_of_a_link() {
+    let mail = vec![
+        message(
+            1,
+            "Your parcel",
+            "Track your parcel: https://shop.example/track?id=1",
+        ),
+        message(
+            2,
+            "Parcel paid",
+            "The parcel was paid with card 4111 1111 1111 1111, see https://shop.example/track?id=2",
+        ),
+    ];
+    let (_app, _, mut client) = reader(mail).await;
+
+    for words in [
+        "parcel",
+        "track parcel",
+        "from:ana",
+        "from:ana parcel",
+        "subject:parcel",
+        "to:a@me.example parcel",
+    ] {
+        let answer = search(&mut client, words).await;
+        assert_eq!(subjects(&answer), ["Your parcel"], "{words}");
+        let said = answer.to_string();
+        assert!(
+            said.contains("https://shop.example/track[link details hidden]"),
+            "{said}"
+        );
+        assert!(!said.contains("id=1"), "{said}");
+    }
+    // The card number still keeps every word from the other one.
+    let none = search(&mut client, "nothing-like-this").await;
+    for guess in ["4111", "paid", "subject:paid", "from:ana paid"] {
+        assert_eq!(search(&mut client, guess).await, none, "{guess}");
+    }
+}
+
+/// A sign-in code in a link is the tail of a link too. The mail is kept back
+/// whole, so no guess of the code is answered.
+#[tokio::test]
+async fn a_sign_in_code_in_a_link_is_not_confirmed_by_a_search() {
+    let mail = vec![
+        message(1, "Lantern for the hall", "The lantern is ready."),
+        message(
+            2,
+            "Acme",
+            "Log in here: https://acme.example/login?code=481516",
+        ),
+        message(
+            3,
+            "Confirm your email",
+            "Confirm your email: https://acme.example/c?code=481517",
+        ),
+    ];
+    let (_app, _, mut client) = reader(mail).await;
+
+    assert_eq!(
+        subjects(&search(&mut client, "").await),
+        ["Lantern for the hall"]
+    );
+    let none = search(&mut client, "nothing-like-this").await;
+    for guess in ["481516", "481517", "code 481516", "acme", "subject:confirm"] {
+        assert_eq!(search(&mut client, guess).await, none, "{guess}");
+    }
+}
+
 /// C10. The answer is the same with and without the mail that is kept back.
 #[tokio::test]
 async fn sign_in_mail_is_never_found_and_no_answer_tells_that_it_is_there() {
