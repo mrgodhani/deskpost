@@ -59,18 +59,160 @@ async fn agents_find_nothing_in_a_store_package() {
 #[cfg(unix)]
 mod sockets {
     use std::fs;
+    use std::io::{BufRead, BufReader, Write};
     use std::os::unix::fs::MetadataExt;
     use std::os::unix::net::{UnixListener, UnixStream};
+    use std::time::{Duration, Instant};
+
+    use serde_json::{Value, json};
+    use sortwren_core::Store;
+    use sortwren_core::model::{AgentId, AgentLevel};
 
     use super::super::super::{Memory, account};
     use super::{HERE, desk, told};
     use crate::agents::listener::Place;
     use crate::opening::Mailbox;
-    use crate::state::lock;
+    use crate::state::{lock, now};
     use crate::vault::Vault;
 
     fn listens(place: &Place) -> bool {
         UnixStream::connect(place.socket()).is_ok()
+    }
+
+    /// What the helper would say over the socket, line by line.
+    struct Line {
+        read: BufReader<UnixStream>,
+        write: UnixStream,
+    }
+
+    impl Line {
+        /// Connects, hears the version and says the key.
+        fn known(place: &Place, key: &str) -> Self {
+            let write = UnixStream::connect(place.socket()).unwrap();
+            write
+                .set_read_timeout(Some(Duration::from_secs(10)))
+                .unwrap();
+            let read = BufReader::new(write.try_clone().unwrap());
+            let mut line = Self { read, write };
+            assert!(line.hear().unwrap()["sortwren"].is_string());
+            line.say(&json!({ "key": key }));
+            assert_eq!(line.hear(), Some(json!({ "welcome": true })));
+            line
+        }
+
+        fn say(&mut self, words: &Value) {
+            writeln!(self.write, "{words}").unwrap();
+        }
+
+        /// The next line. `None` once Sortwren has closed.
+        fn hear(&mut self) -> Option<Value> {
+            let mut line = String::new();
+            let read = self.read.read_line(&mut line).unwrap();
+            (read > 0).then(|| serde_json::from_str(&line).unwrap())
+        }
+
+        /// Calls a tool the way of 2026-07-28, without waiting for the answer.
+        fn call(&mut self, id: u32, tool: &str) {
+            let meta = json!({
+                "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                "io.modelcontextprotocol/clientCapabilities": {},
+            });
+            let params = json!({ "name": tool, "arguments": {}, "_meta": meta });
+            let request = json!({ "jsonrpc": "2.0", "id": id, "method": "tools/call" });
+            let mut request = request;
+            request["params"] = params;
+            self.say(&request);
+        }
+    }
+
+    /// An agent that may read in "a", and its key.
+    fn agent(store: &Store) -> (AgentId, String) {
+        let added = store.add_agent("Claude Code", now()).unwrap();
+        let id = added.agent.id;
+        store
+            .set_agent_level(id, "a", AgentLevel::Read, true, now())
+            .unwrap();
+        (id, added.key.0)
+    }
+
+    #[tokio::test]
+    async fn an_agent_is_answered_over_the_socket() {
+        let (app, place, _parent) = desk(HERE);
+        app.core.store.allow_agents(true).unwrap();
+        let (_, key) = agent(&app.core.store);
+        app.core.start().unwrap();
+        let mut line = Line::known(&place, &key);
+
+        line.call(1, "accounts");
+
+        let answer = line.hear().unwrap();
+        let accounts = &answer["result"]["structuredContent"]["accounts"];
+        assert_eq!(accounts[0]["address"], json!("a@me.example"), "{answer}");
+        assert_eq!(accounts[0]["level"], json!("read"));
+        app.core.close().unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_key_that_no_agent_has_is_refused_over_the_socket_and_counted() {
+        let (app, place, _parent) = desk(HERE);
+        app.core.store.allow_agents(true).unwrap();
+        app.core.start().unwrap();
+        let stream = UnixStream::connect(place.socket()).unwrap();
+        let read = BufReader::new(stream.try_clone().unwrap());
+        let mut line = Line {
+            read,
+            write: stream,
+        };
+        line.hear().unwrap();
+
+        line.say(&json!({ "key": "sortwren_agent_".to_owned() + &"0".repeat(64) }));
+
+        let refused = line.hear().unwrap();
+        assert!(
+            refused["refused"]
+                .as_str()
+                .unwrap()
+                .starts_with("This agent has no access.")
+        );
+        assert_eq!(line.hear(), None);
+        assert_eq!(app.core.gate.refused_without_key(), 1);
+        app.core.close().unwrap();
+    }
+
+    /// Also a call that waits for its turn is not answered afterwards.
+    #[tokio::test]
+    async fn agents_connections_end_within_a_second_of_being_turned_away() {
+        let (app, place, _parent) = desk(HERE);
+        app.core.store.allow_agents(true).unwrap();
+        let (id, key) = agent(&app.core.store);
+        app.core.start().unwrap();
+        let mut idle = Line::known(&place, &key);
+        let mut waiting = Line::known(&place, &key);
+        // As if a call of the agent was being answered.
+        let turn = app.core.gate.turn(id).await.unwrap();
+        waiting.call(1, "accounts");
+        while app.core.gate.waiting(id) == 0 {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+
+        let started = Instant::now();
+        app.core.turn_agents_away();
+
+        assert_eq!(idle.hear(), None);
+        let last = waiting.hear();
+        let accounts = last
+            .as_ref()
+            .map(|last| &last["result"]["structuredContent"]);
+        assert!(accounts.is_none_or(Value::is_null), "{last:?}");
+        assert!(last.is_none() || waiting.hear().is_none());
+        assert!(
+            started.elapsed() < Duration::from_secs(1),
+            "{:?}",
+            started.elapsed()
+        );
+        assert!(!place.socket().exists());
+        drop(turn);
+        app.core.close().unwrap();
     }
 
     fn file(place: &Place) -> u64 {
@@ -213,6 +355,77 @@ mod sockets {
         core.start().unwrap();
 
         assert!(!place.folder().exists());
+        core.close().unwrap();
+    }
+
+    /// Damage is noted without an event, so the call that finds it ends the
+    /// listening.
+    #[tokio::test]
+    async fn a_call_that_finds_damage_noted_is_told_and_then_nobody_listens() {
+        let (mailbox, place, _memory, _folder) = on_disk();
+        let core = mailbox.open(|_| {}).await.unwrap();
+        core.store.insert_account(&account("a")).unwrap();
+        core.store.allow_agents(true).unwrap();
+        let (_, key) = agent(&core.store);
+        core.start().unwrap();
+        let mut line = Line::known(&place, &key);
+        let mut idle = Line::known(&place, &key);
+        fs::write(mailbox.path.with_extension("db.damaged"), "").unwrap();
+
+        let started = Instant::now();
+        line.call(1, "accounts");
+
+        let answer = line.hear().unwrap();
+        assert_eq!(answer["result"]["isError"], json!(true), "{answer}");
+        assert_eq!(
+            answer["result"]["content"][0]["text"],
+            json!("Sortwren has a problem with its mail file. Open Sortwren.")
+        );
+        assert_eq!(line.hear(), None);
+        assert_eq!(idle.hear(), None, "every connection ends");
+        assert!(
+            started.elapsed() < Duration::from_secs(1),
+            "{:?}",
+            started.elapsed()
+        );
+        assert!(!place.socket().exists());
+        // Nothing brings it back while the damage is noted.
+        core.admit_agents();
+        assert!(!place.socket().exists());
+        core.close().unwrap();
+    }
+
+    /// The same at the door: a helper that connects just then is told why.
+    #[tokio::test]
+    async fn a_connection_that_finds_damage_noted_is_told_and_then_nobody_listens() {
+        let (mailbox, place, _memory, _folder) = on_disk();
+        let core = mailbox.open(|_| {}).await.unwrap();
+        core.store.insert_account(&account("a")).unwrap();
+        core.store.allow_agents(true).unwrap();
+        let (_, key) = agent(&core.store);
+        core.start().unwrap();
+        fs::write(mailbox.path.with_extension("db.damaged"), "").unwrap();
+        let stream = UnixStream::connect(place.socket()).unwrap();
+        let read = BufReader::new(stream.try_clone().unwrap());
+        let mut line = Line {
+            read,
+            write: stream,
+        };
+        line.hear().unwrap();
+
+        line.say(&json!({ "key": key }));
+
+        let refused = line.hear().unwrap();
+        assert_eq!(
+            refused["refused"],
+            json!("Sortwren has a problem with its mail file. Open Sortwren.")
+        );
+        assert_eq!(line.hear(), None);
+        let gone = (0..50).any(|_| {
+            std::thread::sleep(Duration::from_millis(20));
+            !place.socket().exists()
+        });
+        assert!(gone);
         core.close().unwrap();
     }
 

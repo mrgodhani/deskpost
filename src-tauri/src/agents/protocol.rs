@@ -1,0 +1,235 @@
+//! What is said on a connection from the helper that an agent started.
+//!
+//! First three lines of JSON, one after the other:
+//!
+//! 1. Sortwren says its version: `{"sortwren":"1.2.3"}`. A helper of another
+//!    version sends nothing more.
+//! 2. The helper says its agent's key: `{"key":"sortwren_agent_…"}`.
+//! 3. Sortwren says `{"welcome":true}`, or `{"refused":"…"}` with the words
+//!    for the agent, and then closes.
+//!
+//! From there on it is the Model Context Protocol with tools only, through
+//! the `rmcp` library: `server/discover` and requests that carry their own
+//! version (2026-07-28), or `initialize` (2025-11-25 and earlier). Every
+//! call of a tool goes through the gate with the connection's key, so a key
+//! that was replaced or an agent that was paused is refused at its next call.
+
+use std::sync::{Arc, Weak};
+use std::time::Duration;
+
+use rmcp::model::{
+    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, CustomRequest,
+    CustomResult, ErrorCode, Implementation, ListToolsResult, PaginatedRequestParams,
+    ServerCapabilities, ServerConfig, Tool, ToolAnnotations,
+};
+use rmcp::service::RequestContext;
+use rmcp::{ErrorData, RoleServer, ServerHandler, ServiceExt};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use sortwren_core::model::AgentKey;
+use tokio::io::{
+    AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader, ReadHalf,
+    WriteHalf,
+};
+
+use super::gate::Refused;
+use super::tools::{self, Offer};
+use crate::state::Core;
+
+/// The version a helper has to have. They come in one package.
+pub(crate) const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// How long a connection may take to say its key.
+pub(crate) const KEY_WAIT: Duration = Duration::from_secs(5);
+
+/// The longest line that can hold a key, in bytes.
+const KEY_LINE: u64 = 256;
+
+/// How long an answer has to leave before the connections end, when a call
+/// found damage noted.
+const LAST_WORDS: Duration = Duration::from_millis(100);
+
+#[derive(Deserialize)]
+struct Hello {
+    key: String,
+}
+
+/// A connection whose key is an agent's, before anything else was said.
+pub(crate) struct Known<S> {
+    session: Session,
+    read: BufReader<ReadHalf<S>>,
+    write: WriteHalf<S>,
+}
+
+/// Says the version, hears the key, and says whether it is let in. `None`
+/// when it is not: the connection is closed by then.
+pub(crate) async fn greet<S>(core: Weak<Core>, stream: S) -> Option<Known<S>>
+where
+    S: AsyncRead + AsyncWrite + Send + 'static,
+{
+    let (read, mut write) = tokio::io::split(stream);
+    let mut read = BufReader::new(read);
+    say(&mut write, &json!({ "sortwren": VERSION })).await?;
+    let mut line = String::new();
+    let mut first = (&mut read).take(KEY_LINE);
+    let heard = tokio::time::timeout(KEY_WAIT, first.read_line(&mut line)).await;
+    let hello = match heard {
+        Ok(Ok(_)) => serde_json::from_str::<Hello>(&line).ok(),
+        _ => None,
+    };
+    drop(line);
+    // Whoever says something else gets no word: it is not the helper.
+    let key = AgentKey(hello?.key);
+    let session = Session { core, key };
+    match session.admitted().await {
+        Ok(()) => {
+            say(&mut write, &json!({ "welcome": true })).await?;
+            Some(Known {
+                session,
+                read,
+                write,
+            })
+        }
+        Err(refused) => {
+            say(&mut write, &json!({ "refused": refused.text() })).await?;
+            let _ = write.shutdown().await;
+            None
+        }
+    }
+}
+
+async fn say(write: &mut (impl AsyncWrite + Unpin), words: &Value) -> Option<()> {
+    let line = format!("{words}\n");
+    write.write_all(line.as_bytes()).await.ok()?;
+    write.flush().await.ok()
+}
+
+impl<S> Known<S>
+where
+    S: AsyncRead + AsyncWrite + Send + 'static,
+{
+    /// Answers until the other side closes, or until this is dropped.
+    pub(crate) async fn serve(self) {
+        if let Ok(running) = self.session.serve((self.read, self.write)).await {
+            let _ = running.waiting().await;
+        }
+    }
+}
+
+/// One connection of an agent's helper.
+struct Session {
+    core: Weak<Core>,
+    key: AgentKey,
+}
+
+impl Session {
+    fn core(&self) -> Result<Arc<Core>, Refused> {
+        self.core.upgrade().ok_or(Refused::NotOpen)
+    }
+
+    /// The gate's first step, for a connection that named no tool yet.
+    async fn admitted(&self) -> Result<(), Refused> {
+        let (core, key) = (self.core()?, self.key.clone());
+        let asked = tokio::task::spawn_blocking(move || {
+            let admitted = core.admits(&key, &[]).map(drop);
+            (core, admitted)
+        });
+        let Ok((core, admitted)) = asked.await else {
+            return Err(Refused::Failed);
+        };
+        leave_if_damaged(core, admitted.err());
+        admitted
+    }
+
+    async fn call(&self, offer: &'static Offer, request: CallToolRequestParams) -> CallToolResult {
+        let arguments = request.arguments.unwrap_or_default();
+        let answer = match self.core() {
+            Ok(core) => {
+                let answer = core.agent_calls(&self.key, offer, &arguments).await;
+                leave_if_damaged(core, answer.as_ref().err().copied());
+                answer
+            }
+            Err(refused) => Err(refused),
+        };
+        match answer {
+            Ok(answer) => CallToolResult::structured(answer),
+            Err(refused) => CallToolResult::error(vec![ContentBlock::text(refused.text())]),
+        }
+    }
+}
+
+/// Damage is noted without an event, so a call is what finds it. The agent
+/// is told, and then nothing listens until the person has opened Sortwren
+/// and the file was looked at.
+fn leave_if_damaged(core: Arc<Core>, refused: Option<Refused>) {
+    if refused == Some(Refused::Damaged) {
+        tokio::spawn(async move {
+            tokio::time::sleep(LAST_WORDS).await;
+            core.turn_agents_away();
+        });
+    }
+}
+
+fn tool(offer: &Offer) -> Tool {
+    let hints = ToolAnnotations::new()
+        .read_only(offer.hints.read_only)
+        .destructive(offer.hints.destructive)
+        .idempotent(offer.hints.idempotent)
+        .open_world(offer.hints.open_world);
+    Tool::new(offer.name, offer.description(), offer.arguments()).with_annotations(hints)
+}
+
+impl ServerHandler for Session {
+    fn get_info(&self) -> ServerConfig {
+        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
+            .with_server_info(Implementation::new("sortwren", VERSION))
+            .with_instructions(tools::instructions())
+    }
+
+    async fn list_tools(
+        &self,
+        _: Option<PaginatedRequestParams>,
+        _: RequestContext<RoleServer>,
+    ) -> Result<ListToolsResult, ErrorData> {
+        Ok(ListToolsResult::with_all_items(
+            tools::OFFERS.iter().map(tool).collect(),
+        ))
+    }
+
+    fn get_tool(&self, name: &str) -> Option<Tool> {
+        tools::offer(name).map(tool)
+    }
+
+    async fn call_tool(
+        &self,
+        request: CallToolRequestParams,
+        context: RequestContext<RoleServer>,
+    ) -> Result<CallToolResponse, ErrorData> {
+        let Some(offer) = tools::offer(&request.name) else {
+            return Err(ErrorData::invalid_params(
+                "Sortwren has no such tool.",
+                None,
+            ));
+        };
+        tokio::select! {
+            answer = self.call(offer, request) => Ok(answer.into()),
+            // The client took the call back, or the connection is over. A
+            // call that waits gives its place up. Work that has begun runs
+            // to its end and is listed, and only its answer is not sent.
+            () = context.ct.cancelled() => {
+                let back = "The call was taken back.";
+                Err(ErrorData::new(ErrorCode::INVALID_REQUEST, back, None))
+            }
+        }
+    }
+
+    /// Without the name of the method, which the library would say back.
+    async fn on_custom_request(
+        &self,
+        _: CustomRequest,
+        _: RequestContext<RoleServer>,
+    ) -> Result<CustomResult, ErrorData> {
+        let none = "Sortwren has no such method.";
+        Err(ErrorData::new(ErrorCode::METHOD_NOT_FOUND, none, None))
+    }
+}

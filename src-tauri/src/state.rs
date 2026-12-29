@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use sortwren_ai::Prepared;
@@ -15,6 +15,8 @@ use sortwren_core::model::{
 use tauri::async_runtime::JoinHandle;
 use tokio::sync::Notify;
 
+#[cfg(any(unix, test))]
+use crate::agents::gate::Gate;
 use crate::agents::listener::{Door, Place};
 use crate::agents::marking::Marker;
 use crate::outbox;
@@ -71,6 +73,12 @@ pub struct Core {
     /// Where agents connect. Something listens there only while the stored
     /// switch is on and the background work runs.
     agents: Mutex<Door>,
+    /// What the calls of agents share: whose turn it is, and how often a key
+    /// was refused.
+    #[cfg(any(unix, test))]
+    pub(crate) gate: Gate,
+    /// This, for the listener: it asks for the mail, and must not keep it.
+    me: Weak<Core>,
     erasures: AtomicU32,
 }
 
@@ -80,7 +88,7 @@ impl Core {
         vault: Vault,
         emit: impl Fn(Event) + Send + Sync + 'static,
     ) -> Arc<Self> {
-        Arc::new(Self {
+        Arc::new_cyclic(|me| Self {
             store,
             vault,
             emit: Box::new(emit),
@@ -96,6 +104,9 @@ impl Core {
             sender: Mutex::default(),
             marker: Mutex::default(),
             agents: Mutex::default(),
+            #[cfg(any(unix, test))]
+            gate: Gate::default(),
+            me: me.clone(),
             erasures: AtomicU32::new(0),
         })
     }
@@ -147,7 +158,7 @@ impl Core {
             .store
             .agents_allowed()
             .map(|allowed| allowed && !self.store.damage_noted());
-        let opened = allowed.and_then(|allowed| lock(&self.agents).open(allowed));
+        let opened = allowed.and_then(|allowed| lock(&self.agents).open(allowed, &self.me));
         if let Err(error) = opened {
             self.emit(Event::Notice(error.message));
         }

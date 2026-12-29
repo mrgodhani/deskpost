@@ -4,17 +4,20 @@
 //! Windows gets a named pipe of its own. Until then nothing listens there.
 //!
 //! `Core` keeps a [`Door`], which listens only while the stored switch is on and
-//! the mail is open. No call is answered yet: a connection is closed before a
-//! byte of it is read.
+//! the mail is open. A connection of the user's own programs is handed to
+//! [`super::protocol`], which asks for an agent's key before anything else.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::Weak;
 
 use sortwren_core::model::{AppError, UpdatePlace};
+
+use crate::state::Core;
 
 #[cfg(unix)]
 pub(crate) use sockets::Listener;
 #[cfg(all(unix, test))]
-pub(crate) use sockets::{LONGEST, admits, own};
+pub(crate) use sockets::{LONGEST, WITHOUT_KEY, admits, own};
 
 /// The folder that holds the socket and nothing else.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,7 +31,7 @@ impl Place {
     }
 
     #[cfg(any(unix, test))]
-    pub(crate) fn folder(&self) -> &std::path::Path {
+    pub(crate) fn folder(&self) -> &Path {
         &self.folder
     }
 }
@@ -39,12 +42,17 @@ pub(crate) fn offered(here: UpdatePlace) -> bool {
     !matches!(here, UpdatePlace::SnapStore | UpdatePlace::MicrosoftStore)
 }
 
-/// Starts to listen, unless this is a store package.
-pub(crate) fn listen(here: UpdatePlace, place: &Place) -> Result<Listener, AppError> {
+/// Starts to listen, unless this is a store package. `core` is whose mail
+/// the agents ask for; without it every key is refused.
+pub(crate) fn listen(
+    here: UpdatePlace,
+    place: &Place,
+    core: Weak<Core>,
+) -> Result<Listener, AppError> {
     if !offered(here) {
         return Err(not_offered());
     }
-    Listener::start(place)
+    Listener::start(place, core)
 }
 
 const NOT_OFFERED: &str = "agents_not_offered";
@@ -73,7 +81,7 @@ impl Door {
     /// Listens if `allowed`, the stored switch, says so, and goes on if it
     /// does already. Otherwise nothing listens afterwards, and a socket that a
     /// crash left behind is gone.
-    pub(crate) fn open(&mut self, allowed: bool) -> Result<(), AppError> {
+    pub(crate) fn open(&mut self, allowed: bool, core: &Weak<Core>) -> Result<(), AppError> {
         let Some((here, place)) = self.at.clone() else {
             return Ok(());
         };
@@ -88,7 +96,7 @@ impl Door {
             return Ok(());
         }
         if self.listener.is_none() {
-            let started = listen(here, &place);
+            let started = listen(here, &place, core.clone());
             // As on Windows for now, where the settings say so.
             if matches!(&started, Err(error) if error.code == NOT_OFFERED) {
                 return Ok(());
@@ -112,7 +120,7 @@ pub(crate) enum Listener {}
 
 #[cfg(not(unix))]
 impl Listener {
-    fn start(_: &Place) -> Result<Self, AppError> {
+    fn start(_: &Place, _: Weak<Core>) -> Result<Self, AppError> {
         Err(not_offered())
     }
 
@@ -137,15 +145,18 @@ mod sockets {
     use std::os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt, PermissionsExt};
     use std::os::unix::net as system;
     use std::path::{Path, PathBuf};
+    use std::sync::{Arc, Weak};
     use std::time::Duration;
 
     use sortwren_core::model::AppError;
     use tauri::async_runtime::JoinHandle;
-    use tokio::io::AsyncWriteExt;
     use tokio::net::{UnixListener, UnixStream};
+    use tokio::sync::{OwnedSemaphorePermit, Semaphore};
     use tokio::task::JoinSet;
 
     use super::Place;
+    use crate::agents::protocol;
+    use crate::state::Core;
 
     const FOLDER: &str = "sortwren-agents";
     const SOCKET: &str = "agents.sock";
@@ -161,6 +172,12 @@ mod sockets {
     /// How long to wait after the system refused another connection, as when
     /// too many files are open.
     const PAUSE: Duration = Duration::from_millis(200);
+
+    /// How many connections may be open at once that have not shown an
+    /// agent's key yet. One more is closed at once. Each has a few seconds
+    /// to show its key, so a program that only connects keeps no agent out
+    /// for long.
+    pub(crate) const WITHOUT_KEY: usize = 8;
 
     impl Place {
         /// Where this user's Sortwren listens. The application's own folder
@@ -237,12 +254,12 @@ mod sockets {
     }
 
     impl Listener {
-        pub(super) fn start(place: &Place) -> Result<Self, AppError> {
-            Self::start_as(place, own()?)
+        pub(super) fn start(place: &Place, core: Weak<Core>) -> Result<Self, AppError> {
+            Self::start_as(place, own()?, core)
         }
 
         /// `me` is the user's id. Only a test gives another.
-        pub(crate) fn start_as(place: &Place, me: u32) -> Result<Self, AppError> {
+        pub(crate) fn start_as(place: &Place, me: u32, core: Weak<Core>) -> Result<Self, AppError> {
             let socket = place.socket();
             if socket.as_os_str().len() > LONGEST {
                 return Err(AppError::new(
@@ -270,7 +287,7 @@ mod sockets {
                 failed(&error)
             })?;
             Ok(Self {
-                task: tauri::async_runtime::spawn(serve(listener, me)),
+                task: tauri::async_runtime::spawn(serve(listener, me, core)),
                 socket,
                 file,
             })
@@ -320,14 +337,18 @@ mod sockets {
         fs::set_permissions(path, Permissions::from_mode(mode)).map_err(|error| failed(&error))
     }
 
-    async fn serve(listener: UnixListener, me: u32) {
+    async fn serve(listener: UnixListener, me: u32, core: Weak<Core>) {
         // Dropped with this task, which ends every connection.
         let mut connections = JoinSet::new();
+        let without_key = Arc::new(Semaphore::new(WITHOUT_KEY));
         loop {
             tokio::select! {
                 accepted = listener.accept() => match accepted {
                     Ok((stream, _)) if admits(&stream, me) => {
-                        connections.spawn(refuse(stream));
+                        // Too many that say nothing: this one is closed.
+                        if let Ok(place) = without_key.clone().try_acquire_owned() {
+                            connections.spawn(answer(core.clone(), stream, place));
+                        }
                     }
                     Ok(_) => {}
                     Err(_) => tokio::time::sleep(PAUSE).await,
@@ -343,9 +364,14 @@ mod sockets {
         stream.peer_cred().is_ok_and(|peer| peer.uid() == me)
     }
 
-    /// Every call is refused for now: nothing is read and nothing is said.
-    async fn refuse(mut stream: UnixStream) {
-        let _ = stream.shutdown().await;
+    /// One connection, from its first line to its end. Its place among those
+    /// without a key is free again once its key is known, or it is closed.
+    async fn answer(core: Weak<Core>, stream: UnixStream, place: OwnedSemaphorePermit) {
+        let known = protocol::greet(core, stream).await;
+        drop(place);
+        if let Some(known) = known {
+            known.serve().await;
+        }
     }
 
     /// The id of the user that runs Sortwren: who is at the other end of a

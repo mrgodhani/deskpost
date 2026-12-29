@@ -1,6 +1,8 @@
 //! Where agents connect. Every test has a folder of its own, so none touches
 //! the place of a Sortwren that runs on this computer.
 
+use std::sync::Weak;
+
 use sortwren_core::model::UpdatePlace;
 
 use crate::agents::listener::{Place, listen};
@@ -11,7 +13,7 @@ fn it_never_starts_in_a_store_package() {
         let parent = tempfile::tempdir().unwrap();
         let place = Place::new(parent.path().join("agents"));
 
-        let refused = listen(store, &place).err().unwrap();
+        let refused = listen(store, &place, Weak::new()).err().unwrap();
 
         assert_eq!(refused.code, "agents_not_offered");
         assert!(!refused.retryable);
@@ -24,14 +26,17 @@ fn it_never_starts_in_a_store_package() {
 mod sockets {
     use std::fs;
     use std::io::Read;
+    use std::net::Shutdown;
     use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt, chown, symlink};
     use std::os::unix::net::{UnixListener, UnixStream};
     use std::path::Path;
+    use std::sync::Weak;
     use std::time::Duration;
 
     use sortwren_core::model::UpdatePlace;
 
-    use crate::agents::listener::{LONGEST, Listener, Place, admits, listen, own};
+    use crate::agents::listener::{LONGEST, Listener, Place, WITHOUT_KEY, admits, listen, own};
+    use crate::agents::protocol::VERSION;
 
     /// Not a store package.
     const HERE: UpdatePlace = UpdatePlace::Deb;
@@ -44,14 +49,21 @@ mod sockets {
         fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
     }
 
-    /// What a connection gets before it is closed.
-    fn answer(mut stream: UnixStream) -> Vec<u8> {
+    /// What a connection that says nothing gets before it is closed.
+    fn answer(mut stream: UnixStream) -> String {
         stream
             .set_read_timeout(Some(Duration::from_secs(10)))
             .unwrap();
-        let mut answer = Vec::new();
-        stream.read_to_end(&mut answer).unwrap();
+        // It has nothing to say, so nobody waits for its key.
+        stream.shutdown(Shutdown::Write).unwrap();
+        let mut answer = String::new();
+        stream.read_to_string(&mut answer).unwrap();
         answer
+    }
+
+    /// The version, and not a word more.
+    fn greeting() -> String {
+        format!("{{\"sortwren\":\"{VERSION}\"}}\n")
     }
 
     #[test]
@@ -59,7 +71,7 @@ mod sockets {
         let parent = tempfile::tempdir().unwrap();
         let place = Place::new(parent.path().join("agents"));
 
-        let listener = listen(HERE, &place).unwrap();
+        let listener = listen(HERE, &place, Weak::new()).unwrap();
 
         let folder = fs::symlink_metadata(place.folder()).unwrap();
         let socket = fs::symlink_metadata(place.socket()).unwrap();
@@ -73,16 +85,55 @@ mod sockets {
     }
 
     #[test]
-    fn every_call_is_refused_for_now() {
+    fn a_connection_without_a_key_is_told_the_version_and_nothing_more() {
         let parent = tempfile::tempdir().unwrap();
         let place = Place::new(parent.path().join("agents"));
-        let listener = listen(HERE, &place).unwrap();
+        let listener = listen(HERE, &place, Weak::new()).unwrap();
 
         for _ in 0..3 {
             let stream = UnixStream::connect(place.socket()).unwrap();
-            // Closed, and nothing was said.
-            assert_eq!(answer(stream), b"");
+            assert_eq!(answer(stream), greeting());
         }
+        listener.stop();
+    }
+
+    /// A program that only connects cannot take every place for long, and
+    /// cannot open connections without end.
+    #[test]
+    fn only_a_few_connections_are_open_without_a_key() {
+        let parent = tempfile::tempdir().unwrap();
+        let place = Place::new(parent.path().join("agents"));
+        let listener = listen(HERE, &place, Weak::new()).unwrap();
+        let hears = |stream: &mut UnixStream| {
+            stream
+                .set_read_timeout(Some(Duration::from_secs(10)))
+                .unwrap();
+            let mut heard = vec![0; greeting().len()];
+            let read = stream.read(&mut heard).unwrap();
+            String::from_utf8_lossy(&heard[..read]).into_owned()
+        };
+
+        let mut silent: Vec<UnixStream> = (0..WITHOUT_KEY)
+            .map(|_| UnixStream::connect(place.socket()).unwrap())
+            .collect();
+        for stream in &mut silent {
+            assert_eq!(hears(stream), greeting());
+        }
+        // One more is closed before a word.
+        for _ in 0..3 {
+            let mut more = UnixStream::connect(place.socket()).unwrap();
+            assert_eq!(hears(&mut more), "");
+        }
+
+        // One of them ends, and there is a place again.
+        assert_eq!(answer(silent.pop().unwrap()), "");
+        let again = (0..100).any(|_| {
+            // Its place is given back a moment after it is closed.
+            std::thread::sleep(Duration::from_millis(20));
+            let mut next = UnixStream::connect(place.socket()).unwrap();
+            hears(&mut next) == greeting()
+        });
+        assert!(again);
         listener.stop();
     }
 
@@ -90,15 +141,18 @@ mod sockets {
     fn stopping_takes_the_socket_away() {
         let parent = tempfile::tempdir().unwrap();
         let place = Place::new(parent.path().join("agents"));
-        let listener = listen(HERE, &place).unwrap();
+        let listener = listen(HERE, &place, Weak::new()).unwrap();
 
         listener.stop();
 
         assert!(fs::symlink_metadata(place.socket()).is_err());
         assert!(UnixStream::connect(place.socket()).is_err());
         // And it starts again in the same place.
-        let again = listen(HERE, &place).unwrap();
-        assert_eq!(answer(UnixStream::connect(place.socket()).unwrap()), b"");
+        let again = listen(HERE, &place, Weak::new()).unwrap();
+        assert_eq!(
+            answer(UnixStream::connect(place.socket()).unwrap()),
+            greeting()
+        );
         again.stop();
         again.stop();
     }
@@ -107,7 +161,7 @@ mod sockets {
     fn stopping_leaves_a_socket_that_is_not_its_own() {
         let parent = tempfile::tempdir().unwrap();
         let place = Place::new(parent.path().join("agents"));
-        let listener = listen(HERE, &place).unwrap();
+        let listener = listen(HERE, &place, Weak::new()).unwrap();
         fs::remove_file(place.socket()).unwrap();
         let other = UnixListener::bind(place.socket()).unwrap();
 
@@ -124,7 +178,7 @@ mod sockets {
         fs::create_dir(place.folder()).unwrap();
         widen(place.folder());
 
-        let listener = listen(HERE, &place).unwrap();
+        let listener = listen(HERE, &place, Weak::new()).unwrap();
 
         assert_eq!(mode(place.folder()), 0o700);
         listener.stop();
@@ -139,7 +193,9 @@ mod sockets {
         // To this listener the user is someone else.
         let someone_else = own().unwrap() + 1;
 
-        let refused = Listener::start_as(&place, someone_else).err().unwrap();
+        let refused = Listener::start_as(&place, someone_else, Weak::new())
+            .err()
+            .unwrap();
 
         assert_eq!(refused.code, "agents_place");
         assert!(fs::symlink_metadata(place.socket()).is_err());
@@ -159,7 +215,7 @@ mod sockets {
         fs::create_dir(place.folder()).unwrap();
         chown(place.folder(), Some(65534), None).unwrap();
 
-        let refused = listen(HERE, &place).err().unwrap();
+        let refused = listen(HERE, &place, Weak::new()).err().unwrap();
 
         assert_eq!(refused.code, "agents_place");
         assert!(fs::symlink_metadata(place.socket()).is_err());
@@ -173,7 +229,7 @@ mod sockets {
         let place = Place::new(parent.path().join("agents"));
         symlink(&elsewhere, place.folder()).unwrap();
 
-        let refused = listen(HERE, &place).err().unwrap();
+        let refused = listen(HERE, &place, Weak::new()).err().unwrap();
 
         assert_eq!(refused.code, "agents_place");
         assert_eq!(fs::read_dir(&elsewhere).unwrap().count(), 0);
@@ -184,7 +240,7 @@ mod sockets {
         let parent = tempfile::tempdir().unwrap();
         let place = Place::new(parent.path().join("a".repeat(LONGEST)));
 
-        let refused = listen(HERE, &place).err().unwrap();
+        let refused = listen(HERE, &place, Weak::new()).err().unwrap();
 
         assert_eq!(refused.code, "agents_place");
         assert!(!place.folder().exists());
@@ -208,8 +264,11 @@ mod sockets {
 
         // A listener clears it too.
         drop(UnixListener::bind(place.socket()).unwrap());
-        let listener = listen(HERE, &place).unwrap();
-        assert_eq!(answer(UnixStream::connect(place.socket()).unwrap()), b"");
+        let listener = listen(HERE, &place, Weak::new()).unwrap();
+        assert_eq!(
+            answer(UnixStream::connect(place.socket()).unwrap()),
+            greeting()
+        );
         listener.stop();
     }
 
@@ -221,7 +280,7 @@ mod sockets {
         let running = UnixListener::bind(place.socket()).unwrap();
 
         assert_eq!(place.clear().err().unwrap().code, "agents_running");
-        let refused = listen(HERE, &place).err().unwrap();
+        let refused = listen(HERE, &place, Weak::new()).err().unwrap();
 
         assert_eq!(refused.code, "agents_running");
         assert!(refused.retryable);
@@ -237,7 +296,7 @@ mod sockets {
         fs::write(place.socket(), "kept").unwrap();
 
         assert_eq!(place.clear().err().unwrap().code, "agents_place");
-        let refused = listen(HERE, &place).err().unwrap();
+        let refused = listen(HERE, &place, Weak::new()).err().unwrap();
 
         assert_eq!(refused.code, "agents_place");
         assert_eq!(fs::read_to_string(place.socket()).unwrap(), "kept");
