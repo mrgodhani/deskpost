@@ -324,6 +324,15 @@ impl Store {
         })
     }
 
+    /// The entries of one call, an entry for each account it touched, in the
+    /// order they were written. None when the call is not listed.
+    pub fn agent_log_call(&self, call: i64) -> Result<Vec<AgentLogEntry>> {
+        self.read(|c| {
+            let sql = format!("{ENTRY} WHERE call_id = ?1 ORDER BY id");
+            collect(c, &sql, [call], |row| read_entry(c, row))
+        })
+    }
+
     /// Empties the list for all agents. Nothing is undone by it, and what an
     /// agent changed can then no longer be undone from the list. The limits
     /// count on.

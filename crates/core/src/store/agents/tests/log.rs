@@ -163,6 +163,32 @@ fn a_call_over_several_accounts_has_an_entry_in_each_joined_by_its_id() {
 }
 
 #[test]
+fn the_entries_of_one_call_are_read_by_its_id() {
+    let store = store();
+    add_account(&store, "b", OTHER, MailProvider::Custom);
+    let (id, _) = added(&store, "Claude Code");
+    let alone = log(&store, id, AgentTool::Read, NOW, entry("a", &[]));
+    let entries = [entry("a", &[]), entry("b", &[])];
+    let call = store
+        .log_agent_call(id, AgentTool::Search, NOW + 1, &entries)
+        .expect("writes");
+
+    let of_call = store.agent_log_call(call).expect("reads");
+    let accounts: Vec<_> = of_call.iter().map(|e| e.account_id.as_deref()).collect();
+    assert_eq!(accounts, [Some("a"), Some("b")], "in the order written");
+    assert!(of_call.iter().all(|entry| entry.call == call));
+    assert_eq!(store.agent_log_call(alone).expect("reads").len(), 1);
+    // The second entry of a call is no call of its own.
+    assert!(
+        store
+            .agent_log_call(of_call[1].id)
+            .expect("reads")
+            .is_empty()
+    );
+    assert!(store.agent_log_call(call + 100).expect("reads").is_empty());
+}
+
+#[test]
 fn a_change_is_listed_with_what_changed_and_what_undoes_it() {
     let store = store();
     let (id, _) = added(&store, "Claude Code");
