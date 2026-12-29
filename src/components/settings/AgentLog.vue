@@ -180,6 +180,8 @@ async function clear() {
   try {
     await useBackend().clearAgentLog()
     asked++
+    // An empty list ends the wait for a review, so the page asks again what holds.
+    emit('looked')
     entries.value = []
     more.value = false
     stale.value = false

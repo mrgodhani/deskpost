@@ -169,7 +169,7 @@ pub(in crate::store) fn refuse(
     };
     let folded = run(
         tx,
-        "UPDATE agent_log SET times = times + 1 WHERE id = (
+        "UPDATE agent_log SET times = min(times + 1, 4294967295) WHERE id = (
            SELECT id FROM agent_log
            WHERE agent_id = ?1 AND at > ?5 AND refusal = ?4 AND account_id IS ?2 AND tool = ?3
            ORDER BY id DESC LIMIT 1)",
