@@ -29,6 +29,7 @@ use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::{App, AppHandle, LogicalSize, Manager, RunEvent, Runtime, Url, WebviewWindowBuilder};
 use tauri_plugin_notification::NotificationExt;
 
+use crate::agents::listener::Place;
 use crate::commands::{open, tell};
 use crate::mailview::{Destination, destination};
 use crate::opening::Mailbox;
@@ -152,7 +153,7 @@ fn vault(database: &Path) -> Vault {
 fn setup(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
     let path = data_folder(app)?.join("mail.db");
     let vault = vault(&path);
-    app.manage(Mailbox::new(path, vault));
+    app.manage(Mailbox::new(path, vault).for_agents(updates::here(), Place::here()));
     // Only for our own code. The interface has no permission for it.
     #[cfg(target_os = "macos")]
     app.handle()
@@ -324,6 +325,8 @@ fn quit<R: Runtime>(app: &AppHandle<R>) {
     tauri::async_runtime::spawn(async move {
         if let Some(core) = core(&app) {
             core.forget_previews();
+            // At once, not after the last message.
+            core.turn_agents_away();
             send_last(&core, &updates).await;
         }
         app.exit(0);

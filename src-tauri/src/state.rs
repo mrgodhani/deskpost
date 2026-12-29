@@ -10,11 +10,12 @@ use sortwren_ai::Prepared;
 use sortwren_core::Store;
 use sortwren_core::model::{
     AccountId, AgentDraftChange, AgentDrafted, AgentId, AgentNewDraft, AppError, MessageId, Millis,
-    SyncPhase, SyncState, ThreadId,
+    SyncPhase, SyncState, ThreadId, UpdatePlace,
 };
 use tauri::async_runtime::JoinHandle;
 use tokio::sync::Notify;
 
+use crate::agents::listener::{Door, Place};
 use crate::agents::marking::Marker;
 use crate::outbox;
 use crate::sync::{self, Worker};
@@ -67,6 +68,9 @@ pub struct Core {
     /// Sends the outbox. The background work runs while this is set.
     sender: Mutex<Option<JoinHandle<()>>>,
     marker: Mutex<Option<Marker>>,
+    /// Where agents connect. Something listens there only while the stored
+    /// switch is on and the background work runs.
+    agents: Mutex<Door>,
     erasures: AtomicU32,
 }
 
@@ -91,6 +95,7 @@ impl Core {
             taken_back: Mutex::default(),
             sender: Mutex::default(),
             marker: Mutex::default(),
+            agents: Mutex::default(),
             erasures: AtomicU32::new(0),
         })
     }
@@ -107,6 +112,7 @@ impl Core {
             // Starts with the mail that is there: after an update none of it
             // was looked at.
             *lock(&self.marker) = Some(Marker::start(self));
+            self.admit_agents();
         }
         Ok(())
     }
@@ -120,9 +126,37 @@ impl Core {
         if let Some(marker) = lock(&self.marker).take() {
             marker.stop();
         }
+        self.turn_agents_away();
         sync::stop_all(self);
         self.forget();
         self.store.close()
+    }
+
+    /// Where agents would connect, and in which package. Without this nothing
+    /// ever listens.
+    pub(crate) fn agents_at(&self, here: UpdatePlace, place: Place) {
+        lock(&self.agents).at(here, place);
+    }
+
+    /// Lets agents connect, if the stored switch is on and no damage to the
+    /// mail file is noted. With the switch off it only removes a socket that
+    /// a crash left behind. The mail does not depend on any of this, so a
+    /// failure is told to the user and nothing else stops.
+    pub(crate) fn admit_agents(&self) {
+        let allowed = self
+            .store
+            .agents_allowed()
+            .map(|allowed| allowed && !self.store.damage_noted());
+        let opened = allowed.and_then(|allowed| lock(&self.agents).open(allowed));
+        if let Err(error) = opened {
+            self.emit(Event::Notice(error.message));
+        }
+    }
+
+    /// Ends the listener and every connection, and removes the socket. The
+    /// stored switch stays as it is.
+    pub(crate) fn turn_agents_away(&self) {
+        lock(&self.agents).shut();
     }
 
     pub(crate) fn forget(&self) {

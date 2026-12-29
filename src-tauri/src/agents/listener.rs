@@ -3,7 +3,9 @@
 //!
 //! Windows gets a named pipe of its own. Until then nothing listens there.
 //!
-//! No call is answered yet: a connection is closed before a byte of it is read.
+//! `Core` keeps a [`Door`], which listens only while the stored switch is on and
+//! the mail is open. No call is answered yet: a connection is closed before a
+//! byte of it is read.
 
 use std::path::{Path, PathBuf};
 
@@ -25,6 +27,7 @@ impl Place {
         Self { folder }
     }
 
+    #[cfg(any(unix, test))]
     pub(crate) fn folder(&self) -> &Path {
         &self.folder
     }
@@ -44,11 +47,62 @@ pub(crate) fn listen(here: UpdatePlace, place: &Place) -> Result<Listener, AppEr
     Listener::start(place)
 }
 
+const NOT_OFFERED: &str = "agents_not_offered";
+
 fn not_offered() -> AppError {
     AppError::new(
-        "agents_not_offered",
+        NOT_OFFERED,
         "This package of Sortwren does not offer agent access yet.",
     )
+}
+
+/// What `Core` keeps of this: where agents would connect, and what listens
+/// there now.
+#[derive(Debug, Default)]
+pub(crate) struct Door {
+    at: Option<(UpdatePlace, Place)>,
+    listener: Option<Listener>,
+}
+
+impl Door {
+    pub(crate) fn at(&mut self, here: UpdatePlace, place: Place) {
+        self.shut();
+        self.at = Some((here, place));
+    }
+
+    /// Listens if `allowed`, the stored switch, says so, and goes on if it
+    /// does already. Otherwise nothing listens afterwards, and a socket that a
+    /// crash left behind is gone.
+    pub(crate) fn open(&mut self, allowed: bool) -> Result<(), AppError> {
+        let Some((here, place)) = self.at.clone() else {
+            return Ok(());
+        };
+        if !offered(here) {
+            return Ok(());
+        }
+        if !allowed {
+            self.shut();
+            // Whatever is in the way stays, and nobody asked for agents.
+            #[cfg(unix)]
+            let _ = place.clear();
+            return Ok(());
+        }
+        if self.listener.is_none() {
+            let started = listen(here, &place);
+            // As on Windows for now, where the settings say so.
+            if matches!(&started, Err(error) if error.code == NOT_OFFERED) {
+                return Ok(());
+            }
+            self.listener = Some(started?);
+        }
+        Ok(())
+    }
+
+    /// Ends the listener and every connection, and removes the socket.
+    pub(crate) fn shut(&mut self) {
+        // Without a pattern: on Windows there is never one to match.
+        self.listener.take().iter().for_each(Listener::stop);
+    }
 }
 
 /// Nothing listens on Windows yet, so there is never one of these.
@@ -60,6 +114,18 @@ pub(crate) enum Listener {}
 impl Listener {
     fn start(_: &Place) -> Result<Self, AppError> {
         Err(not_offered())
+    }
+
+    fn stop(&self) {
+        match *self {}
+    }
+}
+
+#[cfg(not(unix))]
+impl Place {
+    /// Where a pipe's name will come from. Nothing is made there.
+    pub(crate) fn here() -> Self {
+        Self::new(std::env::temp_dir().join("sortwren-agents"))
     }
 }
 
