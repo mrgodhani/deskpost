@@ -605,7 +605,7 @@ describe('agents that have read and changed mail', () => {
 })
 
 describe('an agent whose changes a limit holds back', () => {
-  it('waits until the oldest of 500 changes is 10 minutes old', async () => {
+  it('is shown as held back until a change of any size passes again', async () => {
     vi.useFakeTimers({ now: Date.now() })
     const { api } = await playing('paused')
     const [claude] = await api.agents()
@@ -614,9 +614,12 @@ describe('an agent whose changes a limit holds back', () => {
     expect(changes).toHaveLength(50)
     const first = changes.at(-1)!
     expect(Date.now() - first.at).toBeLessThan(10 * MINUTE)
+    // The settings ask for the largest change of one call, 50 conversations. So five of these
+    // calls of 10 have to be 10 minutes old, while the agent's next call of 10 waits for one.
+    const fifth = changes.at(-5)!
     expect(claude).toMatchObject({
       inUse: true,
-      changesStopped: { type: 'until', at: first.at + 10 * MINUTE },
+      changesStopped: { type: 'until', at: fifth.at + 10 * MINUTE },
     })
     const time = new Date(first.at + 10 * MINUTE).toISOString().replace(/\.\d+Z$/, 'Z')
     expect(all[0]).toMatchObject({
@@ -628,6 +631,8 @@ describe('an agent whose changes a limit holds back', () => {
     expect((await api.agents())[0]!.changesStopped).toMatchObject({ type: 'until' })
 
     vi.setSystemTime(first.at + 10 * MINUTE)
+    expect((await api.agents())[0]!.changesStopped).toMatchObject({ type: 'until' })
+    vi.setSystemTime(fifth.at + 10 * MINUTE)
     expect((await api.agents())[0]!.changesStopped).toBeNull()
   })
 

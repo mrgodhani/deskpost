@@ -19,7 +19,7 @@ use crate::store::undo::KEEP;
 use crate::store::{Store, actions, collect, first, undo};
 
 /// The most conversations one call may change.
-const MOST: usize = 50;
+pub(super) const MOST: usize = 50;
 
 /// A conversation is out of an agent's reach while it is in Junk, lets
 /// someone in or was not looked at yet.

@@ -92,7 +92,9 @@ impl Core {
         let work_stopped = self.store.agents_wait_for_review()?;
         let agents = self.store.agents()?.into_iter();
         let status = agents.map(|agent| {
-            let stop = self.store.agent_stop(agent.id, AgentTool::Change, 1, now)?;
+            // For the largest change of one call: an agent is refused short
+            // of a limit when its call would pass it.
+            let stop = self.store.agent_changes_stop(agent.id, now)?;
             Ok(AgentStatus {
                 in_use: listening::in_use(self, agent.id),
                 changes_stopped: stop,

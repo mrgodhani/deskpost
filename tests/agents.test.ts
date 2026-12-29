@@ -667,16 +667,16 @@ describe('Settings, Agents', () => {
 
     it('says in warning ink, and with the time, that the limit holds changes back', async () => {
       await agentsPage('paused')
-      expect(rowText('Claude Code')).toMatch(/Changes paused until \d\d?:\d\d/)
+      expect(rowText('Claude Code')).toMatch(/Changes limited until \d\d?:\d\d/)
       const value = row('Claude Code').element.querySelector('.text-warn')!
-      expect(value.textContent).toContain('Changes paused until')
+      expect(value.textContent).toContain('Changes limited until')
       expect(value.querySelector('time')!.getAttribute('datetime')).toMatch(/^\d{4}-\d\d-\d\dT/)
 
       await click(/^Claude Code/, page())
       const { changes, minutes } = AGENT.limits
       expect(pageText()).toMatch(
         new RegExp(
-          `Changes paused until \\d\\d?:\\d\\d( [AP]M)?\\. It changed ${changes} conversations in ${minutes} minutes, the most Sortwren allows\\. It can still read\\. Review what it did below\\.`,
+          `Changes limited until \\d\\d?:\\d\\d( [AP]M)?\\. It changed more than ${changes - 50} conversations in ${minutes} minutes\\. Sortwren allows ${changes} and refuses a change that would pass that\\. It can still read\\. Review what it did below\\.`,
         ),
       )
     })
@@ -685,21 +685,22 @@ describe('Settings, Agents', () => {
       // Only the clock and what repeats: the page itself still loads as it does.
       vi.useFakeTimers({ now: Date.now(), toFake: ['setInterval', 'clearInterval', 'Date'] })
       await agentsPage('paused')
-      expect(rowText('Claude Code')).toContain('Changes paused until')
+      expect(rowText('Claude Code')).toContain('Changes limited until')
       await vi.advanceTimersByTimeAsync(8 * 60_000)
       await settle()
-      expect(rowText('Claude Code')).not.toContain('Changes paused')
+      expect(rowText('Claude Code')).not.toContain('Changes limited')
       expect(rowText('Claude Code')).toContain('In use now')
     })
 
     it('says that changes are stopped until the person has looked', async () => {
       await agentsPage('review')
       expect(row('Claude Code').element.querySelector('.text-warn')!.textContent).toBe(
-        'Changes stopped until you review',
+        'Changes limited until you review',
       )
       await click(/^Claude Code/, page())
+      const most = AGENT.limits.changesBeforeReview
       expect(pageText()).toContain(
-        `Changes stopped until you review. It changed ${AGENT.limits.changesBeforeReview.toLocaleString()} conversations since you last looked at what agents did, the most Sortwren allows. It can still read. Review what it did below.`,
+        `Changes limited until you review. It changed more than ${(most - 50).toLocaleString()} conversations since you last looked at what agents did. Sortwren allows ${most.toLocaleString()} and refuses a change that would pass that. It can still read. Review what it did below.`,
       )
     })
 
@@ -1048,7 +1049,7 @@ describe('Settings, Agents, what agents did', () => {
     await agentsPage('review', (sample) => ({
       agentLog: (before) => (agentLog(before), sample.agentLog(before)),
     }))
-    expect(rowText('Claude Code')).toContain('Changes stopped until you review')
+    expect(rowText('Claude Code')).toContain('Changes limited until you review')
     // In view from the start, as in a tall window: that is not yet a look at the list.
     await seeList()
     // Nor is the Tab key passing over the button.
@@ -1057,13 +1058,13 @@ describe('Settings, Agents, what agents did', () => {
     await settle()
     expect(agentLog).not.toHaveBeenCalled()
     expect(entries()).toHaveLength(0)
-    expect(rowText('Claude Code')).toContain('Changes stopped until you review')
+    expect(rowText('Claude Code')).toContain('Changes limited until you review')
 
     await show.trigger('click')
     await settle()
     expect(agentLog).toHaveBeenCalledWith(null)
     expect(entries().length).toBeGreaterThan(10)
-    expect(rowText('Claude Code')).not.toContain('Changes stopped')
+    expect(rowText('Claude Code')).not.toContain('Changes limited')
     expect(document.activeElement).toBe(log().querySelector('h2'))
   })
 

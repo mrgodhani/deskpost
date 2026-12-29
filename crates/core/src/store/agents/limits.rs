@@ -11,6 +11,7 @@ use rusqlite::{Connection, Transaction, params};
 use serde::Serialize;
 
 use super::TEN_MINUTES;
+use super::change::MOST as MOST_CHANGED;
 use super::log::ENTRIES;
 use crate::error::{Result, not_found};
 use crate::model::{AgentCounts, AgentId, AgentStop, AgentTool, Millis};
@@ -194,6 +195,16 @@ impl Store {
         now: Millis,
     ) -> Result<Option<AgentStop>> {
         self.read(|c| stop(c, id, tool, amount, now))
+    }
+
+    /// Why the largest change one call can ask for would not be accepted from
+    /// the agent now, if it would not. That is what the settings show: an
+    /// agent is refused a call that would pass a limit, so it can be held
+    /// back while a smaller change would still pass. A time is the one from
+    /// which a change of any size is accepted. Counts nothing.
+    pub fn agent_changes_stop(&self, id: AgentId, now: Millis) -> Result<Option<AgentStop>> {
+        let most = u32::try_from(MOST_CHANGED).unwrap_or(u32::MAX);
+        self.read(|c| stop(c, id, AgentTool::Change, most, now))
     }
 
     /// Whether every agent waits for the user's look at the list of what

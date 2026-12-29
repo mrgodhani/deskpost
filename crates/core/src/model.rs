@@ -766,9 +766,10 @@ pub struct AgentStatus {
     pub agent: Agent,
     /// A connection with its key is open now.
     pub in_use: bool,
-    /// Why it may not change even one conversation now, if a limit says so:
-    /// until a time, or until the user has looked at the list of what agents
-    /// did. It can still read.
+    /// Why a limit would refuse the largest change one call can ask for now,
+    /// if it would: until a time, or until the user has looked at the list of
+    /// what agents did. A smaller change may still pass, and it can still
+    /// read unless `work_stopped`.
     pub changes_stopped: Option<AgentStop>,
     /// None of its searches, reads, changes and drafts is accepted until the
     /// user has looked at the list of what agents did: the list holds more

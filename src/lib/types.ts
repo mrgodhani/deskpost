@@ -407,7 +407,8 @@ export interface AgentStatus extends Agent {
   /** A connection with its key is open now. */
   inUse: boolean
   /**
-   * Why it may not change even one conversation now, if a limit says so. It can still read.
+   * Why a limit would refuse the largest change one call can ask for now, if it would. A smaller
+   * change may still pass, and it can still read unless `workStopped`.
    */
   changesStopped: AgentStop | null
   /**

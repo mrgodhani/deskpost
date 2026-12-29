@@ -146,6 +146,38 @@ fn a_change_that_would_pass_500_in_10_minutes_is_refused_whole() {
     assert_eq!(counts(&store, id, now).changes_since_review, 500);
 }
 
+/// What the settings show: an agent is refused a call that would pass a
+/// limit, so they ask for the largest change one call can make.
+#[test]
+fn the_largest_change_of_one_call_is_what_is_asked_for_the_settings() {
+    let store = store();
+    let (id, _) = added(&store, "Claude Code");
+    let asked = |now| store.agent_changes_stop(id, now).expect("asks");
+    for n in 0..9 {
+        assert_eq!(count(&store, id, AgentTool::Change, 50, NOW + n), None);
+    }
+    assert_eq!(asked(NOW + MINUTE), None, "450 and 50 more pass");
+    assert_eq!(count(&store, id, AgentTool::Change, 1, NOW + 9), None);
+    assert_eq!(asked(NOW + MINUTE), until(NOW + TEN_MINUTES));
+    assert_eq!(asked(NOW + TEN_MINUTES), None);
+    assert_eq!(
+        counts(&store, id, NOW + MINUTE).changes,
+        451,
+        "asking counts nothing"
+    );
+
+    // Before a review: from 1,951 on.
+    for n in 1..=30 {
+        let at = NOW + n * 2 * TEN_MINUTES;
+        assert_eq!(count(&store, id, AgentTool::Change, 50, at), None);
+    }
+    let later = NOW + 100 * TEN_MINUTES;
+    assert_eq!(counts(&store, id, later).changes_since_review, 1951);
+    assert_eq!(asked(later), Some(AgentStop::Review));
+    store.agents_reviewed().expect("notes the look");
+    assert_eq!(asked(later), None);
+}
+
 #[test]
 fn what_is_older_than_10_minutes_counts_no_more() {
     let store = store();
