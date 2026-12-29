@@ -2,17 +2,19 @@
 //! Whether a conversation lets someone in is noted here too, because a search
 //! finds only those that are known not to.
 
-use rusqlite::params;
+use rusqlite::{Connection, params};
 
+use super::change::{current, refusal};
 use super::{limits, log, name_of};
 use crate::error::Result;
 use crate::model::{
-    AccountId, AgentId, AgentPlace, AgentRefused, AgentSearch, AgentSearchPage, AgentSearched,
-    AgentTool, MessageId, Millis, NewAgentLogEntry, ThreadDetail, ThreadId, ThreadQuery, View,
+    AccountId, Address, AgentFound, AgentId, AgentPlace, AgentRefused, AgentSearch,
+    AgentSearchPage, AgentSearched, AgentTool, MessageId, Millis, NewAgentLogEntry, ThreadDetail,
+    ThreadId, ThreadQuery, ThreadSummary, View,
 };
 use crate::search;
-use crate::store::threads::{ForAgent, agent_page, shown};
-use crate::store::{Store, collect, run};
+use crate::store::threads::{ForAgent, VISIBLE, agent_page, shown};
+use crate::store::{Store, collect, first, run};
 
 /// What was read of a conversation to tell whether it lets someone in.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,25 +38,102 @@ impl LookedAt {
 /// The conversations of a page when the agent names no number.
 const PAGE: u32 = 25;
 
+/// How much of a message's text a snippet is made from, in characters. A
+/// message can hold two million, and a page has fifty.
+pub const SNIPPET_FROM: usize = 8_000;
+
+/// What a search tells of one conversation beyond its own row: who wrote the
+/// newest message it shows, the start of that message's text, the name of
+/// its category and the number of its files.
+fn found(connection: &Connection, thread: ThreadSummary) -> Result<AgentFound> {
+    let shown = format!("m.thread_id = ?1 AND m.missing_since IS NULL AND {VISIBLE}");
+    // One character more than is used, to tell whether the text goes on.
+    let newest = first(
+        connection,
+        &format!(
+            "SELECT m.from_name, m.from_email, substr(b.text, 1, ?2)
+             FROM messages m JOIN bodies b ON b.message_id = m.id
+             WHERE {shown} ORDER BY m.date DESC, m.id DESC LIMIT 1"
+        ),
+        params![
+            thread.id,
+            i64::try_from(SNIPPET_FROM + 1).unwrap_or(i64::MAX)
+        ],
+        |row| {
+            let from = Address {
+                name: row.get(0)?,
+                email: row.get(1)?,
+            };
+            Ok((from, row.get::<_, String>(2)?))
+        },
+    )?;
+    let (from, mut text) = newest.unwrap_or_else(|| {
+        let nobody = Address {
+            name: None,
+            email: String::new(),
+        };
+        (nobody, String::new())
+    });
+    let text_cut = match text.char_indices().nth(SNIPPET_FROM) {
+        Some((at, _)) => {
+            text.truncate(at);
+            true
+        }
+        None => false,
+    };
+    let attachments: u32 = connection.query_row(
+        &format!(
+            "SELECT COUNT(*) FROM attachments a JOIN messages m ON m.id = a.message_id
+             WHERE {shown} AND a.inline = 0"
+        ),
+        [thread.id],
+        |row| row.get(0),
+    )?;
+    let category = match &thread.category_id {
+        Some(id) => category_name(connection, id)?,
+        None => None,
+    };
+    Ok(AgentFound {
+        id: thread.id,
+        account_id: thread.account_id,
+        subject: thread.subject,
+        from,
+        last_date: thread.last_date,
+        category,
+        attachments,
+        text,
+        text_cut,
+    })
+}
+
+/// The name of a category, for what an agent is told of a conversation.
+pub(super) fn category_name(connection: &Connection, id: &str) -> Result<Option<String>> {
+    let sql = "SELECT name FROM categories WHERE id = ?1";
+    first(connection, sql, [id], |row| Ok(row.get(0)?))
+}
+
 impl Store {
     /// Searches for an agent, in the account it names or in every account it
     /// may read, and lists the search with what it found. In one transaction:
     /// the agent's access, the limit, the page and its entries in the list. So
     /// nothing is found that is not listed, and a search that is refused or
-    /// fails is neither counted nor listed here.
+    /// fails is neither counted nor listed here. `mark` is the mailbox mark
+    /// that the call was let in with.
     ///
     /// Never found: mail in Junk, in an account without access, and
     /// conversations that let someone in or were not looked at yet.
+    ///
+    /// A refusal names the accounts to list it under: those the search was
+    /// to look in, when the agent may read them.
     pub fn agent_search(
         &self,
         id: AgentId,
+        mark: &str,
         search: &AgentSearch,
         now: Millis,
     ) -> Result<AgentSearched> {
-        // Before anything else: a query that is too long is not kept.
-        let Some(words) = search::parse_whole(&search.query) else {
-            return Ok(AgentSearched::Refused(AgentRefused::QueryTooLong));
-        };
+        // Before anything else is read: a query that is too long is not kept.
+        let words = search::parse_whole(&search.query);
         let filters = &search.filters;
         let query = ThreadQuery {
             view: match filters.place {
@@ -73,6 +152,10 @@ impl Store {
         };
         self.write(|tx| {
             name_of(tx, id)?;
+            let refused = |why, accounts| Ok(AgentSearched::Refused(refusal(why, accounts)));
+            if !current(tx, mark)? {
+                return refused(AgentRefused::Access, Vec::new());
+            }
             let may_read: Vec<AccountId> = collect(
                 tx,
                 "SELECT account_id FROM agent_accounts
@@ -83,10 +166,13 @@ impl Store {
             let accounts = match &search.account_id {
                 Some(account) if may_read.contains(account) => vec![account.clone()],
                 None if !may_read.is_empty() => may_read,
-                _ => return Ok(AgentSearched::Refused(AgentRefused::Access)),
+                _ => return refused(AgentRefused::Access, Vec::new()),
+            };
+            let Some(words) = words else {
+                return refused(AgentRefused::QueryTooLong, accounts);
             };
             if let Some(stop) = limits::count(tx, id, AgentTool::Search, 1, now)? {
-                return Ok(AgentSearched::Refused(AgentRefused::Stopped(stop)));
+                return refused(AgentRefused::Stopped(stop), accounts);
             }
             let agent = ForAgent {
                 accounts: &accounts,
@@ -113,9 +199,15 @@ impl Store {
                 })
                 .collect();
             let call = log::write(tx, id, AgentTool::Search, now, &entries)?;
+            let items: Result<Vec<AgentFound>> = page
+                .items
+                .into_iter()
+                .map(|thread| found(tx, thread))
+                .collect();
             Ok(AgentSearched::Found(AgentSearchPage {
                 call,
-                items: page.items,
+                accounts,
+                items: items?,
                 next_cursor: page.next_cursor,
             }))
         })

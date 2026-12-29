@@ -176,6 +176,7 @@ fn twenty_thousand_messages_stay_fast() {
         limit: 200,
         ..query(View::Inbox)
     };
+    let mark = store.mailbox_mark().expect("has a mark");
     let agent_search = |name: &str, words: &str, expected: usize| {
         let search = AgentSearch {
             query: words.into(),
@@ -183,7 +184,9 @@ fn twenty_thousand_messages_stay_fast() {
             ..AgentSearch::default()
         };
         let time = slowest(|| {
-            let found = store.agent_search(agent, &search, NOW).expect("searches");
+            let found = store
+                .agent_search(agent, &mark, &search, NOW)
+                .expect("searches");
             let AgentSearched::Found(page) = found else {
                 panic!("{name} is refused");
             };

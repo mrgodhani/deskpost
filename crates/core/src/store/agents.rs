@@ -7,6 +7,7 @@ mod draft;
 pub(super) mod limits;
 pub(super) mod log;
 mod places;
+mod read;
 mod search;
 mod sha256;
 #[cfg(test)]
@@ -14,7 +15,7 @@ mod tests;
 
 use rusqlite::{Connection, Row, Transaction, params};
 
-pub use self::search::LookedAt;
+pub use self::search::{LookedAt, SNIPPET_FROM};
 use self::sha256::sha256;
 use super::wipe::clear_unused;
 use super::{Store, collect, enum_from, enum_text, exists, first, run};

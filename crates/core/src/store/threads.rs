@@ -101,6 +101,29 @@ fn page(
     Ok(ThreadPage { items, next_cursor })
 }
 
+/// A conversation with the messages it shows, oldest first. `None` when it
+/// is not there or shows none.
+pub(super) fn detail(connection: &Connection, id: ThreadId) -> Result<Option<ThreadDetail>> {
+    let summary = first(
+        connection,
+        &format!("SELECT {SUMMARY} FROM threads t WHERE t.id = ?1"),
+        [id],
+        read_summary,
+    )?;
+    let Some(summary) = summary else {
+        return Ok(None);
+    };
+    let messages = collect(
+        connection,
+        &format!(
+            "{MESSAGE} WHERE m.thread_id = ?1 AND m.missing_since IS NULL AND {VISIBLE} ORDER BY m.date, m.id"
+        ),
+        [id],
+        |row| read_message(connection, row),
+    )?;
+    Ok((!messages.is_empty()).then_some(ThreadDetail { summary, messages }))
+}
+
 impl Store {
     /// A page of threads, newest first. A search from the inbox covers all mail
     /// except Trash and Junk; from any other view it stays inside that view.
@@ -112,25 +135,7 @@ impl Store {
     }
 
     pub fn thread(&self, id: ThreadId) -> Result<ThreadDetail> {
-        self.read(|c| {
-            let summary = first(
-                c,
-                &format!("SELECT {SUMMARY} FROM threads t WHERE t.id = ?1"),
-                [id],
-                read_summary,
-            )?
-            .ok_or_else(|| not_found("conversation"))?;
-            let messages = collect(
-                c,
-                &format!("{MESSAGE} WHERE m.thread_id = ?1 AND m.missing_since IS NULL AND {VISIBLE} ORDER BY m.date, m.id"),
-                [id],
-                |row| read_message(c, row),
-            )?;
-            if messages.is_empty() {
-                return Err(not_found("conversation"));
-            }
-            Ok(ThreadDetail { summary, messages })
-        })
+        self.read(|c| detail(c, id)?.ok_or_else(|| not_found("conversation")))
     }
 
     pub fn counts(&self, account_id: Option<&str>, now: Millis) -> Result<Counts> {
@@ -316,7 +321,7 @@ fn parse_cursor(cursor: &str) -> Result<(i64, i64)> {
 pub(super) const MESSAGE: &str = "SELECT m.id, m.thread_id, m.from_name, m.from_email, m.recipients_to, m.recipients_cc, m.date, m.subject, b.text, m.has_html, m.seen, m.list_unsubscribe, m.list_unsubscribe_post, m.reply_to FROM messages m JOIN bodies b ON b.message_id = m.id";
 
 /// Leaves out copies of unfinished drafts that a server keeps in its own folder.
-const VISIBLE: &str = "EXISTS (SELECT 1 FROM placements p JOIN folders f ON f.id = p.folder_id WHERE p.message_id = m.id AND f.role <> 8)";
+pub(super) const VISIBLE: &str = "EXISTS (SELECT 1 FROM placements p JOIN folders f ON f.id = p.folder_id WHERE p.message_id = m.id AND f.role <> 8)";
 
 pub(super) fn read_message(connection: &Connection, row: &Row<'_>) -> Result<Message> {
     let id = row.get(0)?;

@@ -73,13 +73,22 @@ fn reader(app: &App) -> AgentId {
     agent
 }
 
+fn mailbox(app: &App) -> String {
+    app.core.store.mailbox_mark().unwrap()
+}
+
 /// What the agent's search for the subject of all this mail finds, oldest first.
 fn found(app: &App, agent: AgentId) -> Vec<ThreadId> {
     let search = AgentSearch {
         query: "lantern".into(),
         ..AgentSearch::default()
     };
-    match app.core.store.agent_search(agent, &search, now()).unwrap() {
+    match app
+        .core
+        .store
+        .agent_search(agent, &mailbox(app), &search, now())
+        .unwrap()
+    {
         AgentSearched::Found(page) => {
             let mut ids: Vec<ThreadId> = page.items.iter().map(|thread| thread.id).collect();
             ids.sort_unstable();
@@ -155,8 +164,11 @@ fn every_conversation_is_looked_at_however_many_there_are() {
             cursor,
             ..search.clone()
         };
-        let AgentSearched::Found(page) =
-            app.core.store.agent_search(agent, &search, now()).unwrap()
+        let AgentSearched::Found(page) = app
+            .core
+            .store
+            .agent_search(agent, &mailbox(&app), &search, now())
+            .unwrap()
         else {
             panic!("refused");
         };

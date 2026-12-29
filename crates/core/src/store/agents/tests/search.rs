@@ -1,8 +1,8 @@
 //! What an agent's search finds, and what it writes down.
 
 use super::*;
-use crate::LookedAt;
 use crate::store::agents::limits::SEARCHES;
+use crate::{LookedAt, SNIPPET_FROM};
 
 const WORDS: &str = "lantern";
 const NONE: [ThreadId; 0] = [];
@@ -52,6 +52,10 @@ fn code_in_reply_to(uid: u32, reply: u32) -> IncomingMessage {
     }
 }
 
+fn mark(store: &Store) -> String {
+    store.mailbox_mark().expect("has a mark")
+}
+
 fn words(query: &str) -> AgentSearch {
     AgentSearch {
         query: query.into(),
@@ -60,7 +64,9 @@ fn words(query: &str) -> AgentSearch {
 }
 
 fn searched(store: &Store, id: AgentId, search: &AgentSearch, now: Millis) -> AgentSearched {
-    store.agent_search(id, search, now).expect("searches")
+    store
+        .agent_search(id, &mark(store), search, now)
+        .expect("searches")
 }
 
 fn page(store: &Store, id: AgentId, search: &AgentSearch) -> AgentSearchPage {
@@ -77,7 +83,7 @@ fn found(store: &Store, id: AgentId, search: &AgentSearch) -> Vec<ThreadId> {
 
 fn refused(store: &Store, id: AgentId, search: &AgentSearch, now: Millis) -> AgentRefused {
     match searched(store, id, search, now) {
-        AgentSearched::Refused(refused) => refused,
+        AgentSearched::Refused(refused) => refused.why,
         AgentSearched::Found(page) => panic!("found {} conversations", page.items.len()),
     }
 }
@@ -763,7 +769,7 @@ fn an_account_the_agent_may_not_read_is_refused_and_nothing_is_counted() {
     assert!(entries(&store).is_empty());
     assert_eq!((searches(&store, id), searches(&store, nowhere)), (0, 0));
 
-    let gone = store.agent_search(nowhere + 1, &words(WORDS), NOW);
+    let gone = store.agent_search(nowhere + 1, &mark(&store), &words(WORDS), NOW);
     assert_eq!(code(gone), "not_found");
 }
 
@@ -802,11 +808,164 @@ fn a_search_that_fails_is_neither_counted_nor_listed() {
         cursor: Some("not a cursor".into()),
         ..words(WORDS)
     };
-    assert_eq!(code(store.agent_search(id, &broken, NOW)), "invalid_cursor");
+    assert_eq!(
+        code(store.agent_search(id, &mark(&store), &broken, NOW)),
+        "invalid_cursor"
+    );
     assert!(entries(&store).is_empty());
     assert_eq!(searches(&store, id), 0);
 
     // Nothing is handed over that cannot be listed.
+    let mark = mark(&store);
     store.refuse_writes().expect("refuses writes");
-    assert!(store.agent_search(id, &words(WORDS), NOW).is_err());
+    assert!(store.agent_search(id, &mark, &words(WORDS), NOW).is_err());
+}
+
+fn file(name: &str, inline: bool) -> IncomingAttachment {
+    IncomingAttachment {
+        filename: name.into(),
+        mime_type: "application/pdf".into(),
+        content_id: None,
+        inline,
+        data: vec![1, 2, 3],
+    }
+}
+
+#[test]
+fn a_found_conversation_comes_with_its_newest_sender_and_text_and_no_stored_snippet() {
+    let (store, id) = reader();
+    let first = IncomingMessage {
+        date: NOW - 2 * MINUTE,
+        attachments: vec![file("plan.pdf", false), file("logo.png", true)],
+        ..from("a", 1, "Lease")
+    };
+    let thread = plain(&store, first);
+    let answer = IncomingMessage {
+        references: vec!["<a1@mail.example>".into()],
+        from: Address {
+            name: Some("Bo Chen".into()),
+            email: "bo@press.example".into(),
+        },
+        text: format!("The {WORDS} is ready.\n> A {WORDS} for message 1."),
+        date: NOW - MINUTE,
+        attachments: vec![file("terms.pdf", false)],
+        ..from("a", 2, "Re: Lease")
+    };
+    store.ingest(vec![answer], NOW).expect("ingests");
+    marked(&store, thread, false);
+    store
+        .apply(
+            &[thread],
+            &ThreadAction::Categorize {
+                category_id: Some("money".into()),
+                learn: false,
+            },
+            NOW,
+        )
+        .expect("sorts");
+
+    let page = page(&store, id, &words(WORDS));
+
+    let found = &page.items[0];
+    assert_eq!((found.id, found.account_id.as_str()), (thread, "a"));
+    assert_eq!(found.from.email, "bo@press.example");
+    assert_eq!(found.from.name.as_deref(), Some("Bo Chen"));
+    assert_eq!(found.last_date, NOW - MINUTE);
+    assert_eq!(found.attachments, 2, "pictures in the text are not counted");
+    assert_eq!(found.category.as_deref(), Some("Money"));
+    assert_eq!(
+        found.text,
+        format!("The {WORDS} is ready.\n> A {WORDS} for message 1."),
+        "the text as it is, for the caller to replace and cut"
+    );
+    assert!(!found.text_cut);
+}
+
+#[test]
+fn a_snippet_is_made_from_the_start_of_a_long_text_only() {
+    let (store, id) = reader();
+    let exact = IncomingMessage {
+        text: "é".repeat(SNIPPET_FROM),
+        date: NOW,
+        ..from("a", 1, "Lease")
+    };
+    let long = IncomingMessage {
+        text: "é".repeat(SNIPPET_FROM + 1),
+        date: NOW - MINUTE,
+        ..from("a", 2, "Lease again")
+    };
+    plain(&store, exact);
+    plain(&store, long);
+
+    let page = page(&store, id, &words("subject:lease"));
+
+    let lengths: Vec<(usize, bool)> = page
+        .items
+        .iter()
+        .map(|found| (found.text.chars().count(), found.text_cut))
+        .collect();
+    assert_eq!(lengths, [(SNIPPET_FROM, false), (SNIPPET_FROM, true)]);
+}
+
+#[test]
+fn a_search_with_the_mark_of_another_mailbox_is_refused() {
+    let (store, id) = reader();
+    plain(&store, from("a", 1, "Lease"));
+    let other = "0".repeat(32);
+
+    let searched = store
+        .agent_search(id, &other, &words(WORDS), NOW)
+        .expect("answers");
+
+    let AgentSearched::Refused(refused) = searched else {
+        panic!("found something");
+    };
+    assert_eq!(refused, refusal(AgentRefused::Access, &[]));
+    assert!(entries(&store).is_empty());
+    assert_eq!(searches(&store, id), 0);
+}
+
+fn refusal(why: AgentRefused, accounts: &[&str]) -> AgentRefusal {
+    AgentRefusal {
+        why,
+        accounts: accounts
+            .iter()
+            .map(|account| (*account).to_owned())
+            .collect(),
+    }
+}
+
+#[test]
+fn a_refused_search_names_the_accounts_it_was_to_look_in() {
+    let (store, id) = reader();
+    add_account(&store, "b", OTHER, MailProvider::Custom);
+    add_account(&store, "c", "c@studio.example", MailProvider::Custom);
+    allow(&store, id, "b", AgentLevel::Read);
+    let long = "word ".repeat(25);
+    let in_account = |account: &str| AgentSearch {
+        account_id: Some(account.into()),
+        ..words(&long)
+    };
+    let why = |search: &AgentSearch| match searched(&store, id, search, NOW) {
+        AgentSearched::Refused(refused) => refused,
+        AgentSearched::Found(_) => panic!("found something"),
+    };
+
+    assert_eq!(
+        why(&words(&long)),
+        refusal(AgentRefused::QueryTooLong, &["a", "b"])
+    );
+    assert_eq!(
+        why(&in_account("b")),
+        refusal(AgentRefused::QueryTooLong, &["b"])
+    );
+    assert_eq!(
+        why(&in_account("c")),
+        refusal(AgentRefused::Access, &[]),
+        "access comes first, and it is listed under no account"
+    );
+    assert_eq!(
+        why(&in_account("nowhere")),
+        refusal(AgentRefused::Access, &[])
+    );
 }

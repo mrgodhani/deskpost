@@ -799,13 +799,56 @@ pub struct AgentSearch {
     pub cursor: Option<String>,
 }
 
+/// A conversation an agent's search found, as far as the store tells it.
+/// Nothing in it is replaced yet, so none of it is handed over as it is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AgentFound {
+    pub id: ThreadId,
+    pub account_id: AccountId,
+    pub subject: String,
+    /// Who wrote the newest message it shows.
+    pub from: Address,
+    pub last_date: Millis,
+    /// The name of its category.
+    pub category: Option<String>,
+    /// How many files its messages carry, not counting pictures in the text.
+    pub attachments: u32,
+    /// The start of the newest message's text, to make a snippet from once
+    /// its details are replaced. Never the stored snippet, which was cut
+    /// from the text as it came.
+    pub text: String,
+    /// Whether the message's text goes on after `text`.
+    pub text_cut: bool,
+}
+
 /// A page of what an agent's search found, newest first. It is listed already:
 /// `call` is what `finish_agent_log` takes before the answer leaves.
 #[derive(Debug, Clone)]
 pub struct AgentSearchPage {
     pub call: i64,
-    pub items: Vec<ThreadSummary>,
+    /// The accounts that were looked in. Each has an entry in the list.
+    pub accounts: Vec<AccountId>,
+    pub items: Vec<AgentFound>,
     pub next_cursor: Option<String>,
+}
+
+/// A conversation as an agent's read gets it from the store, with nothing
+/// replaced yet. It is listed already: `call` is what `finish_agent_log`
+/// takes before the answer leaves.
+#[derive(Debug, Clone)]
+pub struct AgentConversation {
+    pub call: i64,
+    /// The messages it shows, oldest first. Its stored snippet is not for
+    /// agents.
+    pub thread: ThreadDetail,
+    /// The name of its category.
+    pub category: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub enum AgentReading {
+    Read(Box<AgentConversation>),
+    Refused(AgentRefusal),
 }
 
 /// Why the store did not do what an agent asked for. Nothing was counted or
@@ -993,7 +1036,7 @@ pub enum AgentListed<T> {
 #[derive(Debug, Clone)]
 pub enum AgentSearched {
     Found(AgentSearchPage),
-    Refused(AgentRefused),
+    Refused(AgentRefusal),
 }
 
 /// What a call did in one account, to be listed.

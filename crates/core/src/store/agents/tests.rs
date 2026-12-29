@@ -5,6 +5,7 @@ mod draft;
 mod limits;
 mod log;
 mod places;
+mod read;
 mod search;
 
 use std::path::Path;
