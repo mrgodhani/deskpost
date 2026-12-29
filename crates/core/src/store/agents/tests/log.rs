@@ -412,6 +412,10 @@ fn the_list_keeps_at_most_10000_entries() {
     let open = change(&store, id, now - DAY + 1, thread, "undo-open");
     fill(&store, id, 9_997);
     assert_eq!(rows(&store, "agent_log"), 10_000);
+    // The user has seen all of them. What was not seen yet never goes, so
+    // the user looks again before each entry that is to make room.
+    let seen = || store.agents_reviewed().expect("notes the look");
+    seen();
 
     let ids = |store: &Store| -> Vec<i64> {
         let sql = "SELECT id FROM agent_log ORDER BY id LIMIT 4";
@@ -426,9 +430,11 @@ fn the_list_keeps_at_most_10000_entries() {
     log(&store, id, AgentTool::Read, now, entry("a", &[thread]));
     assert_eq!(rows(&store, "agent_log"), 10_000);
     assert_eq!(ids(&store)[..3], [undone, open, first_search]);
+    seen();
     refuse(&store, id, AgentTool::Change, "a", now);
     assert_eq!(rows(&store, "agent_log"), 10_000);
     assert_eq!(ids(&store)[..2], [open, first_search]);
+    seen();
     log(&store, id, AgentTool::Read, now, entry("a", &[thread]));
     assert_eq!(rows(&store, "agent_log"), 10_000);
     assert_eq!(ids(&store)[0], open, "its Undo is still offered");
@@ -441,6 +447,7 @@ fn the_list_keeps_at_most_10000_entries() {
     refuse(&store, id, AgentTool::Change, "a", now + 1);
     assert_eq!(ids(&store), oldest);
     // When its Undo has ended, the change goes like the others.
+    seen();
     log(&store, id, AgentTool::Read, now + 2, entry("a", &[]));
     assert_ne!(ids(&store)[0], open);
     assert_eq!(rows(&store, "agent_log"), 10_000);
@@ -471,6 +478,10 @@ fn a_full_list_of_changes_that_can_be_undone_never_drops_the_entry_just_written(
             .expect("reads the oldest")
     };
     let first = oldest(&store);
+    // The user has seen them, and sees each entry that follows before the
+    // next: only then may it make room.
+    let seen = || store.agents_reviewed().expect("notes the look");
+    seen();
 
     // A search is listed, and its answer may leave.
     let search = NewAgentLogEntry {
@@ -491,11 +502,13 @@ fn a_full_list_of_changes_that_can_be_undone_never_drops_the_entry_just_written(
     assert_eq!(subjects(&newest[0]), ["Invoice for November"]);
 
     // So is an agent's undo.
+    seen();
     let undo = log(&store, id, AgentTool::Undo, NOW + 2, entry("a", &[thread]));
     let newest = page(&store, None, 1);
     assert_eq!((newest[0].id, newest[0].tool), (undo, AgentTool::Undo));
 
     // A refusal is listed, and the next of its kind is counted on it.
+    seen();
     refuse(&store, id, AgentTool::Change, "a", NOW + 3);
     refuse(&store, id, AgentTool::Change, "a", NOW + 4);
     let newest = page(&store, None, 1);
@@ -507,6 +520,160 @@ fn a_full_list_of_changes_that_can_be_undone_never_drops_the_entry_just_written(
     assert_eq!(oldest(&store), first);
     let changes = rows(&store, "agent_log WHERE undo_token IS NOT NULL");
     assert_eq!(changes, ENTRIES);
+}
+
+/// A message in "a" that an agent may find and read: noted as not letting
+/// anyone in.
+fn readable(store: &Store, uid: u32, subject: &str) -> ThreadId {
+    let id = ingest_one(store, mail(uid, "ada@client.example", subject));
+    let read = store.thread(id).expect("has the conversation");
+    store
+        .note_letting_in(&[crate::LookedAt::new(&read, false, |_| false)])
+        .expect("notes it");
+    id
+}
+
+fn stopped_for_review() -> AgentRefused {
+    AgentRefused::Stopped(AgentStop::Review)
+}
+
+/// The list is what the user has against an agent, so the agent cannot
+/// empty it: an agent that reads and then searches for nothing, as often as
+/// its limits allow, pushes no read out that the user has not seen.
+#[test]
+fn an_agent_cannot_push_what_the_user_has_not_seen_out_of_the_list() {
+    let store = store();
+    let (id, _) = added(&store, "Claude Code");
+    allow(&store, id, "a", AgentLevel::Read);
+    let thread = readable(&store, 1, "Invoice for November");
+    let mark = store.mailbox_mark().expect("has a mark");
+    let read = |now| {
+        store
+            .agent_read(id, &mark, thread, None, now)
+            .expect("answers")
+    };
+    let nothing = AgentSearch::default();
+    let search = |now| {
+        store
+            .agent_search(id, &mark, &nothing, now)
+            .expect("searches")
+    };
+    let listed_reads = || rows(&store, "agent_log WHERE tool = 'read' AND refusal IS NULL");
+
+    let AgentReading::Read(first) = read(NOW) else {
+        panic!("the read is refused");
+    };
+    // 11 seconds apart, so that 10 minutes never hold more than 60.
+    let at = |n: i64| NOW + n * 11_000;
+    for n in 1..=ENTRIES {
+        let AgentSearched::Found(_) = search(at(n)) else {
+            panic!("search {n} is refused");
+        };
+    }
+    assert_eq!(rows(&store, "agent_log"), ENTRIES + 1);
+    assert_eq!(listed_reads(), 1, "the read is still listed");
+    assert_eq!(store.agent_log_call(first.call).expect("reads").len(), 1);
+
+    // More than the list keeps is unseen: the agent waits for the user.
+    let later = at(ENTRIES + 1);
+    let AgentSearched::Refused(refused) = search(later) else {
+        panic!("one more search is accepted");
+    };
+    assert_eq!(refused.why, stopped_for_review());
+    let AgentReading::Refused(refused) = read(later) else {
+        panic!("one more read is accepted");
+    };
+    assert_eq!(refused.why, stopped_for_review());
+    assert_eq!(rows(&store, "agent_log"), ENTRIES + 1, "nothing was listed");
+    assert_eq!(listed_reads(), 1);
+
+    // The user has looked. The agent works again, and what was seen may go.
+    store.agents_reviewed().expect("notes the look");
+    let AgentSearched::Found(_) = search(later) else {
+        panic!("still refused after the look");
+    };
+    assert_eq!(rows(&store, "agent_log"), ENTRIES);
+    assert_eq!(listed_reads(), 0, "the oldest entry made room");
+}
+
+#[test]
+fn more_unseen_entries_than_the_list_keeps_stop_every_agent_until_the_user_looks() {
+    use AgentTool::{Change, ChangeDraft, Read, Search, Undo, WriteDraft};
+    let store = store();
+    let (id, _) = added(&store, "Claude Code");
+    let (other, _) = added(&store, "Codex");
+    let stop = |agent, tool| store.agent_stop(agent, tool, 1, NOW + DAY).expect("asks");
+    fill(&store, id, ENTRIES);
+    for tool in [Search, Read, Change, Undo, WriteDraft, ChangeDraft] {
+        assert_eq!(stop(id, tool), None, "{tool:?}: as many as it keeps");
+    }
+
+    log(&store, id, Read, NOW + DAY, entry("a", &[]));
+    assert_eq!(rows(&store, "agent_log"), ENTRIES + 1, "none was dropped");
+    for tool in [Search, Read, Change, WriteDraft, ChangeDraft] {
+        assert_eq!(stop(id, tool), Some(AgentStop::Review), "{tool:?}");
+        // The list is one for all agents, and so is the wait.
+        assert_eq!(stop(other, tool), Some(AgentStop::Review), "{tool:?}");
+        let counted = store.count_agent_work(id, tool, 1, NOW + DAY);
+        assert_eq!(counted.expect("answers"), Some(AgentStop::Review));
+    }
+    let counts = store.agent_counts(id, NOW + DAY).expect("counts");
+    assert_eq!(
+        counts,
+        AgentCounts::default(),
+        "a refused call counts nothing"
+    );
+    // What an agent changed it can always take back.
+    assert_eq!(stop(id, Undo), None);
+
+    // Only the user's look ends it, not time.
+    assert_eq!(
+        store.agent_stop(id, Read, 1, NOW + 30 * DAY).expect("asks"),
+        Some(AgentStop::Review)
+    );
+    store.agents_reviewed().expect("notes the look");
+    for tool in [Search, Read, Change, WriteDraft, ChangeDraft] {
+        assert_eq!(stop(id, tool), None, "{tool:?}");
+        assert_eq!(stop(other, tool), None, "{tool:?}");
+    }
+    // The next entry drops what was seen, down to what the list keeps.
+    log(&store, id, Read, NOW + DAY, entry("a", &[]));
+    assert_eq!(rows(&store, "agent_log"), ENTRIES);
+}
+
+/// Each entry finds the oldest that may go by the list's own order, and
+/// whether too many are unseen by walking at most that many numbers.
+#[test]
+fn the_list_is_trimmed_and_measured_by_its_own_order() {
+    let store = store();
+    let plan = |sql: &str| -> String {
+        store
+            .read(|c| {
+                let sql = format!("EXPLAIN QUERY PLAN {sql}");
+                let rows: Vec<String> = crate::store::collect(c, &sql, [], |row| Ok(row.get(3)?))?;
+                Ok(rows.join("\n"))
+            })
+            .expect("plans")
+    };
+    for sql in [
+        crate::store::agents::log::OLDEST_SEEN,
+        crate::store::agents::limits::UNSEEN,
+    ] {
+        let sql = sql.replace("?1", "1").replace("?2", "2").replace("?3", "3");
+        let plan = plan(&sql);
+        let by_number = "SEARCH agent_log USING INTEGER PRIMARY KEY (rowid";
+        assert!(plan.contains(by_number), "{plan}");
+        // Only the count of all entries reads them all, and from an index.
+        let whole = plan
+            .lines()
+            .filter(|line| line.starts_with("SCAN agent_log"));
+        let whole: Vec<&str> = whole.collect();
+        assert!(
+            whole.iter().all(|line| line.contains("COVERING INDEX")) && whole.len() <= 1,
+            "{plan}"
+        );
+        assert!(!plan.contains("TEMP B-TREE"), "{plan}");
+    }
 }
 
 #[test]

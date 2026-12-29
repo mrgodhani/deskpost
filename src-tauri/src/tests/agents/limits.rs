@@ -479,3 +479,74 @@ async fn after_2000_changes_only_the_person_looking_lets_changes_go_on() {
     assert_eq!(changed["changed"].as_array().unwrap().len(), 1);
     assert_eq!(counts(&app, agent).changes_since_review, 1);
 }
+
+/// The list of what agents did is what the person has against an agent. An
+/// agent that reads and then fills the list cannot push the read out: no
+/// entry goes that the person has not seen, and once more of those are
+/// listed than the list keeps, every tool that is counted waits for the
+/// person. The settings say so, and the person's look ends it.
+#[tokio::test]
+async fn more_unseen_entries_than_the_list_keeps_stop_all_work_until_the_person_looks() {
+    let (app, agent, mut client) = reader(vec![message(1, "Lease", "A lantern.")]).await;
+    let store = &app.core.store;
+    store
+        .set_agent_level(agent, "a", AgentLevel::Draft, true, now())
+        .unwrap();
+    let lease = con(&app, "Lease");
+    let account = format!("acc_{}_a", mailbox(&app));
+    answered(&mut client, "read", json!({ "conversation": lease })).await;
+    let status = |app: &App| app.core.agents().unwrap().remove(0);
+    assert!(!status(&app).work_stopped);
+
+    // As many searches for nothing as the list keeps, listed as the tool
+    // lists them. The limits of 10 minutes spread them over more than a day.
+    let filler = [NewAgentLogEntry {
+        account_id: "a".into(),
+        query: Some(String::new()),
+        ..NewAgentLogEntry::default()
+    }];
+    for _ in 0..sortwren_core::AGENT_LIMITS.listed {
+        let listed = store.log_agent_call(agent, AgentTool::Search, now(), &filler);
+        listed.unwrap();
+    }
+    let reads = |app: &App| {
+        let all = app.core.store.agent_log(None, u32::MAX).unwrap();
+        let reads = all.iter().filter(|entry| entry.tool == AgentTool::Read);
+        reads.filter(|entry| entry.refusal.is_none()).count()
+    };
+    assert_eq!(reads(&app), 1, "the read is still listed");
+
+    let search = json!({ "query": "" });
+    let read = json!({ "conversation": lease });
+    let change = json!({ "conversations": [lease], "action": "archive" });
+    let draft = json!({ "account": account, "kind": "new", "body": "Hello" });
+    let calls = [
+        ("search", search),
+        ("read", read),
+        ("change", change),
+        ("write_draft", draft),
+    ];
+    for (tool, arguments) in &calls {
+        assert_eq!(refused(&mut client, tool, arguments.clone()).await, REVIEW);
+    }
+    assert_eq!(counts(&app, agent).searches, 0, "nothing was counted");
+    assert_eq!(reads(&app), 1);
+    let listed = status(&app);
+    assert!(listed.work_stopped);
+    assert_eq!(listed.changes_stopped, Some(AgentStop::Review));
+    let said = serde_json::to_value(&listed).unwrap();
+    assert_eq!(said["workStopped"], json!(true));
+    // What it may use is still told: that is not counted and hands no mail over.
+    answered(&mut client, "accounts", json!({})).await;
+
+    // An older page is no look. The first page is.
+    app.core.agent_log(Some(2)).unwrap();
+    assert!(status(&app).work_stopped);
+    app.core.agent_log(None).unwrap();
+    let listed = status(&app);
+    assert!(!listed.work_stopped);
+    assert_eq!(listed.changes_stopped, None);
+    for (tool, arguments) in calls {
+        answered(&mut client, tool, arguments).await;
+    }
+}

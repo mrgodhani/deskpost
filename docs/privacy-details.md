@@ -226,6 +226,7 @@ These are fixed too. They bound what a message that misleads an agent can make i
 
 - In any 10 minutes an agent can make at most 60 searches, read 200 conversations, change 500 and write or change 50 drafts.
 - After 2,000 changed conversations it can change nothing more until you have opened the list of what agents did.
+- When more than 10,000 entries in that list are new since you last opened it, no agent can search, read, change or draft until you open it. An agent can still undo its own changes.
 - A search gives at most 50 conversations a page, and a change takes at most 50 conversations a call.
 
 ### What Sortwren stores for agent access
@@ -245,7 +246,7 @@ Sortwren lists every search, read, change, undo and draft of an agent, and the c
 
 It does not hold the text that was handed over. For a read, "Show what was handed over" builds the conversation again from the mail as it is now, with the recognised details replaced, and says how many messages that call handed over. A message that arrived later is in it too.
 
-The list keeps about 10,000 entries. Past that the oldest are dropped, except a change that can still be undone, which stays until its 24 hours are over. They stay until you clear the list, remove the account or erase everything.
+The list keeps about 10,000 entries. Past that the oldest are dropped, with two exceptions. A change that can still be undone stays until its 24 hours are over. An entry that is new since you last opened the list stays until you open it, so an agent cannot push what it did out of the list before you have seen it. The entries stay until you clear the list, remove the account or erase everything.
 
 A change can be undone for 24 hours, from the list or by the agent itself. Undo puts back each conversation that has not changed again in the same way since. Clearing the list undoes nothing and ends these offers.
 

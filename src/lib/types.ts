@@ -410,6 +410,11 @@ export interface AgentStatus extends Agent {
    * Why it may not change even one conversation now, if a limit says so. It can still read.
    */
   changesStopped: AgentStop | null
+  /**
+   * None of its searches, reads, changes and drafts is accepted until the user has looked at the
+   * list of what agents did: the list holds more entries the user has not seen than it keeps.
+   */
+  workStopped: boolean
 }
 
 /** The tools whose calls are listed. */

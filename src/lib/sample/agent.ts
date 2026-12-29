@@ -622,7 +622,10 @@ export function createAgents(
         agents.map((agent): T.AgentStatus => {
           const { id, name, paused, createdAt, lastUsedAt, access, inUse } = agent
           const changesStopped = stopped(agent, Date.now())
-          return { id, name, paused, createdAt, lastUsedAt, access, inUse, changesStopped }
+          // No scenario fills the list with more than it keeps.
+          const workStopped = false
+          const status = { id, name, paused, createdAt, lastUsedAt, access, inUse }
+          return { ...status, changesStopped, workStopped }
         }),
       ),
     addAgent: async (given) => {

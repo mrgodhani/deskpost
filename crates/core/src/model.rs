@@ -770,6 +770,11 @@ pub struct AgentStatus {
     /// until a time, or until the user has looked at the list of what agents
     /// did. It can still read.
     pub changes_stopped: Option<AgentStop>,
+    /// None of its searches, reads, changes and drafts is accepted until the
+    /// user has looked at the list of what agents did: the list holds more
+    /// entries that the user has not seen than it keeps. Then
+    /// `changes_stopped` says the same of its changes.
+    pub work_stopped: bool,
 }
 
 /// The tools whose calls are listed. `accounts` and `categories` are not.
@@ -796,7 +801,8 @@ pub enum AgentStop {
     /// again.
     Until { at: Millis },
     /// It changed as much as is allowed before the user has looked at the list
-    /// of what agents did.
+    /// of what agents did, or that list holds more entries the user has not
+    /// seen than it keeps.
     Review,
 }
 

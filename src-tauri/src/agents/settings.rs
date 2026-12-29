@@ -85,15 +85,18 @@ impl Core {
     }
 
     /// The agents in the order they were added, each with whether it is in
-    /// use now and whether a limit holds its changes back.
+    /// use now, whether a limit holds its changes back, and whether all of
+    /// its work waits for the user's look at the list.
     pub fn agents(&self) -> Answer<Vec<AgentStatus>> {
         let now = now();
+        let work_stopped = self.store.agents_wait_for_review()?;
         let agents = self.store.agents()?.into_iter();
         let status = agents.map(|agent| {
             let stop = self.store.agent_stop(agent.id, AgentTool::Change, 1, now)?;
             Ok(AgentStatus {
                 in_use: listening::in_use(self, agent.id),
                 changes_stopped: stop,
+                work_stopped,
                 agent,
             })
         });

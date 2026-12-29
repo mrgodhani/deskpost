@@ -703,6 +703,25 @@ describe('Settings, Agents', () => {
       )
     })
 
+    it('says that all of its work is stopped while more is unseen than the list keeps', async () => {
+      await agentsPage('changed', (sample) => ({
+        agents: async () =>
+          (await sample.agents()).map((agent) => ({
+            ...agent,
+            workStopped: true,
+            changesStopped: { type: 'review' as const },
+          })),
+      }))
+      expect(row('Claude Code').element.querySelector('.text-warn')!.textContent).toBe(
+        'Stopped until you review',
+      )
+      await click(/^Claude Code/, page())
+      expect(pageText()).toContain(
+        `Stopped until you review. The list below has more than ${AGENT.limits.listed.toLocaleString()} entries that you have not looked at, the most Sortwren keeps. Until you look, Sortwren refuses the searches, reads, changes and drafts of every agent.`,
+      )
+      expect(pageText()).not.toContain('It can still read')
+    })
+
     it('opens one row at a time, in place', async () => {
       await agentsPage('changed')
       await click(/^Claude Code/, page())

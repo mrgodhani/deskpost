@@ -183,6 +183,7 @@ fn a_new_agent_has_no_access_and_its_key_is_in_that_one_answer() {
             "access": [],
             "inUse": false,
             "changesStopped": null,
+            "workStopped": false,
         }])
     );
     let state = serde_json::to_string(&app.core.agents_state().unwrap()).unwrap();

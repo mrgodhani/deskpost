@@ -356,7 +356,14 @@ describe('agents in the sample mailbox', () => {
     const { agent, key } = await api.addAgent('  Claude Code ')
     expect(key).toMatch(/^sortwren_agent_[0-9a-f]{64}$/)
     expect(await api.agents()).toEqual([
-      { ...agent, name: 'Claude Code', access: [], inUse: false, changesStopped: null },
+      {
+        ...agent,
+        name: 'Claude Code',
+        access: [],
+        inUse: false,
+        changesStopped: null,
+        workStopped: false,
+      },
     ])
     expect(JSON.stringify(await api.agents())).not.toContain(key)
     const next = await api.renewAgentKey(agent.id)

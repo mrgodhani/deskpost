@@ -16,7 +16,8 @@ use crate::store::wipe::clear_unused;
 use crate::store::{Store, collect, enum_from, enum_text, exists, first, run};
 
 /// How many entries the list keeps. Past that the oldest go, but for changes
-/// that can still be undone.
+/// that can still be undone and for what the user has not seen. It is also how
+/// many unseen entries the agents may leave before they wait for the user.
 pub(super) const ENTRIES: i64 = 10_000;
 
 /// The tables of the list.
@@ -44,21 +45,26 @@ fn first_of_its_call(tx: &Transaction<'_>, id: i64) -> Result<()> {
     run(tx, "UPDATE agent_log SET call_id = ?1 WHERE id = ?1", [id]).map(drop)
 }
 
-/// Drops the oldest entries past the most the list keeps. A change stays while
-/// its Undo is offered: until it is undone or a day old. So does what the call
-/// has just written, from its entry `first` on: when nothing older may go, the
-/// list is longer for a while.
+/// Deletes the oldest entries past the most the list keeps, `?2`, that may
+/// go. They are found in the list's own order, from the oldest up to the last
+/// one the user has seen, so nothing is sorted and nothing newer is read: the
+/// two ends are one bound, or the unseen entries would be read to be passed.
+pub(super) const OLDEST_SEEN: &str = "DELETE FROM agent_log WHERE id IN (
+       SELECT id FROM agent_log
+       WHERE id < min(?3, (SELECT reviewed FROM agent_access) + 1)
+         AND (undo_token IS NULL OR undone_at IS NOT NULL OR at < ?1)
+       ORDER BY id
+       LIMIT max((SELECT COUNT(*) FROM agent_log) - ?2, 0))";
+
+/// Drops the oldest entries past the most the list keeps, but never one the
+/// user has not seen: one newer than the last look at the list. The list is
+/// what the user has against an agent, so no agent's work may empty it. A
+/// change stays as well while its Undo is offered: until it is undone or a day
+/// old. So does what the call has just written, from its entry `first` on.
+/// When nothing older may go, the list is longer for a while; the limits stop
+/// the agents once more entries are unseen than the list keeps.
 fn drop_oldest(tx: &Transaction<'_>, now: Millis, first: i64) -> Result<()> {
-    run(
-        tx,
-        "DELETE FROM agent_log WHERE id IN (
-           SELECT id FROM agent_log
-           WHERE id < ?3 AND (undo_token IS NULL OR undone_at IS NOT NULL OR at < ?1)
-           ORDER BY id
-           LIMIT max((SELECT COUNT(*) FROM agent_log) - ?2, 0))",
-        params![now - KEEP, ENTRIES, first],
-    )
-    .map(drop)
+    run(tx, OLDEST_SEEN, params![now - KEEP, ENTRIES, first]).map(drop)
 }
 
 /// Lists what a call did, with an entry for each account it touched, and gives

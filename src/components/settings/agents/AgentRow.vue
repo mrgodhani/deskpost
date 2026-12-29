@@ -33,7 +33,7 @@ const emit = defineEmits<{
  * The limits as the app has them (`AGENT_LIMITS` in `crates/core`). A test holds these to the
  * numbers recorded from the app.
  */
-const MOST = { changes: 500, minutes: 10, beforeReview: 2000 }
+const MOST = { changes: 500, minutes: 10, beforeReview: 2000, listed: 10_000 }
 const LEVELS: { id: AgentLevel; label: string; means: string }[] = [
   { id: 'none', label: 'No access', means: 'Cannot see this account.' },
   { id: 'read', label: 'Read', means: 'Can search and read mail here. Cannot change anything.' },
@@ -184,6 +184,7 @@ const unlessBusy = (close: () => void) => () => busy.value || close()
           ><span class="block text-ink-3">{{ access }}</span></span
         >
         <span v-if="agent.paused" class="text-ink-3">Paused by you</span>
+        <span v-else-if="agent.workStopped" class="text-warn">Stopped until you review</span>
         <span v-else-if="until" class="text-warn"
           >Changes paused until
           <time class="tabular" :datetime="until.iso">{{ until.text }}</time></span
@@ -199,7 +200,13 @@ const unlessBusy = (close: () => void) => () => busy.value || close()
     </button>
 
     <div v-if="open" :id="`${id}-panel`" class="px-1 pb-5">
-      <p v-if="until" class="mb-3 max-w-[68ch] text-ink-2">
+      <p v-if="agent.workStopped" class="mb-3 max-w-[68ch] text-ink-2">
+        <span class="text-warn">Stopped until you review.</span>
+        The list below has more than {{ MOST.listed.toLocaleString() }} entries that you have not
+        looked at, the most Sortwren keeps. Until you look, Sortwren refuses the searches, reads,
+        changes and drafts of every agent.
+      </p>
+      <p v-else-if="until" class="mb-3 max-w-[68ch] text-ink-2">
         <span class="text-warn"
           >Changes paused until
           <time class="tabular" :datetime="until.iso">{{ until.text }}</time>.</span
