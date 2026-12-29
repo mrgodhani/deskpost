@@ -1,5 +1,6 @@
 import { mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { h } from 'vue'
 import CategoryMenu from '@/components/mail/CategoryMenu.vue'
 import TimeMenu from '@/components/mail/TimeMenu.vue'
@@ -109,6 +110,10 @@ describe('toolbar in a narrow window', () => {
     resize(400)
     await settle()
     expect(bar.querySelector('[aria-label="Forward"]')).toBeNull()
+    expect(bar.querySelector('[aria-label="Next conversation"]')).not.toBeNull()
+    // The one label that stays when the others go.
+    const kept = [...bar.querySelectorAll('.toolbar-keep')].map((label) => label.textContent)
+    expect(kept).toEqual(['Ask AI'])
     const menu = () => document.querySelector('[role=menu]')
     await click('More actions')
     expect(menu()).not.toBeNull()
@@ -126,6 +131,48 @@ describe('toolbar in a narrow window', () => {
     await click('More actions')
     await click(/^Forward/, region('More actions').ownerDocument.querySelector('[role=menu]')!)
     expect(useCompose().draft!.kind).toBe('forward')
+    vi.unstubAllGlobals()
+  })
+})
+
+describe('toolbar under a finger', () => {
+  it('keeps stepping and Favourite within reach in the More menu', async () => {
+    let resize: (width: number) => void = () => {}
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(done: (e: { contentRect: { width: number } }[]) => void) {
+          resize = (width) => done([{ contentRect: { width } }])
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    )
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(pointer: coarse)',
+      addEventListener() {},
+      removeEventListener() {},
+    }))
+    await start()
+    await press('j')
+    const bar = region('Conversation actions')
+    resize(366)
+    await settle()
+    expect(bar.querySelector('[aria-label="Next conversation"]')).toBeNull()
+    const pick = async (name: RegExp) => {
+      await click('More actions')
+      await click(name, document.querySelector('[role=menu]')!)
+    }
+    const before = useMail().openIndex
+    await pick(/^Next conversation/)
+    expect(useMail().openIndex).toBe(before + 1)
+    await pick(/^Previous conversation/)
+    expect(useMail().openIndex).toBe(before)
+    const favourite = () => useMail().detail!.summary.favourite
+    const was = favourite()
+    await pick(/Favourite/)
+    expect(favourite()).toBe(!was)
     vi.unstubAllGlobals()
   })
 })
@@ -242,6 +289,7 @@ describe('a menu at a point', () => {
     vi.stubGlobal('innerHeight', height)
     vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(content)
   }
+  beforeEach(() => void setActivePinia(createPinia()))
   afterEach(() => {
     vi.restoreAllMocks()
     vi.unstubAllGlobals()

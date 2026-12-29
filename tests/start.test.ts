@@ -65,6 +65,7 @@ describe('mail that cannot be opened', () => {
   const title = () => document.querySelector('h1')?.textContent?.trim()
 
   it.each([
+    ['database_newer', 'Sortwren could not open your mail', ['Try again']],
     ['database_locked', 'Sortwren could not unlock your mail', ['Try again']],
     ['database_key_missing', 'The key to your mail is missing', ['Try again', 'Start over']],
     ['database_corrupt', 'Your mail file is damaged', ['Try again', 'Start over']],
@@ -75,7 +76,7 @@ describe('mail that cannot be opened', () => {
     expect(title()).toBe(heading)
     expect(text()).toContain('What the app found.')
     expect(text()).toContain('Mail at your provider is not affected.')
-    expect(buttons()).toEqual(choices)
+    expect(buttons()).toEqual([...choices, 'Check for updates'])
   })
 
   it('shows where a damaged file is, and only then', async () => {
@@ -161,6 +162,6 @@ describe('mail that cannot be opened', () => {
     await click('Start over', document.querySelector('dialog')!)
     expect(title()).toBe('Sortwren could not open your mail')
     expect(text()).toContain('There is no disk space left.')
-    expect(buttons()).toEqual(['Try again'])
+    expect(buttons()).toEqual(['Try again', 'Check for updates'])
   })
 })

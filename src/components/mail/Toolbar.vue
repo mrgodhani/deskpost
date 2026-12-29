@@ -63,9 +63,11 @@ const category = computed(() => {
 })
 
 /** Below this width the less common actions move into the More menu. */
-const TIGHT = 480
+const TIGHT = 540
 const bar = ref<HTMLElement>()
 const tight = ref(false)
+/** A finger needs larger buttons, which leaves no room for stepping. */
+const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
 const canUnsubscribe = computed(() => mail.detail?.messages.some((m) => m.canUnsubscribe))
 const more = computed(() => tight.value || !!canUnsubscribe.value)
 watch(more, () => (extra.value = false))
@@ -84,6 +86,9 @@ onMounted(() => {
 })
 onBeforeUnmount(() => observer?.disconnect())
 
+const first = computed(() => mail.openIndex <= 0)
+const last = computed(() => mail.openIndex < 0 || mail.openIndex >= mail.threads.length - 1)
+
 const divider = 'mx-1 h-5 w-px shrink-0 bg-line-strong'
 
 defineExpose({
@@ -96,6 +101,7 @@ defineExpose({
   <div
     ref="bar"
     class="toolbar @container flex h-12 shrink-0 items-center border-b border-line px-3"
+    :class="tight && 'toolbar-tight'"
     role="toolbar"
     aria-label="Conversation actions"
     data-tauri-drag-region
@@ -105,7 +111,7 @@ defineExpose({
       <IconBtn :icon="ReplyAll" command="replyAll" @click="compose.respond('replyAll')" />
       <IconBtn :icon="Forward" command="forward" @click="compose.respond('forward')" />
     </template>
-    <span :class="divider" />
+    <span v-if="!tight" :class="divider" />
 
     <!-- While others are selected, these are in the bar above the list. -->
     <template v-if="!bulk">
@@ -154,9 +160,10 @@ defineExpose({
       >
         <IconBtn :icon="Clock" command="snooze" v-bind="attrs" @click="toggle" />
       </TimeMenu>
-      <span :class="divider" />
+      <span v-if="!tight" :class="divider" />
 
       <IconBtn
+        v-if="!tight"
         :icon="Star"
         command="favourite"
         :label="favourite ? 'Remove from Favourites' : 'Favourite'"
@@ -181,19 +188,20 @@ defineExpose({
           @click="toggle"
         />
       </CategoryMenu>
-      <span :class="divider" />
+      <span v-if="!tight" :class="divider" />
     </template>
 
     <IconBtn
       :icon="Sparkles"
       command="askAi"
       text="Ask AI"
+      text-class="toolbar-keep"
       :pressed="ai.isOpen"
       :disabled="compose.docked"
       class="aria-pressed:bg-accent-soft aria-pressed:text-accent-ink"
       @click="ai.isOpen ? ai.close() : mail.openId !== null && ai.open(mail.openId)"
     />
-    <Menu v-if="more" v-model:open="extra" label="More actions">
+    <Menu v-if="more" v-model:open="extra" label="More actions" :width="260">
       <template #trigger="{ toggle, attrs }"
         ><IconBtn :icon="Ellipsis" label="More actions" v-bind="attrs" @click="toggle"
       /></template>
@@ -202,6 +210,9 @@ defineExpose({
           >Reply all</MenuItem
         >
         <MenuItem :icon="Forward" keys="F" @click="compose.respond('forward')">Forward</MenuItem>
+        <MenuItem v-if="!bulk" :icon="Star" keys="S" @click="actions.flipFavourite()">{{
+          favourite ? 'Remove from Favourites' : 'Favourite'
+        }}</MenuItem>
         <MenuItem
           v-if="!bulk"
           :icon="unread ? MailOpen : MailWarning"
@@ -216,29 +227,27 @@ defineExpose({
           @click="mail.apply({ type: 'junk' })"
           >Mark as junk</MenuItem
         >
+        <template v-if="touch">
+          <MenuItem :icon="ChevronUp" :disabled="first" @click="mail.step(-1)"
+            >Previous conversation</MenuItem
+          >
+          <MenuItem :icon="ChevronDown" :disabled="last" @click="mail.step(1)"
+            >Next conversation</MenuItem
+          >
+        </template>
       </template>
       <MenuItem v-if="canUnsubscribe" :icon="MailX" @click="emit('unsubscribe')"
         >Unsubscribe from this list</MenuItem
       >
     </Menu>
-    <span class="ml-auto flex items-center pl-2">
+    <span v-if="!(tight && touch)" class="ml-auto flex items-center pl-2">
       <span class="tabular toolbar-extra mr-1 text-sm whitespace-nowrap text-ink-3">{{
         mail.openIndex >= 0
           ? `${mail.openIndex + 1} of ${mail.threads.length}${mail.cursor ? '+' : ''}`
           : ''
       }}</span>
-      <IconBtn
-        :icon="ChevronUp"
-        command="previous"
-        :disabled="mail.openIndex <= 0"
-        @click="mail.step(-1)"
-      />
-      <IconBtn
-        :icon="ChevronDown"
-        command="next"
-        :disabled="mail.openIndex < 0 || mail.openIndex >= mail.threads.length - 1"
-        @click="mail.step(1)"
-      />
+      <IconBtn :icon="ChevronUp" command="previous" :disabled="first" @click="mail.step(-1)" />
+      <IconBtn :icon="ChevronDown" command="next" :disabled="last" @click="mail.step(1)" />
     </span>
   </div>
 </template>
@@ -252,8 +261,17 @@ defineExpose({
 }
 
 @container (max-width: 600px) {
-  .toolbar .toolbar-text {
+  /* What the sparkle stands for is not known to everyone. */
+  .toolbar .toolbar-text:not(.toolbar-keep) {
     display: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .toolbar-tight > button,
+  .toolbar-tight > :not([role='menu']) > button:not([role]) {
+    min-width: 2.5rem;
+    height: 2.5rem;
   }
 }
 </style>

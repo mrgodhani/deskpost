@@ -15,6 +15,7 @@ import { project } from './testing/stand-ins.mjs'
 
 const TEAM = 'ABCDE12345'
 const { image: IMAGE, unsigned: UNSIGNED, archive: ARCHIVE } = fileNames('1.2.0')
+const HELPER = 'Contents/MacOS/sortwren-mcp'
 
 // What Apple's tools printed on macOS 27.2 for a notarised app and for one signed ad hoc.
 const SIGNED = `Executable=/tmp/Sortwren.app/Contents/MacOS/sortwren
@@ -54,6 +55,7 @@ const programs = (fault) => {
       *-dvv*) cat "$project/signature" >&2;;
     esac`),
     spctl: tool(`printf '%s\\n' 'Sortwren: accepted' 'source=Notarized Developer ID' >&2`),
+    sleep: '',
     stapler: tool('echo "The validate action worked!"'),
     lipo: tool('echo "x86_64 arm64"'),
     hdiutil: tool(`case $1 in
@@ -76,6 +78,8 @@ function finished(t, { fault = '', change, files = [IMAGE, ARCHIVE], team = TEAM
   made.write('image/Sortwren.app/Contents/Info.plist', plist())
   made.write('image/Sortwren.app/Contents/MacOS/sortwren', 'program', 0o755)
   chmodSync(join(app, 'Contents/MacOS/sortwren'), 0o755)
+  made.write(`image/Sortwren.app/${HELPER}`, 'helper', 0o755)
+  chmodSync(join(app, HELPER), 0o755)
   made.write('signature', SIGNED)
   for (const file of files) made.write(`out/${file}`, 'image')
   const archived = join(made.folder, 'archived')
@@ -122,6 +126,11 @@ test('passes two good files, after asking Apple’s tools about each of them', (
       `codesign -d --architecture arm64 --entitlements - ${app}`,
       `codesign -d --architecture x86_64 --entitlements - ${app}`,
       `lipo -archs ${app}/Contents/MacOS/sortwren`,
+      `codesign -dvv --architecture arm64 ${app}/${HELPER}`,
+      `codesign -dvv --architecture x86_64 ${app}/${HELPER}`,
+      `codesign -d --architecture arm64 --entitlements - ${app}/${HELPER}`,
+      `codesign -d --architecture x86_64 --entitlements - ${app}/${HELPER}`,
+      `lipo -archs ${app}/${HELPER}`,
       `stapler validate ${app}`,
       `spctl --assess --type execute -vv ${app}`,
     ]) {
@@ -142,20 +151,20 @@ test('passes two good files, after asking Apple’s tools about each of them', (
 test('refuses both apps when one of Apple’s tools does', (t) => {
   const says = (text, status = 0) => `{ echo '${text}' >&2; exit ${status}; }`
   const apps = ['app in the disk image', 'app in the update archive']
-  for (const [call, answer, expected] of [
+  for (const [call, answer, ...expected] of [
     ['codesign --verify', says('a sealed resource is missing', 1), 'sealed resource is missing'],
     ['stapler validate', says('does not have a ticket', 65), 'does not have a ticket'],
     ['spctl --assess', says('Sortwren.app: accepted'), 'Gatekeeper.*accepted'],
     ['spctl --assess', says('rejected; source=Unnotarized Developer ID', 3), 'Gatekeeper.*Unnot'],
     ['spctl --assess', "{ printf 'rejected\\nsource=Notarized Developer ID\\n'; exit 3; }", 'Gate'],
-    ['lipo -archs', '{ echo arm64; exit; }', 'arm64'],
+    ['lipo -archs', '{ echo arm64; exit; }', 'Built for arm64', 'sortwren-mcp: Built for arm64'],
   ]) {
     const fault = `case "$tool $*" in '${call}'*/Sortwren.app*) ${answer};; esac`
     const { status, problems } = finished(t, { fault })
     assert.equal(status, 1)
     assertOnly(
       problems,
-      apps.map((app) => new RegExp(`${app}: .*${expected}`)),
+      apps.flatMap((app) => expected.map((text) => new RegExp(`${app}: .*${text}`))),
       fault,
     )
   }
@@ -171,6 +180,64 @@ test('refuses both apps when one of Apple’s tools does', (t) => {
       ),
     )
     assertOnly(finished(t, { fault }).problems, patterns, fault)
+  }
+})
+
+test('refuses a helper that is not signed like the program, and names it', (t) => {
+  const apps = ['app in the disk image', 'app in the update archive']
+  for (const [option, answer, expected] of [
+    ['-dvv', `{ echo '${AD_HOC}' >&2; exit; }`, ['team not set', 'hardened runtime', 'timestamp']],
+    ['-d ', '{ echo com.apple.security.get-task-allow; exit; }', ['entitlements: .*get-task']],
+    ['-d ', '{ echo "not signed at all" >&2; exit 1; }', ['entitlements.*not signed at all']],
+  ]) {
+    const fault = `case "$tool $*" in 'codesign ${option}'*/sortwren-mcp) ${answer};; esac`
+    const patterns = apps.flatMap((app) =>
+      ['arm64', 'x86_64'].flatMap((arch) =>
+        expected.map(
+          (text) => new RegExp(`${app} \\(${arch}\\): The helper sortwren-mcp: .*${text}`, 'i'),
+        ),
+      ),
+    )
+    const { status, problems } = finished(t, { fault })
+    assert.equal(status, 1)
+    assertOnly(problems, patterns, fault)
+  }
+
+  const one = finished(t, {
+    fault: `case "$tool $*" in
+      'lipo -archs'*/archive/Sortwren.app/${HELPER}) echo x86_64; exit;;
+    esac`,
+  })
+  assertOnly(one.problems, [
+    /^The app in the update archive: The helper sortwren-mcp: Built for x86_64, not for arm64 and/,
+  ])
+})
+
+test('refuses an app without the helper, or with one that cannot start', (t) => {
+  for (const [folder, where] of [
+    ['image', 'app in the disk image'],
+    ['archive', 'app in the update archive'],
+  ]) {
+    const gone = finished(t, { change: (made) => rmSync(join(made[folder], HELPER)) })
+    assert.equal(gone.status, 1)
+    assertOnly(
+      gone.problems,
+      [new RegExp(`^The ${where}: The helper sortwren-mcp is missing\\.$`), /not the same.*mcp/],
+      folder,
+    )
+    // Nothing is asked about a file that is not there.
+    const other = folder === 'image' ? 'archive' : 'image'
+    const asked = gone.calls.filter((call) => call.endsWith('/sortwren-mcp'))
+    assert.equal(asked.length, 5)
+    for (const call of asked) assert.ok(call.endsWith(`/${other}/Sortwren.app/${HELPER}`), call)
+
+    const { status, problems } = finished(t, {
+      change: (made) => chmodSync(join(made[folder], HELPER), 0o644),
+    })
+    assert.equal(status, 1)
+    // `diff` does not compare permissions, so the two apps still count as the same.
+    const cannotStart = new RegExp(`^The ${where}: The helper sortwren-mcp is not executable\\.$`)
+    assertOnly(problems, [cannotStart], folder)
   }
 })
 
@@ -198,6 +265,16 @@ test('refuses the image itself when one of Apple’s tools does', (t) => {
     assert.equal(status, 1)
     assertOnly(problems, expected, fault)
   }
+})
+
+test('opens the image again when macOS was busy', (t) => {
+  const busy = 'echo "hdiutil: attach failed - Resource temporarily unavailable" >&2; exit 1'
+  const once = `[ -e "$project/tried" ] || { touch "$project/tried"; ${busy}; }`
+  const only = (fault) => `case "$tool $*" in 'hdiutil attach'*) ${fault};; esac`
+  const { status, problems } = finished(t, { fault: only(once) })
+  assert.deepEqual(problems, [])
+  assert.equal(status, 0)
+  assertOnly(finished(t, { fault: only(busy) }).problems, [/could not be opened: .*unavailable/])
 })
 
 test('refuses a wrong version, a wrong identifier and a program that cannot start', (t) => {
@@ -242,6 +319,7 @@ test('names an app, a program or an Info.plist that is missing', (t) => {
     fault: `case "$tool $*" in lipo*) echo 'file not found' >&2; exit 1;; esac`,
   })
   assert.equal(empty.problems.filter((text) => /not executable/.test(text)).length, 2)
+  assert.equal(empty.problems.filter((text) => /sortwren-mcp is missing/.test(text)).length, 2)
   assert.equal(empty.problems.filter((text) => /version missing/.test(text)).length, 4)
 })
 
@@ -267,6 +345,8 @@ test('an unsigned image gets only the checks that need no certificate', (t) => {
   assert.deepEqual(good.problems, [])
   assert.equal(good.status, 0)
   assert.deepEqual([...new Set(good.calls.map((call) => call.split(' ')[0]))], ['hdiutil', 'lipo'])
+  const helper = /^lipo -archs \S+\/image\/Sortwren\.app\/Contents\/MacOS\/sortwren-mcp$/
+  assert.ok(good.calls.some((call) => helper.test(call)))
 
   const { status, problems } = finished(t, {
     files: [UNSIGNED],
@@ -277,7 +357,21 @@ test('an unsigned image gets only the checks that need no certificate', (t) => {
     },
   })
   assert.equal(status, 1)
-  assertOnly(problems, [/executable/, /arm64/, /1\.1\.0/, /1\.1\.0/, /com\.example/])
+  assertOnly(problems, [
+    /The program is not executable/,
+    /: Built for arm64/,
+    /helper sortwren-mcp: Built for arm64/,
+    /1\.1\.0/,
+    /1\.1\.0/,
+    /com\.example/,
+  ])
+
+  const noHelper = finished(t, {
+    files: [UNSIGNED],
+    change: ({ image }) => rmSync(join(image, HELPER)),
+  })
+  assert.equal(noHelper.status, 1)
+  assertOnly(noHelper.problems, [/disk image: The helper sortwren-mcp is missing\./])
 })
 
 test('lists the problems of all files at once, and still unmounts', (t) => {
@@ -308,6 +402,7 @@ test('uses force when the image is busy, and says so when that fails too', (t) =
   })
   made.write('image/Sortwren.app/Contents/Info.plist', plist())
   made.write('image/Sortwren.app/Contents/MacOS/sortwren', 'program', 0o755)
+  made.write(`image/Sortwren.app/${HELPER}`, 'helper', 0o755)
   const { status, stderr } = made.run('macos-check.mjs', { args: [`out/${UNSIGNED}`] })
   assert.equal(status, 1)
   assert.match(stderr, /could not be unmounted.*busy/)

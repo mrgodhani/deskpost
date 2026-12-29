@@ -1,6 +1,7 @@
 //! The app without its window. Nothing here reaches a network or the real
 //! credential store.
 
+mod agents;
 mod ai;
 mod app;
 mod erasing;
@@ -10,6 +11,17 @@ mod keyfile;
 mod opening;
 mod secrets;
 mod sync;
+mod updates;
+#[cfg(target_os = "macos")]
+mod updates_install;
+#[cfg(target_os = "macos")]
+mod updates_quit;
+#[cfg(not(windows))]
+mod updates_request;
+#[cfg(target_os = "macos")]
+mod updates_restart;
+#[cfg(target_os = "macos")]
+mod updates_window;
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -95,6 +107,22 @@ pub struct App {
 }
 
 impl App {
+    /// What the window was told, but for what only the lists in Settings,
+    /// Agents are loaded again for: that an agent is in use, has reached
+    /// Sortwren for the first time, or had a call answered. None of them
+    /// loads mail, shows a message or moves anything in the window.
+    pub fn told_of_mail(&self) -> Vec<Event> {
+        let about_agents = |event: &Event| {
+            matches!(
+                event,
+                Event::AgentContact(_) | Event::AgentsChanged | Event::AgentActivity
+            )
+        };
+        let events = lock(&self.events);
+        let others = events.iter().filter(|event| !about_agents(event));
+        others.cloned().collect()
+    }
+
     pub fn notices(&self) -> Vec<String> {
         lock(&self.events)
             .iter()
@@ -110,6 +138,10 @@ impl App {
 pub fn app() -> App {
     let store = Store::open_in_memory().unwrap();
     store.insert_account(&account("a")).unwrap();
+    app_with(store)
+}
+
+pub fn app_with(store: Store) -> App {
     let secrets = Memory::default();
     let events = Arc::new(Mutex::new(Vec::new()));
     let seen = events.clone();
@@ -201,5 +233,6 @@ pub fn draft(subject: &str) -> Draft {
         kind: DraftKind::New,
         attachments: Vec::new(),
         updated_at: 0,
+        written_by: None,
     }
 }

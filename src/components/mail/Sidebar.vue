@@ -17,6 +17,7 @@ import {
 import { computed, type Component } from 'vue'
 import { relative } from '@/lib/format'
 import { useCompose } from '@/stores/compose'
+import { useAgents } from '@/stores/agents'
 import { useMail, type Place } from '@/stores/mail'
 import { useUi } from '@/stores/ui'
 import Dot from '../ui/Dot.vue'
@@ -24,10 +25,13 @@ import IconBtn from '../ui/IconBtn.vue'
 import Logo from '../ui/Logo.vue'
 import Menu from '../ui/Menu.vue'
 import MenuItem from '../ui/MenuItem.vue'
+import AgentLine from './AgentLine.vue'
+import UpdateLine from './UpdateLine.vue'
 
 const mail = useMail()
 const compose = useCompose()
 const ui = useUi()
+const agents = useAgents()
 
 interface Item {
   place: Place
@@ -62,6 +66,8 @@ const status = computed(() => {
   const last = Math.max(0, ...states.value.map((s) => s.lastSuccess ?? 0))
   return last ? `Checked ${relative(last)}` : 'Not checked yet'
 })
+/** Said after the status while agents may connect and Sortwren waits for them. */
+const agentsAllowed = computed(() => !!agents.state?.allowed && agents.state.listening)
 const syncing = computed(() => states.value.some((s) => s.phase === 'syncing'))
 
 const isHere = (place: Place, category: string | null = null) =>
@@ -199,25 +205,33 @@ const row =
       </ul>
     </div>
 
-    <div class="flex items-center gap-1 border-t border-line px-3 py-2">
-      <button
-        v-if="problem"
-        type="button"
-        class="min-w-0 flex-1 truncate rounded px-1.5 py-1 text-left text-sm font-medium text-danger hover:bg-danger-soft"
-        :data-tip="problem.message ?? undefined"
-        @click="ui.openSettings('accounts')"
-      >
-        {{ status }}
-      </button>
-      <span v-else class="min-w-0 flex-1 truncate px-1.5 text-sm text-ink-3">{{ status }}</span>
-      <IconBtn
-        :icon="RefreshCw"
-        command="sync"
-        :disabled="!mail.accounts.length"
-        :class="syncing && '[&_svg]:animate-spin'"
-        @click="mail.syncNow()"
-      />
-      <IconBtn :icon="Settings" command="settings" @click="ui.openSettings()" />
+    <div class="border-t border-line px-3 py-2">
+      <UpdateLine />
+      <AgentLine />
+      <div class="flex items-center gap-1">
+        <!-- The status may take two or three lines: cut off, it would not say what it is for. -->
+        <p class="min-w-0 flex-1 px-1.5 text-sm text-ink-3">
+          <button
+            v-if="problem"
+            type="button"
+            class="-mx-1.5 block max-w-[calc(100%+0.75rem)] truncate rounded px-1.5 py-1 text-left font-medium text-danger hover:bg-danger-soft"
+            :data-tip="problem.message ?? undefined"
+            @click="ui.openSettings('accounts')"
+          >
+            {{ status }}
+          </button>
+          <template v-else>{{ status }}{{ agentsAllowed ? '. ' : '' }}</template>
+          <span v-if="agentsAllowed">Agents allowed</span>
+        </p>
+        <IconBtn
+          :icon="RefreshCw"
+          command="sync"
+          :disabled="!mail.accounts.length"
+          :class="syncing && '[&_svg]:animate-spin'"
+          @click="mail.syncNow()"
+        />
+        <IconBtn :icon="Settings" command="settings" @click="ui.openSettings()" />
+      </div>
     </div>
   </nav>
 </template>

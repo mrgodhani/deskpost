@@ -75,7 +75,7 @@ const removeRule = (r: Rule) =>
     await useBackend().deleteRule(r.id)
     const run = () => attempt(() => useBackend().saveRule({ ...r, id: 0 }))
     ui.offerUndo(run)
-    ui.toast('Rule deleted', { action: { label: 'Undo', run } })
+    ui.toast('Rule deleted', { action: { label: 'Undo', run, undoes: true } })
   })
 const resort = () =>
   attempt(async () =>

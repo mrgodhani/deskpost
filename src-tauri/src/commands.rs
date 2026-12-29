@@ -5,7 +5,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use sortwren_core::model::*;
-use tauri::{AppHandle, Emitter, State};
+use sortwren_core::{Reply, ReplyKind};
+use tauri::{AppHandle, Emitter, Runtime, State};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
@@ -13,14 +14,16 @@ use crate::auth::preset_for_address;
 use crate::mailview::check_external;
 use crate::opening::Mailbox;
 use crate::state::{Core, Event, lock, now};
-use crate::{downloads, sync};
+use crate::updates::Updates;
+use crate::{downloads, outbox, sync};
 
 type Shared<'a> = State<'a, Arc<Core>>;
 type Answer<T> = Result<T, AppError>;
 
 // ---------- Starting ----------
 
-/// Comes before every other command. They fail until this has succeeded.
+/// Comes before the other commands. They fail until this has succeeded, except
+/// `data_info`, `account_presets` and those for updates.
 #[tauri::command]
 pub async fn mail_open(app: AppHandle) -> Answer<()> {
     crate::open_mail(&app).await
@@ -55,8 +58,11 @@ pub async fn account_test(core: Shared<'_>, input: AccountInput) -> Answer<Conne
 }
 
 #[tauri::command]
-pub async fn account_add(core: Shared<'_>, input: AccountInput) -> Answer<Account> {
-    core.add_account(input).await
+pub async fn account_add(app: AppHandle, core: Shared<'_>, input: AccountInput) -> Answer<Account> {
+    let account = core.add_account(input).await?;
+    // The first run is over.
+    crate::allow_asking(&app);
+    Ok(account)
 }
 
 #[tauri::command(async)]
@@ -224,9 +230,28 @@ pub fn draft_save(core: Shared<'_>, draft: Draft) -> Answer<Draft> {
     core.store.save_draft(draft, now())
 }
 
+/// A draft an agent wrote, for the composer. From here on it is the user's,
+/// and the agent can no longer change it.
+#[tauri::command(async)]
+pub fn draft_open(core: Shared<'_>, id: i64) -> Answer<Draft> {
+    core.store.open_draft(id, now())
+}
+
 #[tauri::command(async)]
 pub fn draft_delete(core: Shared<'_>, id: i64) -> Answer<()> {
     core.store.delete_draft(id)
+}
+
+/// What a reply to a message starts with. The composer shows it and the
+/// person changes it from there.
+#[tauri::command(async)]
+pub fn reply_start(
+    core: Shared<'_>,
+    message_id: MessageId,
+    kind: ReplyKind,
+    body: String,
+) -> Answer<Reply> {
+    core.store.reply(message_id, kind, &body)
 }
 
 #[tauri::command(async)]
@@ -241,9 +266,7 @@ pub fn outbox_list(core: Shared<'_>) -> Answer<Vec<OutboxItem>> {
 
 #[tauri::command(async)]
 pub fn outbox_cancel(core: Shared<'_>, id: i64) -> Answer<Draft> {
-    let draft = core.store.cancel_send(id, now())?;
-    core.emit(Event::OutboxChanged);
-    Ok(draft)
+    core.take_back(id)
 }
 
 #[tauri::command(async)]
@@ -340,6 +363,118 @@ pub fn ai_log_clear(core: Shared<'_>) -> Answer<()> {
     core.store.clear_ai_log()
 }
 
+// ---------- Agents ----------
+
+#[tauri::command(async)]
+pub fn agents_state(core: Shared<'_>) -> Answer<AgentsState> {
+    core.agents_state()
+}
+
+/// The switch. Refused where this package does not offer agent access.
+#[tauri::command(async)]
+pub fn agents_allow(core: Shared<'_>, allowed: bool) -> Answer<()> {
+    core.allow_agents(allowed)
+}
+
+#[tauri::command(async)]
+pub fn agents_list(core: Shared<'_>) -> Answer<Vec<AgentStatus>> {
+    core.agents()
+}
+
+/// The one answer that holds the new agent's key.
+#[tauri::command(async)]
+pub fn agent_add(core: Shared<'_>, name: String) -> Answer<AddedAgent> {
+    core.add_agent(&name)
+}
+
+#[tauri::command(async)]
+pub fn agent_pause(core: Shared<'_>, id: AgentId, paused: bool) -> Answer<()> {
+    core.pause_agent(id, paused)
+}
+
+/// The one answer that holds the agent's new key. The old one has ended.
+#[tauri::command(async)]
+pub fn agent_key_renew(core: Shared<'_>, id: AgentId) -> Answer<AgentKey> {
+    core.renew_agent_key(id)
+}
+
+#[tauri::command(async)]
+pub fn agent_remove(core: Shared<'_>, id: AgentId) -> Answer<()> {
+    core.remove_agent(id)
+}
+
+/// `consent`: the user was asked and agreed, for this agent in this account.
+#[tauri::command(async)]
+pub fn agent_level_set(
+    core: Shared<'_>,
+    id: AgentId,
+    account_id: String,
+    level: AgentLevel,
+    consent: bool,
+) -> Answer<()> {
+    core.set_agent_level(id, &account_id, level, consent)
+}
+
+/// One page of what agents did, newest first. `before` is the last entry
+/// already shown. The first page counts as the user's look at the list.
+#[tauri::command(async)]
+pub fn agent_log(core: Shared<'_>, before: Option<i64>) -> Answer<Vec<AgentLogEntry>> {
+    core.agent_log(before)
+}
+
+/// The user's own Undo of an agent's change. `change` is the entry's `call`.
+#[tauri::command(async)]
+pub fn agent_log_undo(core: Shared<'_>, change: i64) -> Answer<AgentUndoOutcome> {
+    core.undo_agent_change(change)
+}
+
+#[tauri::command(async)]
+pub fn agent_log_clear(core: Shared<'_>) -> Answer<()> {
+    core.clear_agent_log()
+}
+
+/// What the read of this entry handed over, built again.
+#[tauri::command(async)]
+pub fn agent_log_handed_over(core: Shared<'_>, id: i64) -> Answer<AgentHandedOver> {
+    core.agent_handed_over(id)
+}
+
+// ---------- Updates ----------
+// They work without an open mailbox. All but `update_state` fail with
+// `updates_elsewhere` where a store or nobody updates this copy.
+
+#[tauri::command(async)]
+pub fn update_state(updates: State<'_, Arc<Updates>>) -> UpdateState {
+    updates.state()
+}
+
+/// Comes back when the check is over. How it went is in the state.
+#[tauri::command]
+pub async fn update_check(updates: State<'_, Arc<Updates>>) -> Answer<()> {
+    updates.check().await
+}
+
+/// See `UpdateRestart` for the two calls.
+#[tauri::command]
+pub async fn update_restart(
+    app: AppHandle,
+    updates: State<'_, Arc<Updates>>,
+    saved: bool,
+) -> Answer<UpdateRestart> {
+    updates.restart(|| crate::core(&app), saved).await
+}
+
+#[tauri::command(async)]
+pub fn update_cancel(updates: State<'_, Arc<Updates>>) -> Answer<()> {
+    updates.cancel()
+}
+
+/// Opens the release page of the version on offer, or of this one.
+#[tauri::command(async)]
+pub fn update_page(app: AppHandle, updates: State<'_, Arc<Updates>>) -> Answer<()> {
+    open(&app, &updates.page()?)
+}
+
 // ---------- App ----------
 
 #[tauri::command(async)]
@@ -395,7 +530,11 @@ pub(crate) fn open(app: &AppHandle, url: &str) -> Answer<()> {
 }
 
 /// A window that is closing cannot be told anything, and that is fine.
-pub(crate) fn tell(app: &AppHandle, event: &str, payload: impl serde::Serialize + Clone) {
+pub(crate) fn tell<R: Runtime>(
+    app: &AppHandle<R>,
+    event: &str,
+    payload: impl serde::Serialize + Clone,
+) {
     if let Err(error) = app.emit(event, payload) {
         eprintln!("Could not tell the window about {event}: {error}");
     }
@@ -410,6 +549,17 @@ impl Core {
         self.outbox.notify_one();
         self.emit(Event::OutboxChanged);
         Ok(item)
+    }
+
+    /// Makes a message in the outbox a draft again.
+    pub fn take_back(&self, id: i64) -> Answer<Draft> {
+        // Held until it is noted. Nobody can see it gone and not know why.
+        let mut taken_back = lock(&self.taken_back);
+        let draft = self.store.cancel_send(id, now())?;
+        taken_back.insert(id);
+        drop(taken_back);
+        self.emit(Event::OutboxChanged);
+        Ok(draft)
     }
 
     /// The title and text of a new mail notification, unless switched off.
@@ -434,11 +584,7 @@ impl Core {
                 let name = sender.map_or("New mail".to_owned(), |person| {
                     person.name.clone().unwrap_or_else(|| person.email.clone())
                 });
-                let subject = match one.subject.trim() {
-                    "" => "No subject",
-                    subject => subject,
-                };
-                Some((name, subject.to_owned()))
+                Some((name, outbox::title(&one.subject).to_owned()))
             }
             many => Some((
                 "New mail".to_owned(),

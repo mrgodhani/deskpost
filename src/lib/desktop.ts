@@ -34,8 +34,11 @@ export const desktopBackend: Backend = {
   deleteRule: (id) => invoke('rule_delete', { id }),
   resort: () => invoke('resort'),
 
+  // Only the id goes: Rust answers for the message as it is stored.
+  reply: ({ id: messageId }, kind, body) => invoke('reply_start', { messageId, kind, body }),
   drafts: () => invoke('drafts_list'),
   saveDraft: (draft) => invoke('draft_save', { draft }),
+  openDraft: (id) => invoke('draft_open', { id }),
   deleteDraft: (id) => invoke('draft_delete', { id }),
   send: (draft, sendAt) => invoke('draft_send', { draft, sendAt }),
   outbox: () => invoke('outbox_list'),
@@ -52,6 +55,26 @@ export const desktopBackend: Backend = {
   runAi: (token) => invoke('ai_run', { token }),
   aiLog: (before) => invoke('ai_log', { before }),
   clearAiLog: () => invoke('ai_log_clear'),
+
+  agentsState: () => invoke('agents_state'),
+  allowAgents: (allowed) => invoke('agents_allow', { allowed }),
+  agents: () => invoke('agents_list'),
+  addAgent: (name) => invoke('agent_add', { name }),
+  pauseAgent: (id, paused) => invoke('agent_pause', { id, paused }),
+  renewAgentKey: (id) => invoke('agent_key_renew', { id }),
+  removeAgent: (id) => invoke('agent_remove', { id }),
+  setAgentLevel: (id, accountId, level, consent) =>
+    invoke('agent_level_set', { id, accountId, level, consent }),
+  agentLog: (before) => invoke('agent_log', { before }),
+  undoAgentChange: (change) => invoke('agent_log_undo', { change }),
+  clearAgentLog: () => invoke('agent_log_clear'),
+  agentHandedOver: (id) => invoke('agent_log_handed_over', { id }),
+
+  updateState: () => invoke('update_state'),
+  checkForUpdate: () => invoke('update_check'),
+  restartToUpdate: (saved) => invoke('update_restart', { saved }),
+  cancelRestart: () => invoke('update_cancel'),
+  openUpdatePage: () => invoke('update_page'),
 
   settings: () => invoke('settings_get'),
   saveSettings: (settings) => invoke('settings_save', { settings }),

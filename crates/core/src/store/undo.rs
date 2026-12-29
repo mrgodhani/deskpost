@@ -13,7 +13,8 @@ use super::{ARCHIVE, JUNK, OTHER, Store, TRASH, collect, exists, first, role_fro
 use crate::error::Result;
 use crate::model::{AppError, Millis, RemoteChange, ThreadId};
 
-const KEEP: Millis = 24 * 60 * 60 * 1000;
+/// How long a change can be undone.
+pub(super) const KEEP: Millis = 24 * 60 * 60 * 1000;
 
 /// The part of a thread an action changes. A newer change to the same part
 /// makes an older undo for it void.
@@ -55,7 +56,7 @@ impl UndoState {
 
 #[derive(Debug, Serialize, Deserialize)]
 pub(super) struct ThreadUndo {
-    thread: ThreadId,
+    pub thread: ThreadId,
     pub flags: Vec<FlagState>,
     pub places: Vec<PlaceState>,
     pub ops: Vec<OpRef>,
@@ -181,37 +182,69 @@ pub(super) fn record(
     Ok(Some(token))
 }
 
+/// Reverses an action, in the transaction of the caller.
+pub(super) fn undo(tx: &Transaction<'_>, token: &str, now: Millis) -> Result<()> {
+    undo_of(tx, token, None, now)
+}
+
+/// Reverses an action for the threads among `only`, or for all of them. What
+/// is passed over can be reversed later with the same token: the record goes,
+/// and its rules are taken back, with the last thread of it.
+pub(super) fn undo_of(
+    tx: &Transaction<'_>,
+    token: &str,
+    only: Option<&[ThreadId]>,
+    now: Millis,
+) -> Result<()> {
+    let state = first(
+        tx,
+        "SELECT state FROM undo_log WHERE token = ?1",
+        [token],
+        |row| Ok(row.get::<_, String>(0)?),
+    )?
+    .ok_or_else(expired)?;
+    let state: UndoState = serde_json::from_str(&state)?;
+    let mut current: Vec<ThreadId> = collect(
+        tx,
+        "SELECT thread_id FROM undo_threads WHERE token = ?1",
+        [token],
+        |row| Ok(row.get(0)?),
+    )?;
+    let left = current.len();
+    if let Some(only) = only {
+        current.retain(|thread| only.contains(thread));
+    }
+    if current.is_empty() {
+        if only.is_none() {
+            run(tx, "DELETE FROM undo_log WHERE token = ?1", [token])?;
+        }
+        return Err(expired());
+    }
+    for thread in state.threads.iter().filter(|t| current.contains(&t.thread)) {
+        restore_thread(tx, state.aspect, thread, now)?;
+    }
+    if current.len() < left {
+        for thread in &current {
+            run(
+                tx,
+                "DELETE FROM undo_threads WHERE token = ?1 AND thread_id = ?2",
+                params![token, thread],
+            )?;
+        }
+        return Ok(());
+    }
+    run(tx, "DELETE FROM undo_log WHERE token = ?1", [token])?;
+    for change in state.rules.iter().rev() {
+        revert_rule(tx, change)?;
+    }
+    Ok(())
+}
+
 impl Store {
     /// Reverses an action. A token works once. Threads changed again since are
     /// left as they are.
     pub fn undo(&self, token: &str, now: Millis) -> Result<()> {
-        self.write(|tx| {
-            let state = first(
-                tx,
-                "SELECT state FROM undo_log WHERE token = ?1",
-                [token],
-                |row| Ok(row.get::<_, String>(0)?),
-            )?
-            .ok_or_else(expired)?;
-            let state: UndoState = serde_json::from_str(&state)?;
-            let current: Vec<ThreadId> = collect(
-                tx,
-                "SELECT thread_id FROM undo_threads WHERE token = ?1",
-                [token],
-                |row| Ok(row.get(0)?),
-            )?;
-            run(tx, "DELETE FROM undo_log WHERE token = ?1", [token])?;
-            if current.is_empty() {
-                return Err(expired());
-            }
-            for thread in state.threads.iter().filter(|t| current.contains(&t.thread)) {
-                restore_thread(tx, state.aspect, thread, now)?;
-            }
-            for change in state.rules.iter().rev() {
-                revert_rule(tx, change)?;
-            }
-            Ok(())
-        })
+        self.write(|tx| undo(tx, token, now))
     }
 }
 

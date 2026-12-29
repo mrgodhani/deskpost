@@ -69,11 +69,21 @@ jobs:
           toolchain: ${{ env.RUST_VERSION }}
           targets: aarch64-apple-darwin,x86_64-apple-darwin
       - run: pnpm tauri build --target universal-apple-darwin --no-bundle
+      - name: Join the helper for both kinds of Mac
+        # Tauri joins only the app. It compiles the helper for each kind and leaves the two apart.
+        run: >-
+          lipo -create
+          target/aarch64-apple-darwin/release/sortwren-mcp
+          target/x86_64-apple-darwin/release/sortwren-mcp
+          -output target/universal-apple-darwin/release/sortwren-mcp
       # Not named release-*, so it stays out of the draft.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: macos-program
-          path: target/universal-apple-darwin/release/sortwren
+          # The app and its helper. Tauri packs both, and macos-bundle.mjs stops if one is missing.
+          path: |
+            target/universal-apple-darwin/release/sortwren
+            target/universal-apple-darwin/release/sortwren-mcp
           if-no-files-found: error
           # Long enough to run a failed signing job again on the next days.
           retention-days: 7

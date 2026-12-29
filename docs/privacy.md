@@ -1,28 +1,29 @@
 # Privacy policy
 
-Last updated 28 December 2026
+Last updated 29 December 2026
 
 This policy covers Sortwren, a free and open-source mail app, and its website, sortwren.email. Meet Godhani, an individual in Canada, publishes both and is the person responsible for personal information. "I" means Meet Godhani.
 
 For questions and requests about privacy, write to [support@sortwren.email](mailto:support@sortwren.email).
 
-The [privacy details](https://sortwren.email/privacy-details) describe each connection, the encryption and what AI providers say. The [terms of use](https://sortwren.email/terms) are separate.
+The [privacy details](https://sortwren.email/privacy-details) describe each connection, the encryption, what AI providers say and how agent access works. The [terms of use](https://sortwren.email/terms) are separate.
 
 ## In short
 
 - Your mail is kept in an encrypted database on your computer. There is no Sortwren server.
 - The app sends me nothing by itself: no mail, passwords, AI keys or usage data.
-- AI is off until you set it up. You confirm each request, unless you turn on automatic AI sorting.
+- Sortwren's own AI is off until you set it up. You confirm each of its requests, unless you turn on automatic AI sorting.
+- An AI agent on your computer gets no mail until you turn agent access on, add the agent and give it an account. What it then reads has no preview, and it goes to the company behind the agent.
 - I do not sell personal information, show adverts, or use your mail to train AI models.
 
 ## What stays on your computer
 
-Sortwren uses this only to work as your mail app and for the AI features you use:
+Sortwren uses this only to work as your mail app, for the AI features you use and for the agents you add:
 
-- **In an encrypted database:** your synced mail and attachments, contacts found in your mail, drafts, rules, settings and a log of AI requests.
+- **In an encrypted database:** your synced mail and attachments, contacts found in your mail, drafts, rules, settings, a log of AI requests, the agents you added with what each may do, the list of what agents did, and a note on which mail Sortwren would hold back from an agent. It makes that note whether or not you use agents.
 - **In your system's credential store:** your mail passwords, your AI keys and the key to the database. The Linux snap keeps them in an encrypted file instead.
 
-The log holds the text that was sent and the original subject, with nothing hidden in the subject. It stays until you clear it, remove the account or erase everything.
+The log of AI requests holds the text that was sent and the original subject, with nothing hidden in the subject. It stays until you clear it, remove the account or erase everything.
 
 The encryption does not protect against someone who can use your computer as you. Attachments you save are ordinary files. If the key is lost, I cannot restore the database.
 
@@ -32,17 +33,21 @@ The encryption does not protect against someone who can use your computer as you
 - **The people you write to** receive the mail you send.
 - **Your AI provider** receives mail as described below. It also receives your key: with every request, when you check the key, and when you open that provider in Settings.
 - **Senders and the companies working for them** can learn that you opened a message if you load its remote images, which are blocked by default. If you unsubscribe, they receive that request.
+- **An AI agent that you added** is given the mail it searches and reads, in the accounts you chose for it. From the agent it goes to the company that runs the agent's model. See "AI agents on your computer" below.
 - **Websites** receive what your browser sends when you open a link.
 - **Microsoft** receives diagnostic data on Windows, from the WebView2 component that displays the app.
+- **GitHub** receives a request when Sortwren checks for updates: when you ask, or automatically if you allow it. The request contains nothing about you or your mail. Versions from the Microsoft Store and the Snap Store do not do this.
 - **The service you download the app from** (GitHub, the Microsoft Store or the Snap Store) handles your data under its own policy.
 
 Every service you connect to can see your IP address. Connections to mail and AI providers are encrypted.
 
 ## AI features
 
-AI works only with your own key for OpenAI, Anthropic, Google Gemini or OpenRouter, and only after you confirm that provider's conditions.
+This part is about Sortwren's own AI: summaries, drafts of replies and categories. An agent you add is a different thing, described in the next part.
 
-**What a request contains:** text from the conversation, names, dates, subjects and the names of attachments. Depending on the task, it also contains your name, your instruction or your categories. Attachments themselves are never sent.
+Sortwren's own AI works only with your own key for OpenAI, Anthropic, Google Gemini or OpenRouter, and only after you confirm that provider's conditions.
+
+**What a request contains:** text from the conversation, names, dates, subjects and the names of attachments. Depending on the task, it also contains your name, your instruction or your categories. Sortwren's own AI is never sent the attachments themselves.
 
 **When you ask,** Sortwren shows a summary of the request, and you can open the full text. Nothing is sent until you confirm.
 
@@ -53,6 +58,37 @@ AI works only with your own key for OpenAI, Anthropic, Google Gemini or OpenRout
 **The provider's own terms apply** to what it receives. It may keep data for a time, for example to detect abuse, and your account settings may allow it to use your data. Sortwren cannot see or change that. The [privacy details](https://sortwren.email/privacy-details#providers) say what each provider states.
 
 A message may contain other people's information. Send it to AI only if you are allowed to share it.
+
+## AI agents on your computer
+
+An agent is an AI program that runs on your computer and works for you, such as Claude Code, Codex or Cursor. With agent access, an agent that you added can search, read and organise your mail and write drafts. An agent cannot send mail. Agent access is in the Mac app and in the `.deb` package for Linux. Sortwren for Windows and the version from the Snap Store do not have it yet.
+
+**Agent access is off until you turn it on.** You then add each agent yourself. For each agent and each account you choose one of "No access", "Read", "Read and organise" and "Read, organise and draft". A new agent has no access, and Sortwren asks you before an agent first gets an account. You can pause an agent, remove it or turn agent access off at any time. That takes effect at once.
+
+**There is no preview of what an agent reads.** Sortwren does not show you mail before an agent gets it. This is different from Sortwren's own AI.
+
+**Where the mail goes.** What an agent reads goes on to the company that runs the agent's model, under that company's terms. Sortwren sends that company nothing itself. It does not know which company that is, sets no privacy control there and cannot see where the mail goes. It cannot stop the agent from passing the mail on with its other tools. Sortwren controls only what it hands to the agent and what it lets the agent change.
+
+**What an agent is given:** the text of messages, the names and addresses of senders and recipients, dates, subjects, your categories and the reason a conversation is in one, and the names and sizes of attachments. It is never given what is in an attachment, and never mail in Junk.
+
+**What is held back or replaced first,** where Sortwren recognises it:
+
+- A conversation with a sign-in code or link, a password reset, a password or a key is held back whole.
+- Card and bank numbers, identity numbers, dates of birth, passwords, keys, sign-in codes and the parts of links that may give access are replaced.
+
+Email addresses and phone numbers are not hidden from an agent, whatever you set for Sortwren's own AI. Without them an agent could not search by sender or write a draft to someone. Names, postal addresses, health details and everything else are given too.
+
+**Sortwren can miss some of these.** It recognises them by their words in English and French and by their form. Because there is no preview, nothing catches a miss. An agent that can also browse could ask a site for a password reset and read the mail if Sortwren misses it. A search can confirm a detail that the agent already knows or guesses whole. The [privacy details](https://sortwren.email/privacy-details#agents) say more.
+
+**A message can try to give an agent instructions.** Mail is written by other people. Sortwren limits what the agent can then do. It cannot stop the attempt. Whatever a message says, an agent cannot send mail, delete it for good, unsubscribe, load remote images, open links, or change your accounts, rules or settings. How much it can search, read and change in 10 minutes is limited.
+
+**What Sortwren keeps about agents,** in the encrypted database: each agent's name, the SHA-256 of its key, not the key itself, what it may do in each account, the list of what agents did, and what it counts and notes to keep the limits and to hold mail back. The list has every search with its words, every read, change, undo and draft, and the calls that Sortwren refused once it knew the agent, with the time, the agent, the account where there is one and the subjects of the conversations. A call with a wrong key, from a paused agent, or made while agent access is off is refused without an entry. Subjects are kept as they were, with nothing hidden. The list stays until you clear it, remove the account or erase everything. The list keeps about 10,000 entries. Past that the oldest are dropped, except a change that can still be undone, which stays until its 24 hours are over. You can undo an agent's change from the list for 24 hours.
+
+**The key.** Sortwren shows an agent's key once, in the command you copy. After that the key is in the agent's own settings file and, if you pasted the command, in your terminal's history. Any program that runs as you and can read those can use the key.
+
+**The connection.** The agent connects to Sortwren on your computer, through a small helper program and a socket that only your user account can open. It is not encrypted on the way, because it never leaves your computer. Sortwren makes no connection to anyone for this. Nothing about your use of agents is sent to me or to anyone else by Sortwren.
+
+A message may contain other people's information. Give an agent access to an account only if you are allowed to share its mail in this way.
 
 ## If you write to me
 
@@ -82,9 +118,9 @@ The website sets no cookies, has no analytics and loads nothing from other compa
 
 ## Your choices and rights
 
-**In the app** you can see your mail and the log of AI requests, remove an account or an AI key, turn off AI sorting, and choose "Erase everything on this computer". Do that before you uninstall Sortwren. The [privacy details](https://sortwren.email/privacy-details#what-stays) say what stays behind, such as attachments you saved.
+**In the app** you can see your mail, the log of AI requests and the list of what agents did. You can remove an account or an AI key, turn off AI sorting, pause or remove an agent, turn agent access off, and choose "Erase everything on this computer". Do that before you uninstall Sortwren. The [privacy details](https://sortwren.email/privacy-details#what-stays) say what stays behind, such as attachments you saved.
 
-**I hold no copy of your mail.** For data held by your mail or AI provider, contact them.
+**I hold no copy of your mail.** For data held by your mail or AI provider, or by the company behind an agent, contact them.
 
 **For what I hold,** write to support@sortwren.email. You can ask me to:
 

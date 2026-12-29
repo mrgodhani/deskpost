@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-reply-start"
+description = "Enables the reply_start command without any pre-configured scope."
+commands.allow = ["reply_start"]
+
+[[permission]]
+identifier = "deny-reply-start"
+description = "Denies the reply_start command without any pre-configured scope."
+commands.deny = ["reply_start"]

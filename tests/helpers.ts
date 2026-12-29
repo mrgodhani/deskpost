@@ -8,12 +8,13 @@ import '@/components/CannotOpen.vue'
 import '@/components/Welcome.vue'
 import '@/components/settings/About.vue'
 import '@/components/settings/AddAccount.vue'
+import '@/components/settings/Agents.vue'
 import '@/components/settings/AiProviders.vue'
 import { setBackend, type Backend } from '@/lib/api'
-import { createSampleBackend } from '@/lib/sample/backend'
+import { createSampleBackend, type SampleOptions } from '@/lib/sample/backend'
 
 /** Mounts the whole app on the sample mailbox. Single calls can be replaced. */
-export async function start(replace: Partial<Backend> = {}, options: { empty?: boolean } = {}) {
+export async function start(replace: Partial<Backend> = {}, options: SampleOptions = {}) {
   const api = { ...createSampleBackend(Date.now(), options), ...replace } as Backend
   setBackend(api)
   const pinia = createPinia()

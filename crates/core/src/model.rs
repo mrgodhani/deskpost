@@ -256,6 +256,10 @@ pub struct ThreadDetail {
 pub struct SafeHtml {
     pub html: String,
     pub blocked_remote: u32,
+    /// The addresses of the remote images, blocked or not. A position in this
+    /// list is the index used in `{asset_base}/remote/{message}/{index}`.
+    #[serde(skip)]
+    pub remote: Vec<String>,
 }
 
 /// Where the interface finds a message's formatted content.
@@ -467,6 +471,11 @@ pub struct Draft {
     pub kind: DraftKind,
     pub attachments: Vec<DraftAttachment>,
     pub updated_at: Millis,
+    /// The name of the agent that wrote it, as it was then. Only an agent's
+    /// own tool sets it: a save from the window keeps what is stored, whatever
+    /// it says here.
+    #[serde(default)]
+    pub written_by: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -649,6 +658,585 @@ pub struct AiLogEntry {
     pub error: Option<String>,
 }
 
+// ---------- Agents ----------
+
+pub type AgentId = i64;
+
+/// What an agent may do in one account. Each level includes the ones before.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AgentLevel {
+    None,
+    Read,
+    Organise,
+    Draft,
+}
+
+/// An AI program on this computer that the user added. The name is the one the
+/// user gave it, never one the program reports about itself.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Agent {
+    pub id: AgentId,
+    pub name: String,
+    /// Switched off by the user. Its levels stay for when it is allowed again.
+    pub paused: bool,
+    pub created_at: Millis,
+    /// The time of its last accepted call.
+    pub last_used_at: Option<Millis>,
+    /// The accounts the user agreed to for this agent, also when the level is
+    /// back at `None`. In every other account it has no access, and the first
+    /// level there needs the user's consent.
+    pub access: Vec<AgentAccess>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentAccess {
+    pub account_id: AccountId,
+    pub level: AgentLevel,
+}
+
+/// The key an agent shows to be let in. It is handed out once, by what makes
+/// it, and only its SHA-256 is stored. It hides itself in logs.
+#[derive(Clone, Serialize)]
+#[serde(transparent)]
+pub struct AgentKey(pub String);
+
+impl std::fmt::Debug for AgentKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("AgentKey(***)")
+    }
+}
+
+/// A new agent with its key. The key is not handed out again.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AddedAgent {
+    pub agent: Agent,
+    pub key: AgentKey,
+}
+
+/// What the settings are told about agent access as a whole.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentsState {
+    /// Whether this package of Sortwren offers agent access. Where it does
+    /// not, the switch is refused and nothing ever listens.
+    pub offered: bool,
+    /// The stored switch "Allow agents to connect".
+    pub allowed: bool,
+    /// The full path of the helper that an agent starts, for the command the
+    /// user copies. Absent where agent access is not offered, and where the
+    /// helper is not beside the app, as in a build that did not make it.
+    pub helper: Option<String>,
+    /// How many connections and calls were refused for want of a valid key
+    /// since Sortwren started.
+    pub refused: u32,
+    /// Whether an agent can connect now. The switch can be on while nothing
+    /// listens: after a start at which the listening failed, with a damaged
+    /// mail file, or while Sortwren restarts or closes.
+    pub listening: bool,
+    /// Why nothing listens although the switch is on, in words for the user.
+    /// Absent while it is off, and while something listens.
+    pub not_listening: Option<String>,
+    /// What the mail window says of agents until the list is opened.
+    pub news: AgentNews,
+}
+
+/// What agents read and changed since the user last opened the list of what
+/// they did, in conversations. A conversation counts once however often it
+/// was read, and once however often it was changed.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentNews {
+    /// How many agents read or changed anything.
+    pub agents: u32,
+    /// The name that agent had then, when it is one.
+    pub name: Option<String>,
+    pub read: u32,
+    pub changed: u32,
+}
+
+/// An agent as the settings list it.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentStatus {
+    #[serde(flatten)]
+    pub agent: Agent,
+    /// A connection with its key is open now.
+    pub in_use: bool,
+    /// Why it may not change even one conversation now, if a limit says so:
+    /// until a time, or until the user has looked at the list of what agents
+    /// did. It can still read.
+    pub changes_stopped: Option<AgentStop>,
+}
+
+/// The tools whose calls are listed. `accounts` and `categories` are not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AgentTool {
+    Search,
+    Read,
+    Change,
+    Undo,
+    WriteDraft,
+    ChangeDraft,
+}
+
+/// Why a limit does not accept an agent's work now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum AgentStop {
+    /// It did as much as 10 minutes allow. `at` is when this much is accepted
+    /// again.
+    Until { at: Millis },
+    /// It changed as much as is allowed before the user has looked at the list
+    /// of what agents did.
+    Review,
+}
+
+/// What counts towards an agent's limits: the last 10 minutes, and the
+/// conversations changed since the user last opened the list of what agents
+/// did. Clearing that list changes none of them.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentCounts {
+    pub searches: u32,
+    pub reads: u32,
+    pub changes: u32,
+    pub drafts: u32,
+    pub changes_since_review: u32,
+}
+
+/// Where an agent's search looks. Without one it looks at all mail except
+/// Trash and Junk. Junk is never searched.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AgentPlace {
+    Inbox,
+    Snoozed,
+    Sent,
+    Archive,
+    Trash,
+}
+
+/// What narrows an agent's search besides its words. An entry of the list of
+/// what agents did keeps them as JSON.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentSearchFilters {
+    pub place: Option<AgentPlace>,
+    pub category_id: Option<CategoryId>,
+    /// Only unread conversations, or only those that are read.
+    pub unread: Option<bool>,
+    /// Conversations whose last message is from this time or later.
+    pub after: Option<Millis>,
+    /// Conversations whose last message is from before this time.
+    pub before: Option<Millis>,
+}
+
+/// A search as an agent asks for it.
+#[derive(Debug, Clone, Default)]
+pub struct AgentSearch {
+    /// Words and the search field's operators. Every word matches whole words
+    /// only.
+    pub query: String,
+    /// One account, or every account the agent may read.
+    pub account_id: Option<AccountId>,
+    pub filters: AgentSearchFilters,
+    /// 25 conversations when absent, 50 at most.
+    pub limit: Option<u32>,
+    pub cursor: Option<String>,
+}
+
+/// A conversation an agent's search found, as far as the store tells it.
+/// Nothing in it is replaced yet, so none of it is handed over as it is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AgentFound {
+    pub id: ThreadId,
+    pub account_id: AccountId,
+    pub subject: String,
+    /// Who wrote the newest message it shows.
+    pub from: Address,
+    pub last_date: Millis,
+    /// The name of its category.
+    pub category: Option<String>,
+    /// How many files its messages carry, not counting pictures in the text.
+    pub attachments: u32,
+    /// The start of the newest message's text, to make a snippet from once
+    /// its details are replaced. Never the stored snippet, which was cut
+    /// from the text as it came.
+    pub text: String,
+    /// Whether the message's text goes on after `text`.
+    pub text_cut: bool,
+}
+
+/// A page of what an agent's search found, newest first. It is listed already:
+/// `call` is what `finish_agent_log` takes before the answer leaves.
+#[derive(Debug, Clone)]
+pub struct AgentSearchPage {
+    pub call: i64,
+    /// The accounts that were looked in. Each has an entry in the list.
+    pub accounts: Vec<AccountId>,
+    pub items: Vec<AgentFound>,
+    pub next_cursor: Option<String>,
+}
+
+/// A conversation as an agent's read gets it from the store, with nothing
+/// replaced yet. It is listed already: `call` is what `finish_agent_log`
+/// takes before the answer leaves.
+#[derive(Debug, Clone)]
+pub struct AgentConversation {
+    pub call: i64,
+    /// The messages it shows, oldest first. Its stored snippet is not for
+    /// agents.
+    pub thread: ThreadDetail,
+    /// The name of its category.
+    pub category: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub enum AgentReading {
+    Read(Box<AgentConversation>),
+    Refused(AgentRefusal),
+}
+
+/// Why the store did not do what an agent asked for. Nothing was counted or
+/// listed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentRefused {
+    /// The agent may not do this in the account it named, or in any account.
+    /// An account that does not exist is answered the same.
+    Access,
+    /// More than 24 words, a word of more than 100 characters, or more than
+    /// 4,096 characters in all. Nothing of a search is dropped without saying
+    /// so, and a query that is refused is not kept.
+    QueryTooLong,
+    /// A limit.
+    Stopped(AgentStop),
+    /// A conversation the call names is not available to the agent: it does
+    /// not exist, is in an account without access, is in Junk, lets someone
+    /// in or was not looked at yet, or its id is from before this mailbox was
+    /// erased. One answer for all of them, so that guessing ids tells nothing.
+    Conversation,
+    /// A change names no conversation, or more than 50.
+    TooMany,
+    /// The category of a change does not exist.
+    Category,
+    /// The time of a snooze has passed.
+    SnoozePassed,
+    /// None of the conversations to snooze is in the inbox.
+    NotInInbox,
+    /// The agent made no change with this id that is still listed.
+    Change,
+    /// The change is more than 24 hours old.
+    TooOld,
+    /// Nothing of the change can be put back: it was undone already, changed
+    /// nothing, or every conversation of it has changed again since. For an
+    /// agent also when what is left of it is out of its reach.
+    NothingToPutBack,
+    /// The conversation to answer is in another account than the draft. Said
+    /// only of a conversation the agent may read.
+    OtherAccount,
+    /// An agent writes no forward.
+    Forward,
+    /// A reply names no conversation to answer.
+    NoSource,
+    /// A new message names a conversation.
+    NewWithSource,
+    /// Recipients or a subject for a reply. Sortwren works them out.
+    ReplyFields,
+    /// The agent wrote no draft with this id that is still there: it does not
+    /// exist, was sent or deleted, is the user's own or another agent's, or
+    /// its id is from before this mailbox was erased. One answer for all.
+    Draft,
+    /// The user has had the draft in the composer. It is the user's now.
+    Opened,
+    /// The draft is not as the agent last got it.
+    DraftChanged,
+}
+
+/// What an agent may do to conversations. There is no way to say more with it:
+/// nothing is deleted for good, nothing goes to Junk, and putting mail in a
+/// category never sorts future mail.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AgentAction {
+    MarkRead,
+    MarkUnread,
+    Favourite,
+    Unfavourite,
+    Archive,
+    MoveToInbox,
+    /// Moves to Trash.
+    Trash,
+    Snooze {
+        until: Millis,
+    },
+    Unsnooze,
+    /// Puts in a category that exists.
+    Categorize {
+        category_id: CategoryId,
+    },
+}
+
+/// A change as an agent asks for it.
+#[derive(Debug, Clone)]
+pub struct AgentChange {
+    /// The mark of the mailbox that the ids of the conversations carry.
+    pub mark: String,
+    /// 1 to 50 conversations.
+    pub threads: Vec<ThreadId>,
+    pub action: AgentAction,
+}
+
+/// That the store did not do what an agent asked for, and the accounts to
+/// list the refusal under: those of the call that the agent may use. When
+/// there is none, it is listed once, under no account.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AgentRefusal {
+    pub why: AgentRefused,
+    pub accounts: Vec<AccountId>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AgentChanged {
+    /// It is listed already. `change` is what undoes it, `threads` are the
+    /// conversations that changed; the others were as asked for before.
+    Changed {
+        change: i64,
+        threads: Vec<ThreadId>,
+    },
+    Refused(AgentRefusal),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AgentUndo {
+    /// How many conversations were put back. Those whose same property was
+    /// changed again since were left as they are.
+    PutBack {
+        count: u32,
+    },
+    Refused(AgentRefusal),
+}
+
+/// A draft as an agent asks for it. There is no way to say Bcc or a file
+/// with it.
+#[derive(Debug, Clone)]
+pub struct AgentNewDraft {
+    /// The mark of the mailbox that the id of the conversation carries.
+    pub mark: String,
+    pub account_id: AccountId,
+    /// A new message, a reply or a reply to all. A forward is refused.
+    pub kind: DraftKind,
+    /// The conversation a reply answers: its last message.
+    pub thread: Option<ThreadId>,
+    /// For a new message only, as are `cc` and `subject`. A reply goes to
+    /// whom the composer would choose.
+    pub to: Option<Vec<Address>>,
+    pub cc: Option<Vec<Address>>,
+    pub subject: Option<String>,
+    /// The text without a signature, which is added.
+    pub body: String,
+}
+
+/// What an agent wants different in a draft it wrote. What is absent stays.
+#[derive(Debug, Clone, Default)]
+pub struct AgentDraftChange {
+    /// The mark of the mailbox that the id of the draft carries.
+    pub mark: String,
+    pub draft: i64,
+    /// The version the agent was last given for this draft.
+    pub version: i64,
+    /// For a new message only, as are `cc` and `subject`.
+    pub to: Option<Vec<Address>>,
+    pub cc: Option<Vec<Address>>,
+    pub subject: Option<String>,
+    /// The whole text without a signature, which is added.
+    pub body: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AgentDrafted {
+    /// It is listed already. `version` is what the next change of this draft
+    /// has to name.
+    Saved {
+        call: i64,
+        draft: i64,
+        version: i64,
+    },
+    Refused(AgentRefusal),
+}
+
+/// An account an agent may use, as the agent is told.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AgentAccount {
+    pub account_id: AccountId,
+    pub email: String,
+    /// `Read` or more.
+    pub level: AgentLevel,
+}
+
+/// What an agent asked to be told, or why not. Neither is listed.
+#[derive(Debug, Clone)]
+pub enum AgentListed<T> {
+    Listed(T),
+    Refused(AgentRefused),
+}
+
+#[derive(Debug, Clone)]
+pub enum AgentSearched {
+    Found(AgentSearchPage),
+    Refused(AgentRefusal),
+}
+
+/// What a call did in one account, to be listed.
+#[derive(Debug, Clone, Default)]
+pub struct NewAgentLogEntry {
+    pub account_id: AccountId,
+    /// The conversations found, read, changed or answered, all in this account.
+    pub threads: Vec<ThreadId>,
+    /// The words of a search.
+    pub query: Option<String>,
+    /// The filters of a search, as JSON.
+    pub filters: Option<String>,
+    pub change: Option<ThreadAction>,
+    /// What undoes the change.
+    pub undo_token: Option<String>,
+}
+
+/// What can be told of an entry only when the answer is ready to leave.
+#[derive(Debug, Clone)]
+pub struct AgentLogResult {
+    pub account_id: AccountId,
+    pub returned: u32,
+    /// How many details were replaced in what the agent was given.
+    pub replaced: u32,
+}
+
+/// One thing an agent did or was refused, in one account. A call that touched
+/// several accounts has an entry in each, with the same `call`.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentLogEntry {
+    pub id: i64,
+    pub call: i64,
+    pub at: Millis,
+    pub agent_id: AgentId,
+    /// The name the agent had then. The agent may be gone.
+    pub agent_name: String,
+    /// Absent only for a refusal of a call that names no account the agent
+    /// may use.
+    pub account_id: Option<AccountId>,
+    pub tool: AgentTool,
+    pub threads: Vec<AgentLogThread>,
+    pub query: Option<String>,
+    pub filters: Option<String>,
+    /// Absent until the answer was ready to leave, as is `replaced`.
+    pub returned: Option<u32>,
+    pub replaced: Option<u32>,
+    pub change: Option<ThreadAction>,
+    pub undo_token: Option<String>,
+    pub undone: Option<AgentUndone>,
+    /// Why the call was refused. Refusals of one kind share an entry for 10
+    /// minutes, and `times` counts them.
+    pub refusal: Option<String>,
+    pub times: u32,
+}
+
+/// A conversation by reference, with the subject it had then. It may be gone.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentLogThread {
+    pub thread_id: ThreadId,
+    pub subject: String,
+}
+
+/// That a change was undone, in this entry's account. It is there once
+/// nothing of the change is left to put back, in any account.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentUndone {
+    /// When the last of it was put back.
+    pub at: Millis,
+    /// The agent's name when it put any of it back, or nothing when the user
+    /// undid all of it.
+    pub by: Option<String>,
+    /// How many conversations were put back, by the agent and by the user.
+    pub count: u32,
+    /// How many of them the agent put back. The user put back the others.
+    pub by_agent: u32,
+}
+
+/// How the user's Undo of an agent's change went, from the list of what
+/// agents did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum AgentUndoOutcome {
+    /// `count` of the `of` conversations of the change are back where they
+    /// were, what the agent put back itself included. When that is fewer
+    /// than all, the others have changed since and stay as they are.
+    Undone { count: u32, of: u32 },
+    /// Nothing was put back: the mail has changed since.
+    Changed,
+    /// Nothing was put back: the change is more than 24 hours old.
+    TooOld,
+}
+
+/// What an agent's read handed over, built again from the mail as it is
+/// now by the function that answered the agent: every recognised detail
+/// replaced, and no character a person cannot see. It is the whole
+/// conversation, which can be more than that read handed over: a long one is
+/// handed over in parts, and a message that came since the read is in it
+/// too. `given` and `now` say how much more.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentHandedOver {
+    pub subject: String,
+    /// The name of its category.
+    pub category: Option<String>,
+    /// Why it was sorted there.
+    pub reason: Option<String>,
+    /// Oldest first.
+    pub messages: Vec<AgentHandedMessage>,
+    /// How many details are replaced in all of it.
+    pub replaced: u32,
+    /// How many messages that read handed over, the last of them perhaps in
+    /// part.
+    pub given: u32,
+    /// How many messages the conversation has now: as many as `messages`.
+    pub now: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentHandedMessage {
+    pub from: Address,
+    pub to: Vec<Address>,
+    pub cc: Vec<Address>,
+    pub date: Millis,
+    pub subject: String,
+    /// The plain text, never the HTML.
+    pub text: String,
+    /// The names and sizes of its files. Their content is never handed over.
+    pub attachments: Vec<AgentHandedFile>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentHandedFile {
+    pub name: String,
+    pub size: i64,
+}
+
 // ---------- Settings ----------
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -685,6 +1273,9 @@ pub struct Settings {
     pub list_width: Option<u32>,
     /// Shortcuts without Ctrl or ⌘. People who use voice input turn them off.
     pub single_key_shortcuts: bool,
+    /// Whether Sortwren may look for updates by itself. `None` until the user
+    /// has answered, which counts as no. A check by hand does not read it.
+    pub automatic_update_checks: Option<bool>,
 }
 
 impl Default for Settings {
@@ -702,8 +1293,144 @@ impl Default for Settings {
             sidebar_width: None,
             list_width: None,
             single_key_shortcuts: true,
+            automatic_update_checks: None,
         }
     }
+}
+
+// ---------- Updates ----------
+
+/// Who keeps this copy of Sortwren up to date. It never changes while the app runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum UpdatePlace {
+    MicrosoftStore,
+    SnapStore,
+    /// Says that there is a new version, and installs nothing.
+    Deb,
+    /// Replaces itself.
+    Mac,
+    /// Nobody, for example a development build.
+    None,
+}
+
+impl UpdatePlace {
+    /// Everywhere else each update command except `update_state` refuses, and
+    /// no request is made.
+    pub fn updates_here(self) -> bool {
+        matches!(self, Self::Deb | Self::Mac)
+    }
+}
+
+/// The answer of `update_state`, and what the event `update-state` carries.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateState {
+    pub place: UpdatePlace,
+    /// The version that is running.
+    pub version: String,
+    pub status: UpdateStatus,
+    /// The version Sortwren was just updated to, to say so once. Only in one
+    /// `update-state` after the mail opened, never in the answer of `update_state`.
+    pub updated_to: Option<String>,
+    /// The version that could not be installed when the user quit, to say so
+    /// once. From when the mail opened until the window is loaded again.
+    pub failed_on_quit: Option<String>,
+}
+
+/// `version` is always the one on offer. In a store and in `None` it stays `Unchecked`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum UpdateStatus {
+    /// Not since Sortwren started.
+    Unchecked,
+    Checking,
+    UpToDate {
+        checked_at: Millis,
+    },
+    Downloading {
+        version: String,
+        /// 0 to 100. Stays 0 when the server does not say how large the file is.
+        percent: u8,
+    },
+    Ready {
+        version: String,
+        /// False when an earlier run could not install this version, on quit or by
+        /// a restart. Then only `update_restart` installs it.
+        on_quit: bool,
+    },
+    /// Until the message that is still going out has left. Stays until
+    /// `Installing`, or `Ready` if the restart ends.
+    Waiting {
+        version: String,
+    },
+    Installing {
+        version: String,
+    },
+    /// Sortwren does not install it itself, and `offer` says why. The `.deb` stays
+    /// in this state during a new check and after one that failed.
+    Available {
+        version: String,
+        offer: UpdateOffer,
+    },
+    MacTooOld {
+        version: String,
+        /// The macOS it needs, such as "15" or "15.4".
+        needs: String,
+    },
+    /// The check or the download failed.
+    NoAnswer,
+    /// The signature does not fit, so the download was dropped.
+    NotGenuine,
+    NotInstalled {
+        version: String,
+        /// True in the run in which it failed: `update_restart` tries again. False
+        /// when the next start found it: `update_check` has to download it again.
+        /// Also false with `old_app`: then nothing is tried again.
+        ready: bool,
+        /// The folder with the old app, if it could not be put back in its place.
+        old_app: Option<String>,
+    },
+}
+
+/// Why Sortwren does not install a version itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum UpdateOffer {
+    /// A `.deb` is always installed by hand.
+    Package,
+    /// Sortwren runs from where it cannot be replaced, such as a disk image, or
+    /// a volume that cannot swap the old app for the new one in one step.
+    Location,
+    /// Another app was put in the place of the running one. A download does not
+    /// help: the user has to quit Sortwren and open it again.
+    Changed,
+    /// This user may not replace Sortwren.
+    Rights,
+    /// The feed has no signature for it.
+    Unsigned,
+}
+
+/// The answer of `update_restart`. The interface calls it twice: with `saved`
+/// false, and with true once the open draft is saved. If the second call works,
+/// Sortwren restarts and there is no answer. A failure is an error, and the
+/// restart is over.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum UpdateRestart {
+    /// To the first call: no message is waiting. Save the draft, take no more
+    /// input, and call again within 30 seconds. If that cannot be done, call
+    /// `update_cancel`.
+    Save,
+    /// The user ended it, with `update_cancel` or by taking the message back.
+    Ended,
+    /// To the second call: a message came late. Take input again, and start over
+    /// with the first call.
+    Again,
 }
 
 /// Every command fails with this shape, so the interface can always say what

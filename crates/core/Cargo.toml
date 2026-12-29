@@ -12,6 +12,7 @@ testing = []
 
 [dependencies]
 ammonia = "4.2.7"
+getrandom = "0.4"
 percent-encoding = "2.3.2"
 serde.workspace = true
 serde_json.workspace = true

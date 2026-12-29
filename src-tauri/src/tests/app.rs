@@ -4,6 +4,7 @@ use tauri::http::{Request, StatusCode};
 
 use super::{app, draft, receive};
 use crate::auth::preset_for_address;
+use crate::state::lock;
 use crate::state::now;
 use crate::vault::mail_key;
 use crate::{mailview, outbox};
@@ -77,6 +78,25 @@ async fn a_message_that_cannot_be_sent_is_kept_and_reported() {
     assert_eq!(failed.status, OutboxStatus::Failed);
     assert!(failed.error.is_some());
     assert!(app.notices()[0].starts_with("\"Invoice\" was not sent."));
+}
+
+/// As the Outbox lists it, so that it can be found there.
+#[tokio::test]
+async fn a_message_without_a_subject_has_a_name_too() {
+    for (password, said) in [
+        (false, "\"No subject\" was not sent."),
+        (true, "\"No subject\" has not been sent yet."),
+    ] {
+        let app = app();
+        if password {
+            let password = Secret("p".into());
+            app.core.vault.set(mail_key("a"), password).await.unwrap();
+        }
+        app.core.queue_draft(draft(" "), Some(now())).unwrap();
+        outbox::turn(&app.core, now()).await.unwrap();
+        let notices = app.notices();
+        assert!(notices[0].starts_with(said), "{notices:?}");
+    }
 }
 
 #[tokio::test]
@@ -179,6 +199,10 @@ async fn the_mail_frame_serves_clean_pages_and_holds_back_images() {
     app.core.message_frame(id, true).unwrap();
     let agreed = get(format!("message/{id}/all")).await.into_body();
     assert!(String::from_utf8(agreed).unwrap().contains("/remote/"));
+    let kept = || lock(&app.core.remote_allowed).get(&id).cloned();
+    assert_eq!(kept().unwrap(), ["https://track.example/p.png"]);
+    app.core.message_frame(id, false).unwrap();
+    assert_eq!(kept(), None);
 }
 
 #[test]

@@ -1,28 +1,33 @@
 import { AI_LOG_PAGE, type Backend, type BackendEvents } from '../api'
 import type * as T from '../types'
+import { createAgents, type SampleAgent } from './agent'
 import { type AddingAccounts, createFirstRun } from './firstrun'
 import { PRESETS, presetFor } from './presets'
 import { FACTS, type ProviderFacts, SAMPLE_CATEGORIES, SAMPLE_RULES, SAMPLE_THREADS } from './mail'
+import { reply } from './reply'
 import { buildRequest } from './request'
-import { clone, fail } from './shared'
+import { clone, fail, type Stored } from './shared'
+import { createUpdates, type SampleUpdate } from './updates'
 
 const HOUR = 3_600_000
-
-interface Stored {
-  detail: T.ThreadDetail
-  view: T.View
-  html: string | null
-}
 
 const PROVIDERS = Object.fromEntries(
   FACTS.providers.map((facts) => [facts.provider, facts]),
 ) as Record<T.AiProvider, ProviderFacts>
 
-interface Options {
+export interface SampleOptions {
   /** Starts without an account, as for a new person. One can then be added. */
   empty?: boolean
-  /** Milliseconds between two steps of adding an account. Without it nothing takes any time. */
+  /** Milliseconds between two steps of adding an account or of an update. Without it nothing waits. */
   pace?: number
+  /** What updates look like at the start. */
+  update?: SampleUpdate
+  /**
+   * What agents have done at the start. With any but `noContact`, `notOffered` and
+   * `notListening`, an agent that is added reaches Sortwren four steps later, and asks what is
+   * unread four steps after it first gets access to an account.
+   */
+  agent?: SampleAgent
 }
 
 /** The full mailbox is only looked at. An account of one's own would not fit in it. */
@@ -34,7 +39,7 @@ const REFUSES_ACCOUNTS: AddingAccounts = {
 }
 
 /** An in-memory mailbox. It makes no network requests and keeps nothing. */
-export function createSampleBackend(now = Date.now(), options: Options = {}): Backend {
+export function createSampleBackend(now = Date.now(), options: SampleOptions = {}): Backend {
   const handlers = new Map<keyof BackendEvents, Set<(payload: never) => void>>()
   const emit = <K extends keyof BackendEvents>(event: K, payload: BackendEvents[K]) =>
     handlers.get(event)?.forEach((handler) => handler(payload as never))
@@ -86,6 +91,7 @@ export function createSampleBackend(now = Date.now(), options: Options = {}): Ba
     sidebarWidth: null,
     listWidth: null,
     singleKeyShortcuts: true,
+    automaticUpdateChecks: options.update?.startsWith('question') ? null : false,
   }
   let nextId = 1000
   let messageId = 1
@@ -157,6 +163,25 @@ export function createSampleBackend(now = Date.now(), options: Options = {}): Ba
     options.pace ?? 0,
   )
 
+  /** What an agent leaves behind: a reply that waits for the person to read and send it. */
+  const fromAgent = (): T.Draft[] =>
+    [...threads.values()]
+      .map((stored) => stored.detail.messages.at(-1)!)
+      .filter((message) => message.subject === 'Thursday call, new time')
+      .map((message) => ({
+        id: 901,
+        accountId: 'work',
+        to: [message.from],
+        cc: [],
+        bcc: [],
+        subject: `Re: ${message.subject}`,
+        body: 'Hi Tomas,\n\n15:30 on Thursday works for me. The agenda is fine as it stands.\n\nSam Okafor\nOkafor Design',
+        sourceMessageId: message.id,
+        kind: 'reply',
+        attachments: [],
+        updatedAt: now - 5 * HOUR,
+        writtenBy: 'Claude Code',
+      }))
   let drafts: T.Draft[] = options.empty
     ? []
     : [
@@ -173,9 +198,16 @@ export function createSampleBackend(now = Date.now(), options: Options = {}): Ba
           attachments: [],
           updatedAt: now - 3 * HOUR,
         },
+        ...fromAgent(),
       ]
   let outbox: T.OutboxItem[] = []
   const timers = new Map<number, ReturnType<typeof setTimeout>>()
+  /** Still within its undo time, so a restart has to wait for it. */
+  const soon = (item: T.OutboxItem) => item.sendAt <= Date.now() + settings.undoSendSeconds * 1000
+  const updates = createUpdates(options.update, options.pace ?? 0, {
+    hasUnsent: () => outbox.some(soon),
+    tell: (state) => emit('update-state', state),
+  })
   const undos = new Map<string, () => void>()
   const keys = new Map<T.AiProvider, string>()
   const aiSettings = new Map(
@@ -291,6 +323,19 @@ export function createSampleBackend(now = Date.now(), options: Options = {}): Ba
     }
   }
 
+  const agents = createAgents(
+    {
+      now,
+      pace: options.pace ?? 0,
+      accounts: () => accounts,
+      categories: () => categories,
+      threads,
+      act,
+      tell: emit,
+    },
+    options.agent,
+  )
+
   const providerState = (provider: T.AiProvider): T.AiProviderState => {
     const key = keys.get(provider)
     const current = aiSettings.get(provider)!
@@ -325,6 +370,7 @@ export function createSampleBackend(now = Date.now(), options: Options = {}): Ba
       syncs.delete(id)
       accounts = accounts.filter((a) => a.id !== id)
       log = log.filter((l) => l.accountId !== id)
+      agents.accountRemoved(id)
       for (const [key, s] of threads) if (s.detail.summary.accountId === id) threads.delete(key)
       emit('mail-changed', null)
     },
@@ -441,6 +487,8 @@ export function createSampleBackend(now = Date.now(), options: Options = {}): Ba
     },
     resort: async () => 0,
 
+    reply: async (message, kind, body) =>
+      clone(reply(me(get(message.threadId).detail.summary.accountId), message, kind, body)),
     drafts: async () => clone(drafts),
     saveDraft: async (draft) => {
       const saved = { ...clone(draft), id: draft.id || nextId++, updatedAt: Date.now() }
@@ -448,6 +496,9 @@ export function createSampleBackend(now = Date.now(), options: Options = {}): Ba
       emit('mail-changed', null)
       return clone(saved)
     },
+    // No agent is connected to the sample mailbox, so nothing changes a draft behind the list.
+    openDraft: async (id) =>
+      clone(drafts.find((d) => d.id === id) ?? fail('not_found', 'That draft no longer exists.')),
     deleteDraft: async (id) => {
       drafts = drafts.filter((d) => d.id !== id)
       emit('mail-changed', null)
@@ -468,6 +519,7 @@ export function createSampleBackend(now = Date.now(), options: Options = {}): Ba
         setTimeout(
           () => {
             outbox = outbox.filter((o) => o.id !== item.id)
+            updates.messageLeft()
             emit('outbox-changed', null)
           },
           Math.min(at - Date.now(), 2 ** 31 - 1),
@@ -485,6 +537,7 @@ export function createSampleBackend(now = Date.now(), options: Options = {}): Ba
       outbox = outbox.filter((o) => o.id !== id)
       const draft = { ...item.draft, id: nextId++, updatedAt: Date.now() }
       drafts = [draft, ...drafts]
+      if (soon(item)) updates.endWait()
       emit('outbox-changed', null)
       return clone(draft)
     },
@@ -608,11 +661,15 @@ export function createSampleBackend(now = Date.now(), options: Options = {}): Ba
       log = []
     },
 
+    ...agents.calls,
+
+    ...updates.calls,
+
     settings: async () => clone(settings),
     saveSettings: async (next) => {
       settings = clone(next)
     },
-    openMail: async () => {},
+    openMail: async () => updates.mailOpened(),
     startOver: async () => {},
     dataInfo: async () => ({ path: 'In memory only', bytes: 0, version: '0.1.0' }),
     eraseAll: async () =>

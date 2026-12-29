@@ -6,6 +6,10 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
+# The package has a second program, the helper in src/bin/sortwren-mcp.rs.
+# This keeps `cargo run` and `tauri dev` on the app, and tells Tauri which one
+# is the app when it packs both.
+default-run = "sortwren"
 
 [lib]
 name = "sortwren_app"
@@ -26,6 +30,9 @@ keyring = "4.2"
 keyring-core = "1.1"
 getrandom = "0.4"
 url = "2"
+# The protocol agents speak. Exactly this version, and only what serves tools
+# over a stream of bytes: no HTTP, no sign-in, no macros.
+rmcp = { version = "=3.17.1", default-features = false, features = ["server"] }
 tauri = { version = "2.13", features = [] }
 tauri-plugin-dialog = "2.9"
 tauri-plugin-notification = "2.8"
@@ -33,7 +40,16 @@ tauri-plugin-opener = "2.7"
 tauri-plugin-single-instance = "2.5"
 tauri-plugin-window-state = "2.5"
 
+# For updates. A store takes care of them on Windows.
+[target.'cfg(not(windows))'.dependencies]
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls", "http2", "system-proxy"] }
+semver = { version = "1", features = ["serde"] }
+
 [target.'cfg(target_os = "macos")'.dependencies]
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["NSArray", "NSDictionary", "NSError", "NSFileManager", "NSProcessInfo", "NSString", "NSURL", "NSValue", "std"] }
+# Exactly this version: another one needs a new rehearsal of an update.
+# Without its features, which would change the TLS library of the whole app.
+tauri-plugin-updater = { version = "=2.14.1", default-features = false }
 xattr = "1.7"
 
 [target.'cfg(target_os = "linux")'.dependencies]
@@ -42,5 +58,6 @@ oo7 = "0.7.3"
 [dev-dependencies]
 sortwren-core = { workspace = true, features = ["testing"] }
 sortwren-mail = { workspace = true, features = ["testing"] }
+tauri = { version = "2.13", features = ["test"] }
 tempfile = "3"
 tokio = { workspace = true, features = ["test-util"] }

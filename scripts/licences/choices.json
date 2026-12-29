@@ -78,6 +78,11 @@
       "add": ["MIT.txt"],
       "why": "No licence file in the package or its public source, which only name the licence."
     },
+    "objc2-osa-kit": {
+      "version": "0.3.2",
+      "add": ["MIT.txt"],
+      "why": "No licence file in the package or its public source, which only name the licence."
+    },
     "objc2-quartz-core": {
       "version": "0.3.2",
       "add": ["MIT.txt"],
@@ -368,9 +373,12 @@
         "glib-macros",
         "gtk3-macros",
         "hashify",
+        "jiff-static",
         "multiversion_no_op",
+        "pastey",
         "phf_macros",
         "pin-project-internal",
+        "ref-cast-impl",
         "rustversion",
         "schemars_derive",
         "serde_derive",

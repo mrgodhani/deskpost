@@ -346,7 +346,7 @@ The first two columns can be resized, and the widths are kept with the other set
 
 Settings shares the width of the sidebar and centres its content in a 768px column with 40px side padding. Drafts and Outbox take the full width beside the sidebar.
 
-**Fewer pixels.** Zooming in (Ctrl or ⌘ with + or −) leaves less room than the window's minimum size. Below 880px the sidebar moves behind a Mailboxes button and opens over the mail at 232px, and the list stays at 280px. Neither can be resized there. Below 680px the list and the open conversation take turns, with Back to list above the toolbar. The focus goes along, and the list comes back where it was. While selecting, the list keeps the one column: a click or Enter selects a row instead of opening it, J and K only move as well, and a message or reply that was open waits until the selection ends. Settings names its sections by icon. Below 480px of height a reply takes the whole reading pane.
+**Fewer pixels.** Zooming in (Ctrl or ⌘ with + or −) leaves less room than the window's minimum size. Below 880px the sidebar moves behind a Mailboxes button and opens over the mail at 232px, and the list stays at 280px. Neither can be resized there. Below 680px the list and the open conversation take turns, with Back to list above the toolbar. The focus goes along, and the list comes back where it was. While selecting, the list keeps the one column: a click or Enter selects a row instead of opening it, J and K only move as well, and a message or reply that was open waits until the selection ends. Settings names its sections by icon. There, an AI request being reviewed may take the whole pane below the toolbar, with 16px sides, so that what is removed, the cost and how long it is kept show without scrolling where they fit. Below 480px of height a reply takes the whole reading pane.
 
 **Shared edges.** The sidebar has a 12px gutter. List rows leave 36px on the left for the dot or checkbox and 12px on the right. The reading pane has 32px sides, and plain message text, attachments and the reply row all start at 76px, in line with the sender's name beside the 32px avatar. HTML mail needs the width, so its frame and the blocked-images notice sit 16px from the edges. The docked composer has 20px sides.
 
@@ -354,7 +354,7 @@ Settings shares the width of the sidebar and centres its content in a 768px colu
 
 **Heights.** Buttons, icon buttons and fields are 32px. Inline action buttons and settings segments are 28px, and the All and Unread segments above the list are 24px. The account switcher, Back to mail and the first-run buttons are 36px. The toolbar is 48px, a panel header 44px, the composer footer 52px, a sidebar item 30px. List rows are fixed at 83px, or 56px in compact density, because the list is virtualised: content must fit the row, not stretch it.
 
-**The Labels First Rule.** When the reading pane narrows, words go before buttons. The toolbar hides the Category label and the position counter at 760px, all labels at 600px, and only below 480px moves the less common actions into More. These are inner widths of the toolbar, 24px less than the pane. Every action stays reachable at every width. The selection bar has its own widths, measured inside its padding: no labels below 340px, the first action from there, and from 530px also Delete, Snooze and Category. Its seven buttons need 233px, and the narrowest list has 255px.
+**The Labels First Rule.** When the reading pane narrows, words go before buttons. The toolbar hides the Category label and the position counter at 760px, all labels at 600px, and only below 540px moves the less common actions, Favourite among them, into More and drops the dividers. Ask AI keeps its label at every width, because its icon does not explain itself. These are inner widths of the toolbar, 24px less than the pane. Every action stays reachable at every width. The selection bar has its own widths, measured inside its padding: no labels below 340px, the first action from there, and from 530px also Delete, Snooze and Category. Its seven buttons need 233px, and the narrowest list has 255px.
 
 ## Elevation & Depth
 
@@ -380,7 +380,7 @@ Motion shows where something came from, then gets out of the way. Menus, and the
 
 Corners are gently rounded and grow with the size of the object.
 
-- **4px:** things inside a control. Segments, key caps, the list checkbox, the remove button in a chip, and bare text buttons such as Edit.
+- **4px:** things inside a control. Segments, key caps, the list checkbox, the remove button in a chip, and bare text buttons such as Edit. Also the progress bar.
 - **6px:** the standard control. Buttons, fields, menu items, sidebar items, chips, notices.
 - **8px:** small floating surfaces and the HTML mail frame. Menus, toasts, suggestions.
 - **12px:** large floating surfaces. Dialogs and the floating composer.
@@ -411,6 +411,7 @@ Plain, compact and predictable: 32px tall with 6px corners, 12px sides, a 14px l
 The toolbar is the signature of the reading pane: 48px tall, always present while a message is open, and grouped by purpose with short vertical dividers. The order is respond, then clear away, then mark, then Ask AI, then previous and next. While others are selected, it keeps only what is for the open conversation (reply, forward, Ask AI, unsubscribe, previous and next); the rest is in the selection bar, so each action is on screen once.
 
 - **Shape:** 32px tall and at least 32px wide, 6px corners, 16px icon. The common actions also carry a word.
+- **Touch:** where the pointer is a finger, as in the sample mailbox on a phone, the buttons of the narrow toolbar are 40px. Previous and next then move into More.
 - **States:** second ink at rest; hover adds a fill and full ink; an open menu holds the `active` fill. Ask AI turns Violet Wash while its panel is open. Disabled is 40% opacity.
 - **Names:** a button tied to a command takes its key, and by default its name and tooltip, from `src/lib/commands.ts`, the same list that feeds the command palette and the shortcut sheet. Toggles change the name to match their state ("Mark as read"). Buttons that depend on the folder, such as Move to Inbox, bring their own.
 
@@ -443,9 +444,19 @@ One tooltip serves the main window: 28px tall, 6px corners, 13px text at weight 
 - **Switch:** 36 by 20px. Off is a field line with a grey knob on `active`; on is solid Wren Violet with a white knob. The knob slides for 150ms.
 - **Segmented control:** two or three choices on a Tray track with 2px padding. The chosen one is lifted paper with full ink. It is neutral, because it shows a setting and not a selection to act on.
 
+### Progress bar
+
+6px tall and at most 384px wide: third ink on `active`, below the words that say what goes on. It is neutral, because it shows how far something is and nothing to press. In forced colours it gets an edge, and its fill is the colour of the text.
+
 ### Sidebar
 
 Desk Grey with 30px items: a 16px icon or a category dot, the name, and a count in third ink. Hover uses `hover`. The current item uses `active`, full ink and weight 500. Group headings are 13px at weight 500 in third ink, in sentence case. The New message button sits under the account switcher and is the only violet control in the column.
+
+**An update** gets one line at the foot, above the time of the last check, only while there is something to do about it: it is ready, it can be downloaded, or the restart waits for a message. 13px, the words in second ink and one text button in full ink, underlined and at weight 500. It is not violet, because New message is. The button goes below the words when the column is narrow. Nothing opens and the focus does not move. Changes are read out from one place in the window, also in Settings and while the sidebar is closed. A check by hand is read out in full, but not each step of a download. An automatic one is silent until it has found something, as it comes every 6 hours. So is an install that failed in an earlier run, as it is found at each start.
+
+**What agents did** may get a second line of the same form, after the update line when both are due: one total of what agents read and changed since the list was last opened ("Claude Code read 14 and changed 12 conversations"), counted up in place, with "Review" as its text button. It has no dismiss and goes when the list has been opened. It is read out once, when it appears. While agent access is on, the words "Agents allowed" stand on a line of their own under the time of the last check, in third ink and without a dot: an agent that is attached is no good news to show in green, and nothing here pulses, counts or raises a toast.
+
+**A restart for an update** first waits for a message that is on its way. Then nothing takes input while the open message is saved and the update installed, not even an open dialog or menu, so any new layer has to follow `blocked` in the ui store. The window looks as before, and a toast with Undo stays where it is. If the restart ends, the focus is back where it was, and a toast says why unless the user ended it. After an update, one toast says so and offers the release notes. After one that could not be installed when the user quit, one toast says that, as an error, and leads to About. It waits until the question about automatic checks is answered, and until there is a first account.
 
 ### Column lines
 
@@ -476,6 +487,10 @@ Three lines in a fixed 83px: sender and time, subject, then preview and category
 
 The line under every subject: the category dot, then a plain sentence such as "In **Clients** because you have written to this sender 14 times". The category name is a button that opens the category menu. If mail is unsorted, the dot is an empty ring and the line offers "Choose a category". This is how the interface shows its reasoning, so it is never hidden behind a tooltip.
 
+### A draft an agent wrote
+
+The composer shows a bar above its footer, outside the part that scrolls: "Written by Claude Code. Check who it goes to and what it says before you send." It is ordinary text in second ink over a hairline, with no warning colour, for the reason given under Request review. In the drafts list "By Claude Code" stands in third ink before the subject, and gives way to the subject in a narrow window. Both stay until the message is sent or the draft deleted, also after the agent is removed.
+
 ### Menus
 
 Lifted paper with 8px corners, 4px padding and the pop shadow. Items are at least 32px tall. Hover and keyboard focus both use Violet Wash, and the focus ring is drawn 2px inside the item. The current choice has a violet tick. A menu opens 6px from its button and flips above when there is no room. A menu with a form under it (Snooze, Send later, Category) is a small dialog: arrows move between the choices and Tab reaches the form. A menu acts on what it was opened for, even if part of that leaves the list, and closes when all of it has. On a menu, a right click does nothing.
@@ -492,6 +507,8 @@ Lifted paper with 12px corners over a 35% black backdrop, 448px wide unless the 
 
 - **Confirmation:** the title asks the question ("Remove this account?"), the text says what will happen and what will not, and the buttons sit at the bottom right with the safe choice first. Labels name the result ("Keep account", "Remove account"); where nothing is destroyed, the safe choice is "Cancel", or "Keep it off" when the dialog asks to turn something on. What it asks about is fixed when it opens. If some of it no longer applies, the count follows; if none does, the dialog closes and a toast says why.
 - **Erase everything:** a confirmation with one more step. The danger button works only after the person types ERASE, and the dialog stays open while it erases. If something could not be deleted, a second dialog says what is left, with Continue as its only button.
+- **Open question:** whether to check for updates automatically, at the first start that already has an account. Neither answer is the suggested one, so both buttons are secondary. Closing it counts as the first, "Only when I ask". It is the only dialog that opens by itself.
+- **Consent for an agent:** a confirmation, asked for each agent and each account when the agent gets its first level there ("Let Claude Code read mail in work@example.com?"), and once for the switch that lets agents connect. "Keep it off" comes first. It opens only from the person's own choice in Settings, and a change between levels afterwards asks nothing.
 - **Form:** a plain title ("New rule"), with Cancel and the primary button at the bottom right. Delete, if there is one, sits alone at the bottom left.
 - **Reading:** for long text, such as the licences in About. 640px wide, with Close at the top right and no buttons at the bottom. Only the text scrolls, under a hairline. Tab reaches it, and its focus ring is drawn inside. The licences of other software are a list with a search field and a count above it. An entry opens in the same dialog, with "Back to the list" above it. Going back returns to the same place in the list, and the focus to the same entry.
 
@@ -501,9 +518,9 @@ A 576px dialog with no visible title. A 48px search row with 15px text and no bo
 
 ### Toasts
 
-A toast waits while the pointer or focus is on it, except Sending, which ends when the message leaves. Z takes back the newest of these offers. Clicking a button on a toast leaves the focus where it was; after a key, the focus goes back to the open conversation or its pane.
+A toast waits while the pointer or focus is on it, except Sending, which ends when the message leaves. One stays until it is closed: after an update that failed, where the old Sortwren is and that it has to be moved back before quitting. Of the others, the oldest goes when a fourth comes. Z takes back the newest of these offers. Clicking a button on a toast leaves the focus where it was; after a key, the focus goes back to the open conversation or its pane.
 
-Bottom left, over the list column and at most 356px wide, so they stay clear of the reply and AI buttons in the reading pane. While the floating composer is open they sit 80px from the bottom, above its Send button. Lifted paper with 8px corners and the pop shadow, an optional action in violet ink, and a dismiss button. Errors add a red icon and use the same neutral surface.
+Bottom left, over the list column and at most 356px wide, so they stay clear of the reply and AI buttons in the reading pane. While the floating composer is open they sit 80px from the bottom, above its Send button. While the sidebar is open over the mail they sit 128px from the bottom, above its foot, so that Undo and "Do not restart" can both be reached. Lifted paper with 8px corners and the pop shadow, an optional action in violet ink, and a dismiss button. Errors add a red icon and use the same neutral surface.
 
 ### Connecting an account
 
@@ -517,9 +534,9 @@ One column, at most three pages, the same on first run and in Settings. Each pag
 
 ### Settings lists
 
-Sections are a heading, a short note and rows divided by hairlines. A section can have one button to the right of its heading, such as "Clear list". A row has its name and note on the left and, on the right, one control or a plain value in second ink. A rule is different: its switch comes first, and its category and Delete are on the right. Accounts, AI providers and the requests listed under Privacy open in place, below their own row.
+Sections are a heading, a short note and rows divided by hairlines. A section can have one button to the right of its heading, such as "Clear list". A row has its name and note on the left and, on the right, one control or a plain value in second ink. A rule is different: its switch comes first, and its category and Delete are on the right. Accounts, AI providers, agents, and the requests listed under Privacy and under "What agents did" open in place, below their own row. A row of such a list may carry one ghost button beside the control that opens it, as Undo does in "What agents did": a sibling of that control, never inside it, in second ink and not violet, since a page of them would be a page of violet. Its name says what it acts on ("Undo: archived 12 conversations"), and when it can no longer run, words take its place.
 
-About starts with the logo, the version and a few lines in second ink. Three rows follow, each with a secondary button: Sortwren's licence, the source code, and the licences of other software. A row that opens the browser says so in its note.
+About starts with the logo and the version. The section Updates comes next, so that it is in view when a check opens the page: what is known in a few sentences, and up to two buttons under them. If Sortwren was replaced on the disk while it runs, the sentences say to quit it and open it again. There is no button then, and no line in the sidebar, as a download would not help. The switch for automatic checks is a row below. When a button goes because it was pressed, the focus stays with the sentences. A store that updates Sortwren is named there, without a button or a switch. A few lines in second ink and three rows follow, each with a secondary button: Sortwren's licence, the source code, and the licences of other software. A row that opens the browser says so in its note.
 
 ### Empty, loading and failed states
 
@@ -527,11 +544,11 @@ In the mail columns, empty and failed areas show a centred line at weight 500, o
 
 An empty list in a settings section is one line in third ink between two hairlines, on the left; only an empty Accounts list is centred. In a dialog or the AI panel, loading is said in words, on the left ("Loading the list").
 
-If the mail cannot be opened, one screen fills the window. Its text is longer, so it is a left-aligned column of at most 448px in the middle: a title, what happened in second ink, the path of a damaged file on Tray, and the buttons. "Start over" stands next to "Try again" only when the key is missing or the file is damaged, and asks first. Opening itself shows nothing for the first second, and then "Opening your mail".
+If the mail cannot be opened, one screen fills the window. Its text is longer, so it is a left-aligned column of at most 448px in the middle: a title, what happened in second ink, the path of a damaged file on Tray, and the buttons. "Start over" stands next to "Try again" only when the key is missing or the file is damaged, and asks first. Under a hairline is the same status of updates as in About. "Try again" is the primary button, unless the mail is from a newer version: then only an update helps, and its button is the primary one. Opening itself shows nothing for the first second, and then "Opening your mail".
 
 ### Request review
 
-The panel shown before every AI request the user starts. (Automatic AI sorting, which is off by default, asks once per account in a dialog and lists its requests under Privacy instead.) It rises from the bottom of the reading pane under a firm line and lists, as a ruled table, where the request goes, the model, what it contains, what was removed, the estimated cost and what the provider keeps. The full text is one click away. A reminder that the request may contain other people's information stands directly above the Send button, in the bar that stays in view. It is ordinary text, because an alarm shown every time is soon ignored. It uses the same type, rules and buttons as the rest of the app.
+The panel shown before every AI request the user starts. (Automatic AI sorting, which is off by default, asks once per account in a dialog and lists its requests under Privacy instead. An agent the person added sends no request of Sortwren's, so nothing is reviewed before it reads: what it searched for, read and changed is listed afterwards under Settings, Agents.) It rises from the bottom of the reading pane under a firm line and lists, as a ruled table, where the request goes, the model, what it contains, what was removed, the estimated cost and what the provider keeps. The full text is one click away, from a button beside Send, and opens above that bar. A reminder that the request may contain other people's information stands directly above the Send button, in the bar that stays in view. It is ordinary text, because an alarm shown every time is soon ignored. It uses the same type, rules and buttons as the rest of the app.
 
 ## Do's and Don'ts
 

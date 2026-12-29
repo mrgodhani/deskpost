@@ -23,18 +23,21 @@ import Modal from './components/ui/Modal.vue'
 import Splitter from './components/ui/Splitter.vue'
 import Toasts from './components/ui/Toasts.vue'
 import Tooltip from './components/ui/Tooltip.vue'
+import UpdateQuestion from './components/UpdateQuestion.vue'
 import { isDesktop, toAppError, useBackend } from './lib/api'
 import { createKeyReader, isMac, type CommandId } from './lib/commands'
 import { restoreFocus } from './lib/focus'
 import { readMailto } from './lib/format'
 import type { AppError } from './lib/types'
 import { useActions } from './stores/actions'
+import { useAgents } from './stores/agents'
 import { useAi } from './stores/ai'
 import { useCompose } from './stores/compose'
 import { useMail } from './stores/mail'
 import { usePanes } from './stores/panes'
 import { useSettings } from './stores/settings'
 import { useUi } from './stores/ui'
+import { useUpdates } from './stores/updates'
 
 /** Loaded only when they are needed, so that every other start has less to read. */
 const Welcome = defineAsyncComponent(() => import('./components/Welcome.vue'))
@@ -47,11 +50,15 @@ const actions = useActions()
 const settings = useSettings()
 const ui = useUi()
 const panes = usePanes()
+const agents = useAgents()
+const updates = useUpdates()
 const phase = ref<'starting' | 'welcome' | 'ready' | 'failed'>('starting')
 const failure = ref<AppError>()
 /** Opening takes a moment only when the database is converted, or the system asks for a password. */
 const slow = ref(false)
 const sample = ref(false)
+/** Whether to check for updates automatically. Not asked during the first run. */
+const asking = ref(false)
 const list = ref<InstanceType<typeof ThreadList>>()
 const reader = ref<InstanceType<typeof Reader>>()
 const overlay = isDesktop() && isMac
@@ -81,21 +88,27 @@ async function boot(fresh = false) {
   slow.value = false
   const timer = setTimeout(() => (slow.value = true), 1000)
   try {
-    // Nothing else has an answer before this has.
+    // Nothing else has an answer before this has, except about updates.
     await (fresh ? api.startOver() : api.openMail())
     await settings.load()
     stops = await Promise.all([
       api.on('mail-changed', () => void mail.changed()),
       api.on('outbox-changed', () => void compose.load()),
+      api.on('drafts-changed', () => void compose.load()),
       api.on('sync-state', mail.setSync),
       api.on('notice', (message) => ui.toast(message, { tone: 'error' })),
       api.on('link-clicked', follow),
+      // The line in the sidebar counts up. A count that could not be asked for stays as it was.
+      api.on('agent-activity', () => void agents.load().catch(() => {})),
     ])
     await mail.loadBasics()
     phase.value = mail.accounts.length ? 'ready' : 'welcome'
     if (phase.value === 'ready') mail.go('inbox', { account: null })
+    asking.value =
+      phase.value === 'ready' && updates.canCheck && settings.values.automaticUpdateChecks === null
     // Mail stays readable when the credential store does not answer.
     ai.load().catch(ui.reportError)
+    agents.load().catch(ui.reportError)
     await compose.load()
   } catch (error) {
     failure.value = toAppError(error)
@@ -134,6 +147,12 @@ function openLink() {
   const url = ui.pendingLink
   ui.pendingLink = null
   if (url) useBackend().openExternal(url).catch(ui.reportError)
+}
+
+/** Without the mail there is no About, and the screen shows the same status. */
+function checkUpdates() {
+  if (phase.value === 'ready') ui.openSettings('about')
+  updates.check()
 }
 
 /** Where the buttons are for what an action is for. */
@@ -176,10 +195,13 @@ const run: Record<CommandId, () => unknown> = {
   palette: () => (ui.palette = !ui.palette),
   sync: () => mail.syncNow(),
   settings: () => ui.openSettings(),
+  agentSettings: () => ui.openSettings('agents'),
+  reviewAgents: () => ui.openSettings('agents', 'what-agents-did'),
   theme: () =>
     settings.update({
       theme: document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark',
     }),
+  checkUpdates,
   shortcuts: () => (ui.shortcuts = true),
 }
 const execute = (id: CommandId) => void (actions.can(id) && run[id]())
@@ -189,8 +211,15 @@ async function choose(id: CommandId) {
   await nextTick()
   execute(id)
 }
+/**
+ * A reply is worked out in Rust before it opens. A key pressed meanwhile is meant for the reply,
+ * not for the mail behind it, so it does nothing. Another way to answer takes the place of the
+ * first, and the palette opens as it does over everything else.
+ */
+const waits = (id: CommandId) =>
+  compose.pending && !['reply', 'replyAll', 'forward', 'palette'].includes(id)
 const read = createKeyReader(
-  execute,
+  (id) => void (waits(id) || execute(id)),
   () =>
     phase.value !== 'ready' ||
     ui.shortcuts ||
@@ -203,6 +232,13 @@ const read = createKeyReader(
   (id) => id !== 'selectAll' || !!list.value?.hasFocus(),
 )
 
+/** Without a focus, keys would still reach the shortcuts, and Escape an open dialog. */
+function swallow(event: KeyboardEvent) {
+  if (!ui.blocked) return
+  event.preventDefault()
+  event.stopImmediatePropagation()
+}
+
 function onKey(event: KeyboardEvent) {
   read(event)
   if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('dialog[open]'))
@@ -213,18 +249,35 @@ function onKey(event: KeyboardEvent) {
   else mail.close()
 }
 
+/**
+ * An update failed when nobody was there to read why. Said where there is an About that explains it,
+ * and not behind the question. Taken from the state, so it is not lost if the window listens late.
+ */
+watch(
+  () => (phase.value === 'ready' && !asking.value && updates.state?.failedOnQuit) || null,
+  (version) =>
+    ui.toast(`Version ${version} could not be installed when you quit.`, {
+      tone: 'error',
+      action: { label: 'Open About', run: () => ui.openSettings('about') },
+    }),
+  { once: true },
+)
+
 watch(
   () => panes.layout,
   () => (ui.drawer = false),
 )
 
-onMounted(() => {
+onMounted(async () => {
+  addEventListener('keydown', swallow, true)
   addEventListener('keydown', onKey)
   addEventListener('resize', panes.measure)
   panes.measure()
+  await updates.listen(checkUpdates)
   void boot()
 })
 onBeforeUnmount(() => {
+  removeEventListener('keydown', swallow, true)
   removeEventListener('keydown', onKey)
   removeEventListener('resize', panes.measure)
   stops.forEach((stop) => stop())
@@ -234,6 +287,7 @@ onBeforeUnmount(() => {
 <template>
   <div
     class="flex h-full flex-col"
+    :inert="ui.blocked"
     :data-overlay="overlay || undefined"
     :data-resizing="panes.dragging || undefined"
     :style="{
@@ -288,6 +342,7 @@ onBeforeUnmount(() => {
       <Drawer v-if="ui.drawer && panes.layout !== 'three'" />
       <Composer v-if="compose.draft && !compose.docked" />
       <DeleteForever />
+      <UpdateQuestion v-if="asking" @close="asking = false" />
       <CommandPalette v-if="ui.palette" @run="choose" />
       <Modal
         v-if="ui.shortcuts"
@@ -316,4 +371,10 @@ onBeforeUnmount(() => {
     <Toasts />
     <Tooltip />
   </div>
+  <!--
+    Always here, so that it also works in Settings, without the sidebar, without the mail and while
+    nothing takes input.
+  -->
+  <p id="agent-news" class="sr-only" role="status">{{ agents.said }}</p>
+  <p class="sr-only" role="status">{{ updates.news }}</p>
 </template>

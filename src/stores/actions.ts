@@ -1,10 +1,12 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import type { CommandId } from '@/lib/commands'
+import { useAgents } from './agents'
 import { useCompose } from './compose'
 import { useMail } from './mail'
 import { usePanes } from './panes'
 import { useUi } from './ui'
+import { useUpdates } from './updates'
 
 /**
  * What can be done with the open conversation, or with the selected ones. The
@@ -15,6 +17,8 @@ export const useActions = defineStore('actions', () => {
   const compose = useCompose()
   const panes = usePanes()
   const ui = useUi()
+  const updates = useUpdates()
+  const agents = useAgents()
 
   const bulk = computed(() => mail.checked.size > 0)
   /** The row with the focus, also while a dialog has it and will give it back. */
@@ -80,6 +84,11 @@ export const useActions = defineStore('actions', () => {
         return mail.listPlace && mail.threads.length > 0 && !mail.listError
       case 'undo':
         return ui.lastUndo !== null
+      case 'checkUpdates':
+        return updates.canCheck
+      case 'reviewAgents':
+        // Without agent access there is no list.
+        return agents.state?.offered !== false
       default:
         return true
     }

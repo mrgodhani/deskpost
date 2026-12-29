@@ -60,6 +60,15 @@ pub fn file_key(n: u8) -> FileKey {
     FileKey::new([n; 16], [n; 32])
 }
 
+/// A second connection, to what `file_key(1)` encrypts.
+pub fn opened(path: &std::path::Path) -> rusqlite::Connection {
+    let connection = rusqlite::Connection::open(path).expect("opens");
+    connection
+        .pragma_update(None, "key", format!("x'{}'", "01".repeat(48)))
+        .expect("takes the key");
+    connection
+}
+
 /// Every page of a file made with `file_key(n)`, without the encryption. Pages
 /// that are no longer in use are among them, which a copy made with SQL would
 /// leave out.

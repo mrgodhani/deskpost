@@ -5,7 +5,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use sortwren_core::model::{
-    Account, AppError, FolderRole, MailProvider, RemoteChange, RemoteOp, SyncPhase, ThreadId,
+    Account, AppError, FolderRole, IncomingMessage, MailProvider, RemoteChange, RemoteOp,
+    SyncPhase, ThreadId,
 };
 use sortwren_core::{Part, Reading};
 use sortwren_mail::{
@@ -46,10 +47,10 @@ pub struct Worker {
 }
 
 #[derive(Default)]
-struct Signal {
-    wake: Notify,
+pub(crate) struct Signal {
+    pub(crate) wake: Notify,
     /// Check every folder now, not only the inbox.
-    full: AtomicBool,
+    pub(crate) full: AtomicBool,
 }
 
 /// Starts, or restarts, syncing an account. Not while the file is damaged:
@@ -95,8 +96,11 @@ pub fn nudge(core: &Core, account_id: Option<&str>, full: bool) {
 
 async fn run(core: Arc<Core>, account_id: String, signal: Arc<Signal>) {
     let mut failures = 0u32;
+    let mut checked_all = None;
     loop {
-        let Err(error) = connect_and_watch(&core, &account_id, &signal, &mut failures).await else {
+        let Err(error) =
+            connect_and_watch(&core, &account_id, &signal, &mut failures, &mut checked_all).await
+        else {
             continue;
         };
         if error.code == "not_found" && core.store.account(&account_id).is_err() {
@@ -124,12 +128,14 @@ fn backoff(failures: u32) -> Duration {
 }
 
 /// One connection: catch up, then wait for something to happen. Returns `Ok`
-/// when the connection should be replaced by a fresh one.
-async fn connect_and_watch(
+/// when the connection should be replaced by a fresh one. `checked_all` is when
+/// every folder was last checked to the end, on this connection or an earlier one.
+pub(crate) async fn connect_and_watch(
     core: &Arc<Core>,
     account_id: &str,
     signal: &Signal,
     failures: &mut u32,
+    checked_all: &mut Option<Instant>,
 ) -> Result<(), AppError> {
     let account = core.store.account(account_id)?;
     core.set_state(account_id, SyncPhase::Syncing, None);
@@ -148,23 +154,26 @@ async fn connect_and_watch(
 
     follow_folders(core, account_id, &folders)?;
 
-    signal.full.store(false, Ordering::Relaxed);
+    // Not again only because the connection is new.
+    let mut full = signal.full.swap(false, Ordering::Relaxed)
+        || checked_all.is_none_or(|at| at.elapsed() >= FULL_CHECK);
     // Starts busy: what woke this may be a change that is only due in a few
     // seconds, once it can no longer be undone.
     let mut busy_until = Instant::now() + BUSY_FOR;
-    let mut checked_all = Instant::now();
-    let mut full = true;
     loop {
+        if full {
+            core.set_state(account_id, SyncPhase::Syncing, None);
+            // Until it is done: one that is cut off has to be made up for, also
+            // when that happens while changes are sent.
+            *checked_all = None;
+        }
         let sent = send_changes(core, &account, &mut session, &mut folders).await?;
         if sent {
             busy_until = Instant::now() + BUSY_FOR;
         }
-        if full {
-            core.set_state(account_id, SyncPhase::Syncing, None);
-            checked_all = Instant::now();
-        }
-        let roles = if full { &FOLDERS[..] } else { &FOLDERS[..1] };
-        for role in roles {
+        let started = Instant::now();
+        let opened = core.store.folder_states(account_id)?;
+        for role in &FOLDERS {
             // The list can grow while it is read, when a change creates a folder.
             let due: Vec<_> = folders
                 .iter()
@@ -172,8 +181,23 @@ async fn connect_and_watch(
                 .cloned()
                 .collect();
             for folder in due {
+                // A change may wait for the number its message has there, or
+                // have made the folder.
+                if !full
+                    && folder.role != FolderRole::Inbox
+                    && opened.iter().any(|known| known.name == folder.name)
+                    && core
+                        .store
+                        .waiting_for_uid(account_id, &folder.name)?
+                        .is_empty()
+                {
+                    continue;
+                }
                 sync_folder(core, &account, &mut session, &folder, &mut folders).await?;
             }
+        }
+        if full {
+            *checked_all = Some(started);
         }
         *failures = 0;
         core.set_state(account_id, SyncPhase::Idle, None);
@@ -181,33 +205,57 @@ async fn connect_and_watch(
         // Wait in short turns while the user is active, else until something happens.
         loop {
             let busy = Instant::now() < busy_until;
-            let left = FULL_CHECK.saturating_sub(checked_all.elapsed());
+            let left =
+                checked_all.map_or(Duration::ZERO, |at| FULL_CHECK.saturating_sub(at.elapsed()));
             if left.is_zero() {
                 full = true;
                 break;
             }
             if busy {
-                // Not interrupted: the turn is short and the connection stays open.
+                let asked = async {
+                    loop {
+                        signal.wake.notified().await;
+                        if signal.full.load(Ordering::Relaxed) {
+                            return;
+                        }
+                        // The change may only be due after this turn.
+                        busy_until = Instant::now() + BUSY_FOR;
+                    }
+                };
                 let changed = session
-                    .wait_for_changes(&inbox, BUSY_CHECK.min(left))
+                    .wait_for_changes(&inbox, BUSY_CHECK.min(left), asked)
                     .await?;
-                full = signal.full.swap(false, Ordering::Relaxed);
                 let waiting = !core.store.remote_ops(account_id, now(), 1)?.is_empty();
+                full = signal.full.swap(false, Ordering::Relaxed);
                 if changed || full || waiting {
                     break;
                 }
             } else {
                 tokio::select! {
-                    changed = session.wait_for_changes(&inbox, left) => {
+                    changed = session.wait_for_changes(&inbox, left, std::future::pending()) => {
                         if changed? {
                             full = false;
                             break;
                         }
                     }
-                    // Leaving IDLE halfway makes the connection unusable.
-                    () = signal.wake.notified() => return Ok(()),
+                    // A connection that was quiet for long may be dead, so take a new one.
+                    woken = something_to_do(core, account_id, signal) => return woken,
                 }
             }
+        }
+    }
+}
+
+/// Waits for a wake that concerns this account: every change wakes all of them.
+pub(crate) async fn something_to_do(
+    core: &Core,
+    account_id: &str,
+    signal: &Signal,
+) -> Result<(), AppError> {
+    loop {
+        signal.wake.notified().await;
+        if signal.full.load(Ordering::Relaxed) || core.store.has_remote_ops(account_id)? {
+            return Ok(());
         }
     }
 }
@@ -290,31 +338,13 @@ fn follow_folders(core: &Core, account_id: &str, folders: &[RemoteFolder]) -> Re
     Ok(())
 }
 
-struct Read {
-    last_uid: u32,
-    new_threads: Vec<ThreadId>,
-}
-
-/// Reads and stores the next batch. `None` when there is nothing more.
-async fn read_batch(
+/// Stores a batch and how far it got. Returns what is new in the inbox.
+async fn store_batch(
     core: &Core,
-    account: &Account,
-    session: &mut ImapSession,
-    folder: &str,
     reading: &Reading,
     part: Part,
-    after_uid: u32,
-) -> Result<Option<Read>, AppError> {
-    let since_days = match part {
-        Part::New => 0,
-        Part::Days => reading.days(),
-    };
-    let batch = session
-        .new_messages(&account.id, folder, after_uid, since_days, BATCH)
-        .await?;
-    let Some(last_uid) = batch.iter().map(|message| message.uid).max() else {
-        return Ok(None);
-    };
+    batch: Vec<IncomingMessage>,
+) -> Result<Vec<ThreadId>, AppError> {
     let (store, reading) = (core.store.clone(), reading.clone());
     let report = tauri::async_runtime::spawn_blocking(move || {
         store.store_read(&reading, part, batch, now())
@@ -324,10 +354,7 @@ async fn read_batch(
     if report.inserted > 0 {
         core.emit(Event::MailChanged);
     }
-    Ok(Some(Read {
-        last_uid,
-        new_threads: report.new_inbox_threads,
-    }))
+    Ok(report.new_inbox_threads)
 }
 
 /// Reads what arrived after `after_uid`, whatever its age: mail that was moved
@@ -342,22 +369,17 @@ async fn read_new(
     after_uid: &mut u32,
 ) -> Result<Vec<ThreadId>, AppError> {
     let mut found = Vec::new();
-    while let Some(read) = read_batch(
-        core,
-        account,
-        session,
-        folder,
-        reading,
-        Part::New,
-        *after_uid,
-    )
-    .await?
-    {
-        *after_uid = read.last_uid;
-        found.extend(read.new_threads);
+    loop {
+        let batch = session
+            .new_messages(&account.id, folder, *after_uid, 0, BATCH)
+            .await?;
+        let Some(last_uid) = batch.iter().map(|message| message.uid).max() else {
+            return Ok(found);
+        };
+        found.extend(store_batch(core, reading, Part::New, batch).await?);
+        *after_uid = last_uid;
         send_changes(core, account, session, folders).await?;
     }
-    Ok(found)
 }
 
 pub(crate) async fn sync_folder(
@@ -370,21 +392,38 @@ pub(crate) async fn sync_folder(
     let days = core.store.settings()?.sync_days;
     let name = &folder.name;
     let status = session.select(name).await?;
-    let reading =
+    let open = || {
         core.store
-            .open_folder(&account.id, name, folder.role, status.uid_validity, days)?;
+            .open_folder(&account.id, name, folder.role, status.uid_validity, days)
+    };
+    let reading = open()?;
 
     let mut found = Vec::new();
     let mut new_after = reading.new_after;
     if let Some(after) = &mut new_after {
         found = read_new(core, account, session, name, folders, &reading, after).await?;
     }
-    if let Some(mut reached) = reading.days_after {
+    if let Some(before) = reading.days_before {
         announce(core, account, std::mem::take(&mut found)).await;
-        while let Some(read) =
-            read_batch(core, account, session, name, &reading, Part::Days, reached).await?
-        {
-            reached = read.last_uid;
+        // Listed once and read from the newest down, so today's mail comes first.
+        let mut left = session.find_uids(name, 0, reading.days()).await?;
+        left.retain(|uid| *uid < before);
+        if let Some(after) = &mut new_after {
+            // What came since is news, and not part of the days.
+            let listed = left.len();
+            left.retain(|uid| *uid <= *after);
+            if left.is_empty() && listed > 0 {
+                found = read_new(core, account, session, name, folders, &reading, after).await?;
+            }
+        }
+        left.reverse();
+        let any = !left.is_empty();
+        let uid_next = status.uid_next;
+        while !left.is_empty() {
+            let batch = session
+                .download(&account.id, name, &mut left, BATCH)
+                .await?;
+            store_batch(core, &reading, Part::Days { uid_next }, batch).await?;
             // This can take long. What the user does meanwhile goes out, and
             // new mail does not wait for the end.
             send_changes(core, account, session, folders).await?;
@@ -393,7 +432,15 @@ pub(crate) async fn sync_folder(
                 announce(core, account, new).await;
             }
         }
-        core.store.finish_days(&reading, status.uid_next)?;
+        core.store.finish_days(&reading, uid_next)?;
+        // A first reading looks only now for what came while it went on.
+        if new_after.is_none() && any {
+            let read = open()?;
+            if let Some(mut after) = read.new_after {
+                found =
+                    read_new(core, account, session, name, folders, &reading, &mut after).await?;
+            }
+        }
     }
     find_waiting(core, account, session, name).await?;
 

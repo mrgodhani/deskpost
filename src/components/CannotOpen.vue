@@ -3,8 +3,10 @@ import { computed, onMounted, ref, useId } from 'vue'
 import { useBackend } from '@/lib/api'
 import type { AppError } from '@/lib/types'
 import { useUi } from '@/stores/ui'
+import { useUpdates } from '@/stores/updates'
 import Btn from './ui/Btn.vue'
 import Modal from './ui/Modal.vue'
+import UpdateStatus from './UpdateStatus.vue'
 
 const props = defineProps<{ error: AppError }>()
 const emit = defineEmits<{ retry: []; startOver: [] }>()
@@ -18,6 +20,9 @@ const title = computed(() => titles[props.error.code] ?? 'Sortwren could not ope
 const damaged = computed(() => props.error.code === 'database_corrupt')
 /** Only then is an empty mailbox better than trying again. */
 const lost = computed(() => damaged.value || props.error.code === 'database_key_missing')
+/** Only a newer version of Sortwren can open it. */
+const newer = computed(() => props.error.code === 'database_newer')
+const updates = useUpdates()
 const asking = ref(false)
 const path = ref('')
 const screen = ref<HTMLElement>()
@@ -54,8 +59,11 @@ onMounted(async () => {
         <p>Mail at your provider is not affected.</p>
       </div>
       <div class="mt-5 flex gap-2">
-        <Btn variant="primary" @click="emit('retry')">Try again</Btn>
+        <Btn :variant="newer ? 'secondary' : 'primary'" @click="emit('retry')">Try again</Btn>
         <Btn v-if="lost" @click="asking = true">Start over</Btn>
+      </div>
+      <div v-if="updates.shown" class="mt-7 border-t border-line pt-5">
+        <UpdateStatus :quiet="!newer" />
       </div>
     </div>
     <Modal v-if="asking" title="Start with an empty mailbox?" @close="asking = false">

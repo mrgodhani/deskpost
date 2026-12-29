@@ -76,6 +76,12 @@ enum Fault {
     TimedOut,
 }
 
+enum Idled {
+    Changed,
+    Stopped,
+    TimeUp,
+}
+
 impl ImapSession {
     pub async fn connect(endpoint: &Endpoint, password: &Secret) -> Result<Self, AppError> {
         Self::connect_with(endpoint, password, &Trust::default()).await
@@ -232,8 +238,20 @@ impl ImapSession {
         since_days: u32,
         limit: usize,
     ) -> Result<Vec<IncomingMessage>, AppError> {
+        let mut uids = self.find_uids(folder, after_uid, since_days).await?;
+        self.download(account_id, folder, &mut uids, limit).await
+    }
+
+    /// The UIDs after `after_uid`, lowest first and without drafts. `since_days`
+    /// leaves out older mail, 0 does not.
+    pub async fn find_uids(
+        &mut self,
+        folder: &str,
+        after_uid: u32,
+        since_days: u32,
+    ) -> Result<Vec<u32>, AppError> {
         let status = self.select(folder).await?;
-        if status.exists == 0 || limit == 0 || after_uid == u32::MAX {
+        if status.exists == 0 || after_uid == u32::MAX {
             return Ok(Vec::new());
         }
         let action = "find new messages";
@@ -253,9 +271,26 @@ impl ImapSession {
         uids.retain(|uid| *uid > after_uid);
         uids.sort_unstable();
         uids.dedup();
-        uids.truncate(limit);
+        Ok(uids)
+    }
 
-        let batch = self.choose_batch(&uids).await?;
+    /// Fetches the first `limit` of these, or as many as fit in memory at once,
+    /// and takes them off the list. Those that are gone from the server are
+    /// passed over. The result is ordered by UID, whatever the order of the list.
+    pub async fn download(
+        &mut self,
+        account_id: &str,
+        folder: &str,
+        uids: &mut Vec<u32>,
+        limit: usize,
+    ) -> Result<Vec<IncomingMessage>, AppError> {
+        if self.selected.as_deref() != Some(folder) {
+            self.select(folder).await?;
+        }
+        let batch = self.choose_batch(&uids[..limit.min(uids.len())]).await?;
+        let taken: HashSet<u32> = uids
+            .drain(..batch.whole.len() + batch.partial.len())
+            .collect();
         let mut found: BTreeMap<u32, IncomingMessage> = BTreeMap::new();
         for chunk in batch.whole.chunks(UIDS_PER_COMMAND) {
             let command = format!("UID FETCH {} (UID FLAGS BODY.PEEK[])", uid_set(chunk));
@@ -267,7 +302,7 @@ impl ImapSession {
             self.fetch_bodies(&command, account_id, folder, true, &mut found)
                 .await?;
         }
-        found.retain(|uid, _| uids.binary_search(uid).is_ok());
+        found.retain(|uid, _| taken.contains(uid));
         Ok(found.into_values().collect())
     }
 
@@ -600,7 +635,9 @@ impl ImapSession {
         &mut self,
         folder: &str,
         duration: Duration,
+        stop: impl Future<Output = ()> + Send,
     ) -> Result<bool, AppError> {
+        let mut stop = std::pin::pin!(stop);
         let deadline = Instant::now() + duration;
         let before = self.seen.get(folder).copied();
         let status = self.select(folder).await?;
@@ -612,15 +649,20 @@ impl ImapSession {
         while Instant::now() < deadline {
             if can_idle {
                 let until = deadline.min(Instant::now() + IDLE_RENEWAL);
-                match self.idle(until, status.exists).await {
-                    Ok(true) => return Ok(true),
-                    Ok(false) => {}
+                match self.idle(until, status.exists, stop.as_mut()).await {
+                    Ok(Idled::Changed) => return Ok(true),
+                    Ok(Idled::Stopped) => return Ok(false),
+                    Ok(Idled::TimeUp) => {}
                     Err(Fault::No { .. } | Fault::Bad) => can_idle = false,
                     Err(fault) => return Err(self.explain(fault, action)),
                 }
                 continue;
             }
-            sleep(POLL_INTERVAL.min(deadline.saturating_duration_since(Instant::now()))).await;
+            let pause = POLL_INTERVAL.min(deadline.saturating_duration_since(Instant::now()));
+            tokio::select! {
+                () = sleep(pause) => {}
+                () = &mut stop => return Ok(false),
+            }
             let mut changed = false;
             self.command("NOOP", COMMAND_TIMEOUT, |response| {
                 changed |= is_change(response, status.exists);
@@ -634,7 +676,12 @@ impl ImapSession {
         Ok(false)
     }
 
-    async fn idle(&mut self, until: Instant, exists: u32) -> Result<bool, Fault> {
+    async fn idle(
+        &mut self,
+        until: Instant,
+        exists: u32,
+        mut stop: std::pin::Pin<&mut (impl Future<Output = ()> + Send)>,
+    ) -> Result<Idled, Fault> {
         let id = timeout(COMMAND_TIMEOUT, self.session.run_command("IDLE"))
             .await
             .map_err(|_| Fault::TimedOut)?
@@ -642,15 +689,22 @@ impl ImapSession {
         let mut changed = false;
         let mut idling = false;
         let mut finishing = false;
+        let mut stopped = false;
         let mut wait_until = Instant::now() + COMMAND_TIMEOUT;
         loop {
             // Giving up on a read loses nothing: what has arrived stays in the
             // connection's buffer.
-            let response = match timeout_at(wait_until, self.session.read_response()).await {
-                Ok(Ok(Some(response))) => Some(response),
-                Ok(_) => return Err(Fault::Lost),
-                Err(_) if idling && !finishing => None,
-                Err(_) => return Err(Fault::TimedOut),
+            let response = tokio::select! {
+                read = timeout_at(wait_until, self.session.read_response()) => match read {
+                    Ok(Ok(Some(response))) => Some(response),
+                    Ok(_) => return Err(Fault::Lost),
+                    Err(_) if idling && !finishing => None,
+                    Err(_) => return Err(Fault::TimedOut),
+                },
+                () = &mut stop, if idling && !finishing => {
+                    stopped = true;
+                    None
+                }
             };
             if let Some(response) = &response {
                 match response.parsed() {
@@ -663,8 +717,16 @@ impl ImapSession {
                         status,
                         outcome,
                     } if *tag == id => {
-                        outcome_of(status, outcome.code.as_ref())?;
-                        return Ok(changed);
+                        // Once `stop` has ended it cannot be waited for again, so
+                        // the caller must not go on, even if the server complains.
+                        if !stopped {
+                            outcome_of(status, outcome.code.as_ref())?;
+                        }
+                        return Ok(match (changed, stopped) {
+                            (true, _) => Idled::Changed,
+                            (false, true) => Idled::Stopped,
+                            (false, false) => Idled::TimeUp,
+                        });
                     }
                     other => changed |= is_change(other, exists),
                 }
@@ -847,11 +909,13 @@ fn incoming(
 
 /// Writes sorted UIDs as an IMAP set, joining runs: `1:3,7`.
 fn uid_set(uids: &[u32]) -> String {
+    let mut sorted = uids.to_vec();
+    sorted.sort_unstable();
     let mut parts: Vec<(u32, u32)> = Vec::new();
-    for uid in uids {
+    for uid in sorted {
         match parts.last_mut() {
-            Some((_, end)) if end.checked_add(1) == Some(*uid) => *end = *uid,
-            _ => parts.push((*uid, *uid)),
+            Some((_, end)) if end.checked_add(1) == Some(uid) => *end = uid,
+            _ => parts.push((uid, uid)),
         }
     }
     parts
@@ -1085,7 +1149,9 @@ mod tests {
         is_send(async move {
             let mut session = ImapSession::connect(&endpoint, &password()).await?;
             session.new_messages("a", "INBOX", 0, 1, 1).await?;
-            session.wait_for_changes("INBOX", Duration::ZERO).await?;
+            session
+                .wait_for_changes("INBOX", Duration::ZERO, std::future::pending())
+                .await?;
             session.append_sent("Sent", b"x").await?;
             session.apply(&op(RemoteChange::Expunge), &[]).await
         });
@@ -1372,6 +1438,36 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_list_is_downloaded_from_its_front_and_keeps_what_does_not_fit() {
+        let megabyte = 1024 * 1024;
+        let (mut session, script) = open(
+            "",
+            vec![
+                select(3, 10),
+                step(
+                    "UID FETCH 7:9 (UID RFC822.SIZE)",
+                    format!(
+                        "* 1 FETCH (UID 7 RFC822.SIZE 10)\r\n* 2 FETCH (UID 8 RFC822.SIZE {})\r\n* 3 FETCH (UID 9 RFC822.SIZE {})\r\n{{tag}} OK done\r\n",
+                        40 * megabyte,
+                        40 * megabyte
+                    ),
+                ),
+                step(
+                    "UID FETCH 9 (UID FLAGS BODY.PEEK[])",
+                    format!("{}{{tag}} OK done\r\n", body(3, 9, "", "Subject: x\r\n\r\ny")),
+                ),
+            ],
+        )
+        .await;
+        let mut uids = vec![9, 8, 7, 2];
+        let messages = session.download("a1", "INBOX", &mut uids, 3).await.unwrap();
+        assert_eq!(messages.len(), 1);
+        assert_eq!(messages[0].uid, 9);
+        assert_eq!(uids, [8, 7, 2]);
+        said(session, script).await;
+    }
+
+    #[tokio::test]
     async fn an_empty_folder_needs_no_search() {
         let (mut session, script) = open("", vec![select(0, 1), select(0, 1)]).await;
         assert!(
@@ -1630,7 +1726,7 @@ mod tests {
         )
         .await;
         let changed = session
-            .wait_for_changes("INBOX", Duration::from_secs(20))
+            .wait_for_changes("INBOX", Duration::from_secs(20), std::future::pending())
             .await
             .unwrap();
         assert!(changed);
@@ -1654,11 +1750,33 @@ mod tests {
         )
         .await;
         let changed = session
-            .wait_for_changes("INBOX", Duration::from_millis(200))
+            .wait_for_changes("INBOX", Duration::from_millis(200), std::future::pending())
             .await
             .unwrap();
         assert!(!changed);
         said(session, script).await;
+    }
+
+    #[tokio::test]
+    async fn waiting_can_be_stopped_and_the_connection_goes_on() {
+        // The last server refuses to end the wait. That must not start another one.
+        for (features, ends) in [("IDLE", OK), ("", ""), ("IDLE", "{tag} BAD what\r\n")] {
+            let mut steps = vec![select(4, 9)];
+            if features == "IDLE" {
+                steps.extend([step("IDLE", "+ idling\r\n"), step("~DONE", ends)]);
+            }
+            steps.push(step("NOOP", OK));
+            let (mut session, script) = open(features, steps).await;
+            let asked = sleep(Duration::from_millis(50));
+            let wait = session.wait_for_changes("INBOX", Duration::from_secs(20), asked);
+            let changed = timeout(Duration::from_secs(5), wait).await;
+            assert!(!changed.expect("stops at once").unwrap());
+            session
+                .command("NOOP", COMMAND_TIMEOUT, |_| {})
+                .await
+                .unwrap();
+            said(session, script).await;
+        }
     }
 
     #[tokio::test]
@@ -1673,11 +1791,16 @@ mod tests {
         )
         .await;
         let wait = Duration::from_millis(50);
-        assert!(session.wait_for_changes("INBOX", wait).await.unwrap());
+        assert!(
+            session
+                .wait_for_changes("INBOX", wait, std::future::pending())
+                .await
+                .unwrap()
+        );
         // The folder differs from when it was last opened, so no waiting.
         assert!(
             session
-                .wait_for_changes("INBOX", Duration::from_secs(600))
+                .wait_for_changes("INBOX", Duration::from_secs(600), std::future::pending())
                 .await
                 .unwrap()
         );
@@ -1695,7 +1818,7 @@ mod tests {
         )
         .await;
         let error = session
-            .wait_for_changes("INBOX", Duration::from_secs(20))
+            .wait_for_changes("INBOX", Duration::from_secs(20), std::future::pending())
             .await
             .unwrap_err();
         assert_eq!(error.code, "connection_lost");

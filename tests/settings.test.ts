@@ -65,8 +65,18 @@ describe('AI consent', () => {
     await click('Summarise')
     expect(text()).toContain('What goes to OpenAI')
     expect(text()).toContain('2 email addresses, 1 phone number. Sortwren can miss some.')
+    // The way to the text stays in view beside Send, and the text opens above that bar.
+    const read = control('Read the full text')
+    expect(read.element.closest('.sticky')).toBe(
+      control('Send and summarise').element.closest('.sticky'),
+    )
+    const shown = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {})
     await click('Read the full text')
-    expect(document.querySelector('pre')!.textContent).not.toContain('priya@nairlegal.example')
+    const request = document.querySelector('pre')!
+    expect(shown.mock.contexts).toEqual([request])
+    shown.mockRestore()
+    expect(control('Hide the full text').attributes('aria-controls')).toBe(request.id)
+    expect(request.textContent).not.toContain('priya@nairlegal.example')
     expect(run).not.toHaveBeenCalled()
     await click('Send and summarise')
     expect(run).toHaveBeenCalledOnce()
@@ -642,6 +652,27 @@ describe('accounts', () => {
     expect(await api.accounts()).toHaveLength(2)
     await click('Remove account', document.querySelector('dialog')!)
     expect(await api.accounts()).toHaveLength(1)
+  })
+  it('shows that an account is gone as soon as it is, and cannot stop halfway', async () => {
+    const { api } = await start()
+    const mail = useMail()
+    await show('accounts')
+    await click(/sam@okafor\.example/)
+    await click('Remove account')
+    let done = () => {}
+    vi.spyOn(api, 'removeAccount').mockReturnValue(new Promise((ok) => (done = () => ok())))
+    // Whatever is loaded again afterwards is held up, as by a sync.
+    vi.spyOn(api, 'accounts').mockReturnValue(new Promise(() => {}))
+    const dialog = document.querySelector('dialog')!
+    await click('Remove account', dialog)
+    await click('Close', dialog)
+    expect(document.querySelector('dialog')).not.toBeNull()
+    expect(mail.accounts).toHaveLength(2)
+    done()
+    await settle()
+    expect(document.querySelector('dialog')).toBeNull()
+    expect(mail.accounts).toHaveLength(1)
+    expect(text()).toContain('sam@okafor.example removed')
   })
 })
 

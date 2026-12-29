@@ -5,7 +5,16 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } fr
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { archiveProblems } from './macos-archive.mjs'
-import { APP, fileNames, main, releaseVersion, run, said } from './macos-shared.mjs'
+import {
+  APP,
+  HELPER,
+  fileNames,
+  main,
+  releaseVersion,
+  run,
+  said,
+  unlessBusy,
+} from './macos-shared.mjs'
 
 const IDENTIFIER = 'app.sortwren.desktop'
 const ARCHITECTURES = ['arm64', 'x86_64']
@@ -80,15 +89,30 @@ async function imageProblems(image, team) {
   return [...signatureProblems(stderr, team, false), ...(await trustProblems(image, { assess }))]
 }
 
+const IN_HELPER = `The helper ${HELPER}: `
+const helperOf = (app) => join(app, 'Contents/MacOS', HELPER)
+const executable = (path) => (statSync(path).mode & 0o111) === 0o111
+
+/** The helper beside the program, which Tauri packs and signs with it. */
+async function helperProblems(app) {
+  const helper = helperOf(app)
+  if (!existsSync(helper)) return [`The helper ${HELPER} is missing.`]
+  const found = executable(helper) ? [] : [`The helper ${HELPER} is not executable.`]
+  const lipo = await run('lipo', ['-archs', helper])
+  found.push(...architectureProblems(lipo.stdout).map((problem) => IN_HELPER + problem))
+  return found
+}
+
 /** The checks that need no certificate. */
 async function programProblems(app, version) {
   const program = join(app, 'Contents/MacOS/sortwren')
   const found = []
-  if (!existsSync(program) || (statSync(program).mode & 0o111) !== 0o111) {
+  if (!existsSync(program) || !executable(program)) {
     found.push('The program is not executable.')
   }
   const lipo = await run('lipo', ['-archs', program])
   found.push(...architectureProblems(lipo.stdout))
+  found.push(...(await helperProblems(app)))
   found.push(...plistProblems(readIfThere(join(app, 'Contents/Info.plist')), version))
   return found
 }
@@ -98,15 +122,21 @@ async function appProblems(where, app, { version, team, signed }) {
   const found = (await programProblems(app, version)).map((problem) => `${where}: ${problem}`)
   if (!signed) return found
 
+  // The signature of the app is that of its program. The helper has one of its own,
+  // and a missing helper was named above.
+  const signedCode = [[app, '']]
+  if (existsSync(helperOf(app))) signedCode.push([helperOf(app), IN_HELPER])
   for (const architecture of ARCHITECTURES) {
-    const add = (problem) => found.push(`${where} (${architecture}): ${problem}`)
-    const signature = await run('codesign', ['-dvv', '--architecture', architecture, app])
-    signatureProblems(signature.stderr, team).forEach(add)
-    const read = ['-d', '--architecture', architecture, '--entitlements', '-', app]
-    const entitlements = await run('codesign', read)
-    // The path always goes to the error output, so only the other one counts.
-    if (entitlements.status !== 0) add(`Entitlements could not be read: ${said(entitlements)}`)
-    else if (entitlements.stdout.trim()) add(`It has entitlements: ${said(entitlements)}`)
+    for (const [code, which] of signedCode) {
+      const add = (problem) => found.push(`${where} (${architecture}): ${which}${problem}`)
+      const signature = await run('codesign', ['-dvv', '--architecture', architecture, code])
+      signatureProblems(signature.stderr, team).forEach(add)
+      const read = ['-d', '--architecture', architecture, '--entitlements', '-', code]
+      const entitlements = await run('codesign', read)
+      // The path always goes to the error output, so only the other one counts.
+      if (entitlements.status !== 0) add(`Entitlements could not be read: ${said(entitlements)}`)
+      else if (entitlements.stdout.trim()) add(`It has entitlements: ${said(entitlements)}`)
+    }
   }
   const checks = { verify: ['--deep', '--strict'], assess: ['--assess', '--type', 'execute'] }
   found.push(...(await trustProblems(app, checks)).map((problem) => `${where}: ${problem}`))
@@ -155,7 +185,7 @@ async function check(files) {
       }
       mkdirSync(mount)
       const options = ['-nobrowse', '-readonly', '-mountpoint', mount]
-      const attach = await run('hdiutil', ['attach', ...options, image])
+      const attach = await unlessBusy(() => run('hdiutil', ['attach', ...options, image]))
       mounted = attach.status === 0
       if (mounted) apps.push(['The app in the disk image', join(mount, APP)])
       else problems.push(`The disk image could not be opened: ${said(attach)}`)

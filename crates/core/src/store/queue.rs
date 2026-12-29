@@ -186,6 +186,17 @@ impl Store {
         })
     }
 
+    /// Whether any change waits to reach the server, due or not.
+    pub fn has_remote_ops(&self, account_id: &str) -> Result<bool> {
+        self.read(|c| {
+            exists(
+                c,
+                "SELECT 1 FROM remote_ops WHERE account_id = ?1",
+                [account_id],
+            )
+        })
+    }
+
     /// The Message-IDs of messages in a folder that a change is waiting to find
     /// there. Reading new mail does not always bring them: the server keeps the
     /// old arrival date of a moved message.

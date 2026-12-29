@@ -8,9 +8,7 @@ use rusqlite::types::Value;
 use super::*;
 use crate::model::*;
 
-#[path = "../../../tests/common/mod.rs"]
-mod common;
-use common::*;
+use crate::store::common::*;
 
 /// Every row of every table that is kept in the file.
 type Rows = Vec<(String, Vec<Vec<Value>>)>;
@@ -65,6 +63,7 @@ fn fill(path: &Path) -> Store {
                 kind: DraftKind::New,
                 attachments: Vec::new(),
                 updated_at: NOW,
+                written_by: None,
             },
             NOW,
         )
@@ -120,7 +119,13 @@ fn everything_is_kept_also_what_was_only_in_the_log() {
         DatabaseFile::at(&path).unwrap(),
         DatabaseFile::Encrypted(file_key(3).id())
     );
-    for word in ["zanzibar", "xylophonist", "carla", "plan.pdf"] {
+    // Long ones, as a short one can be in an encrypted file by chance.
+    for word in [
+        "zanzibar",
+        "xylophonist",
+        "carla@client.example",
+        "plan.pdf",
+    ] {
         assert!(!on_disk(folder.path(), word.as_bytes()), "{word}");
     }
 }

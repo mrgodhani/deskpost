@@ -30,7 +30,7 @@ impl Core {
         let page = self.store.message_html(id, allow_remote, BASE)?;
         let mut allowed = lock(&self.remote_allowed);
         if allow_remote {
-            allowed.insert(id);
+            allowed.insert(id, page.remote);
         } else {
             allowed.remove(&id);
         }
@@ -44,7 +44,7 @@ impl Core {
     }
 
     fn remote_allowed(&self, id: MessageId) -> bool {
-        lock(&self.remote_allowed).contains(&id)
+        lock(&self.remote_allowed).contains_key(&id)
     }
 }
 
@@ -96,10 +96,11 @@ async fn remote_image(core: &Core, id: &str, index: &str) -> Found {
     let (Ok(id), Ok(index)) = (id.parse(), index.parse()) else {
         return Ok(None);
     };
-    if !core.remote_allowed(id) {
-        return Ok(None);
-    }
-    match core.store.remote_image_url(id, index)? {
+    // Listed when the message was shown, as finding them takes a whole pass over it.
+    let url = lock(&core.remote_allowed)
+        .get(&id)
+        .and_then(|images| images.get::<usize>(index).cloned());
+    match url {
         Some(url) => sortwren_mail::fetch_remote_image(&url).await.map(Some),
         None => Ok(None),
     }

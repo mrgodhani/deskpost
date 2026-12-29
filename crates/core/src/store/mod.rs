@@ -2,6 +2,7 @@
 
 mod accounts;
 mod actions;
+mod agents;
 mod categories;
 mod content;
 mod encryption;
@@ -9,10 +10,17 @@ mod ingest;
 mod placement;
 mod queue;
 mod reading;
+mod removal;
 mod settings;
 mod threads;
 mod undo;
+mod wipe;
 mod writing;
+
+/// The made-up accounts and mail of the tests outside, for the tests in here.
+#[cfg(test)]
+#[path = "../../tests/common/mod.rs"]
+mod common;
 
 use std::sync::{Arc, Mutex, MutexGuard, Once, PoisonError};
 
@@ -23,6 +31,7 @@ use serde::de::DeserializeOwned;
 use crate::error::{Result, damaged};
 use crate::model::{AppError, FolderRole, Millis};
 
+pub use agents::{AGENT_LIMITS, AgentLimits, LookedAt, SNIPPET_FROM};
 pub use content::UnsubscribeTarget;
 pub use encryption::{DatabaseFile, FileId, FileKey, Remains};
 pub use ingest::IngestReport;
@@ -39,6 +48,13 @@ const MIGRATIONS: &[&str] = &[
     include_str!("005.sql"),
     include_str!("006.sql"),
     include_str!("007.sql"),
+    include_str!("008.sql"),
+    include_str!("009.sql"),
+    include_str!("010.sql"),
+    include_str!("011.sql"),
+    include_str!("012.sql"),
+    include_str!("013.sql"),
+    include_str!("014.sql"),
 ];
 
 /// How long something that cannot be found on the server is kept.
@@ -108,6 +124,15 @@ impl Store {
         self.lock()
             .connection
             .execute_batch(&format!("PRAGMA user_version = {version}"))?;
+        Ok(())
+    }
+
+    /// As if the disk were full, for tests.
+    #[cfg(any(test, feature = "testing"))]
+    pub fn refuse_writes(&self) -> Result<()> {
+        self.lock()
+            .connection
+            .execute_batch("PRAGMA query_only = ON")?;
         Ok(())
     }
 
@@ -422,10 +447,10 @@ mod tests {
         let store = prepared(connection).unwrap();
         let open = |name, role| store.open_folder("a", name, role, 7, 90).unwrap();
         let inbox = open("INBOX", FolderRole::Inbox);
-        assert_eq!((inbox.new_after, inbox.days_after), (Some(40), None));
+        assert_eq!((inbox.new_after, inbox.days_before), (Some(40), None));
         assert_eq!(store.followed_from(&inbox).unwrap(), Some(12));
         let sent = open("Sent", FolderRole::Sent);
-        assert_eq!((sent.new_after, sent.days_after), (None, Some(0)));
+        assert_eq!((sent.new_after, sent.days_before), (None, Some(u32::MAX)));
         let left = store
             .read(|c| {
                 collect(c, "SELECT key FROM kv", [], |row| {
@@ -554,6 +579,115 @@ mod tests {
         assert!(texts("SELECT \"table\" FROM pragma_foreign_key_check").is_empty());
         let columns = texts("SELECT name FROM pragma_table_info('accounts')");
         assert!(!columns.contains(&"auth".to_owned()));
+    }
+
+    #[test]
+    fn an_upgrade_lists_what_every_conversation_shows() {
+        let connection = in_memory().unwrap();
+        for migration in &MIGRATIONS[..10] {
+            connection.execute_batch(migration).unwrap();
+        }
+        let message = |thread: i64, key: &str, missing: &str| {
+            format!(
+                "INSERT INTO messages (account_id, thread_id, match_key, refs, from_email, from_key, from_self,
+                     recipients_to, recipients_cc, subject, date, snippet, seen, flagged, has_html, has_attachments,
+                     list_unsubscribe_post, missing_since)
+                   VALUES ('a', {thread}, '{key}', '', 'a@x.example', 'a@x.example', 0, '[]', '[]', 'Hello', 1, '',
+                     0, 0, 0, 0, 0, {missing});
+                 INSERT INTO bodies (message_id, sender, recipients, text)
+                   VALUES (last_insert_rowid(), 'a', 'b', 'words');"
+            )
+        };
+        // The second conversation has a message that is gone and a draft's
+        // copy, which it does not show. The third shows nothing.
+        connection
+            .execute_batch(&format!(
+                "PRAGMA user_version = 10;
+                 INSERT INTO accounts (id, provider, email, display_name, username, imap, smtp, signature, ai_auto_sort, created_at)
+                   VALUES ('a', 'custom', 'a@x.example', 'Me', 'a',
+                     '{{\"host\":\"in\",\"port\":993,\"tls\":\"implicit\"}}', '{{\"host\":\"out\",\"port\":465,\"tls\":\"implicit\"}}',
+                     '', 0, 7);
+                 INSERT INTO folders (id, account_id, name, role, uid_validity, last_uid)
+                   VALUES (1, 'a', 'INBOX', 1, 7, 40), (2, 'a', 'Drafts', 8, 7, 40);
+                 INSERT INTO threads (account_id) VALUES ('a'), ('a'), ('a');
+                 {}{}{}{}{}{}
+                 INSERT INTO placements (message_id, folder_id, uid)
+                   VALUES (1, 1, 1), (2, 1, 2), (4, 2, 1), (5, 1, 3), (5, 2, 2), (6, 2, 3);",
+                message(1, "one", "NULL"),
+                message(2, "two", "NULL"),
+                message(2, "gone", "5"),
+                message(2, "draft", "NULL"),
+                message(2, "sent", "NULL"),
+                message(3, "only a draft", "NULL"),
+            ))
+            .unwrap();
+        let store = prepared(connection).unwrap();
+        let shown = store.read(|c| {
+            let sql = "SELECT shown_messages FROM threads ORDER BY id";
+            collect(c, sql, [], |row| Ok(row.get::<_, String>(0)?))
+        });
+        assert_eq!(shown.unwrap(), ["[1]", "[2,5]", "[]"]);
+        // As the store lists them itself, so a note about them is taken.
+        for thread in 1..=2 {
+            let read = store.thread(thread).unwrap();
+            store
+                .note_letting_in(&[LookedAt::new(&read, false, |_| false)])
+                .unwrap();
+        }
+        let noted = store.read(|c| {
+            let sql = "SELECT lets_someone_in FROM threads ORDER BY id";
+            collect(c, sql, [], |row| Ok(row.get::<_, Option<bool>>(0)?))
+        });
+        assert_eq!(noted.unwrap(), [Some(false), Some(false), None]);
+    }
+
+    /// Before this version nothing was noted of a message, so an agent's
+    /// words would find none of a conversation that was looked at earlier
+    /// and never again. Every conversation is looked at again instead.
+    #[test]
+    fn an_upgrade_has_every_conversation_looked_at_again_for_replaced_details() {
+        let connection = in_memory().unwrap();
+        for migration in &MIGRATIONS[..13] {
+            connection.execute_batch(migration).unwrap();
+        }
+        connection
+            .execute_batch(
+                "PRAGMA user_version = 13;
+                 INSERT INTO accounts (id, provider, email, display_name, username, imap, smtp, signature, ai_auto_sort, created_at)
+                   VALUES ('a', 'custom', 'a@x.example', 'Me', 'a',
+                     '{\"host\":\"in\",\"port\":993,\"tls\":\"implicit\"}', '{\"host\":\"out\",\"port\":465,\"tls\":\"implicit\"}',
+                     '', 0, 7);
+                 INSERT INTO folders (id, account_id, name, role, uid_validity, last_uid) VALUES (1, 'a', 'INBOX', 1, 7, 40);
+                 INSERT INTO threads (account_id, lets_someone_in, shown_messages)
+                   VALUES ('a', 0, '[1]'), ('a', 1, '[2]'), ('a', NULL, '[3]');
+                 INSERT INTO messages (account_id, thread_id, match_key, refs, from_email, from_key, from_self,
+                     recipients_to, recipients_cc, subject, date, snippet, seen, flagged, has_html, has_attachments,
+                     list_unsubscribe_post)
+                   SELECT 'a', id, 'key' || id, '', 'a@x.example', 'a@x.example', 0, '[]', '[]', 'Hello', 1, '',
+                     0, 0, 0, 0, 0 FROM threads;
+                 INSERT INTO bodies (message_id, sender, recipients, text) SELECT id, 'a', 'b', 'words' FROM messages;
+                 INSERT INTO placements (message_id, folder_id, uid) SELECT id, 1, id FROM messages;",
+            )
+            .unwrap();
+        let store = prepared(connection).unwrap();
+        let noted = store.read(|c| {
+            let sql = "SELECT lets_someone_in FROM threads ORDER BY id";
+            collect(c, sql, [], |row| Ok(row.get::<_, Option<bool>>(0)?))
+        });
+        assert_eq!(noted.unwrap(), [None, None, None]);
+        assert_eq!(store.not_looked_at(None, 10).unwrap(), [1, 2, 3]);
+        let replaced = || {
+            store.read(|c| {
+                let sql = "SELECT has_replaced FROM messages ORDER BY id";
+                collect(c, sql, [], |row| Ok(row.get::<_, Option<bool>>(0)?))
+            })
+        };
+        assert_eq!(replaced().unwrap(), [None, None, None]);
+        // Looked at again, each message has its note.
+        let read = store.thread(1).unwrap();
+        let looked_at = LookedAt::new(&read, false, |_| true);
+        store.note_letting_in(&[looked_at]).unwrap();
+        assert_eq!(replaced().unwrap(), [Some(true), None, None]);
     }
 
     /// Two accounts that sort automatically, a Gemini key confirmed for billing

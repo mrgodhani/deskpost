@@ -67,6 +67,14 @@ pub(crate) async fn turn(core: &Arc<Core>, time: Millis) -> Result<(), AppError>
     Ok(())
 }
 
+/// What a message is called in a text. The lists show it like this too.
+pub(crate) fn title(subject: &str) -> &str {
+    match subject.trim() {
+        "" => "No subject",
+        subject => subject,
+    }
+}
+
 /// Sends messages still in their undo delay, because the app is about to close.
 pub async fn flush(core: &Arc<Core>) -> Result<(), AppError> {
     turn(core, now() + undo_ms(core)?).await
@@ -74,9 +82,20 @@ pub async fn flush(core: &Arc<Core>) -> Result<(), AppError> {
 
 /// True when closing now would leave a message the user already sent.
 pub fn has_unsent(core: &Core) -> bool {
-    let sending = core.sending.try_lock().is_err();
-    let soon = undo_ms(core).map_or(0, |delay| now() + delay);
-    sending || next_due(core).is_some_and(|at| at <= soon)
+    core.sending.try_lock().is_err() || leaving(core, false).is_ok_and(|items| !items.is_empty())
+}
+
+/// The messages that the user sent and can still undo, and with `sending` those
+/// that go out now. One that has to wait longer is not among them.
+pub(crate) fn leaving(core: &Core, sending: bool) -> Result<Vec<OutboxItem>, AppError> {
+    let soon = now() + undo_ms(core)?;
+    let mut items = core.store.outbox()?;
+    items.retain(|item| match item.status {
+        OutboxStatus::Sending => sending,
+        OutboxStatus::Waiting => item.send_at <= soon,
+        OutboxStatus::Failed => false,
+    });
+    Ok(items)
 }
 
 fn undo_ms(core: &Core) -> Result<Millis, AppError> {
@@ -85,6 +104,7 @@ fn undo_ms(core: &Core) -> Result<Millis, AppError> {
 
 /// `asked` is what `erasures` said when the message was taken from the outbox.
 async fn deliver(core: &Arc<Core>, item: OutboxItem, asked: u32) -> Result<(), AppError> {
+    let subject = title(&item.draft.subject);
     let posted = post(core, &item.draft).await;
     if core.erasures() != asked {
         // Numbers start again then, so this one may be another message by now.
@@ -98,8 +118,8 @@ async fn deliver(core: &Arc<Core>, item: OutboxItem, asked: u32) -> Result<(), A
                 && let Err(error) = file_copy(core, &item.draft.account_id, &message).await
             {
                 core.emit(Event::Notice(format!(
-                    "\"{}\" was sent, but no copy could be saved in Sent. {}",
-                    item.draft.subject, error.message
+                    "\"{subject}\" was sent, but no copy could be saved in Sent. {}",
+                    error.message
                 )));
             }
             sync::nudge(core, Some(&item.draft.account_id), true);
@@ -117,15 +137,15 @@ async fn deliver(core: &Arc<Core>, item: OutboxItem, asked: u32) -> Result<(), A
         }
         if !core.told_waiting.swap(true, Ordering::Relaxed) {
             core.emit(Event::Notice(format!(
-                "\"{}\" has not been sent yet. {} It stays in the Outbox and is tried again every minute.",
-                item.draft.subject, error.message
+                "\"{subject}\" has not been sent yet. {} It stays in the Outbox and is tried again every minute.",
+                error.message
             )));
         }
     } else {
         core.store.fail_send(item.id, &error.message)?;
         core.emit(Event::Notice(format!(
-            "\"{}\" was not sent. {}",
-            item.draft.subject, error.message
+            "\"{subject}\" was not sent. {}",
+            error.message
         )));
     }
     Ok(())
