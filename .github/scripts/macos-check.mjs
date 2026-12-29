@@ -1,13 +1,22 @@
 // Opens the finished Mac files again and checks them, before anything is
 // uploaded. A signed file has to come from the team in APPLE_TEAM_ID.
 // Run with: node .github/scripts/macos-check.mjs out/*
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { archiveProblems } from './macos-archive.mjs'
 import {
   APP,
   HELPER,
+  PROGRAMS,
   fileNames,
   main,
   releaseVersion,
@@ -103,6 +112,16 @@ async function helperProblems(app) {
   return found
 }
 
+/** Tauri packs every program of the package, so a new one would arrive here unseen. */
+function strangerProblems(app) {
+  const folder = join(app, 'Contents/MacOS')
+  const strangers = existsSync(folder)
+    ? readdirSync(folder).filter((name) => !PROGRAMS.includes(name))
+    : []
+  const expected = `Expected: ${PROGRAMS.join(' and ')}.`
+  return strangers.toSorted().map((name) => `${name} does not belong beside the program. ${expected}`)
+}
+
 /** The checks that need no certificate. */
 async function programProblems(app, version) {
   const program = join(app, 'Contents/MacOS/sortwren')
@@ -113,6 +132,7 @@ async function programProblems(app, version) {
   const lipo = await run('lipo', ['-archs', program])
   found.push(...architectureProblems(lipo.stdout))
   found.push(...(await helperProblems(app)))
+  found.push(...strangerProblems(app))
   found.push(...plistProblems(readIfThere(join(app, 'Contents/Info.plist')), version))
   return found
 }
