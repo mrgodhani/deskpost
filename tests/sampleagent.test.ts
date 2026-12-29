@@ -120,12 +120,10 @@ describe('a package without agent access', () => {
     expect(await api.agentsState()).toEqual({
       offered: false,
       allowed: false,
-      listening: true,
+      listening: false,
       notListening: null,
       helper: null,
       refused: 0,
-      listening: false,
-      notListening: null,
       news: { agents: 0, name: null, read: 0, changed: 0 },
     })
     await expect(api.allowAgents(true)).rejects.toMatchObject({
