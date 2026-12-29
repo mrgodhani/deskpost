@@ -3,6 +3,7 @@
 mod change;
 mod drafts;
 mod gate;
+mod helper;
 mod hostile;
 mod life;
 mod listener;

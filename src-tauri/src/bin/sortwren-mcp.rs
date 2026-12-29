@@ -1,7 +1,552 @@
-//! The helper that an agent starts to reach Sortwren. For now it only says its
-//! version: this is the trial of how a second program gets into the packages.
-//! Standard output will carry the agent's protocol, so nothing else is printed.
+//! The helper that an agent starts to reach Sortwren. The agent speaks the
+//! Model Context Protocol on the helper's standard input and output, a line
+//! of JSON for each message, and nothing else is ever written to standard
+//! output.
+//!
+//! The helper has no mail, no database and no secret of Sortwren's. It
+//! answers the handshake and the list of tools from what was recorded of the
+//! app (`../agents/helper.json`), so an agent can start it while Sortwren is
+//! closed. The call of a tool is relayed to the app, on the connection that
+//! `../agents/protocol.rs` describes, and the answer is relayed back as it
+//! came. When that cannot be, the call is answered with one of a few fixed
+//! texts, as the result of a tool that is marked as an error.
+//!
+//! The agent's key comes from the environment, never from an argument, where
+//! every user of the computer could read it. It is sent only to a socket of
+//! the user's own, in a folder of the user's own that nobody else can open,
+//! and only after Sortwren has said the helper's own version. The helper
+//! never starts Sortwren and never listens anywhere.
+//!
+//! It uses nothing of the app but `../agents/wire.rs`, which says where the
+//! app listens.
 
-fn main() {
-    println!("sortwren-mcp {}", env!("CARGO_PKG_VERSION"));
+use std::io::{self, BufRead, ErrorKind, Read, Write};
+use std::process::ExitCode;
+
+use serde_json::{Value, json};
+
+#[cfg(unix)]
+#[path = "../agents/wire.rs"]
+mod wire;
+
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// Where the agent's settings put its key.
+const KEY: &str = "SORTWREN_AGENT_KEY";
+
+/// A key is shorter. The app reads at most 256 bytes for the line with it.
+const LONGEST_KEY: usize = 128;
+
+/// The longest line the helper reads, from either side. A draft's body, the
+/// longest thing an agent sends, has at most 100,000 characters, and an
+/// answer stays under 40,000 twice.
+const LONGEST_LINE: u64 = 4 << 20;
+
+/// What the app answers to the handshake and to `tools/list`, without its
+/// version. A test of the app compares the file with the app.
+const RECORDED: &str = include_str!("../agents/helper.json");
+
+/// How a request of revision 2026-07-28 says its version. One without it is
+/// of the earlier way, which begins with `initialize`.
+const SAYS_VERSION: &str = "io.modelcontextprotocol/protocolVersion";
+const ABOUT_SERVER: &str = "io.modelcontextprotocol/serverInfo";
+
+#[cfg(unix)]
+const NOT_OPEN: &str = "Sortwren is not open, or agent access is off in Settings, Agents. Open Sortwren, check the setting, then ask again.";
+#[cfg(unix)]
+const UPDATED: &str = "Sortwren was updated. Restart the agent.";
+const NO_ACCESS: &str =
+    "This agent has no access. The person can check Settings, Agents in Sortwren.";
+#[cfg(not(unix))]
+const NOT_OFFERED: &str = "This package of Sortwren does not offer agent access yet.";
+
+/// Without the name of the method, as the app answers.
+const NO_METHOD: &str = "Sortwren has no such method.";
+
+const PARSE_ERROR: i64 = -32700;
+const INVALID_REQUEST: i64 = -32600;
+const METHOD_NOT_FOUND: i64 = -32601;
+
+fn main() -> ExitCode {
+    let mut arguments = std::env::args_os().skip(1);
+    match (arguments.next(), arguments.next()) {
+        (None, _) => {}
+        (Some(one), None) if one == "--version" => {
+            println!("sortwren-mcp {VERSION}");
+            return ExitCode::SUCCESS;
+        }
+        // Not repeated: it may be a key.
+        _ => {
+            eprintln!(
+                "sortwren-mcp takes no arguments. An agent starts it with its key in {KEY}, in the environment."
+            );
+            return ExitCode::from(2);
+        }
+    }
+    let mut helper = Helper::new(std::env::var(KEY).ok());
+    let mut input = io::stdin().lock();
+    loop {
+        let mut line = String::new();
+        match (&mut input).take(LONGEST_LINE).read_line(&mut line) {
+            // The agent closed: it is over, also for calls that wait.
+            Ok(0) => return ExitCode::SUCCESS,
+            Ok(_) if line.ends_with('\n') => helper.hears(line.trim()),
+            // Not text. The line is read and gone.
+            Err(error) if error.kind() == ErrorKind::InvalidData => helper.hears("\u{0}"),
+            // The end in the middle of a line, a line without end, or
+            // nothing more to read.
+            Ok(_) | Err(_) => return ExitCode::FAILURE,
+        }
+    }
+}
+
+/// Writes one message of the protocol to the agent. Whole lines only, also
+/// when two threads write.
+fn tell(line: &str) {
+    let mut out = io::stdout().lock();
+    let written = writeln!(out, "{line}").and_then(|()| out.flush());
+    if written.is_err() {
+        // The agent is gone.
+        std::process::exit(0);
+    }
+}
+
+fn answer(id: &Value, result: &Value) -> String {
+    json!({ "jsonrpc": "2.0", "id": id, "result": result }).to_string()
+}
+
+fn error(id: &Value, code: i64, message: &str) -> String {
+    let error = json!({ "code": code, "message": message });
+    json!({ "jsonrpc": "2.0", "id": id, "error": error }).to_string()
+}
+
+/// The result of a tool that is marked as an error, in the shape the app
+/// gives a refusal in the era of the call.
+fn refusal(id: &Value, now: bool, text: &str) -> String {
+    let mut result = json!({
+        "content": [{ "type": "text", "text": text }],
+        "isError": true,
+    });
+    if now {
+        result["resultType"] = json!("complete");
+    }
+    answer(id, &result)
+}
+
+/// Whether it can be the line the app reads a key from.
+fn shaped(key: &str) -> bool {
+    !key.is_empty() && key.len() <= LONGEST_KEY && key.bytes().all(|byte| byte.is_ascii_graphic())
+}
+
+struct Helper {
+    key: Option<String>,
+    /// What was recorded of the app, with this version in it.
+    fixed: Value,
+    /// What the agent said with `initialize`, if it speaks the earlier way.
+    /// The app has to hear it before a call of that way.
+    hello: Option<Value>,
+    link: Option<Link>,
+}
+
+impl Helper {
+    fn new(key: Option<String>) -> Self {
+        let mut fixed: Value = serde_json::from_str(RECORDED).unwrap_or_default();
+        fixed["discover"]["_meta"][ABOUT_SERVER]["version"] = json!(VERSION);
+        fixed["initialize"]["serverInfo"]["version"] = json!(VERSION);
+        Self {
+            key: key.filter(|key| shaped(key)),
+            fixed,
+            hello: None,
+            link: None,
+        }
+    }
+
+    /// One line of the agent's.
+    fn hears(&mut self, line: &str) {
+        if line.is_empty() {
+            return;
+        }
+        let Ok(said) = serde_json::from_str::<Value>(line) else {
+            let unread = "Sortwren's helper could not read this line.";
+            return tell(&error(&Value::Null, PARSE_ERROR, unread));
+        };
+        let Some(method) = said.get("method").and_then(Value::as_str) else {
+            // An answer, to nothing the helper asked.
+            if said.get("result").is_none() && said.get("error").is_none() {
+                let none = "Sortwren's helper takes one request in a line.";
+                tell(&error(&Value::Null, INVALID_REQUEST, none));
+            }
+            return;
+        };
+        let params = said.get("params");
+        let now = params.is_some_and(|params| params["_meta"].get(SAYS_VERSION).is_some());
+        let Some(id) = said.get("id").filter(|id| !id.is_null()) else {
+            // Sortwren has to hear that a call was taken back. Nothing else
+            // that needs no answer is for it.
+            if method == "notifications/cancelled" {
+                self.link.iter().for_each(|link| link.hears(line));
+            }
+            return;
+        };
+        match method {
+            "initialize" => {
+                let hello = params.cloned().unwrap_or_else(|| json!({}));
+                let mut welcome = self.fixed["initialize"].clone();
+                let asked = &hello["protocolVersion"];
+                let known = self.fixed["echoes"].as_array();
+                if known.is_some_and(|known| known.contains(asked)) {
+                    welcome["protocolVersion"] = asked.clone();
+                }
+                // A connection that is open heard another handshake, or none.
+                self.link = None;
+                self.hello = Some(hello);
+                tell(&answer(id, &welcome));
+            }
+            "server/discover" => tell(&answer(id, &self.fixed["discover"])),
+            "tools/list" if now => tell(&answer(id, &self.fixed["tools_now"])),
+            "tools/list" => tell(&answer(id, &self.fixed["tools_before"])),
+            "ping" if !now => tell(&answer(id, &json!({}))),
+            "tools/call" => {
+                if let Err(text) = self.relays(id, now, line) {
+                    tell(&refusal(id, now, &text));
+                }
+            }
+            _ => tell(&error(id, METHOD_NOT_FOUND, NO_METHOD)),
+        }
+    }
+
+    /// Hands a call to Sortwren, over the connection that is open or a new
+    /// one. Every call tries again, so the agent need not be started again
+    /// when Sortwren opens. `Err` has the words for the agent when the call
+    /// went nowhere.
+    fn relays(&mut self, id: &Value, now: bool, line: &str) -> Result<(), String> {
+        let Some(key) = &self.key else {
+            return Err(NO_ACCESS.into());
+        };
+        let mut sent = self
+            .link
+            .as_ref()
+            .and_then(|link| link.relays(id, now, line));
+        if sent.is_none() {
+            self.link = None;
+            let link = Link::opens(key, self.hello.as_ref())?;
+            sent = link.relays(id, now, line);
+            self.link = Some(link);
+        }
+        match sent {
+            Some(true) => Ok(()),
+            _ => Err(link::CLOSED.into()),
+        }
+    }
+}
+
+use link::Link;
+
+/// Windows gets a named pipe of its own. Until then nothing listens there,
+/// and the helper says so.
+#[cfg(not(unix))]
+mod link {
+    use serde_json::Value;
+
+    pub(crate) const CLOSED: &str = super::NOT_OFFERED;
+
+    /// There is never one of these.
+    pub(crate) enum Link {}
+
+    impl Link {
+        pub(crate) fn opens(_: &str, _: Option<&Value>) -> Result<Self, String> {
+            Err(CLOSED.into())
+        }
+
+        pub(crate) fn relays(&self, _: &Value, _: bool, _: &str) -> Option<bool> {
+            match *self {}
+        }
+
+        pub(crate) fn hears(&self, _: &str) {
+            match *self {}
+        }
+    }
+}
+
+#[cfg(unix)]
+mod link {
+    use std::fs::{self, File, Metadata};
+    use std::io::{self, BufRead, BufReader, ErrorKind, Read, Write};
+    use std::net::Shutdown;
+    use std::os::fd::OwnedFd;
+    use std::os::unix::fs::{FileTypeExt, MetadataExt};
+    use std::os::unix::net::UnixStream;
+    use std::path::Path;
+    use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+    use std::time::Duration;
+
+    use serde_json::{Value, json};
+
+    use super::{LONGEST_LINE, NOT_OPEN, UPDATED, VERSION, refusal, tell, wire};
+
+    pub(crate) const CLOSED: &str = NOT_OPEN;
+
+    /// How long Sortwren may take for each of its first lines.
+    const GREETING: Duration = Duration::from_secs(10);
+
+    /// The longest of Sortwren's first lines, in bytes.
+    const FIRST_LINE: u64 = 4096;
+
+    /// The calls of one connection that have no answer yet: the id of each,
+    /// and whether it is of revision 2026-07-28.
+    struct Waiting {
+        open: bool,
+        calls: Vec<(Value, bool)>,
+    }
+
+    type Shared = Arc<Mutex<Waiting>>;
+
+    fn lock(waiting: &Shared) -> MutexGuard<'_, Waiting> {
+        waiting.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// A connection to Sortwren that was let in with the agent's key.
+    pub(crate) struct Link {
+        stream: UnixStream,
+        waiting: Shared,
+    }
+
+    impl Link {
+        /// Connects, if what listens is the user's own and says this
+        /// version, and shows the key. `Err` has the words for the agent.
+        pub(crate) fn opens(key: &str, hello: Option<&Value>) -> Result<Self, String> {
+            let folder = wire::folder();
+            let socket = wire::socket(&folder);
+            let closed = |_: io::Error| NOT_OPEN.to_owned();
+            let me = own().map_err(closed)?;
+            for (path, is_folder) in [(&folder, true), (&socket, false)] {
+                if !found(path)
+                    .map_err(closed)?
+                    .is_some_and(|found| ours(&found, me, is_folder))
+                {
+                    return Err(NOT_OPEN.into());
+                }
+            }
+            let stream = UnixStream::connect(&socket).map_err(closed)?;
+            stream.set_read_timeout(Some(GREETING)).map_err(closed)?;
+            stream.set_write_timeout(Some(GREETING)).map_err(closed)?;
+            let mut read = BufReader::new(stream.try_clone().map_err(closed)?);
+
+            let version = first(&mut read, FIRST_LINE).ok_or(NOT_OPEN)?;
+            match version["sortwren"].as_str() {
+                Some(VERSION) => {}
+                // Not a word to another version, and no key.
+                Some(_) => return Err(UPDATED.into()),
+                None => return Err(NOT_OPEN.into()),
+            }
+            say(&stream, &json!({ "key": key }).to_string()).map_err(closed)?;
+            let welcome = first(&mut read, FIRST_LINE).ok_or(NOT_OPEN)?;
+            if welcome["welcome"] != json!(true) {
+                // Sortwren's own words: the key is unknown, the agent is
+                // paused, or the mail file has a problem.
+                let refused = welcome["refused"].as_str().unwrap_or(NOT_OPEN);
+                return Err(refused.to_owned());
+            }
+            if let Some(hello) = hello {
+                // The agent's handshake once more, which the helper answered
+                // itself. Its answer is read here, before any call is sent,
+                // so no id of the agent's can be taken for it.
+                let again =
+                    json!({ "jsonrpc": "2.0", "id": 0, "method": "initialize", "params": hello });
+                say(&stream, &again.to_string()).map_err(closed)?;
+                first(&mut read, LONGEST_LINE).ok_or(NOT_OPEN)?;
+                let done = json!({ "jsonrpc": "2.0", "method": "notifications/initialized" });
+                say(&stream, &done.to_string()).map_err(closed)?;
+            }
+            stream.set_read_timeout(None).map_err(closed)?;
+            stream.set_write_timeout(None).map_err(closed)?;
+
+            let waiting = Arc::new(Mutex::new(Waiting {
+                open: true,
+                calls: Vec::new(),
+            }));
+            let theirs = waiting.clone();
+            std::thread::Builder::new()
+                .spawn(move || answers(read, &theirs))
+                .map_err(closed)?;
+            Ok(Self { stream, waiting })
+        }
+
+        /// Sends a call, as it came. `None` when the connection had ended
+        /// before, and nothing was done. Otherwise whether the call is with
+        /// Sortwren or answered already; if not, the connection ended just
+        /// now and the call has no answer.
+        pub(crate) fn relays(&self, id: &Value, now: bool, line: &str) -> Option<bool> {
+            {
+                let mut waiting = lock(&self.waiting);
+                if !waiting.open {
+                    return None;
+                }
+                waiting.calls.push((id.clone(), now));
+            }
+            if say(&self.stream, line).is_ok() {
+                return Some(true);
+            }
+            // Whoever takes it from the list answers it: the thread that
+            // reads, at the end of the connection, or the caller of this.
+            let mut waiting = lock(&self.waiting);
+            match waiting.calls.iter().position(|(call, _)| call == id) {
+                Some(at) => {
+                    waiting.calls.remove(at);
+                    Some(false)
+                }
+                None => Some(true),
+            }
+        }
+
+        /// Sends what needs no answer, if the connection is still open.
+        pub(crate) fn hears(&self, line: &str) {
+            if lock(&self.waiting).open {
+                let _ = say(&self.stream, line);
+            }
+        }
+    }
+
+    impl Drop for Link {
+        /// Ends the connection, and with it the thread that reads from it.
+        fn drop(&mut self) {
+            let _ = self.stream.shutdown(Shutdown::Both);
+        }
+    }
+
+    fn say(mut stream: &UnixStream, line: &str) -> io::Result<()> {
+        stream.write_all(format!("{line}\n").as_bytes())
+    }
+
+    /// One whole line of JSON of at most `longest` bytes.
+    fn first(read: &mut BufReader<UnixStream>, longest: u64) -> Option<Value> {
+        let mut line = String::new();
+        read.take(longest).read_line(&mut line).ok()?;
+        line.ends_with('\n')
+            .then(|| serde_json::from_str(&line).ok())
+            .flatten()
+    }
+
+    /// Hands Sortwren's answers to the agent as they came, until the
+    /// connection ends. Then every call that still waits is answered.
+    fn answers(mut read: BufReader<UnixStream>, waiting: &Shared) {
+        loop {
+            let mut line = String::new();
+            let whole = (&mut read).take(LONGEST_LINE).read_line(&mut line);
+            if whole.is_err() || !line.ends_with('\n') {
+                break;
+            }
+            let Ok(said) = serde_json::from_str::<Value>(&line) else {
+                continue;
+            };
+            // Only an answer to a call that waits. Sortwren asks an agent
+            // nothing.
+            let (None, Some(id)) = (said.get("method"), said.get("id")) else {
+                continue;
+            };
+            let mut waiting = lock(waiting);
+            if let Some(at) = waiting.calls.iter().position(|(call, _)| call == id) {
+                waiting.calls.remove(at);
+                tell(line.trim_end());
+            }
+        }
+        let _ = read.get_ref().shutdown(Shutdown::Both);
+        let mut waiting = lock(waiting);
+        waiting.open = false;
+        for (id, now) in waiting.calls.drain(..) {
+            tell(&refusal(&id, now, NOT_OPEN));
+        }
+    }
+
+    /// What is at a path, itself and not what a link there points to.
+    /// `None` when nothing is.
+    fn found(path: &Path) -> io::Result<Option<Metadata>> {
+        match fs::symlink_metadata(path) {
+            Ok(found) => Ok(Some(found)),
+            Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Whether the key may go there: a folder of the user's own that nobody
+    /// else can open, and in it a socket of the user's own. Then nobody else
+    /// can have put the socket there, or put another in its place.
+    pub(crate) fn ours(found: &Metadata, me: u32, folder: bool) -> bool {
+        let kind = if folder {
+            found.is_dir() && found.mode() & 0o077 == 0
+        } else {
+            found.file_type().is_socket()
+        };
+        let mine = found.uid() == me;
+        if !(kind && mine) {
+            // Without the path, which has the user's name in it on some systems.
+            eprintln!(
+                "sortwren-mcp: the place where Sortwren listens belongs to someone else or is open to others, so nothing was sent there."
+            );
+        }
+        kind && mine
+    }
+
+    /// The id of the user that runs the helper: the owner of a pipe it just
+    /// made, which leaves nothing behind.
+    pub(crate) fn own() -> io::Result<u32> {
+        let (read, _write) = io::pipe()?;
+        Ok(File::from(OwnedFd::from(read)).metadata()?.uid())
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use std::fs::{self, Permissions};
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    use std::os::unix::net::UnixListener;
+
+    use super::link::{ours, own};
+    use super::shaped;
+
+    #[test]
+    fn the_helper_knows_which_user_runs_it() {
+        let made = tempfile::NamedTempFile::new().unwrap();
+
+        assert_eq!(own().unwrap(), made.as_file().metadata().unwrap().uid());
+    }
+
+    #[test]
+    fn only_a_closed_folder_and_a_socket_of_the_same_user_get_the_key() {
+        let place = tempfile::tempdir().unwrap();
+        let folder = place.path().join("agents");
+        fs::create_dir(&folder).unwrap();
+        let socket = folder.join("agents.sock");
+        let _listener = UnixListener::bind(&socket).unwrap();
+        let file = folder.join("file");
+        fs::write(&file, "").unwrap();
+        let me = own().unwrap();
+        let other = me + 1;
+        let found = |path| fs::symlink_metadata(path).unwrap();
+
+        fs::set_permissions(&folder, Permissions::from_mode(0o700)).unwrap();
+        assert!(ours(&found(&folder), me, true));
+        assert!(ours(&found(&socket), me, false));
+        // Of another user.
+        assert!(!ours(&found(&folder), other, true));
+        assert!(!ours(&found(&socket), other, false));
+        // Not what it has to be.
+        assert!(!ours(&found(&socket), me, true));
+        assert!(!ours(&found(&folder), me, false));
+        assert!(!ours(&found(&file), me, false));
+        // Open to others, in any way.
+        for mode in [0o710, 0o701, 0o740, 0o704, 0o720, 0o702, 0o777] {
+            fs::set_permissions(&folder, Permissions::from_mode(mode)).unwrap();
+            assert!(!ours(&found(&folder), me, true), "{mode:o}");
+        }
+    }
+
+    #[test]
+    fn a_key_is_one_short_line_of_visible_characters() {
+        let key = format!("sortwren_agent_{}", "0123456789abcdef".repeat(4));
+        assert!(shaped(&key));
+        for not in ["", " ", "a b", "a\nb", "a\"\u{7f}", "é", &"a".repeat(129)] {
+            assert!(!shaped(not), "{not:?}");
+        }
+    }
 }

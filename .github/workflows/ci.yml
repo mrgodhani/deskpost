@@ -118,6 +118,14 @@ jobs:
         # Tauri embeds dist at compile time. The frontend job builds the real one.
         run: mkdir -p dist && echo '<!doctype html>' > dist/index.html
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Build the helper that an agent starts
+        # A test of the app starts it with the app at the other end of a real socket.
+        # Cargo tells the helper's place only to the tests in src-tauri/tests, so that
+        # test asks here. Windows has no socket for agents yet.
+        if: runner.os != 'Windows'
+        run: |
+          cargo build -p sortwren --bin sortwren-mcp --locked
+          echo "SORTWREN_HELPER=$PWD/target/debug/sortwren-mcp" >> "$GITHUB_ENV"
       - run: cargo test --workspace --locked
       - name: Test the MSIX script
         if: runner.os == 'Windows'
