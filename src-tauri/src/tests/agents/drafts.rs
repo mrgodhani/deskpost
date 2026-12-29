@@ -2,18 +2,18 @@
 
 use sortwren_core::model::*;
 
-use super::app;
+use super::super::app;
 use crate::state::{Event, lock, now};
 
 /// How often the window was told to load the drafts again.
-fn told(app: &super::App) -> usize {
+fn told(app: &super::super::App) -> usize {
     lock(&app.events)
         .iter()
         .filter(|event| matches!(event, Event::DraftsChanged))
         .count()
 }
 
-fn new(app: &super::App, account: &str) -> AgentNewDraft {
+fn new(app: &super::super::App, account: &str) -> AgentNewDraft {
     AgentNewDraft {
         mark: app.core.store.mailbox_mark().unwrap(),
         account_id: account.into(),
