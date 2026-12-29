@@ -49,6 +49,10 @@ pub(crate) enum Refused {
     Search(AgentRefused),
     /// A read that the store refused.
     Read(AgentRefused),
+    /// A change that the store refused.
+    Change(AgentRefused),
+    /// The taking back of a change that the store refused.
+    Undo(AgentRefused),
 }
 
 /// When a limit accepts work again, in words.
@@ -75,7 +79,9 @@ impl Refused {
             }
             Self::Damaged => "Sortwren has a problem with its mail file. Open Sortwren.",
             // One text for an id that names nothing, whatever the reason.
-            Self::Id | Self::Read(AgentRefused::Conversation) => {
+            Self::Id
+            | Self::Read(AgentRefused::Conversation)
+            | Self::Change(AgentRefused::Conversation) => {
                 "No conversation with this id is available to this agent."
             }
             Self::Busy => {
@@ -99,8 +105,39 @@ impl Refused {
             Self::Read(AgentRefused::Stopped(stop)) => {
                 return again(stop, "read", "Reading");
             }
-            // The store has no other refusal for a search or a read.
-            Self::Failed | Self::Search(_) | Self::Read(_) => {
+            Self::Change(AgentRefused::TooMany) => {
+                "A change takes 1 to 50 conversations. Nothing was changed."
+            }
+            Self::Change(AgentRefused::Access) => {
+                "This agent may read these conversations but not change them, in at least one of their accounts. `accounts` lists what it may do in each. The person can change that in Settings, Agents in Sortwren."
+            }
+            Self::Change(AgentRefused::Category) => Wrong::Category.text(),
+            Self::Change(AgentRefused::SnoozePassed) => {
+                "`until` has to be a time that is still to come."
+            }
+            Self::Change(AgentRefused::NotInInbox) => {
+                "Only conversations in the inbox can be snoozed, and none of these is there."
+            }
+            // No limit holds an undo back.
+            Self::Change(AgentRefused::Stopped(stop)) => {
+                return again(stop, "changed", "Changing");
+            }
+            // One text for a change that never was, is another agent's or
+            // the person's own, or has left the list.
+            Self::Undo(AgentRefused::Change) => {
+                "This agent made no change with this id that can be taken back."
+            }
+            Self::Undo(AgentRefused::Access) => {
+                "This agent may no longer change mail in an account of that change. The person can change that in Settings, Agents in Sortwren."
+            }
+            Self::Undo(AgentRefused::TooOld) => {
+                "A change can be taken back for 24 hours. This one is older."
+            }
+            Self::Undo(AgentRefused::NothingToPutBack) => {
+                "Nothing of this change can be put back: it was taken back already, or the mail has changed again since."
+            }
+            // The store has no other refusal for any of the four.
+            Self::Failed | Self::Search(_) | Self::Read(_) | Self::Change(_) | Self::Undo(_) => {
                 "Sortwren could not do this. Ask again. If it goes on, the person can open Sortwren to see why."
             }
         };
@@ -117,6 +154,8 @@ pub(crate) enum Kind {
     Message,
     /// Where the next page of a search begins. It is of one mailbox too.
     Cursor,
+    /// A change an agent made, for `undo`.
+    Change,
 }
 
 impl Kind {
@@ -127,6 +166,7 @@ impl Kind {
             Self::Conversation => "con",
             Self::Message => "msg",
             Self::Cursor => "cur",
+            Self::Change => "chg",
         }
     }
 

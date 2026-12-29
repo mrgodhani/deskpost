@@ -1,10 +1,11 @@
 //! The eight tools an agent has, and what each is told about itself. The
 //! names, the sentences and the hints are written here once.
 //!
-//! Four tools answer so far: `accounts`, `categories`, `search` and `read`.
-//! The other four pass the gate's first step and are then told that they are
-//! not offered yet.
+//! Six tools answer so far: `accounts`, `categories`, `search`, `read`,
+//! `change` and `undo`. The two for drafts pass the gate's first step and
+//! are then told that they are not offered yet.
 
+mod change;
 pub(crate) mod given;
 mod read;
 mod search;
@@ -165,6 +166,8 @@ impl Offer {
             "categories" => categories(&core.store, call),
             "search" => search::search(core, call, arguments),
             "read" => read::read(core, call, arguments),
+            "change" => change::change(core, call, arguments),
+            "undo" => change::undo(core, call, arguments),
             _ => Err(Refused::NotYet),
         }
     }
@@ -188,6 +191,13 @@ pub(crate) enum Wrong {
     Cursor,
     Conversation,
     Offset,
+    Conversations,
+    Action,
+    /// No time for a snooze, one that is no time, or one without a snooze.
+    Until,
+    /// No category to put mail in, or one for another action.
+    CategoryFor,
+    Change,
 }
 
 impl Wrong {
@@ -211,6 +221,19 @@ impl Wrong {
             }
             Self::Conversation => "`conversation` has to be a conversation's id from `search`.",
             Self::Offset => "`offset` has to be a whole number, 0 or more.",
+            Self::Conversations => {
+                "`conversations` has to be a list of ids of conversations from `search`."
+            }
+            Self::Action => {
+                "`action` has to be one of mark_read, mark_unread, favourite, unfavourite, archive, move_to_inbox, move_to_trash, snooze, unsnooze and categorise."
+            }
+            Self::Until => {
+                "`until` goes with snooze, and only with it. It has to be a time in UTC, as 2026-12-29T09:00:00Z."
+            }
+            Self::CategoryFor => {
+                "`category` goes with categorise, and only with it. It has to be a category's id from `categories`."
+            }
+            Self::Change => "`change` has to be the id that `change` answered with.",
         }
     }
 }
@@ -259,6 +282,14 @@ impl<'a> Arguments<'a> {
     fn number(&mut self, name: &'static str) -> Result<Option<i64>, ()> {
         match self.value(name) {
             Some(value) => value.as_i64().map(Some).ok_or(()),
+            None => Ok(None),
+        }
+    }
+
+    /// `Err` when it is there and is no list.
+    fn list(&mut self, name: &'static str) -> Result<Option<&'a Vec<Value>>, ()> {
+        match self.value(name) {
+            Some(value) => value.as_array().map(Some).ok_or(()),
             None => Ok(None),
         }
     }
@@ -406,6 +437,20 @@ fn read() -> Value {
     )
 }
 
+/// The ten ways an agent may change conversations, as it names them.
+pub(crate) const ACTIONS: [&str; 10] = [
+    "mark_read",
+    "mark_unread",
+    "favourite",
+    "unfavourite",
+    "archive",
+    "move_to_inbox",
+    "move_to_trash",
+    "snooze",
+    "unsnooze",
+    "categorise",
+];
+
 fn change() -> Value {
     object(
         json!({
@@ -416,14 +461,8 @@ fn change() -> Value {
                 "maxItems": 50,
                 "description": "Ids of conversations from `search`.",
             },
-            "action": {
-                "type": "string",
-                "enum": [
-                    "mark_read", "mark_unread", "favourite", "unfavourite", "archive",
-                    "move_to_inbox", "move_to_trash", "snooze", "unsnooze", "categorise",
-                ],
-            },
-            "until": text("For snooze: the date and time it ends, as 2026-12-29T09:00:00Z."),
+            "action": { "type": "string", "enum": ACTIONS },
+            "until": text("For snooze: the date and time it ends, in UTC, as 2026-12-29T09:00:00Z."),
             "category": text("For categorise: a category's id from `categories`."),
         }),
         &["conversations", "action"],

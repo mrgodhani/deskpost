@@ -156,3 +156,24 @@ pub(crate) fn day(text: &str) -> Option<Millis> {
     let days = days_to(year, month, day);
     (date_of(days) == (year, month, day)).then_some(days * DAY)
 }
+
+/// A time an agent names as `2026-12-29T09:00:00Z`, in UTC. `None` for
+/// anything else, also for a time no clock shows.
+pub(crate) fn moment(text: &str) -> Option<Millis> {
+    let (date, clock) = text.strip_suffix('Z')?.split_once('T')?;
+    let digits = |part: &str| {
+        (part.len() == 2 && part.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| part.parse::<i64>().ok())
+            .flatten()
+    };
+    let mut parts = clock.split(':');
+    let (hour, minute, second) = (
+        digits(parts.next()?)?,
+        digits(parts.next()?)?,
+        digits(parts.next()?)?,
+    );
+    if parts.next().is_some() || hour > 23 || minute > 59 || second > 59 {
+        return None;
+    }
+    Some(day(date)? + ((hour * 60 + minute) * 60 + second) * 1000)
+}
