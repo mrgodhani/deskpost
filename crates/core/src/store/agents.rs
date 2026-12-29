@@ -4,6 +4,7 @@
 
 pub(super) mod limits;
 pub(super) mod log;
+mod search;
 mod sha256;
 #[cfg(test)]
 mod tests;

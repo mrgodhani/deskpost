@@ -13,12 +13,15 @@ use super::{
 };
 use crate::error::{Result, not_found};
 use crate::model::{
-    Address, AppError, Counts, Message, Millis, SortReason, ThreadDetail, ThreadId, ThreadPage,
-    ThreadQuery, ThreadSummary, View,
+    AccountId, Address, AppError, Counts, Message, Millis, SortReason, ThreadDetail, ThreadId,
+    ThreadPage, ThreadQuery, ThreadSummary, View,
 };
-use crate::search;
+use crate::search::{self, Search};
 
 const MAX_PAGE: u32 = 200;
+
+/// The most conversations an agent gets at once.
+const MAX_AGENT_PAGE: u32 = 50;
 
 const SUMMARY: &str = "t.id, t.account_id, t.subject, t.participants, t.snippet, t.last_date, t.message_count, t.unread, t.favourite, t.has_attachments, t.category_id, t.reason_source, t.reason_text, t.reason_rule_id, t.snoozed_until";
 
@@ -51,26 +54,61 @@ fn read_summary(row: &Row<'_>) -> Result<ThreadSummary> {
     })
 }
 
+/// What an agent's search adds to a list.
+pub(super) struct ForAgent<'a> {
+    /// The accounts to look in. The agent may read all of them.
+    pub accounts: &'a [AccountId],
+    /// All mail except Trash and Junk, also without words to look for.
+    pub everywhere: bool,
+    pub unread: Option<bool>,
+    pub after: Option<Millis>,
+    pub before: Option<Millis>,
+}
+
+/// A page for an agent, newest first, to be read in the transaction that lists
+/// the search.
+pub(super) fn agent_page(
+    connection: &Connection,
+    query: &ThreadQuery,
+    search: Search,
+    agent: &ForAgent<'_>,
+    now: Millis,
+) -> Result<ThreadPage> {
+    let limit = query.limit.clamp(1, MAX_AGENT_PAGE);
+    let built = build_query(query, search, Some(agent), now, limit)?;
+    page(connection, built, limit)
+}
+
+fn page(
+    connection: &Connection,
+    built: Option<(String, Vec<Value>)>,
+    limit: u32,
+) -> Result<ThreadPage> {
+    let Some((sql, values)) = built else {
+        return Ok(ThreadPage {
+            items: Vec::new(),
+            next_cursor: None,
+        });
+    };
+    let mut items = collect(connection, &sql, params_from_iter(values), read_summary)?;
+    // One extra row was read to learn whether another page exists.
+    let more = items.len() > limit as usize;
+    items.truncate(limit as usize);
+    let next_cursor = items
+        .last()
+        .filter(|_| more)
+        .map(|last| format!("{}:{}", last.last_date, last.id));
+    Ok(ThreadPage { items, next_cursor })
+}
+
 impl Store {
     /// A page of threads, newest first. A search from the inbox covers all mail
     /// except Trash and Junk; from any other view it stays inside that view.
     pub fn threads(&self, query: &ThreadQuery, now: Millis) -> Result<ThreadPage> {
         let limit = query.limit.clamp(1, MAX_PAGE);
-        let Some((sql, values)) = build_query(query, now, limit)? else {
-            return Ok(ThreadPage {
-                items: Vec::new(),
-                next_cursor: None,
-            });
-        };
-        let mut items = self.read(|c| collect(c, &sql, params_from_iter(values), read_summary))?;
-        // One extra row was read to learn whether another page exists.
-        let more = items.len() > limit as usize;
-        items.truncate(limit as usize);
-        let next_cursor = items
-            .last()
-            .filter(|_| more)
-            .map(|last| format!("{}:{}", last.last_date, last.id));
-        Ok(ThreadPage { items, next_cursor })
+        let search = search::parse(query.search.as_deref().unwrap_or_default());
+        let built = build_query(query, search, None, now, limit)?;
+        self.read(|c| page(c, built, limit))
     }
 
     pub fn thread(&self, id: ThreadId) -> Result<ThreadDetail> {
@@ -146,11 +184,12 @@ fn count(connection: &Connection, sql: &str, params: impl Params) -> Result<u32>
 /// The SQL and values for a page, or `None` when nothing can match.
 fn build_query(
     query: &ThreadQuery,
+    search: Search,
+    agent: Option<&ForAgent<'_>>,
     now: Millis,
     limit: u32,
 ) -> Result<Option<(String, Vec<Value>)>> {
-    let search = search::parse(query.search.as_deref().unwrap_or_default());
-    if search.matches_nothing {
+    if search.matches_nothing || agent.is_some_and(|agent| agent.accounts.is_empty()) {
         return Ok(None);
     }
     let mut values: Vec<Value> = Vec::new();
@@ -159,8 +198,14 @@ fn build_query(
         format!("?{}", values.len())
     };
     let mut filters: Vec<String> = Vec::new();
+    // The window's search from the inbox looks at all mail. An agent says
+    // which it means.
+    let everywhere = match agent {
+        Some(agent) => agent.everywhere,
+        None => search.is_filtering(),
+    };
     match query.view {
-        View::Inbox if search.is_filtering() => filters.push("t.live = 1".into()),
+        View::Inbox if everywhere => filters.push("t.live = 1".into()),
         View::Inbox => {
             let now = place(Value::Integer(now));
             filters.push(format!(
@@ -183,12 +228,33 @@ fn build_query(
     if let Some(account) = &query.account_id {
         // Only the plain inbox has an index that starts with the account. The
         // plus keeps the others on the index of their view.
-        let plain_inbox = matches!(query.view, View::Inbox) && !search.is_filtering();
+        let plain_inbox = matches!(query.view, View::Inbox) && !everywhere;
         filters.push(format!(
             "{}t.account_id = {}",
             if plain_inbox { "" } else { "+" },
             place(Value::Text(account.clone()))
         ));
+    }
+    if let Some(agent) = agent {
+        // All of this is in the query, so that a page is short only at the end
+        // of what the agent may see. The plus keeps the page on the index of
+        // its place, which is in order of date.
+        let accounts: Vec<String> = agent
+            .accounts
+            .iter()
+            .map(|account| place(Value::Text(account.clone())))
+            .collect();
+        filters.push(format!("+t.account_id IN ({})", accounts.join(", ")));
+        filters.push("t.in_junk = 0 AND t.lets_someone_in = 0".into());
+        if let Some(unread) = agent.unread {
+            filters.push(format!("t.unread = {}", i64::from(unread)));
+        }
+        if let Some(after) = agent.after {
+            filters.push(format!("t.last_date >= {}", place(Value::Integer(after))));
+        }
+        if let Some(before) = agent.before {
+            filters.push(format!("t.last_date < {}", place(Value::Integer(before))));
+        }
     }
     if let Some(category) = &query.category_id {
         filters.push(format!(
@@ -400,10 +466,13 @@ mod tests {
     }
 
     fn plan(query: &ThreadQuery) -> String {
+        let search = search::parse(query.search.as_deref().unwrap_or_default());
+        plan_of(build_query(query, search, None, 10, 50))
+    }
+
+    fn plan_of(built: Result<Option<(String, Vec<Value>)>>) -> String {
         let store = Store::open_in_memory().expect("opens");
-        let (sql, values) = build_query(query, 10, 50)
-            .expect("builds")
-            .expect("has a query");
+        let (sql, values) = built.expect("builds").expect("has a query");
         store
             .read(|c| {
                 collect(
@@ -473,6 +542,57 @@ mod tests {
             assert!(plan.contains("threads_live"), "{plan}");
             assert!(!plan.contains("ORDER BY"), "{plan}");
         }
+    }
+
+    #[test]
+    fn an_agents_search_walks_the_index_of_its_place_without_sorting() {
+        let accounts = ["a".to_owned(), "b".to_owned()];
+        let places = [
+            (View::Inbox, true, "threads_live"),
+            (View::Inbox, false, "threads_inbox"),
+            (View::Snoozed, false, "threads_snoozed"),
+            (View::Sent, false, "threads_sent"),
+            (View::Archive, false, "threads_archive"),
+            (View::Trash, false, "threads_trash"),
+        ];
+        for (view, everywhere, index) in places {
+            for words in ["", "quarterly report", "from:anna has:attachment"] {
+                for narrowed in [false, true] {
+                    let agent = ForAgent {
+                        accounts: &accounts[..if narrowed { 1 } else { 2 }],
+                        everywhere,
+                        unread: narrowed.then_some(false),
+                        after: narrowed.then_some(5),
+                        before: narrowed.then_some(2_000),
+                    };
+                    let mut query = query(view);
+                    query.category_id = narrowed.then(|| "clients".to_owned());
+                    let search = search::parse_whole(words).expect("is taken");
+                    let plan = plan_of(build_query(&query, search, Some(&agent), 10, 50));
+                    let what = format!("{view:?}, {words:?}, {narrowed}: {plan}");
+                    // A category in the inbox has an index of its own, which
+                    // is in order of date as well.
+                    let by_category = narrowed && plan.contains("threads_inbox_category");
+                    assert!(plan.contains(index) || by_category, "{what}");
+                    assert!(!plan.contains("TEMP B-TREE"), "sorts: {what}");
+                    assert!(!plan.contains("SCAN m"), "{what}");
+                    assert!(plan.contains("last_date"), "ignores the cursor: {what}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn an_agent_without_an_account_to_look_in_finds_nothing() {
+        let agent = ForAgent {
+            accounts: &[],
+            everywhere: true,
+            unread: None,
+            after: None,
+            before: None,
+        };
+        let built = build_query(&query(View::Inbox), Search::default(), Some(&agent), 10, 50);
+        assert!(built.expect("builds").is_none());
     }
 
     #[test]

@@ -753,6 +753,76 @@ pub struct AgentCounts {
     pub changes_since_review: u32,
 }
 
+/// Where an agent's search looks. Without one it looks at all mail except
+/// Trash and Junk. Junk is never searched.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AgentPlace {
+    Inbox,
+    Snoozed,
+    Sent,
+    Archive,
+    Trash,
+}
+
+/// What narrows an agent's search besides its words. An entry of the list of
+/// what agents did keeps them as JSON.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentSearchFilters {
+    pub place: Option<AgentPlace>,
+    pub category_id: Option<CategoryId>,
+    /// Only unread conversations, or only those that are read.
+    pub unread: Option<bool>,
+    /// Conversations whose last message is from this time or later.
+    pub after: Option<Millis>,
+    /// Conversations whose last message is from before this time.
+    pub before: Option<Millis>,
+}
+
+/// A search as an agent asks for it.
+#[derive(Debug, Clone, Default)]
+pub struct AgentSearch {
+    /// Words and the search field's operators. Every word matches whole words
+    /// only.
+    pub query: String,
+    /// One account, or every account the agent may read.
+    pub account_id: Option<AccountId>,
+    pub filters: AgentSearchFilters,
+    /// 25 conversations when absent, 50 at most.
+    pub limit: Option<u32>,
+    pub cursor: Option<String>,
+}
+
+/// A page of what an agent's search found, newest first. It is listed already:
+/// `call` is what `finish_agent_log` takes before the answer leaves.
+#[derive(Debug, Clone)]
+pub struct AgentSearchPage {
+    pub call: i64,
+    pub items: Vec<ThreadSummary>,
+    pub next_cursor: Option<String>,
+}
+
+/// Why the store did not do what an agent asked for. Nothing was counted or
+/// listed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentRefused {
+    /// The agent may not do this in the account it named, or in any account.
+    /// An account that does not exist is answered the same.
+    Access,
+    /// More than 24 words, or a word of more than 100 characters. Nothing of
+    /// a search is dropped without saying so.
+    QueryTooLong,
+    /// A limit.
+    Stopped(AgentStop),
+}
+
+#[derive(Debug, Clone)]
+pub enum AgentSearched {
+    Found(AgentSearchPage),
+    Refused(AgentRefused),
+}
+
 /// What a call did in one account, to be listed.
 #[derive(Debug, Clone, Default)]
 pub struct NewAgentLogEntry {

@@ -50,6 +50,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("008.sql"),
     include_str!("009.sql"),
     include_str!("010.sql"),
+    include_str!("011.sql"),
 ];
 
 /// How long something that cannot be found on the server is kept.

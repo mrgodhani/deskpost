@@ -21,10 +21,28 @@ impl Search {
     }
 }
 
+/// What the user typed into the search field. The last word also matches the
+/// start of a word, because it may not be finished.
 pub(crate) fn parse(input: &str) -> Search {
+    read(input, true).0
+}
+
+/// What an agent asks for: every word matches whole words only, so that no
+/// value can be spelled out one character at a time. `None` when it has more
+/// words than a search takes or a word that is too long, since nothing of an
+/// agent's search is dropped without saying so.
+pub(crate) fn parse_whole(input: &str) -> Option<Search> {
+    let (search, dropped) = read(input, false);
+    (!dropped).then_some(search)
+}
+
+/// The search, and whether part of the input was left out of it for its size.
+fn read(input: &str, typing: bool) -> (Search, bool) {
     let mut search = Search::default();
     let mut terms: Vec<(Option<&'static str>, String)> = Vec::new();
     let mut unusable = false;
+    let mut words = 0;
+    let mut cut = false;
 
     for token in split(input) {
         let lower = token.to_lowercase();
@@ -60,6 +78,9 @@ pub(crate) fn parse(input: &str) -> Search {
             unusable = true;
             continue;
         }
+        // A quoted phrase counts as the words in it.
+        words += word.split_whitespace().count();
+        cut |= word.chars().count() > MAX_TERM_CHARS;
         if terms.len() < MAX_TERMS {
             terms.push((column, word.chars().take(MAX_TERM_CHARS).collect()));
         }
@@ -70,7 +91,7 @@ pub(crate) fn parse(input: &str) -> Search {
         .iter()
         .enumerate()
         .map(|(index, (column, word))| {
-            let prefix = if index == last { "*" } else { "" };
+            let prefix = if typing && index == last { "*" } else { "" };
             match column {
                 Some(column) => format!("{column} : \"{word}\"{prefix}"),
                 None => format!("\"{word}\"{prefix}"),
@@ -80,7 +101,7 @@ pub(crate) fn parse(input: &str) -> Search {
         .join(" AND ");
     search.fts = (!expression.is_empty()).then_some(expression);
     search.matches_nothing = unusable && !search.is_filtering();
-    search
+    (search, words > MAX_TERMS || cut)
 }
 
 /// Splits on white space, keeping "quoted words" together. Quotes and control
@@ -146,6 +167,44 @@ mod tests {
         let unfinished = parse("from:");
         assert!(!unfinished.matches_nothing && !unfinished.is_filtering());
         assert!(!parse("!!! is:unread").matches_nothing);
+    }
+
+    #[test]
+    fn for_an_agent_every_word_is_whole() {
+        let whole = |input: &str| {
+            parse_whole(input)
+                .expect("is taken")
+                .fts
+                .unwrap_or_default()
+        };
+        assert_eq!(whole("quarterly rep"), r#""quarterly" AND "rep""#);
+        assert_eq!(whole("rep"), r#""rep""#);
+        assert_eq!(whole("rep*"), r#""rep*""#);
+        assert_eq!(whole(r#"say "two words""#), r#""say" AND "two words""#);
+        assert_eq!(
+            whole("from:anna subject:Lease"),
+            r#"sender : "anna" AND subject : "Lease""#
+        );
+        let filters = parse_whole("has:attachment is:unread is:favourite").expect("is taken");
+        assert!(filters.has_attachment && filters.unread && filters.favourite);
+        assert!(parse_whole("!!!").expect("is taken").matches_nothing);
+        assert_eq!(parse_whole(""), Some(Search::default()));
+    }
+
+    #[test]
+    fn for_an_agent_nothing_is_dropped_without_saying_so() {
+        let words = |n: usize| "w ".repeat(n);
+        assert!(parse_whole(&words(MAX_TERMS)).is_some());
+        assert!(parse_whole(&words(MAX_TERMS + 1)).is_none());
+        // The words of a phrase count, and so do those behind an operator.
+        assert!(parse_whole(&format!("\"{}\"", words(MAX_TERMS))).is_some());
+        assert!(parse_whole(&format!("\"{}\"", words(MAX_TERMS + 1))).is_none());
+        assert!(parse_whole(&format!("{}from:anna", words(MAX_TERMS))).is_none());
+        // Operators that are no words do not.
+        let operators = format!("{}has:attachment is:unread from: !!!", words(MAX_TERMS));
+        assert!(parse_whole(&operators).is_some());
+        assert!(parse_whole(&"x".repeat(MAX_TERM_CHARS)).is_some());
+        assert!(parse_whole(&"x".repeat(MAX_TERM_CHARS + 1)).is_none());
     }
 
     #[test]

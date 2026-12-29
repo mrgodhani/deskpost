@@ -1,0 +1,565 @@
+//! What an agent's search finds, and what it writes down.
+
+use super::*;
+use crate::store::agents::limits::SEARCHES;
+
+const WORDS: &str = "lantern";
+const NONE: [ThreadId; 0] = [];
+
+fn from(account: &str, uid: u32, subject: &str) -> IncomingMessage {
+    IncomingMessage {
+        account_id: account.into(),
+        message_id: Some(format!("<{account}{uid}@mail.example>")),
+        text: format!("A {WORDS} for message {uid}."),
+        ..mail(uid, "anna@press.example", subject)
+    }
+}
+
+/// Stores a message and notes that its conversation does not let anyone in.
+fn plain(store: &Store, message: IncomingMessage) -> ThreadId {
+    let id = ingest_one(store, message);
+    marked(store, id, false);
+    id
+}
+
+fn marked(store: &Store, id: ThreadId, lets_in: bool) {
+    store
+        .note_letting_in(&[(id, lets_in)])
+        .expect("notes whether it lets someone in");
+}
+
+fn words(query: &str) -> AgentSearch {
+    AgentSearch {
+        query: query.into(),
+        ..AgentSearch::default()
+    }
+}
+
+fn searched(store: &Store, id: AgentId, search: &AgentSearch, now: Millis) -> AgentSearched {
+    store.agent_search(id, search, now).expect("searches")
+}
+
+fn page(store: &Store, id: AgentId, search: &AgentSearch) -> AgentSearchPage {
+    match searched(store, id, search, NOW) {
+        AgentSearched::Found(page) => page,
+        AgentSearched::Refused(refused) => panic!("refused: {refused:?}"),
+    }
+}
+
+fn found(store: &Store, id: AgentId, search: &AgentSearch) -> Vec<ThreadId> {
+    let page = page(store, id, search);
+    page.items.iter().map(|thread| thread.id).collect()
+}
+
+fn refused(store: &Store, id: AgentId, search: &AgentSearch, now: Millis) -> AgentRefused {
+    match searched(store, id, search, now) {
+        AgentSearched::Refused(refused) => refused,
+        AgentSearched::Found(page) => panic!("found {} conversations", page.items.len()),
+    }
+}
+
+fn entries(store: &Store) -> Vec<AgentLogEntry> {
+    store.agent_log(None, u32::MAX).expect("reads the list")
+}
+
+fn searches(store: &Store, id: AgentId) -> u32 {
+    let counts = store.agent_counts(id, NOW).expect("counts");
+    counts.searches
+}
+
+/// Account "a" with an agent that may read it.
+fn reader() -> (Store, AgentId) {
+    let store = store();
+    let (id, _) = added(&store, "Claude Code");
+    allow(&store, id, "a", AgentLevel::Read);
+    (store, id)
+}
+
+#[test]
+fn a_conversation_is_not_looked_at_until_it_is_noted() {
+    let (store, id) = reader();
+    let thread = ingest_one(&store, from("a", 1, "Lease"));
+    assert_eq!(found(&store, id, &words(WORDS)), NONE, "not looked at");
+    marked(&store, thread, false);
+    assert_eq!(found(&store, id, &words(WORDS)), [thread]);
+    marked(&store, thread, true);
+    assert_eq!(found(&store, id, &words(WORDS)), NONE, "lets someone in");
+    // A conversation that is gone is passed over.
+    store
+        .note_letting_in(&[(thread + 100, false), (thread, false)])
+        .expect("notes");
+    assert_eq!(found(&store, id, &words(WORDS)), [thread]);
+}
+
+#[test]
+fn nothing_comes_from_an_account_without_access_from_junk_or_from_mail_that_lets_someone_in() {
+    let (store, id) = reader();
+    add_account(&store, "b", OTHER, MailProvider::Custom);
+    add_account(&store, "c", "c@studio.example", MailProvider::Custom);
+    allow(&store, id, "c", AgentLevel::Draft);
+
+    let mine = plain(&store, from("a", 1, "Lease"));
+    let also_mine = plain(&store, from("c", 2, "Lease"));
+    plain(&store, from("b", 3, "Lease"));
+    let withheld = ingest_one(&store, from("a", 4, "Your sign-in code"));
+    marked(&store, withheld, true);
+    ingest_one(&store, from("a", 5, "Not looked at"));
+    let junk = in_folder(from("a", 6, "You have won"), "Junk", 6);
+    store.ingest(vec![junk], NOW).expect("ingests");
+    marked(&store, named(&store, "You have won"), false);
+    // One message of it is in Junk, the other in the inbox.
+    let half = plain(&store, from("a", 7, "Half"));
+    let reply = IncomingMessage {
+        references: vec!["<a7@mail.example>".into()],
+        ..in_folder(from("a", 8, "Re: Half"), "Junk", 8)
+    };
+    store.ingest(vec![reply], NOW).expect("ingests");
+    marked(&store, half, false);
+    assert_eq!(rows(&store, "threads"), 7);
+    assert_eq!(rows(&store, "threads WHERE lets_someone_in = 0"), 5);
+
+    for search in [words(WORDS), words(""), words("from:anna")] {
+        assert_eq!(found(&store, id, &search), [also_mine, mine], "{search:?}");
+    }
+    for place in [
+        AgentPlace::Inbox,
+        AgentPlace::Snoozed,
+        AgentPlace::Sent,
+        AgentPlace::Archive,
+        AgentPlace::Trash,
+    ] {
+        let search = AgentSearch {
+            filters: AgentSearchFilters {
+                place: Some(place),
+                ..AgentSearchFilters::default()
+            },
+            ..words(WORDS)
+        };
+        let expected: &[ThreadId] = match place {
+            AgentPlace::Inbox => &[also_mine, mine],
+            _ => &[],
+        };
+        assert_eq!(found(&store, id, &search), expected, "{place:?}");
+    }
+
+    // Lowered again, the account is searched no more.
+    store
+        .set_agent_level(id, "c", AgentLevel::None, false, NOW)
+        .expect("lowers");
+    assert_eq!(found(&store, id, &words(WORDS)), [mine]);
+}
+
+fn named(store: &Store, subject: &str) -> ThreadId {
+    let sql = "SELECT id FROM threads WHERE subject = ?1";
+    store
+        .read(|c| Ok(c.query_row(sql, [subject], |row| row.get(0))?))
+        .expect("has the conversation")
+}
+
+#[test]
+fn a_page_is_short_only_at_the_end_of_what_the_agent_may_see() {
+    let (store, id) = reader();
+    add_account(&store, "b", OTHER, MailProvider::Custom);
+    let mut visible = Vec::new();
+    for n in 0..60 {
+        let uid = n * 4 + 1;
+        visible.push(plain(&store, from("a", uid, "Lease")));
+        // Between any two that are found lie three that are not.
+        plain(&store, from("b", uid + 1, "Lease"));
+        let withheld = ingest_one(&store, from("a", uid + 2, "Your sign-in code"));
+        marked(&store, withheld, true);
+        ingest_one(&store, from("a", uid + 3, "Not looked at"));
+    }
+    visible.reverse();
+
+    let mut search = AgentSearch {
+        limit: Some(25),
+        ..words(WORDS)
+    };
+    let mut pages = Vec::new();
+    loop {
+        let page = page(&store, id, &search);
+        pages.push(page.items.iter().map(|t| t.id).collect::<Vec<_>>());
+        match page.next_cursor {
+            Some(cursor) => search.cursor = Some(cursor),
+            None => break,
+        }
+    }
+    assert_eq!(pages.iter().map(Vec::len).collect::<Vec<_>>(), [25, 25, 10]);
+    assert_eq!(pages.concat(), visible);
+
+    // A last page that is full says that nothing follows.
+    let two = AgentSearch {
+        limit: Some(30),
+        ..words(WORDS)
+    };
+    let first = page(&store, id, &two);
+    let second = AgentSearch {
+        cursor: first.next_cursor,
+        ..two
+    };
+    let last = page(&store, id, &second);
+    assert_eq!((first.items.len(), last.items.len()), (30, 30));
+    assert_eq!(last.next_cursor, None);
+}
+
+#[test]
+fn a_page_has_25_conversations_unless_asked_and_never_more_than_50() {
+    let (store, id) = reader();
+    for uid in 1..=70 {
+        plain(&store, from("a", uid, "Lease"));
+    }
+    let sized = |limit| AgentSearch {
+        limit,
+        ..words(WORDS)
+    };
+    for (limit, expected) in [
+        (None, 25),
+        (Some(10), 10),
+        (Some(50), 50),
+        (Some(51), 50),
+        (Some(u32::MAX), 50),
+        (Some(0), 1),
+    ] {
+        let page = page(&store, id, &sized(limit));
+        assert_eq!(page.items.len(), expected, "{limit:?}");
+        assert!(page.next_cursor.is_some());
+    }
+}
+
+#[test]
+fn a_guess_of_part_of_a_word_matches_nothing() {
+    let (store, id) = reader();
+    let message = IncomingMessage {
+        text: "The booking reference is swordfish7421 for Friday.".into(),
+        ..from("a", 1, "Your booking at Harbourside")
+    };
+    let thread = plain(&store, message);
+
+    for whole in [
+        "swordfish7421",
+        "SWORDFISH7421",
+        "booking swordfish7421",
+        "\"reference is swordfish7421\"",
+        "subject:harbourside",
+        "from:anna@press.example",
+        "from:anna",
+    ] {
+        assert_eq!(found(&store, id, &words(whole)), [thread], "{whole}");
+    }
+    for part in [
+        "s",
+        "sw",
+        "swo",
+        "swordfish",
+        "swordfish742",
+        "wordfish7421",
+        "booking swordfish742",
+        "swordfish742 booking",
+        "\"reference is swordfish742\"",
+        "swordfish742*",
+        "subject:harbour",
+        "from:ann",
+        "from:anna@pre",
+    ] {
+        assert_eq!(found(&store, id, &words(part)), NONE, "{part}");
+    }
+    // The window's search still completes the last word, for typing.
+    assert_eq!(search(&store, "swordfish742"), [thread]);
+}
+
+#[test]
+fn no_search_tells_a_conversation_that_lets_someone_in_from_none() {
+    let with = reader();
+    let without = reader();
+    for (store, _) in [&with, &without] {
+        for uid in 1..=3 {
+            plain(store, from("a", uid, "Lease"));
+        }
+    }
+    let code = IncomingMessage {
+        text: format!("Your {WORDS} code is 481516."),
+        ..from("a", 9, "Your sign-in code")
+    };
+    let withheld = ingest_one(&with.0, code);
+    marked(&with.0, withheld, true);
+
+    for query in [WORDS, "481516", "4815", "code", "subject:sign-in", ""] {
+        for limit in [1, 2, 3, 50] {
+            let search = AgentSearch {
+                limit: Some(limit),
+                ..words(query)
+            };
+            let (a, b) = (
+                page(&with.0, with.1, &search),
+                page(&without.0, without.1, &search),
+            );
+            let shown = |page: &AgentSearchPage| {
+                let ids = page.items.iter().map(|t| t.id).collect::<Vec<_>>();
+                (ids, page.next_cursor.clone())
+            };
+            assert_eq!(shown(&a), shown(&b), "{query} by {limit}");
+        }
+    }
+}
+
+#[test]
+fn more_than_24_words_are_refused_and_not_dropped() {
+    let (store, id) = reader();
+    let thread = plain(&store, from("a", 1, "Lease"));
+    let many = |n: usize| vec![WORDS; n].join(" ");
+
+    assert_eq!(found(&store, id, &words(&many(24))), [thread]);
+    let operators = format!("{} has:attachment is:unread from:", many(24));
+    assert_eq!(found(&store, id, &words(&operators)), NONE);
+    let before = (entries(&store).len(), searches(&store, id));
+
+    for long in [
+        many(25),
+        format!("\"{}\"", many(25)),
+        format!("{} \"{WORDS} {WORDS}\"", many(23)),
+        format!("subject:\"{}\"", many(25)),
+        "x".repeat(101),
+        many(5_000),
+    ] {
+        assert_eq!(
+            refused(&store, id, &words(&long), NOW),
+            AgentRefused::QueryTooLong
+        );
+    }
+    assert_eq!(found(&store, id, &words(&"x".repeat(100))), NONE);
+    // What is refused is neither counted nor listed by the store.
+    assert_eq!(
+        (entries(&store).len(), searches(&store, id)),
+        (before.0 + 1, before.1 + 1)
+    );
+}
+
+#[test]
+fn a_search_can_be_narrowed_by_date_place_category_and_unread() {
+    let (store, id) = reader();
+    let old = plain(&store, from("a", 1, "Lease"));
+    let middle = plain(&store, from("a", 2, "Lease"));
+    let new = plain(&store, from("a", 3, "Lease"));
+    let date = |uid: Millis| NOW - 1_000 * MINUTE + uid * MINUTE;
+    let narrowed = |filters: AgentSearchFilters| {
+        let search = AgentSearch {
+            filters,
+            ..words(WORDS)
+        };
+        found(&store, id, &search)
+    };
+    let none = AgentSearchFilters::default;
+
+    // From `after` on, and before `before`.
+    let after = AgentSearchFilters {
+        after: Some(date(2)),
+        ..none()
+    };
+    assert_eq!(narrowed(after), [new, middle]);
+    let before = AgentSearchFilters {
+        before: Some(date(2)),
+        ..none()
+    };
+    assert_eq!(narrowed(before), [old]);
+    let between = AgentSearchFilters {
+        after: Some(date(2)),
+        before: Some(date(3)),
+        ..none()
+    };
+    assert_eq!(narrowed(between), [middle]);
+
+    act(&store, old, ThreadAction::MarkRead);
+    let unread = |unread| AgentSearchFilters {
+        unread: Some(unread),
+        ..none()
+    };
+    assert_eq!(narrowed(unread(true)), [new, middle]);
+    assert_eq!(narrowed(unread(false)), [old]);
+
+    let category = ThreadAction::Categorize {
+        category_id: Some("money".into()),
+        learn: false,
+    };
+    act(&store, middle, category);
+    let money = |category: &str| AgentSearchFilters {
+        category_id: Some(category.into()),
+        ..none()
+    };
+    assert_eq!(narrowed(money("money")), [middle]);
+    assert_eq!(narrowed(money("no such category")), NONE);
+
+    act(&store, old, ThreadAction::Archive);
+    act(&store, middle, ThreadAction::Delete);
+    let snooze = ThreadAction::Snooze {
+        until: NOW + MINUTE,
+    };
+    act(&store, new, snooze);
+    let sent_mail = store.ingest(vec![sent(4, "anna@press.example", WORDS)], NOW);
+    assert_eq!(sent_mail.expect("ingests").inserted, 1);
+    let sent_thread = named(&store, WORDS);
+    marked(&store, sent_thread, false);
+    let place = |place| AgentSearchFilters {
+        place: Some(place),
+        ..none()
+    };
+    // Without a place it is all mail but Trash.
+    assert_eq!(narrowed(none()), [sent_thread, new, old]);
+    assert_eq!(narrowed(place(AgentPlace::Inbox)), NONE);
+    assert_eq!(narrowed(place(AgentPlace::Snoozed)), [new]);
+    assert_eq!(narrowed(place(AgentPlace::Archive)), [old]);
+    assert_eq!(narrowed(place(AgentPlace::Trash)), [middle]);
+    assert_eq!(narrowed(place(AgentPlace::Sent)), [sent_thread]);
+}
+
+#[test]
+fn a_search_is_listed_in_every_account_it_looked_in_also_without_a_result() {
+    let (store, id) = reader();
+    add_account(&store, "b", OTHER, MailProvider::Custom);
+    add_account(&store, "c", "c@studio.example", MailProvider::Custom);
+    allow(&store, id, "b", AgentLevel::Organise);
+    let first = plain(&store, from("a", 1, "Lease"));
+    let second = plain(&store, from("a", 2, "Invoice for November"));
+    let other = plain(&store, from("b", 3, "Lease"));
+    plain(&store, from("c", 4, "Lease"));
+
+    let search = AgentSearch {
+        filters: AgentSearchFilters {
+            after: Some(5),
+            unread: Some(true),
+            ..AgentSearchFilters::default()
+        },
+        ..words(WORDS)
+    };
+    let page = page(&store, id, &search);
+    let listed = entries(&store);
+    assert_eq!(listed.len(), 2, "one for each account it may read");
+    let (b, a) = (&listed[0], &listed[1]);
+    assert_eq!((a.account_id.as_str(), b.account_id.as_str()), ("a", "b"));
+    for entry in [a, b] {
+        assert_eq!(entry.call, page.call);
+        assert_eq!(entry.tool, AgentTool::Search);
+        assert_eq!(entry.agent_name, "Claude Code");
+        assert_eq!(entry.at, NOW);
+        assert_eq!(entry.query.as_deref(), Some(WORDS));
+        let filters: AgentSearchFilters =
+            serde_json::from_str(entry.filters.as_deref().expect("has filters")).expect("reads");
+        assert_eq!(filters, search.filters);
+        assert_eq!((entry.returned, entry.replaced), (None, None));
+    }
+    let threads = |entry: &AgentLogEntry| {
+        let threads = entry.threads.iter();
+        threads
+            .map(|t| (t.thread_id, t.subject.clone()))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        threads(a),
+        [
+            (second, "Invoice for November".to_owned()),
+            (first, "Lease".to_owned())
+        ]
+    );
+    assert_eq!(threads(b), [(other, "Lease".to_owned())]);
+
+    // The second step, when the answer is ready to leave.
+    let results = [("a", 2), ("b", 1)].map(|(account, returned)| AgentLogResult {
+        account_id: account.into(),
+        returned,
+        replaced: 0,
+    });
+    store
+        .finish_agent_log(page.call, &results)
+        .expect("finishes");
+    assert_eq!(entries(&store)[1].returned, Some(2));
+
+    // In one account, and with nothing found.
+    let nothing = AgentSearch {
+        account_id: Some("b".into()),
+        ..words("xylophone")
+    };
+    assert_eq!(found(&store, id, &nothing), NONE);
+    let listed = entries(&store);
+    assert_eq!(listed.len(), 3);
+    assert_eq!(listed[0].account_id, "b");
+    assert_eq!(listed[0].query.as_deref(), Some("xylophone"));
+    assert!(listed[0].threads.is_empty());
+    assert_eq!(searches(&store, id), 2);
+}
+
+#[test]
+fn an_account_the_agent_may_not_read_is_refused_and_nothing_is_counted() {
+    let (store, id) = reader();
+    add_account(&store, "b", OTHER, MailProvider::Custom);
+    plain(&store, from("b", 1, "Lease"));
+    let (nowhere, _) = added(&store, "Codex");
+
+    let named = |account: &str| AgentSearch {
+        account_id: Some(account.into()),
+        ..words(WORDS)
+    };
+    // One answer, whether or not there is such an account.
+    for account in ["b", "no such account", ""] {
+        assert_eq!(
+            refused(&store, id, &named(account), NOW),
+            AgentRefused::Access
+        );
+    }
+    assert_eq!(
+        refused(&store, nowhere, &words(WORDS), NOW),
+        AgentRefused::Access
+    );
+    assert_eq!(
+        refused(&store, nowhere, &named("a"), NOW),
+        AgentRefused::Access
+    );
+    assert!(entries(&store).is_empty());
+    assert_eq!((searches(&store, id), searches(&store, nowhere)), (0, 0));
+
+    let gone = store.agent_search(nowhere + 1, &words(WORDS), NOW);
+    assert_eq!(code(gone), "not_found");
+}
+
+#[test]
+fn the_61st_search_in_10_minutes_is_refused_and_not_listed() {
+    let (store, id) = reader();
+    let thread = plain(&store, from("a", 1, "Lease"));
+    for n in 0..SEARCHES {
+        let at = NOW + Millis::from(n);
+        let AgentSearched::Found(page) = searched(&store, id, &words(WORDS), at) else {
+            panic!("search {n} is refused");
+        };
+        assert_eq!(page.items[0].id, thread);
+    }
+    let now = NOW + MINUTE;
+    assert_eq!(
+        refused(&store, id, &words(WORDS), now),
+        AgentRefused::Stopped(AgentStop::Until {
+            at: NOW + 10 * MINUTE
+        })
+    );
+    assert_eq!(entries(&store).len(), 60);
+    assert_eq!(searches(&store, id), 60);
+    let later = NOW + 10 * MINUTE;
+    assert!(matches!(
+        searched(&store, id, &words(WORDS), later),
+        AgentSearched::Found(_)
+    ));
+}
+
+#[test]
+fn a_search_that_fails_is_neither_counted_nor_listed() {
+    let (store, id) = reader();
+    plain(&store, from("a", 1, "Lease"));
+    let broken = AgentSearch {
+        cursor: Some("not a cursor".into()),
+        ..words(WORDS)
+    };
+    assert_eq!(code(store.agent_search(id, &broken, NOW)), "invalid_cursor");
+    assert!(entries(&store).is_empty());
+    assert_eq!(searches(&store, id), 0);
+
+    // Nothing is handed over that cannot be listed.
+    store.refuse_writes().expect("refuses writes");
+    assert!(store.agent_search(id, &words(WORDS), NOW).is_err());
+}

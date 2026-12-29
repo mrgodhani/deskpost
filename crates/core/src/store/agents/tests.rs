@@ -2,6 +2,7 @@
 
 mod limits;
 mod log;
+mod search;
 
 use std::path::Path;
 
