@@ -1561,7 +1561,11 @@ describe('Settings, Agents, what agents did', () => {
       vi.useFakeTimers({ now: Date.now(), toFake: ['setInterval', 'clearInterval', 'Date'] })
       await listPage('changed')
       expect(undoOf(entryOf('Put 1 conversation in ‘Clients’'))).toBeDefined()
-      await vi.advanceTimersByTimeAsync(2 * 3_600_000 + 60_000)
+      // The clock jumps two hours and the page's own tick notices. Letting every
+      // tick of two hours run draws the page 484 times, which took over 5 seconds
+      // in CI under coverage.
+      vi.setSystemTime(Date.now() + 2 * 3_600_000 + 45_000)
+      await vi.advanceTimersByTimeAsync(15_000)
       await settle()
       const now = entryOf('Put 1 conversation in ‘Clients’')
       expect(undoOf(now)).toBeUndefined()
