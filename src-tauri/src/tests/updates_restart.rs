@@ -644,6 +644,8 @@ async fn agents_cannot_connect_during_the_install_and_can_again_if_it_fails() {
         assert!(super::agents::told(&desk.app).is_empty());
         desk.core().close().unwrap();
         assert!(!place.socket().exists());
+        // The next round stops the clock anew.
+        tokio::time::resume();
     }
 }
 
