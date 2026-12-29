@@ -216,6 +216,40 @@ fn fill(store: &Store) {
         let stopped = store.count_agent_work(agent, tool, amount, NOW + MINUTE);
         assert_eq!(stopped.expect("counts"), None);
     }
+    // Two drafts of its own: one it changed, and one the user has opened.
+    let mark = store.mailbox_mark().expect("reads");
+    let written = |subject: &str| {
+        let new = AgentNewDraft {
+            mark: mark.clone(),
+            account_id: "a".into(),
+            kind: DraftKind::New,
+            thread: None,
+            to: Some(vec![address("ben@client.example")]),
+            cc: None,
+            subject: Some(subject.into()),
+            body: "Here it is.".into(),
+        };
+        let saved = store.agent_write_draft(agent, &new, NOW + MINUTE);
+        match saved.expect("answers") {
+            AgentDrafted::Saved { draft, .. } => draft,
+            AgentDrafted::Refused(refusal) => panic!("refused: {refusal:?}"),
+        }
+    };
+    let change = AgentDraftChange {
+        mark: mark.clone(),
+        draft: written("By the agent"),
+        version: 1,
+        body: Some("Here it is, changed.".into()),
+        ..AgentDraftChange::default()
+    };
+    let changed = store.agent_change_draft(agent, &change, NOW + MINUTE);
+    assert!(
+        matches!(changed, Ok(AgentDrafted::Saved { .. })),
+        "{changed:?}"
+    );
+    store
+        .draft_opened(written("Opened"), NOW + 2 * MINUTE)
+        .expect("notes");
 }
 
 /// What the present code finds in a database. The HTML is read as it is stored,
@@ -255,6 +289,18 @@ fn content(store: &Store, raw: &Connection) -> Value {
         .expect("reads")
         .collect::<Result<_, _>>()
         .expect("reads");
+    // Who may still change a draft is not handed out with it.
+    let drafts_state: Vec<Value> = raw
+        .prepare("SELECT id, agent_id, version, opened_at FROM drafts ORDER BY id")
+        .expect("reads")
+        .query_map([], |row| {
+            let (id, agent): (i64, Option<i64>) = (row.get(0)?, row.get(1)?);
+            let (version, opened): (i64, Option<i64>) = (row.get(2)?, row.get(3)?);
+            Ok(json!({ "id": id, "agent": agent, "version": version, "opened": opened }))
+        })
+        .expect("reads")
+        .collect::<Result<_, _>>()
+        .expect("reads");
     json!({
         "accounts": store.accounts().expect("reads"),
         "messages": mail,
@@ -262,6 +308,7 @@ fn content(store: &Store, raw: &Connection) -> Value {
         "html": html,
         "contacts": store.contacts("", 50).expect("reads"),
         "drafts": store.drafts().expect("reads"),
+        "draftsState": drafts_state,
         "outbox": store.outbox().expect("reads"),
         "categories": store.categories().expect("reads"),
         "rules": store.rules().expect("reads"),
@@ -393,7 +440,7 @@ fn a_database_made_now_passes_and_every_loss_is_noticed() {
     let lost = differences_after(folder, "1.2.0", |_, _| {});
     assert!(lost.is_empty(), "{lost:#?}");
 
-    let losses: [(&str, Change); 20] = [
+    let losses: [(&str, Change); 24] = [
         ("/accounts", |store, _| {
             store.remove_account("b").expect("removes");
         }),
@@ -404,6 +451,24 @@ fn a_database_made_now_passes_and_every_loss_is_noticed() {
         ("/drafts", |store, _| {
             let id = store.drafts().expect("reads")[0].id;
             store.delete_draft(id).expect("deletes");
+        }),
+        ("/drafts/0/writtenBy", |_, raw| {
+            let sql = "UPDATE drafts SET agent_name = NULL
+                       WHERE id = (SELECT MAX(id) FROM drafts)";
+            change(raw, sql);
+        }),
+        ("/draftsState/1/agent", |_, raw| {
+            let sql = "UPDATE drafts SET agent_id = NULL
+                       WHERE id = (SELECT MIN(id) FROM drafts WHERE agent_id IS NOT NULL)";
+            change(raw, sql);
+        }),
+        ("/draftsState/1/version", |_, raw| {
+            change(raw, "UPDATE drafts SET version = 1 WHERE version = 2");
+        }),
+        ("/draftsState/2/opened", |_, raw| {
+            let sql = "UPDATE drafts SET opened_at = NULL
+                       WHERE id = (SELECT MAX(id) FROM drafts)";
+            change(raw, sql);
         }),
         ("/outbox", |store, _| {
             let id = store.outbox().expect("reads")[0].id;
@@ -456,10 +521,10 @@ fn a_database_made_now_passes_and_every_loss_is_noticed() {
         ("/agentLog", |store, _| {
             store.clear_agent_log().expect("clears");
         }),
-        ("/agentLog/0", |_, raw| {
+        ("/agentLog/3", |_, raw| {
             change(raw, "UPDATE agent_log SET times = 1");
         }),
-        ("/agentLog/1/threads", |_, raw| {
+        ("/agentLog/4/threads", |_, raw| {
             change(raw, "DELETE FROM agent_log_threads");
         }),
         ("/agentCounts/0/searches", |_, raw| {
