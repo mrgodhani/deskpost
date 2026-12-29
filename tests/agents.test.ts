@@ -1767,6 +1767,42 @@ describe('Settings, Agents, what agents did', () => {
     expect(logText()).not.toContain('Agents have done more')
   })
 
+  it('offers what is new when the list was loaded empty, or cleared, and agents did more', async () => {
+    let filled = false
+    const agentLog = vi.fn()
+    const { tell } = await listPage('inUse', (sample) => ({
+      agentLog: async (before) => {
+        agentLog(before)
+        return filled ? sample.agentLog(before) : []
+      },
+    }))
+    expect(logText()).toContain('Nothing is listed.')
+    expect(() => control('Show what is new', log())).toThrow()
+
+    // Agents filled the list meanwhile. Asking is a look, so the page does not ask by itself.
+    filled = true
+    agentLog.mockClear()
+    await tell('agent-activity', null)
+    expect(agentLog).not.toHaveBeenCalled()
+    expect(logText()).toContain('Nothing is listed.')
+    expect(logText()).toContain('Agents have done more since this list was loaded.')
+    await click('Show what is new', log())
+    expect(agentLog).toHaveBeenCalledWith(null)
+    expect(entries().length).toBeGreaterThan(0)
+    expect(logText()).not.toContain('Nothing is listed.')
+    expect(logText()).not.toContain('Agents have done more')
+
+    // The same after "Clear list".
+    await click('Clear list', log())
+    await click('Clear list', dialog()!)
+    expect(logText()).toContain('Nothing is listed.')
+    await tell('agent-activity', null)
+    agentLog.mockClear()
+    await click('Show what is new', log())
+    expect(agentLog).toHaveBeenCalledWith(null)
+    expect(logText()).not.toContain('Agents have done more')
+  })
+
   it('is not there where this package of Sortwren has no agent access', async () => {
     await agentsPage('notOffered')
     expect(pageText()).not.toContain('What agents did')

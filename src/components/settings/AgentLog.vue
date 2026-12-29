@@ -282,10 +282,8 @@ onBeforeUnmount(() => {
     <p v-else-if="!entries" class="text-ink-3" role="status">
       {{ slow ? 'Loading the list' : '' }}
     </p>
-    <p v-else-if="!entries.length" class="border-y border-line py-3 text-ink-3">
-      Nothing is listed. What agents search for, read and change appears here.
-    </p>
     <template v-else>
+      <!-- Also over an empty list: one that was loaded empty or cleared can have filled since. -->
       <p v-if="stale" class="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-ink-2">
         Agents have done more since this list was loaded.
         <button
@@ -296,7 +294,10 @@ onBeforeUnmount(() => {
           Show what is new
         </button>
       </p>
-      <ul ref="list" class="border-t border-line">
+      <p v-if="!entries.length" class="border-y border-line py-3 text-ink-3">
+        Nothing is listed. What agents search for, read and change appears here.
+      </p>
+      <ul v-else ref="list" class="border-t border-line">
         <LogRow
           v-for="row in rows"
           :key="row.call"
