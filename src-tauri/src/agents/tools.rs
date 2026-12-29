@@ -173,6 +173,16 @@ impl Offer {
     }
 }
 
+/// How every agent's key begins, in small letters.
+const KEY_BEGINS: &str = "sortwren_agent_";
+
+/// Whether a text holds an agent's key, or what begins like one, in any case
+/// of letters. No key is ever kept, so a tool refuses such a text where it
+/// would be: the words of a search, and a draft.
+fn holds_key(text: &str) -> bool {
+    text.to_lowercase().contains(KEY_BEGINS)
+}
+
 /// An argument that is not what the tool takes. None of the texts repeats
 /// what the agent sent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -203,6 +213,12 @@ pub(crate) enum Wrong {
     Addresses,
     Subject,
     Body,
+    /// A subject, a text or an address that begins like an agent's key.
+    KeyInDraft,
+    /// A subject with a character that does not show or turns the text round.
+    SubjectUnseen,
+    /// The same in the text.
+    BodyUnseen,
     Draft,
     Version,
     /// A change of a draft that names nothing to change.
@@ -251,6 +267,13 @@ impl Wrong {
             }
             Self::Subject => "`subject` has to be a text of one line, of at most 300 characters.",
             Self::Body => "`body` has to be a text of at most 100,000 characters.",
+            Self::KeyInDraft => "A draft cannot hold an agent's key. Nothing was saved.",
+            Self::SubjectUnseen => {
+                "`subject` cannot hold a character that a person cannot see, or one that turns the text around. Nothing was saved."
+            }
+            Self::BodyUnseen => {
+                "`body` cannot hold a character that a person cannot see, or one that turns the text around. Nothing was saved."
+            }
             Self::Draft => "`draft` has to be the id that `write_draft` answered with.",
             Self::Version => {
                 "`version` has to be the whole number from the last answer about this draft."

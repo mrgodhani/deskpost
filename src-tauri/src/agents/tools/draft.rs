@@ -9,6 +9,10 @@
 //! for a reply neither who it goes to nor its subject. Nothing here sends.
 //! Neither answer holds anything of the mail, and nothing is put back into
 //! what the agent wrote: a placeholder stays a placeholder.
+//!
+//! The person reads a draft before sending it, so a draft holds nothing they
+//! cannot see, and no agent's key, which is never kept anywhere. Such a draft
+//! is refused, not tidied: what is kept is what the agent wrote.
 
 use serde_json::{Map, Value, json};
 use sortwren_core::model::{
@@ -16,7 +20,7 @@ use sortwren_core::model::{
     DraftKind,
 };
 
-use super::{Arguments, Wrong, failed, refuse};
+use super::{Arguments, Wrong, failed, holds_key, refuse};
 use crate::agents::gate::{Admitted, Kind, Refused};
 use crate::state::Core;
 
@@ -59,27 +63,54 @@ fn addresses(
     if given.len() > ADDRESSES {
         return Err(Wrong::Addresses);
     }
+    if given.iter().filter_map(Value::as_str).any(holds_key) {
+        return Err(Wrong::KeyInDraft);
+    }
     let read = given.iter().map(|one| one.as_str().and_then(address));
     let read: Option<Vec<Address>> = read.collect();
     read.map(Some).ok_or(Wrong::Addresses)
 }
 
-/// One line.
+/// Whether every character of a text is one a person sees, by the rule for
+/// what an agent is given (`sortwren_ai::visible`): nothing without a shape,
+/// nothing that turns the text around, a joiner or a selector only where a
+/// script or an emoji needs it, and no line break but a line feed, alone or
+/// after a carriage return.
+fn seen(text: &str) -> bool {
+    sortwren_ai::visible(text) == text.replace("\r\n", "\n")
+}
+
+/// One line, and all of it to be seen.
 fn subject(arguments: &mut Arguments<'_>) -> Result<Option<String>, Wrong> {
     let given = arguments.text("subject").map_err(|()| Wrong::Subject)?;
-    let fine = |text: &&str| text.chars().count() <= SUBJECT && !text.chars().any(char::is_control);
-    match given {
-        Some(text) => Some(text).filter(fine).map(|text| Some(text.to_owned())),
-        None => Some(None),
+    let Some(text) = given else {
+        return Ok(None);
+    };
+    let ends_line = |c: char| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}');
+    if holds_key(text) {
+        Err(Wrong::KeyInDraft)
+    } else if text.chars().count() > SUBJECT || text.chars().any(ends_line) {
+        Err(Wrong::Subject)
+    } else if !seen(text) {
+        Err(Wrong::SubjectUnseen)
+    } else {
+        Ok(Some(text.to_owned()))
     }
-    .ok_or(Wrong::Subject)
 }
 
 fn body(arguments: &mut Arguments<'_>) -> Result<Option<String>, Wrong> {
     let given = arguments.text("body").map_err(|()| Wrong::Body)?;
-    match given {
-        Some(text) if text.chars().count() > BODY => Err(Wrong::Body),
-        given => Ok(given.map(str::to_owned)),
+    let Some(text) = given else {
+        return Ok(None);
+    };
+    if holds_key(text) {
+        Err(Wrong::KeyInDraft)
+    } else if text.chars().count() > BODY {
+        Err(Wrong::Body)
+    } else if !seen(text) {
+        Err(Wrong::BodyUnseen)
+    } else {
+        Ok(Some(text.to_owned()))
     }
 }
 

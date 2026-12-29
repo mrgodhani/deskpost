@@ -12,22 +12,19 @@ use sortwren_core::model::{
 };
 
 use super::given::{self, ANSWER, Given, WITHHELD};
-use super::{Arguments, Wrong, failed, hand_over, refuse};
+use super::{Arguments, Wrong, failed, hand_over, holds_key, refuse};
 use crate::agents::gate::{Admitted, Kind, Refused};
 use crate::state::{Core, now};
 
 const TOOL: AgentTool = AgentTool::Search;
-
-/// How every agent's key begins. The words of a search are kept in the list
-/// of what agents did, and no key is ever kept.
-const KEY_BEGINS: &str = "sortwren_agent_";
 
 /// What the agent asked for, or which argument is not what the tool takes.
 fn asked(call: &Admitted, arguments: &Map<String, Value>) -> Result<AgentSearch, Refused> {
     let mut arguments = Arguments::new(arguments);
     let query = arguments.text("query").map_err(|_| Wrong::Query)?;
     let query = query.ok_or(Wrong::Query)?.to_owned();
-    if query.to_lowercase().contains(KEY_BEGINS) {
+    // The words of a search are kept in the list of what agents did.
+    if holds_key(&query) {
         return Err(Wrong::Key.into());
     }
     let account = arguments.text("account").map_err(|_| Wrong::Account)?;

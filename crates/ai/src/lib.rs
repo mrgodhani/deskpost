@@ -117,6 +117,14 @@ pub fn for_agent(text: &str) -> AgentText {
     AgentText { text, replaced }
 }
 
+/// A text without the characters a person cannot see, and with every line
+/// ending as a line feed: the first step of `for_agent`, alone. A text that
+/// an agent wrote is compared with it, so that a draft holds nothing the
+/// person would not find when reading it.
+pub fn visible(text: &str) -> String {
+    prompt::visible(text)
+}
+
 /// A request that is ready to send. The bytes cannot be changed after the
 /// preview is made.
 #[derive(Clone)]

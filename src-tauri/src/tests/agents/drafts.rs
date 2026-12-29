@@ -134,6 +134,10 @@ mod tools {
     const KIND: &str =
         "`kind` has to be one of new, reply and reply_to_all. An agent writes no forward.";
     const ADDRESSES: &str = "`to` and `cc` have to be lists of at most 50 email addresses, as ana@example.com, without names.";
+    const SUBJECT: &str = "`subject` has to be a text of one line, of at most 300 characters.";
+    const KEY_IN_DRAFT: &str = "A draft cannot hold an agent's key. Nothing was saved.";
+    const SUBJECT_UNSEEN: &str = "`subject` cannot hold a character that a person cannot see, or one that turns the text around. Nothing was saved.";
+    const BODY_UNSEEN: &str = "`body` cannot hold a character that a person cannot see, or one that turns the text around. Nothing was saved.";
     const SIGNATURE: &str = "Me\nThe Workshop";
 
     fn allow(app: &App, id: AgentId, account: &str, level: AgentLevel) {
@@ -740,6 +744,154 @@ mod tools {
         let listed = format!("{:?}", refusals(&app));
         assert!(listed.contains(REPLY_FIELDS) && listed.contains(KIND));
         assert!(!listed.contains("evil.example") && !listed.contains("passwd"));
+    }
+
+    /// C21. No key is ever kept, also not in a draft: one in the subject,
+    /// the text or an address is refused in words of its own, in any case of
+    /// letters, and so is the mere start of one.
+    #[tokio::test]
+    async fn a_draft_that_holds_an_agents_key_is_refused_and_the_key_is_not_kept() {
+        let (app, id, key) = desk();
+        allow(&app, id, "a", AgentLevel::Draft);
+        let mut client = Client::known(&app, &key, Era::Now).await;
+        let new = json!({ "account": acc(&app, "a"), "kind": "new", "body": "Hello" });
+        let written = answered(&mut client, "write_draft", new.clone()).await;
+        let change = json!({ "draft": written["draft"], "version": 1 });
+        let before = format!("{:?}", drafts(&app));
+        lock(&app.events).clear();
+
+        let held = [
+            key.clone(),
+            key.to_uppercase(),
+            format!("My key is {key}."),
+            "Sortwren_Agent_".to_owned(),
+        ];
+        for (tool, base) in [("write_draft", &new), ("change_draft", &change)] {
+            for held in &held {
+                let at = format!("{held}@them.example");
+                let values = [
+                    ("subject", json!(held)),
+                    ("body", json!(held)),
+                    ("to", json!([at])),
+                    ("cc", json!(["ana@them.example", at])),
+                ];
+                for (name, value) in values {
+                    let mut arguments = base.clone();
+                    arguments[name] = value;
+                    let said = refused(&mut client, tool, arguments).await;
+                    assert_eq!(said, KEY_IN_DRAFT, "{tool} {name}");
+                }
+            }
+        }
+
+        assert_eq!(format!("{:?}", drafts(&app)), before, "nothing was written");
+        assert!(lock(&app.events).is_empty(), "nobody was told");
+        let digits = key.strip_prefix("sortwren_agent_").unwrap();
+        let listed = format!("{:?}", entries(&app)).to_lowercase();
+        assert!(listed.contains(&KEY_IN_DRAFT.to_lowercase()));
+        assert!(!listed.contains(digits) && !listed.contains("sortwren_agent_"));
+    }
+
+    /// The person checks a draft before sending it, so it holds nothing they
+    /// cannot see: no character without a shape, none that turns the text
+    /// around, and no line break but a line feed, alone or after a carriage
+    /// return. Such a draft is refused, never tidied.
+    #[tokio::test]
+    async fn a_draft_with_a_character_a_person_cannot_see_is_refused() {
+        let (app, _, mut client) = writer(Vec::new(), Era::Now).await;
+        let new = json!({ "account": acc(&app, "a"), "kind": "new", "body": "Hello" });
+        let written = answered(&mut client, "write_draft", new.clone()).await;
+        let change = json!({ "draft": written["draft"], "version": 1 });
+        let before = format!("{:?}", drafts(&app));
+        lock(&app.events).clear();
+
+        let more = [
+            '\u{061c}',
+            '\u{202c}',
+            '\u{2060}',
+            '\u{2064}',
+            '\u{206f}',
+            '\u{e0fff}',
+            '\u{2029}',
+            '\u{000c}',
+            '\u{0085}',
+            '\u{034f}',
+        ];
+        for c in UNSEEN.into_iter().chain(more) {
+            // A subject of two lines is told that it is one line.
+            let lines = c.is_control() || matches!(c, '\u{2028}' | '\u{2029}');
+            let subject = if lines { SUBJECT } else { SUBJECT_UNSEEN };
+            let fields = [("subject", "Off", subject), ("body", "Hel", BODY_UNSEEN)];
+            for (name, start, why) in fields {
+                for text in [
+                    format!("{start}{c}lo"),
+                    format!("{c}"),
+                    format!("{start}{c}"),
+                ] {
+                    let mut arguments = new.clone();
+                    arguments[name] = json!(text);
+                    let said = refused(&mut client, "write_draft", arguments).await;
+                    assert_eq!(said, why, "write_draft {name} {:04x}", u32::from(c));
+                }
+            }
+        }
+        // A change is held to the same, and a carriage return alone is no
+        // end of a line.
+        let wrong = [
+            ("subject", "Offer\u{202e}", SUBJECT_UNSEEN),
+            ("subject", "Offer\u{2028}Bcc", SUBJECT),
+            ("subject", "Offer\rBcc", SUBJECT),
+            ("body", "Hel\u{200b}lo", BODY_UNSEEN),
+            ("body", "Pay ana\u{202e}moc.live", BODY_UNSEEN),
+            ("body", "Hello\u{e0041}\u{e0042}", BODY_UNSEEN),
+            ("body", "One\rTwo", BODY_UNSEEN),
+            ("body", "One\r", BODY_UNSEEN),
+            ("body", "One\n\rTwo", BODY_UNSEEN),
+            // A joiner joins nothing in these, and a selector changes nothing.
+            ("body", "pass\u{200d}word", BODY_UNSEEN),
+            ("body", "Hello \u{200c}Ana", BODY_UNSEEN),
+            ("body", "Hello\u{fe0f}", BODY_UNSEEN),
+        ];
+        for (name, text, why) in wrong {
+            for (tool, base) in [("change_draft", &change), ("write_draft", &new)] {
+                let mut arguments = base.clone();
+                arguments[name] = json!(text);
+                let said = refused(&mut client, tool, arguments).await;
+                assert_eq!(said, why, "{tool} {name} {text:?}");
+            }
+        }
+        assert_eq!(format!("{:?}", drafts(&app)), before, "nothing was written");
+        assert!(lock(&app.events).is_empty(), "nobody was told");
+        let listed = format!("{:?}", refusals(&app));
+        assert!(listed.contains(SUBJECT_UNSEEN) && listed.contains(BODY_UNSEEN));
+        assert!(!listed.contains("moc.live"), "repeats nothing it was sent");
+    }
+
+    /// What a person does see stays: line feeds, with or without a carriage
+    /// return before them, tabs, and the joiners and selectors that a script
+    /// or an emoji needs. The draft is kept as it was written.
+    #[tokio::test]
+    async fn a_draft_keeps_line_breaks_tabs_and_the_joiners_that_writing_needs() {
+        let (app, _, mut client) = writer(Vec::new(), Era::Now).await;
+        let subject =
+            "می\u{200c}خواهم 👨\u{200d}👩\u{200d}👧 ❤\u{fe0f} 1\u{fe0f}\u{20e3} क\u{94d}\u{200d}ष";
+        let body = format!("{subject}\r\nSecond line\n\n\tIndented, with café and naïve.\n");
+        let new = json!({
+            "account": acc(&app, "a"), "kind": "new", "subject": subject, "body": body,
+        });
+        let written = answered(&mut client, "write_draft", new).await;
+        let all = drafts(&app);
+        assert_eq!(all[0].subject, subject);
+        assert!(all[0].body.starts_with(&body), "{:?}", all[0].body);
+
+        let again = format!("Again\r\n{body}");
+        let change = json!({
+            "draft": written["draft"], "version": 1, "subject": subject, "body": again,
+        });
+        answered(&mut client, "change_draft", change).await;
+        let all = drafts(&app);
+        assert_eq!(all[0].subject, subject);
+        assert!(all[0].body.starts_with(&again), "{:?}", all[0].body);
     }
 
     /// C14. An agent changes only a draft it wrote. The person's own, another
