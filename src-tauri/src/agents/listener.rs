@@ -7,7 +7,7 @@
 //! the mail is open. No call is answered yet: a connection is closed before a
 //! byte of it is read.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use sortwren_core::model::{AppError, UpdatePlace};
 
@@ -28,7 +28,7 @@ impl Place {
     }
 
     #[cfg(any(unix, test))]
-    pub(crate) fn folder(&self) -> &Path {
+    pub(crate) fn folder(&self) -> &std::path::Path {
         &self.folder
     }
 }
