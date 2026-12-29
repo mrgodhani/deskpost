@@ -459,6 +459,7 @@ fn an_undone_change_says_who_undid_it_and_for_how_many() {
             at: NOW + MINUTE,
             by: Some("Claude Code".into()),
             count,
+            by_agent: count,
         })
     };
     assert_eq!(undone("undo-1", "a"), by_agent(9));
@@ -467,6 +468,7 @@ fn an_undone_change_says_who_undid_it_and_for_how_many() {
         at: NOW + 2 * MINUTE,
         by: None,
         count: 9,
+        by_agent: 0,
     };
     assert_eq!(undone("undo-2", "a"), Some(by_the_user));
     assert_eq!(undone("undo-2", "b"), None);

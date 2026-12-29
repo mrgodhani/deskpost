@@ -16,7 +16,7 @@ use crate::model::{
 };
 use crate::store::categories::category_exists;
 use crate::store::undo::KEEP;
-use crate::store::{Store, actions, collect, first, run, undo};
+use crate::store::{Store, actions, collect, first, undo};
 
 /// The most conversations one call may change.
 const MOST: usize = 50;
@@ -227,7 +227,8 @@ fn undo_change(
         return refused(AgentRefused::NothingToPutBack, accounts);
     };
     // What is left of the change: the conversations whose same property was
-    // not changed again. An agent's undo passes over what is out of its reach.
+    // not changed again. An agent's undo passes over what is out of its reach,
+    // and leaves that for the user to put back.
     let sql = format!(
         "SELECT t.id, t.account_id FROM undo_threads u JOIN threads t ON t.id = u.thread_id
          WHERE u.token = ?1 AND (?2 OR NOT ({OUT_OF_REACH})) ORDER BY t.id"
@@ -239,14 +240,8 @@ fn undo_change(
     if back.is_empty() {
         return refused(AgentRefused::NothingToPutBack, accounts);
     }
-    if by.is_some() {
-        let sql = format!(
-            "DELETE FROM undo_threads WHERE token = ?1
-               AND thread_id IN (SELECT id FROM threads WHERE {OUT_OF_REACH})"
-        );
-        run(tx, &sql, [&token])?;
-    }
-    undo::undo(tx, &token, now)?;
+    let threads: Vec<ThreadId> = back.iter().map(|(thread, _)| *thread).collect();
+    undo::undo_of(tx, &token, Some(&threads), now)?;
 
     let entries = entries(accounts, &back);
     let counts: Vec<(AccountId, u32)> = entries
@@ -284,8 +279,10 @@ impl Store {
     /// Takes back a change the agent made itself, within 24 hours, and lists
     /// that. `change` is what `agent_apply` gave, `mark` the mark of the
     /// mailbox it came with. Conversations whose same property was changed
-    /// again stay as they are. It needs the level a change needs, now, in
-    /// every account of the change, and no limit holds it back.
+    /// again stay as they are. So do those that are now in Junk, let someone
+    /// in or were not looked at yet: the change stays open for them, and the
+    /// user can put them back from the list. It needs the level a change
+    /// needs, now, in every account of the change, and no limit holds it back.
     pub fn agent_undo(
         &self,
         id: AgentId,

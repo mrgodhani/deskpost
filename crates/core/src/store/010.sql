@@ -5,6 +5,9 @@
 -- the name it had, so an entry can be read after the agent was removed.
 -- `returned` and `replaced` are empty until the answer is ready to leave.
 -- `times` is above 1 for refusals of one kind, which share an entry for 10 minutes.
+-- `undone_count` is how many conversations of a change were put back so far, and
+-- `undone_by_agent` how many of those by the agent, whose name is then in
+-- `undone_by`. `undone_at` is empty while something of the change can be put back.
 CREATE TABLE agent_log (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   call_id INTEGER NOT NULL,
@@ -23,6 +26,7 @@ CREATE TABLE agent_log (
   undone_at INTEGER,
   undone_by TEXT,
   undone_count INTEGER,
+  undone_by_agent INTEGER,
   refusal TEXT,
   times INTEGER NOT NULL DEFAULT 1
 );

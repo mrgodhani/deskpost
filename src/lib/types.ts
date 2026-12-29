@@ -401,8 +401,12 @@ export interface AgentLogEntry {
   replaced: number | null
   change: ThreadAction | null
   undoToken: string | null
-  /** `by` is the agent's name, or `null` when the user undid it. */
-  undone: { at: number; by: string | null; count: number } | null
+  /**
+   * There once nothing of the change is left to put back. `count` conversations were put back,
+   * `byAgent` of them by the agent and the others by the user. `by` is the agent's name when it
+   * put any back, or `null` when the user undid all of it.
+   */
+  undone: { at: number; by: string | null; count: number; byAgent: number } | null
   /** Why the call was refused. Refusals of one kind share an entry for 10 minutes. */
   refusal: string | null
   times: number

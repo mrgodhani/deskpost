@@ -23,7 +23,8 @@ const LOG: Option<&[&str]> = Some(&["agent_log", "agent_log_threads"]);
 
 const ENTRY: &str =
     "SELECT id, call_id, at, agent_id, agent_name, account_id, tool, query, filters,
-       returned, replaced, change, undo_token, undone_at, undone_by, undone_count, refusal, times
+       returned, replaced, change, undo_token, undone_at, undone_by, undone_count, refusal, times,
+       undone_by_agent
      FROM agent_log";
 
 fn has_account(connection: &Connection, account_id: &str) -> Result<()> {
@@ -165,8 +166,10 @@ pub(in crate::store) fn refuse(
     drop_oldest(tx, now, id)
 }
 
-/// Notes on the entries of a change that it was undone: by an agent, or by the
+/// Notes on the entries of a change what was put back: by an agent, or by the
 /// user when `by` is nothing, and for how many conversations in each account.
+/// That adds to what was put back before. The change is undone, in every
+/// account, once nothing of it is left to put back.
 pub(in crate::store) fn undone(
     tx: &Transaction<'_>,
     undo_token: &str,
@@ -180,14 +183,26 @@ pub(in crate::store) fn undone(
         return Err(not_found("change"));
     }
     for (account_id, count) in counts {
+        let by_agent = if by.is_some() { *count } else { 0 };
         run(
             tx,
-            "UPDATE agent_log SET undone_at = ?3, undone_by = ?4, undone_count = ?5
+            "UPDATE agent_log SET undone_by = coalesce(?3, undone_by),
+               undone_count = coalesce(undone_count, 0) + ?4,
+               undone_by_agent = coalesce(undone_by_agent, 0) + ?5
              WHERE undo_token = ?1 AND account_id = ?2",
-            params![undo_token, account_id, now, by, count],
+            params![undo_token, account_id, by, count, by_agent],
         )?;
     }
-    Ok(())
+    let left = "SELECT 1 FROM undo_threads WHERE token = ?1";
+    if exists(tx, left, [undo_token])? {
+        return Ok(());
+    }
+    run(
+        tx,
+        "UPDATE agent_log SET undone_at = ?2 WHERE undo_token = ?1 AND undone_count IS NOT NULL",
+        params![undo_token, now],
+    )
+    .map(drop)
 }
 
 fn read_entry(connection: &Connection, row: &Row<'_>) -> Result<AgentLogEntry> {
@@ -210,6 +225,7 @@ fn read_entry(connection: &Connection, row: &Row<'_>) -> Result<AgentLogEntry> {
             at,
             by: row.get(14)?,
             count: row.get::<_, Option<u32>>(15)?.unwrap_or(0),
+            by_agent: row.get::<_, Option<u32>>(18)?.unwrap_or(0),
         }),
         None => None,
     };
@@ -281,8 +297,9 @@ impl Store {
         })
     }
 
-    /// Notes on a listed change that it was undone: by an agent, or by the user
+    /// Notes on a listed change what was put back: by an agent, or by the user
     /// when `by` is nothing, and for how many conversations in each account.
+    /// The change is undone once nothing of it is left to put back.
     pub fn agent_change_undone(
         &self,
         undo_token: &str,

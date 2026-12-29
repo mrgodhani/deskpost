@@ -593,6 +593,7 @@ fn an_agent_takes_its_change_back_here_and_at_the_server() {
         at: later,
         by,
         count: 2,
+        by_agent: 2,
     };
     assert_eq!(of_change.undone, Some(was_undone));
 
@@ -720,6 +721,7 @@ fn the_user_undoes_an_agents_change_from_the_list() {
             at: NOW + MINUTE,
             by: None,
             count,
+            by_agent: 0,
         };
         assert_eq!(entry.undone, Some(by_user));
     }
@@ -758,6 +760,64 @@ fn an_agents_undo_changes_nothing_in_junk_or_in_mail_that_lets_someone_in() {
     let user = store.undo_agent_change(change, NOW);
     assert_eq!(user.expect("answers"), put_back(1));
     assert!(!summary(&store, threads[3]).favourite);
+}
+
+#[test]
+fn what_an_agents_undo_passed_over_stays_for_the_user_to_put_back() {
+    let (store, id, threads) = organiser(4);
+    let (change, _) = changed(&store, id, &threads, AgentAction::MarkRead);
+    assert_eq!(rows(&store, "remote_ops"), 4);
+    // New mail arrived in two of them, and one now holds a sign-in code.
+    marked(&store, threads[0], Some(true));
+    marked(&store, threads[1], None);
+
+    assert_eq!(undone_at(&store, id, change, NOW + MINUTE), put_back(2));
+    let unread_now = |store: &Store| -> Vec<bool> {
+        let unread = threads.iter().map(|thread| unread(store, *thread));
+        unread.collect()
+    };
+    assert_eq!(unread_now(&store), [false, false, true, true]);
+    assert_eq!(rows(&store, "remote_ops"), 2);
+    // The change is not listed as undone while part of it can be put back.
+    let all = entries(&store);
+    assert_eq!((all.len(), all[0].tool), (2, AgentTool::Undo));
+    assert_eq!(listed(&all[0]), threads[2..]);
+    assert!(all[1].undone.is_none());
+    assert_eq!(rows(&store, "undo_log"), 1);
+    assert_eq!(rows(&store, "undo_threads"), 2);
+
+    // The agent can put back no more than is within its reach.
+    let nothing = not_undone(AgentRefused::NothingToPutBack, &["a"]);
+    assert_eq!(undone_at(&store, id, change, NOW + MINUTE), nothing);
+    marked(&store, threads[1], Some(false));
+    let again = undone_at(&store, id, change, NOW + 2 * MINUTE);
+    assert_eq!(again, put_back(1));
+    assert_eq!(unread_now(&store), [false, true, true, true]);
+    assert!(entries(&store)[2].undone.is_none());
+
+    // The user puts back the rest: the mail and what waits for the server
+    // are as before the change.
+    let user = store.undo_agent_change(change, NOW + 3 * MINUTE);
+    assert_eq!(user.expect("answers"), put_back(1));
+    assert_eq!(unread_now(&store), [true; 4]);
+    assert_eq!(rows(&store, "remote_ops"), 0);
+    assert_eq!(rows(&store, "undo_log"), 0);
+    assert_eq!(rows(&store, "undo_threads"), 0);
+    let all = entries(&store);
+    assert_eq!(all.len(), 3, "the user's undo is no call of an agent");
+    let by_both = AgentUndone {
+        at: NOW + 3 * MINUTE,
+        by: Some("Claude Code".into()),
+        count: 4,
+        by_agent: 3,
+    };
+    assert_eq!(all[2].undone, Some(by_both));
+
+    // Once only.
+    let twice = store.undo_agent_change(change, NOW + 3 * MINUTE);
+    assert_eq!(twice.expect("answers"), nothing);
+    assert_eq!(undone_at(&store, id, change, NOW + 3 * MINUTE), nothing);
+    assert_eq!(unread_now(&store), [true; 4]);
 }
 
 #[test]

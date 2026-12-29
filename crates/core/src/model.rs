@@ -833,7 +833,8 @@ pub enum AgentRefused {
     /// The change is more than 24 hours old.
     TooOld,
     /// Nothing of the change can be put back: it was undone already, changed
-    /// nothing, or every conversation of it has changed again since.
+    /// nothing, or every conversation of it has changed again since. For an
+    /// agent also when what is left of it is out of its reach.
     NothingToPutBack,
 }
 
@@ -965,15 +966,20 @@ pub struct AgentLogThread {
     pub subject: String,
 }
 
-/// That a change was undone, in this entry's account.
+/// That a change was undone, in this entry's account. It is there once
+/// nothing of the change is left to put back, in any account.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentUndone {
+    /// When the last of it was put back.
     pub at: Millis,
-    /// The agent's name, or nothing when the user undid it.
+    /// The agent's name when it put any of it back, or nothing when the user
+    /// undid all of it.
     pub by: Option<String>,
-    /// How many conversations were put back.
+    /// How many conversations were put back, by the agent and by the user.
     pub count: u32,
+    /// How many of them the agent put back. The user put back the others.
+    pub by_agent: u32,
 }
 
 // ---------- Settings ----------

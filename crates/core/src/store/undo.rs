@@ -184,6 +184,18 @@ pub(super) fn record(
 
 /// Reverses an action, in the transaction of the caller.
 pub(super) fn undo(tx: &Transaction<'_>, token: &str, now: Millis) -> Result<()> {
+    undo_of(tx, token, None, now)
+}
+
+/// Reverses an action for the threads among `only`, or for all of them. What
+/// is passed over can be reversed later with the same token: the record goes,
+/// and its rules are taken back, with the last thread of it.
+pub(super) fn undo_of(
+    tx: &Transaction<'_>,
+    token: &str,
+    only: Option<&[ThreadId]>,
+    now: Millis,
+) -> Result<()> {
     let state = first(
         tx,
         "SELECT state FROM undo_log WHERE token = ?1",
@@ -192,19 +204,36 @@ pub(super) fn undo(tx: &Transaction<'_>, token: &str, now: Millis) -> Result<()>
     )?
     .ok_or_else(expired)?;
     let state: UndoState = serde_json::from_str(&state)?;
-    let current: Vec<ThreadId> = collect(
+    let mut current: Vec<ThreadId> = collect(
         tx,
         "SELECT thread_id FROM undo_threads WHERE token = ?1",
         [token],
         |row| Ok(row.get(0)?),
     )?;
-    run(tx, "DELETE FROM undo_log WHERE token = ?1", [token])?;
+    let left = current.len();
+    if let Some(only) = only {
+        current.retain(|thread| only.contains(thread));
+    }
     if current.is_empty() {
+        if only.is_none() {
+            run(tx, "DELETE FROM undo_log WHERE token = ?1", [token])?;
+        }
         return Err(expired());
     }
     for thread in state.threads.iter().filter(|t| current.contains(&t.thread)) {
         restore_thread(tx, state.aspect, thread, now)?;
     }
+    if current.len() < left {
+        for thread in &current {
+            run(
+                tx,
+                "DELETE FROM undo_threads WHERE token = ?1 AND thread_id = ?2",
+                params![token, thread],
+            )?;
+        }
+        return Ok(());
+    }
+    run(tx, "DELETE FROM undo_log WHERE token = ?1", [token])?;
     for change in state.rules.iter().rev() {
         revert_rule(tx, change)?;
     }
