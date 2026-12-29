@@ -30,6 +30,7 @@ wider and only catch work that grew out of hand.
 | What | Budget | Measured | Why this number |
 |---|---|---|---|
 | Show a list, search it, or count unread mail | ≤ 50 ms | up to 8 ms | Feels immediate while typing |
+| A page of an agent's search, with its entry in the list of what agents did | ≤ 50 ms | up to 12 ms | The window waits for it as for its own search |
 | Store 50 messages | ≤ 100 ms | 38 ms | Sync does this again and again while the user works |
 | Compare the flags of a whole folder | ≤ 30 ms | 7 ms | Done at every check of a folder, mostly without a difference |
 | Sort the inbox again with 500 rules | ≤ 3,000 ms | 1,300 ms | Follows a changed rule, which is rare |

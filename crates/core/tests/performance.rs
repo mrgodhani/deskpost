@@ -166,6 +166,50 @@ fn twenty_thousand_messages_stay_fast() {
     // write would wait for it.
     store.resort_inbox(NOW).expect("sorts");
 
+    // An agent's search writes down what it found before the answer leaves, and
+    // the window waits for both.
+    let agent = store.add_agent("Claude Code", NOW).expect("adds").agent.id;
+    store
+        .set_agent_level(agent, "a", AgentLevel::Read, true, NOW)
+        .expect("allows");
+    let mut page = ThreadQuery {
+        limit: 200,
+        ..query(View::Inbox)
+    };
+    let mut looked_at = Vec::new();
+    loop {
+        let found = store.threads(&page, NOW).expect("lists");
+        looked_at.extend(found.items.iter().map(|thread| (thread.id, false)));
+        page.cursor = found.next_cursor;
+        if page.cursor.is_none() {
+            break;
+        }
+    }
+    // One in three lets someone in, so a page has to pass them over.
+    for (n, (_, lets_in)) in looked_at.iter_mut().enumerate() {
+        *lets_in = n % 3 == 0;
+    }
+    store.note_letting_in(&looked_at).expect("notes");
+    for (name, words, expected) in [
+        ("agent search, one match", "xylophone", 1),
+        ("agent search, common words", "quarterly report", 50),
+        ("agent search, no words", "", 50),
+    ] {
+        let search = AgentSearch {
+            query: words.into(),
+            limit: Some(50),
+            ..AgentSearch::default()
+        };
+        let time = slowest(|| {
+            let found = store.agent_search(agent, &search, NOW).expect("searches");
+            let AgentSearched::Found(page) = found else {
+                panic!("{name} is refused");
+            };
+            assert_eq!(page.items.len(), expected, "{name}");
+        });
+        within(name, time, 50, 1_500);
+    }
+
     // Sync stores 50 at a time, and the window waits while it does.
     let mut next = MESSAGES;
     let time = slowest(|| {
