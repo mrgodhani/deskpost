@@ -163,7 +163,10 @@ async fn an_id_of_another_mailbox_or_of_none_is_refused_before_anything_else() {
     // With the mark it gets past the first step.
     let arguments = json!({ "account": ours, "conversation": format!("con_{mark}_1") });
     let result = client.call("write_draft", arguments).await;
-    assert_eq!(refusal(&result), Refused::NotYet.text());
+    assert_eq!(
+        refusal(&result),
+        "`kind` has to be one of new, reply and reply_to_all. An agent writes no forward."
+    );
 }
 
 #[tokio::test]

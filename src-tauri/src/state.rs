@@ -218,7 +218,6 @@ impl Core {
     /// Writes an agent's draft and tells the window, whose list then shows it
     /// without a restart. A refusal left the drafts as they were, so there is
     /// nothing to tell.
-    #[cfg_attr(not(test), expect(dead_code, reason = "the agent's tool calls it"))]
     pub(crate) fn agent_write_draft(
         &self,
         id: AgentId,
@@ -230,7 +229,6 @@ impl Core {
     }
 
     /// Changes a draft the agent wrote, and tells the window.
-    #[cfg_attr(not(test), expect(dead_code, reason = "the agent's tool calls it"))]
     pub(crate) fn agent_change_draft(
         &self,
         id: AgentId,
@@ -241,7 +239,6 @@ impl Core {
         Ok(drafted)
     }
 
-    #[cfg_attr(not(test), expect(dead_code, reason = "the agent's tool calls it"))]
     fn drafted(&self, drafted: &AgentDrafted) {
         if matches!(drafted, AgentDrafted::Saved { .. }) {
             self.emit(Event::DraftsChanged);

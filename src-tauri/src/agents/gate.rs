@@ -39,8 +39,6 @@ pub(crate) enum Refused {
     Busy,
     /// The agent may not read in any account.
     NoAccount,
-    /// One of the four tools that come later.
-    NotYet,
     /// The store failed. Its own words are for the person at the window.
     Failed,
     /// An argument is not what the tool takes.
@@ -53,6 +51,10 @@ pub(crate) enum Refused {
     Change(AgentRefused),
     /// The taking back of a change that the store refused.
     Undo(AgentRefused),
+    /// A draft that the store did not write.
+    Draft(AgentRefused),
+    /// A change of a draft that the store refused.
+    ChangeDraft(AgentRefused),
 }
 
 /// When a limit accepts work again, in words.
@@ -81,7 +83,8 @@ impl Refused {
             // One text for an id that names nothing, whatever the reason.
             Self::Id
             | Self::Read(AgentRefused::Conversation)
-            | Self::Change(AgentRefused::Conversation) => {
+            | Self::Change(AgentRefused::Conversation)
+            | Self::Draft(AgentRefused::Conversation) => {
                 "No conversation with this id is available to this agent."
             }
             Self::Busy => {
@@ -90,7 +93,6 @@ impl Refused {
             Self::NoAccount => {
                 "This agent may not read mail in any account. The person can change that in Settings, Agents in Sortwren."
             }
-            Self::NotYet => "Sortwren does not offer this tool yet.",
             Self::Argument(wrong) => wrong.text(),
             // An account that does not exist is answered the same.
             Self::Search(AgentRefused::Access) => {
@@ -136,8 +138,59 @@ impl Refused {
             Self::Undo(AgentRefused::NothingToPutBack) => {
                 "Nothing of this change can be put back: it was taken back already, or the mail has changed again since."
             }
-            // The store has no other refusal for any of the four.
-            Self::Failed | Self::Search(_) | Self::Read(_) | Self::Change(_) | Self::Undo(_) => {
+            // An account that does not exist is answered the same.
+            Self::Draft(AgentRefused::Access) => {
+                "This agent may not write drafts in this account. `accounts` lists what it may do in each. The person can change that in Settings, Agents in Sortwren."
+            }
+            // Said only of a conversation the agent may read.
+            Self::Draft(AgentRefused::OtherAccount) => {
+                "A reply is written in the account that holds the conversation. This one is in another account."
+            }
+            Self::Draft(AgentRefused::Forward) => Wrong::Kind.text(),
+            Self::Draft(AgentRefused::NoSource) => {
+                "A reply needs `conversation`: the id of the conversation to answer."
+            }
+            Self::Draft(AgentRefused::NewWithSource) => {
+                "`conversation` goes with a reply only. A new message answers nothing."
+            }
+            Self::Draft(AgentRefused::ReplyFields)
+            | Self::ChangeDraft(AgentRefused::ReplyFields) => {
+                "`to`, `cc` and `subject` are for a new message only. Sortwren works out who a reply goes to and its subject."
+            }
+            // Writing and changing count as one.
+            Self::Draft(AgentRefused::Stopped(stop))
+            | Self::ChangeDraft(AgentRefused::Stopped(stop)) => {
+                return match stop {
+                    AgentStop::Until { at } => format!(
+                        "This agent has written or changed as many drafts as Sortwren allows in 10 minutes. The next is possible at {}.",
+                        given::time(at)
+                    ),
+                    AgentStop::Review => again(stop, "", ""),
+                };
+            }
+            // One text for a draft that never was, is gone, is the person's
+            // own or another agent's.
+            Self::ChangeDraft(AgentRefused::Draft) => {
+                "This agent wrote no draft with this id that it can change."
+            }
+            Self::ChangeDraft(AgentRefused::Access) => {
+                "This agent may no longer write drafts in the account of this draft. The person can change that in Settings, Agents in Sortwren."
+            }
+            Self::ChangeDraft(AgentRefused::Opened) => "The person has opened this draft.",
+            Self::ChangeDraft(AgentRefused::DraftChanged) => {
+                "This draft is not as this agent last got it. `version` has to be the one from the last answer about this draft."
+            }
+            Self::ChangeDraft(AgentRefused::Conversation) => {
+                "The conversation this draft answers is no longer available to this agent."
+            }
+            // The store has no other refusal for any of the six.
+            Self::Failed
+            | Self::Search(_)
+            | Self::Read(_)
+            | Self::Change(_)
+            | Self::Undo(_)
+            | Self::Draft(_)
+            | Self::ChangeDraft(_) => {
                 "Sortwren could not do this. Ask again. If it goes on, the person can open Sortwren to see why."
             }
         };
@@ -156,6 +209,8 @@ pub(crate) enum Kind {
     Cursor,
     /// A change an agent made, for `undo`.
     Change,
+    /// A draft an agent wrote, for `change_draft`.
+    Draft,
 }
 
 impl Kind {
@@ -167,6 +222,7 @@ impl Kind {
             Self::Message => "msg",
             Self::Cursor => "cur",
             Self::Change => "chg",
+            Self::Draft => "dft",
         }
     }
 

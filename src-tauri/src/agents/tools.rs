@@ -1,11 +1,8 @@
 //! The eight tools an agent has, and what each is told about itself. The
 //! names, the sentences and the hints are written here once.
 //!
-//! Six tools answer so far: `accounts`, `categories`, `search`, `read`,
-//! `change` and `undo`. The two for drafts pass the gate's first step and
-//! are then told that they are not offered yet.
-
 mod change;
+mod draft;
 pub(crate) mod given;
 mod read;
 mod search;
@@ -104,14 +101,14 @@ pub(crate) const OFFERS: [Offer; 8] = [
     },
     Offer {
         name: "write_draft",
-        does: "Writes a draft: a new message, a reply or a reply to all. Sortwren works out who a reply goes to and its subject, and adds the signature. Only the person sends it.",
+        does: "Writes a draft: a new message, a reply or a reply to all. Sortwren works out who a reply goes to and its subject, and adds the signature. Only the person sends it. The answer has the draft's id and its version, which `change_draft` takes.",
         hints: hints(false, false, false, false),
         arguments: write_draft,
         ids: &["account", "conversation"],
     },
     Offer {
         name: "change_draft",
-        does: "Changes a draft this agent wrote, until the person has opened it.",
+        does: "Changes a draft this agent wrote, until the person has opened it. It takes the version from the last answer about the draft and answers with the next.",
         hints: hints(false, true, false, false),
         arguments: change_draft,
         ids: &["draft"],
@@ -168,7 +165,10 @@ impl Offer {
             "read" => read::read(core, call, arguments),
             "change" => change::change(core, call, arguments),
             "undo" => change::undo(core, call, arguments),
-            _ => Err(Refused::NotYet),
+            "write_draft" => draft::write(core, call, arguments),
+            "change_draft" => draft::change(core, call, arguments),
+            // There is no ninth.
+            _ => Err(Refused::Failed),
         }
     }
 }
@@ -198,6 +198,15 @@ pub(crate) enum Wrong {
     /// No category to put mail in, or one for another action.
     CategoryFor,
     Change,
+    /// No kind of draft, or one an agent does not write, as a forward.
+    Kind,
+    Addresses,
+    Subject,
+    Body,
+    Draft,
+    Version,
+    /// A change of a draft that names nothing to change.
+    Nothing,
 }
 
 impl Wrong {
@@ -234,6 +243,19 @@ impl Wrong {
                 "`category` goes with categorise, and only with it. It has to be a category's id from `categories`."
             }
             Self::Change => "`change` has to be the id that `change` answered with.",
+            Self::Kind => {
+                "`kind` has to be one of new, reply and reply_to_all. An agent writes no forward."
+            }
+            Self::Addresses => {
+                "`to` and `cc` have to be lists of at most 50 email addresses, as ana@example.com, without names."
+            }
+            Self::Subject => "`subject` has to be a text of one line, of at most 300 characters.",
+            Self::Body => "`body` has to be a text of at most 100,000 characters.",
+            Self::Draft => "`draft` has to be the id that `write_draft` answered with.",
+            Self::Version => {
+                "`version` has to be the whole number from the last answer about this draft."
+            }
+            Self::Nothing => "A change names at least one of `to`, `cc`, `subject` and `body`.",
         }
     }
 }
@@ -398,7 +420,12 @@ fn text(description: &str) -> Value {
 }
 
 fn addresses(description: &str) -> Value {
-    json!({ "type": "array", "items": { "type": "string" }, "description": description })
+    json!({
+        "type": "array",
+        "items": { "type": "string" },
+        "maxItems": 50,
+        "description": description,
+    })
 }
 
 fn nothing() -> Value {
@@ -482,9 +509,9 @@ fn write_draft() -> Value {
             "account": text("An account's id from `accounts`."),
             "kind": { "type": "string", "enum": ["new", "reply", "reply_to_all"] },
             "conversation": text("For a reply: the id of the conversation to answer, in the same account."),
-            "to": addresses("For a new message only: email addresses."),
-            "cc": addresses("For a new message only: email addresses."),
-            "subject": text("For a new message only."),
+            "to": addresses("For a new message only: email addresses, without names."),
+            "cc": addresses("For a new message only: email addresses, without names."),
+            "subject": text("For a new message only: one line."),
             "body": text("The text, without a signature."),
         }),
         &["account", "kind", "body"],
@@ -495,11 +522,12 @@ fn change_draft() -> Value {
     object(
         json!({
             "draft": text("The id that `write_draft` answered with."),
-            "to": addresses("For a new message only: email addresses."),
-            "cc": addresses("For a new message only: email addresses."),
-            "subject": text("For a new message only."),
+            "version": { "type": "integer", "description": "The version from the last answer about this draft." },
+            "to": addresses("For a new message only: all its email addresses, without names."),
+            "cc": addresses("For a new message only: all its email addresses, without names."),
+            "subject": text("For a new message only: one line."),
             "body": text("The whole text, without a signature."),
         }),
-        &["draft"],
+        &["draft", "version"],
     )
 }

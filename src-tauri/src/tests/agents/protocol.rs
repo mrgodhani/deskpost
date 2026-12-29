@@ -255,21 +255,6 @@ async fn categories_names_the_categories() {
     }
 }
 
-/// Until their tasks are done. Each still passes the first step of the gate.
-#[tokio::test]
-async fn the_two_draft_tools_say_that_they_are_not_offered_yet() {
-    for era in ERAS {
-        let (app, _, key) = desk();
-        let mut client = Client::known(&app, &key, era).await;
-
-        for tool in &NAMES[6..] {
-            let result = client.call(tool, json!({})).await;
-            assert_eq!(refusal(&result), "Sortwren does not offer this tool yet.");
-        }
-        assert!(app.core.store.agent_log(None, 10).unwrap().is_empty());
-    }
-}
-
 #[tokio::test]
 async fn a_tool_that_does_not_exist_is_an_error_of_the_protocol() {
     for era in ERAS {
