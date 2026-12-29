@@ -56,6 +56,53 @@ pub fn lets_someone_in(thread: &ThreadDetail) -> bool {
     })
 }
 
+/// Text of a mail as an agent may have it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AgentText {
+    pub text: String,
+    /// In how many places a detail was replaced.
+    pub replaced: u32,
+}
+
+/// How long an agent's snippet is, in characters. The same as a stored one.
+const AGENT_SNIPPET: usize = 200;
+
+impl AgentText {
+    /// The first readable line or two, without quoted text. It is cut from
+    /// the replaced text, so a detail that lies across its end is not in it.
+    pub fn snippet(&self) -> String {
+        let words = self
+            .text
+            .lines()
+            .filter(|line| !line.trim_start().starts_with('>'))
+            .flat_map(str::split_whitespace);
+        let mut snippet = String::new();
+        for word in words {
+            if !snippet.is_empty() {
+                snippet.push(' ');
+            }
+            snippet.push_str(word);
+            // A character has at most four bytes.
+            if snippet.len() > 4 * AGENT_SNIPPET {
+                break;
+            }
+        }
+        prompt::shorten(&snippet, AGENT_SNIPPET)
+    }
+}
+
+/// Prepares a body, a subject, a name or an attachment's name for an agent:
+/// removes characters a person cannot see, then replaces card numbers,
+/// passwords and the like with placeholders that have no number. Nothing is
+/// kept, so nothing can be put back.
+///
+/// Give it the whole text and cut the result, never the other way round: a
+/// detail that lies across a cut would otherwise not be recognised.
+pub fn for_agent(text: &str) -> AgentText {
+    let (text, replaced) = redact::for_agent(&prompt::visible(text));
+    AgentText { text, replaced }
+}
+
 /// A request that is ready to send. The bytes cannot be changed after the
 /// preview is made.
 #[derive(Clone)]
