@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import { participants } from '@/lib/format'
 import {
   READER_MIN,
   clearOf,
@@ -970,6 +971,57 @@ describe('without a reading pane', () => {
     await press('Escape')
     await focused(row(ids[8]!))
   })
+  describe('says which conversation came up in the place of the list', () => {
+    const said = () => document.querySelector('#conversation-news')!.textContent
+    const name = (id: number) => {
+      const thread = useMail().threads.find((t) => t.id === id)!
+      return `${participants(thread.participants)}, ${thread.subject}`
+    }
+    it('after a step, once for several, and moves no focus', async () => {
+      const { mail, ids } = await hidden()
+      const region = document.querySelector('#conversation-news')
+      await press('j')
+      await enter()
+      // The row that was opened has just been read out.
+      await new Promise((done) => setTimeout(done, 350))
+      expect(said()).toBe('')
+      const heard: (string | null)[] = []
+      const watcher = new MutationObserver(() => heard.push(said()))
+      watcher.observe(region!, { childList: true, characterData: true, subtree: true })
+      await press('j')
+      await press('j')
+      await vi.waitFor(() => expect(said()).toBe(name(ids[2]!)))
+      expect(heard).toEqual([name(ids[2]!)])
+      watcher.disconnect()
+      expect(document.querySelector('#conversation-news')).toBe(region)
+      expect(active()).toBe(pane('Reading pane'))
+      mail.close()
+      await settle()
+      expect(said()).toBe('')
+    })
+    it('after an action, but later than its own message', async () => {
+      const { mail, ids } = await hidden()
+      const next = name(ids[1]!)
+      await mail.open(ids[0]!)
+      await settle()
+      await mail.apply({ type: 'archive' })
+      await settle()
+      expect(mail.openId).toBe(ids[1])
+      expect(text()).toContain('Conversation archived')
+      // By now a step would have been said.
+      await new Promise((done) => setTimeout(done, 400))
+      expect(said()).toBe('')
+      await vi.waitFor(() => expect(said()).toBe(next), { timeout: 3000 })
+    })
+    it('not while both are on screen', async () => {
+      await start()
+      await press('j')
+      await press('j')
+      await new Promise((done) => setTimeout(done, 350))
+      expect(said()).toBe('')
+    })
+  })
+
   it.each([
     ['another mailbox', () => useMail().go('sent')],
     ['another category', () => useMail().go('inbox', { category: 'cat-clients' })],

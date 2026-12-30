@@ -27,7 +27,7 @@ import UpdateQuestion from './components/UpdateQuestion.vue'
 import { isDesktop, toAppError, useBackend } from './lib/api'
 import { createKeyReader, isMac, type CommandId } from './lib/commands'
 import { isFocusFree, restoreFocus } from './lib/focus'
-import { readMailto } from './lib/format'
+import { participants, readMailto } from './lib/format'
 import type { AppError } from './lib/types'
 import { useActions } from './stores/actions'
 import { useAgents } from './stores/agents'
@@ -75,6 +75,26 @@ const covered = computed(() => single.value && reading.value)
 const mailShown = computed(() => phase.value === 'ready' && ui.screen === 'mail' && mail.listPlace)
 /** There J and K only move through the list, so that a step on the way opens and reads nothing. */
 const moving = computed(() => single.value && !covered.value)
+/**
+ * What a screen reader hears when another conversation comes up in the place of the list: with no
+ * row to go to, the focus stays where it is.
+ */
+const said = ref('')
+let saying: ReturnType<typeof setTimeout> | undefined
+watch([covered, () => mail.openId, () => ui.toasts], ([now, id, toasts], [was, before, old]) => {
+  if (now === was && id === before) return
+  clearTimeout(saying)
+  // Emptied first, or the same words again would not be read out.
+  said.value = ''
+  if (!now || !was) return
+  const say = () => {
+    const summary = mail.detail?.summary ?? mail.threads.find((t) => t.id === id)
+    if (summary)
+      said.value = `${participants(summary.participants)}, ${summary.subject.trim() || 'No subject'}`
+  }
+  // Only the last of several steps, and after the message about the action that led here.
+  saying = setTimeout(say, toasts === old ? 300 : 2000)
+})
 let stops: (() => void)[] = []
 
 const linkHost = computed(() => {
@@ -292,6 +312,7 @@ onMounted(async () => {
   void boot()
 })
 onBeforeUnmount(() => {
+  clearTimeout(saying)
   removeEventListener('keydown', swallow, true)
   removeEventListener('keydown', onKey)
   removeEventListener('resize', panes.measure)
@@ -407,6 +428,7 @@ onBeforeUnmount(() => {
     Always here, so that it also works in Settings, without the sidebar, without the mail and while
     nothing takes input.
   -->
+  <p id="conversation-news" class="sr-only" role="status">{{ said }}</p>
   <p id="agent-news" class="sr-only" role="status">{{ agents.said }}</p>
   <p class="sr-only" role="status">{{ updates.news }}</p>
 </template>
