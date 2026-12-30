@@ -1575,6 +1575,26 @@ describe('with the reading pane below the list', () => {
       expect(view.scrollTop).toBe(9 * 44 - 210)
     },
   )
+  const home = () => key(list(), 'Home')
+  const lowest = () => high(592)
+  it.each([
+    ['open row', 'the line under it moves', home],
+    ['open row', 'the window gets lower', lowest],
+    ['row with the focus', 'the line under it moves', home],
+    ['row with the focus', 'the window gets lower', lowest],
+  ])('keeps the %s in view when %s', async (which, _, lower) => {
+    const { mail, ids } = await below()
+    const view = scroller()
+    // The header has the rest of the height.
+    Object.defineProperty(view, 'clientHeight', { get: () => usePanes().listHeight - 48 })
+    if (which === 'open row') await mail.open(ids[5]!)
+    else view.querySelector<HTMLElement>(`[data-id="${ids[5]}"] [data-row] > button`)!.focus()
+    await settle()
+    expect(view.scrollTop).toBe(0)
+    await lower()
+    expect(view.clientHeight).toBe(200 - 48)
+    expect(view.scrollTop).toBe(6 * 44 - view.clientHeight)
+  })
   it('leaves the focus on the last row when the list gets higher', async () => {
     // What a browser calls once it has drawn the new height, which is after it has scrolled.
     const drawnAgain: (() => void)[] = []

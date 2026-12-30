@@ -42,6 +42,8 @@ export const usePanes = defineStore('panes', () => {
   const readerHeight = computed(() =>
     reading.value === 'below' ? height.value - listHeight.value : height.value,
   )
+  /** The height for the list with its header, whether or not a conversation has its place now. */
+  const listRoom = computed(() => (reading.value === 'below' ? listHeight.value : height.value))
   const short = computed(() =>
     lib.shortReader(reading.value, windowHeight.value, readerHeight.value),
   )
@@ -80,6 +82,7 @@ export const usePanes = defineStore('panes', () => {
     wideList,
     senderWidth,
     listHeight,
+    listRoom,
     readerHeight,
     short,
     drawn,

@@ -201,14 +201,21 @@ async function focusRow(at: number, free: () => boolean = () => true) {
  */
 let scrolled = 0
 let coveredBy: number | null = null
-/** The row with the focus, or else the open one, if all of it is in view. */
+/**
+ * The row with the focus, or else the open one, if it was in view when the list was last drawn.
+ * After a resize of the window the box can already have its new height, and the virtualiser still
+ * has the last one. A box that grew at its end has scrolled back too, so then the new one counts.
+ */
 function rowInView(height: number) {
   const id = focusedId()
   const at = id === null ? mail.openIndex : mail.threads.findIndex((t) => t.id === id)
   const box = scroller.value
   if (at < 0 || !box) return null
+  const room = Math.max(list.value.scrollRect?.height ?? 0, box.clientHeight)
   const top = at * height - box.scrollTop
-  return top >= 0 && top + height <= box.clientHeight ? at : null
+  // The focus would be lost with its row, so a part of that one is enough.
+  const part = id === null ? 0 : height - 1
+  return top >= -part && top + height <= room + part ? at : null
 }
 let inView: number | null = null
 /** Which list is shown. A place in one means nothing in another. */
@@ -225,7 +232,8 @@ function measureRows() {
   list.value.scrollOffset = Math.max(offset(), least)
   list.value.measure()
 }
-watch([() => props.covered, () => panes.reading, rowHeight], async (now, old) => {
+const layout = [() => props.covered, () => panes.reading, rowHeight, () => panes.listRoom] as const
+watch(layout, async (now, old) => {
   const [covered, at, height] = now
   const [was, before, oldHeight] = old
   // Asked while the list and its rows still have their old height.
@@ -279,7 +287,7 @@ watch([() => props.covered, () => panes.reading, rowHeight], async (now, old) =>
     if (free()) pane?.focus()
   } else {
     if (height !== oldHeight && scroller.value) scroller.value.scrollTop = offset()
-    // Above the reading pane the list is lower, and a row out of view would lose the focus.
+    // The list can be lower now, by the layout, the window or the line under it.
     if (inView !== null) void focusRow(inView, () => false)
     if (at === before || !had || !free()) return
     await focusRow(tabStop.value ?? 0, free)
