@@ -309,6 +309,7 @@ onBeforeUnmount(() => {
     :style="{
       '--sidebar-width': `${sidebarWidth}px`,
       '--list-width': `${panes.widths.list}px`,
+      '--sender-width': `${panes.senderWidth}px`,
       '--list-height': `${panes.listHeight}px`,
     }"
   >

@@ -10,8 +10,11 @@ import {
   paneWidths,
   reading,
   room,
+  rowHeight,
+  senderWidth,
   shortReader,
   sidebarBeside,
+  wideList,
 } from '@/lib/panes'
 import type { Settings } from '@/lib/types'
 import { useAgents } from '@/stores/agents'
@@ -145,6 +148,108 @@ describe('the height of the list', () => {
   })
   it('never has a largest height below the smallest', () => {
     expect(listHeightLimits(300)).toEqual({ min: 200, max: 200 })
+  })
+})
+
+describe('a list with one line for each conversation', () => {
+  it('starts at 680 pixels', () => {
+    expect([679, 680, 681].map(wideList)).toEqual([false, true, true])
+  })
+  it('has lower rows, and the others stay as they are', () => {
+    expect([rowHeight(true, false), rowHeight(true, true)]).toEqual([44, 36])
+    expect([rowHeight(false, false), rowHeight(false, true)]).toEqual([83, 56])
+  })
+  it('gives the sender a share of the width, within limits', () => {
+    expect([680, 900, 1088, 1320].map(senderWidth)).toEqual([150, 198, 239, 240])
+  })
+
+  const pane = () => region('Conversations') as HTMLElement
+  const items = () => [...pane().querySelectorAll('li')]
+  const scroller = () => pane().querySelector('.overflow-y-auto')!
+  const chosen = async (values: Partial<Settings>) => {
+    await useSettings().update(values)
+    await settle()
+  }
+  const heights = () => [...new Set(items().map((li) => li.style.height))]
+
+  it('goes by the width of the list, not by the layout', async () => {
+    await start()
+    onTestFinished(() => void vi.unstubAllGlobals())
+    expect(heights()).toEqual(['83px'])
+    await chosen({ readingPane: 'hidden' })
+    expect(heights()).toEqual(['44px'])
+    await resizeWindow(679)
+    expect(heights()).toEqual(['83px'])
+    await resizeWindow(680)
+    expect(heights()).toEqual(['44px'])
+    // Beside the widest sidebar that fits, the list is just as wide as it has to be.
+    await resizeWindow(880)
+    await chosen({ sidebarWidth: 320 })
+    expect(usePanes().widths.list).toBe(680)
+    expect(heights()).toEqual(['44px'])
+  })
+  it('says the same to a screen reader, and shows the preview only with room for it', async () => {
+    await start()
+    const names = () =>
+      items().map((li) => [...li.querySelectorAll('button')].map((b) => b.ariaLabel))
+    const before = names()
+    await chosen({ readingPane: 'below' })
+    expect(names()).toEqual(before)
+    expect(pane().textContent).toContain('Two edits are left')
+    expect(pane().textContent).toContain('Clients')
+    await chosen({ density: 'compact' })
+    expect(heights()).toEqual(['36px'])
+    expect(names()).toEqual(before)
+    expect(pane().textContent).not.toContain('Two edits are left')
+    expect(pane().textContent).toContain('Clients')
+  })
+  it('has the controls of the header in the order they are seen', async () => {
+    await start()
+    const order = () =>
+      [...pane().querySelectorAll('header input, header button')].map(
+        (el) => el.getAttribute('aria-label') ?? el.textContent!.trim(),
+      )
+    const search = control('Search mail').element
+    expect(order()).toEqual(['All', 'Unread', 'Search mail'])
+    await chosen({ readingPane: 'below' })
+    expect(order()).toEqual(['Search mail', 'All', 'Unread'])
+    expect(control('Search mail').element).toBe(search)
+  })
+  it.each(['Search mail', 'Unread'])('leaves the focus on "%s"', async (name) => {
+    await start()
+    for (const readingPane of ['below', 'right', 'hidden'] as const) {
+      ;(control(name).element as HTMLElement).focus()
+      await chosen({ readingPane })
+      expect(document.activeElement).toBe(control(name).element)
+    }
+  })
+  it('keeps the first row in view when rows change their height', async () => {
+    await start()
+    onTestFinished(() => void vi.unstubAllGlobals())
+    // A quarter of the fifth row is out of view.
+    scroller().scrollTop = 4.25 * 83
+    await chosen({ readingPane: 'hidden' })
+    expect(scroller().scrollTop).toBe(4.25 * 44)
+    await chosen({ density: 'compact' })
+    expect(scroller().scrollTop).toBe(4.25 * 36)
+    await resizeWindow(640)
+    expect(scroller().scrollTop).toBe(4.25 * 56)
+  })
+  it('does so too while a conversation covers the list', async () => {
+    await start()
+    onTestFinished(() => void vi.unstubAllGlobals())
+    const mail = useMail()
+    await chosen({ readingPane: 'hidden' })
+    scroller().scrollTop = 4.25 * 44
+    await mail.open(mail.threads[6]!.id)
+    await settle()
+    expect(pane().style.display).toBe('none')
+    // A browser forgets this for what is off screen.
+    scroller().scrollTop = 0
+    await resizeWindow(640)
+    await click('Back to list')
+    expect(scroller().scrollTop).toBe(Math.round(4.25 * 83))
+    await vi.waitFor(() => expect(document.activeElement!.closest('li')).toBe(items()[6]))
   })
 })
 
@@ -773,7 +878,8 @@ describe('without a reading pane', () => {
 
   it.each(['Back to list', 'Escape'])('returns to the same place (%s)', async (way) => {
     const { mail, ids } = await hidden()
-    scroller().scrollTop = 400
+    // Rows of 44px here, so the ninth one starts at 352.
+    scroller().scrollTop = 300
     row(ids[8]!).focus()
     await enter()
     expect(shown('Conversations')).toBe(false)
@@ -782,7 +888,7 @@ describe('without a reading pane', () => {
     scroller().scrollTop = 0
     await (way === 'Escape' ? press('Escape') : click(way))
     await focused(row(ids[8]!))
-    expect(scroller().scrollTop).toBe(400)
+    expect(scroller().scrollTop).toBe(300)
     expect(mail.openId).toBeNull()
   })
 
@@ -814,6 +920,9 @@ describe('without a reading pane', () => {
     const mail = useMail()
     // Every conversation in turn, until one shows a message in a frame.
     while (!document.querySelector('iframe')) await press('j')
+    // Marking them as read loads the open one again, a quarter of a second later at most.
+    await new Promise((done) => setTimeout(done, 300))
+    await settle()
     const open = mail.openId
     const frames = vi.spyOn(api, 'messageFrame')
     const loads = vi.spyOn(api, 'thread')
@@ -1250,7 +1359,7 @@ describe('with the reading pane below the list', () => {
         get: () => (pane('Conversations').matches('.border-b') ? 210 : 900),
       })
       await choose(BELOW)
-      expect(view.scrollTop).toBe(9 * 83 - 210)
+      expect(view.scrollTop).toBe(9 * 44 - 210)
     },
   )
   it('leaves the focus on the last row when the list gets higher', async () => {
@@ -1277,7 +1386,7 @@ describe('with the reading pane below the list', () => {
       view.dispatchEvent(new Event('scroll'))
       await settle()
     }
-    await scrollTo(ids.length * 83 - 210)
+    await scrollTo(ids.length * 44 - 210)
     const last = document.querySelector<HTMLElement>(
       `[data-id="${ids.at(-1)}"] [data-row] > button`,
     )!

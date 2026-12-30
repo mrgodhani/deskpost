@@ -93,6 +93,19 @@ export function paneWidths(
   return { sidebar, list: resizable ? fit('list', taken) : PANES.list.min }
 }
 
+/** From this width a conversation, the header of the list and the selection bar are one line each. */
+const WIDE_LIST = 680
+export const wideList = (width: number) => width >= WIDE_LIST
+
+/** Every row has the same height, with its hairline: compact, or the standard one. */
+export function rowHeight(wide: boolean, compact: boolean) {
+  if (wide) return compact ? 36 : 44
+  return compact ? 56 : 83
+}
+
+/** What the sender has in a wide list. The subjects, the search and the actions start after it. */
+export const senderWidth = (width: number) => clamp(width * 0.22, 150, 240)
+
 /** The heights the list can have above the reading pane. */
 export const listHeightLimits = (height: number) => ({
   min: LIST_MIN_HEIGHT,

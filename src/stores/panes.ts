@@ -33,6 +33,8 @@ export const usePanes = defineStore('panes', () => {
   const widths = computed((): Record<Pane, number> =>
     lib.paneWidths(chosen.value, windowWidth.value, reading.value, sidebarBeside.value),
   )
+  const wideList = computed(() => lib.wideList(widths.value.list))
+  const senderWidth = computed(() => lib.senderWidth(widths.value.list))
   const listHeight = computed(() => lib.listHeight(chosen.value.listHeight, height.value))
   /** Only with the reading pane below the list is it less than the whole height. */
   const readerHeight = computed(() =>
@@ -72,6 +74,8 @@ export const usePanes = defineStore('panes', () => {
     sidebarBeside,
     reading,
     widths,
+    wideList,
+    senderWidth,
     listHeight,
     readerHeight,
     short,

@@ -3,6 +3,7 @@ import { observeElementOffset, useVirtualizer } from '@tanstack/vue-virtual'
 import { Search, X } from '@lucide/vue'
 import { computed, nextTick, onBeforeUnmount, onUpdated, ref, watch } from 'vue'
 import { isFocusFree, onFocusLost, restoreFocus } from '@/lib/focus'
+import { rowHeight as heightOf } from '@/lib/panes'
 import { useMail, type Place } from '@/stores/mail'
 import { usePanes } from '@/stores/panes'
 import { useActions } from '@/stores/actions'
@@ -13,6 +14,7 @@ import MailboxesButton from './MailboxesButton.vue'
 import RowMenu from './RowMenu.vue'
 import SelectionBar from './SelectionBar.vue'
 import ThreadRow from './ThreadRow.vue'
+import UnreadFilter from './UnreadFilter.vue'
 
 const props = defineProps<{
   /** The open conversation has the place of the list, which is off screen. */
@@ -27,6 +29,7 @@ const section = ref<HTMLElement>()
 const scroller = ref<HTMLElement>()
 const searchBox = ref<HTMLInputElement>()
 const bar = ref<InstanceType<typeof SelectionBar>>()
+const filter = ref<InstanceType<typeof UnreadFilter>>()
 const menu = ref<InstanceType<typeof RowMenu>>()
 const text = ref(mail.search)
 let timer: ReturnType<typeof setTimeout> | undefined
@@ -58,7 +61,9 @@ const AT = {
 }
 
 const compact = computed(() => settings.values.density === 'compact')
-const rowHeight = computed(() => (compact.value ? 56 : 83))
+/** Wide enough for one line. The width decides, not the chosen layout. */
+const wide = computed(() => panes.wideList)
+const rowHeight = computed(() => heightOf(wide.value, compact.value))
 /**
  * A list that gets higher at its end scrolls back, and says that before it says its new height. In
  * between, the last rows would be let go, and the focus with them.
@@ -81,7 +86,6 @@ const list = useVirtualizer<HTMLElement, Element>(
 )
 const rows = computed(() => list.value.getVirtualItems())
 
-watch(compact, () => list.value.measure())
 watch(rows, (now) => {
   const last = now.at(-1)
   if (last && last.index > mail.threads.length - 12) void mail.loadMore()
@@ -189,36 +193,55 @@ async function focusRow(at: number, free: () => boolean = () => true) {
  * Where the list and the message take turns, the focus goes along.
  * The list is back where it was, with the row of the message in view.
  * When only the layout changes, the focus moves only if what had it is off screen.
+ * The place is kept in rows, as they can change their height, also while the list is off screen.
  */
 let scrolled = 0
 let scrolledIn = ''
 let coveredBy: number | null = null
 /** The row with the focus, or else the open one, if all of it is in view. */
-function rowInView() {
+function rowInView(height: number) {
   const id = focusedId()
   const at = id === null ? mail.openIndex : mail.threads.findIndex((t) => t.id === id)
   const box = scroller.value
   if (at < 0 || !box) return null
-  const top = at * rowHeight.value - box.scrollTop
-  return top >= 0 && top + rowHeight.value <= box.clientHeight ? at : null
+  const top = at * height - box.scrollTop
+  return top >= 0 && top + height <= box.clientHeight ? at : null
 }
 let inView: number | null = null
 /** Which list is shown. A place in one means nothing in another. */
 const shown = () =>
   [mail.place, mail.accountId, mail.categoryId, mail.unreadOnly, mail.search].join('\n')
-watch([() => props.covered, () => panes.reading], async ([covered, at], [was, before]) => {
+/** The first row in view stays the first one. */
+const offset = () => Math.round(scrolled * rowHeight.value)
+/** Rows of another height. Drawn where the list is about to be, so that the focus keeps its row. */
+function measureRows() {
+  const height = rowHeight.value
+  const room = scroller.value?.clientHeight ?? 0
+  const least = inView === null ? 0 : (inView + 1) * height - room
+  list.value.scrollOffset = Math.max(offset(), least)
+  list.value.measure()
+}
+watch([() => props.covered, () => panes.reading, rowHeight], async (now, old) => {
+  const [covered, at, height] = now
+  const [was, before, oldHeight] = old
+  // Asked while the list and its rows still have their old height.
+  if (!was) {
+    scrolled = (scroller.value?.scrollTop ?? 0) / oldHeight
+    inView = rowInView(oldHeight)
+  }
   if (covered && !was) {
-    scrolled = scroller.value?.scrollTop ?? 0
     scrolledIn = shown()
     coveredBy = mail.openId
   }
-  // Asked while the list still has its old height.
-  if (!was) inView = rowInView()
+  if (height !== oldHeight) measureRows()
+  // All and Unread move to the other side of the search, and are made again there.
+  const pressed = filter.value?.focused()
   const had = !isFocusFree()
   // A list that loads from the start, such as after a click on its mailbox, begins at the top.
   // Asked before anything waits, as its first rows can be there soon after.
   const same = scrolledIn === shown() && mail.threads.length > 0
   await nextTick()
+  if (pressed !== undefined) filter.value?.focus(pressed)
   const pane = document.querySelector<HTMLElement>('main')
   const within = (el?: Element | null) => !!el?.contains(document.activeElement)
   if (covered) {
@@ -228,17 +251,18 @@ watch([() => props.covered, () => panes.reading], async ([covered, at], [was, be
   const beside = at !== 'turns'
   const free = () => isFocusFree() || (!beside && within(pane))
   if (was) {
-    if (scroller.value) scroller.value.scrollTop = same ? scrolled : 0
+    if (scroller.value) scroller.value.scrollTop = same ? offset() : 0
     if (!same) place = 0
     const row = mail.openIndex >= 0 ? mail.openIndex : Math.min(place, mail.threads.length - 1)
     if (!beside) return void (await focusRow(row, free))
     // The message is still there, and may have a reply that is being written.
     if (mail.openId !== coveredBy || inView !== null) void focusRow(row, () => false)
     if (free()) pane?.focus()
-  } else if (at !== before) {
+  } else {
+    if (height !== oldHeight && scroller.value) scroller.value.scrollTop = offset()
     // Above the reading pane the list is lower, and a row out of view would lose the focus.
     if (inView !== null) void focusRow(inView, () => false)
-    if (!had || !free()) return
+    if (at === before || !had || !free()) return
     await focusRow(tabStop.value ?? 0, free)
     if (free()) section.value?.focus()
   }
@@ -439,27 +463,21 @@ defineExpose({
     <SelectionBar v-if="mail.checked.size" ref="bar" :class="corner" />
     <header
       v-else
-      class="border-b border-line px-3 pt-3 pb-2.5"
-      :class="corner"
+      class="border-b border-line px-3"
+      :class="[wide ? 'flex items-center gap-3 pt-2 pb-1.75' : 'pt-3 pb-2.5', corner]"
       data-tauri-drag-region
     >
-      <div class="flex h-9 items-center gap-2 pl-1" data-tauri-drag-region>
+      <!-- In a wide list the search starts where the subjects do, unless the title is longer. -->
+      <div
+        class="flex items-center gap-2 pl-1"
+        :class="wide ? 'h-8 min-w-[calc(var(--sender-width)+1.5rem)]' : 'h-9'"
+        data-tauri-drag-region
+      >
         <MailboxesButton />
         <h1 class="truncate text-lg font-semibold tracking-tight">{{ title }}</h1>
-        <div class="ml-auto flex rounded-md bg-sunken p-0.5" role="group" aria-label="Show">
-          <button
-            v-for="o in [false, true]"
-            :key="String(o)"
-            type="button"
-            :aria-pressed="mail.unreadOnly === o"
-            class="h-6 rounded px-2 text-sm font-medium text-ink-3 hover:text-ink aria-pressed:bg-raised aria-pressed:text-ink aria-pressed:shadow-xs"
-            @click="mail.filter({ unread: o })"
-          >
-            {{ o ? 'Unread' : 'All' }}
-          </button>
-        </div>
+        <UnreadFilter v-if="!wide" ref="filter" />
       </div>
-      <div class="relative mt-1.5">
+      <div class="relative" :class="wide ? 'w-80 min-w-40' : 'mt-1.5'">
         <Search
           class="pointer-events-none absolute top-2 left-2.5 size-4 text-ink-3"
           :stroke-width="1.75"
@@ -487,6 +505,7 @@ defineExpose({
           <X class="size-3.5" aria-hidden="true" />
         </button>
       </div>
+      <UnreadFilter v-if="wide" ref="filter" />
     </header>
 
     <!-- Outside the bar, because a region that arrives already filled is often not read out. -->
@@ -499,8 +518,19 @@ defineExpose({
         <Btn class="mt-4" :loading="mail.loading" @click="retry">Try again</Btn>
       </div>
       <div v-else-if="mail.loading && !mail.threads.length" aria-hidden="true">
-        <div v-for="i in 8" :key="i" class="flex flex-col gap-2 border-b border-line px-9 py-3.5">
-          <span class="h-2.5 rounded bg-active" :style="{ width: `${34 + ((i * 17) % 26)}%` }" />
+        <div
+          v-for="i in 8"
+          :key="i"
+          class="flex gap-2 border-b border-line px-9"
+          :class="wide ? 'items-center' : 'flex-col py-3.5'"
+          :style="wide ? { height: `${rowHeight}px` } : undefined"
+        >
+          <span :class="wide && 'w-(--sender-width) mr-1 shrink-0'">
+            <span
+              class="block h-2.5 rounded bg-active"
+              :style="{ width: `${34 + ((i * 17) % 26)}%` }"
+            />
+          </span>
           <span class="h-2.5 w-4/5 rounded bg-hover" />
         </div>
       </div>
@@ -545,6 +575,7 @@ defineExpose({
             :checked="mail.checked.has(mail.threads[r.index]!.id)"
             :selecting="mail.checked.size > 0"
             :compact="compact"
+            :wide="wide"
             :tab-stop="r.index === tabStop"
             :menu="menu?.ids.includes(mail.threads[r.index]!.id)"
             @open="pick(mail.threads[r.index]!.id)"

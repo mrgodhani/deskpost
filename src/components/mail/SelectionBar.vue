@@ -17,6 +17,7 @@ import { computed, ref, shallowRef, watch } from 'vue'
 import { onFocusLost } from '@/lib/focus'
 import { useActions } from '@/stores/actions'
 import { useMail } from '@/stores/mail'
+import { usePanes } from '@/stores/panes'
 import IconBtn from '../ui/IconBtn.vue'
 import Tick from '../ui/Tick.vue'
 import CategoryMenu from './CategoryMenu.vue'
@@ -27,6 +28,7 @@ import TimeMenu from './TimeMenu.vue'
  * on all of them. Its box measures the same, so that no row moves.
  */
 const mail = useMail()
+const panes = usePanes()
 const actions = useActions()
 const { favourite, unread, snoozed, binned, ready } = storeToRefs(actions)
 const root = ref<HTMLElement>()
@@ -87,6 +89,8 @@ const take = (event: MouseEvent) =>
 /** Labels come as the list gets wider: the first action, then those most used. */
 const first = 'hidden @min-[340px]:inline'
 const more = 'hidden @min-[530px]:inline'
+/** In one line with the count there is no room for this one at first, beside "Move to Inbox". */
+const final = 'hidden @min-[530px]:inline @min-[656px]:hidden @min-[690px]:inline'
 
 defineExpose({
   /** Its menus are drawn elsewhere, but belong to it. */
@@ -105,12 +109,18 @@ defineExpose({
 <template>
   <div
     ref="root"
-    class="@container border-b border-line bg-accent-soft px-3 pt-3 pb-2.5"
+    class="@container border-b border-line bg-accent-soft px-3"
+    :class="panes.wideList ? 'flex items-center pt-2 pb-1.75' : 'pt-3 pb-2.5'"
     data-tauri-drag-region
     @click.capture="take"
     @contextmenu.prevent
   >
-    <div class="flex h-9 items-center" data-tauri-drag-region>
+    <!-- In one line the actions start where the subjects do. -->
+    <div
+      class="flex items-center"
+      :class="panes.wideList ? 'mr-3 h-8 min-w-[calc(var(--sender-width)+1.5rem)] shrink-0' : 'h-9'"
+      data-tauri-drag-region
+    >
       <!-- In line with the checkboxes and the names in the rows. -->
       <button
         type="button"
@@ -142,7 +152,8 @@ defineExpose({
       ref="tools"
       role="toolbar"
       aria-label="Actions for selected conversations"
-      class="mt-1.5 -ml-2.5 flex h-8 items-center [scrollbar-width:none] @max-[233px]:overflow-x-auto @max-[233px]:[&_button]:-outline-offset-2"
+      class="flex h-8 items-center [scrollbar-width:none] @max-[233px]:overflow-x-auto @max-[233px]:[&_button]:-outline-offset-2"
+      :class="panes.wideList ? '-ml-2 min-w-0' : 'mt-1.5 -ml-2.5'"
       @keydown="arrows"
       @focusin="remember"
     >
@@ -240,7 +251,7 @@ defineExpose({
           :icon="Tag"
           command="categorize"
           text="Category"
-          :text-class="more"
+          :text-class="final"
           v-bind="{ ...attrs, ...tool('sort') }"
           @click="toggle"
         />
