@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import { READER_MIN, paneLimits, paneWidths } from '@/lib/panes'
+import type { Settings } from '@/lib/types'
 import { useMail } from '@/stores/mail'
 import { useSettings } from '@/stores/settings'
 import { useUi } from '@/stores/ui'
@@ -29,6 +30,27 @@ const resizeWindow = async (to: number) => {
   dispatchEvent(new Event('resize'))
   await settle()
 }
+
+describe('the settings of the layout', () => {
+  it('are the standard ones for settings saved before there was a choice', async () => {
+    const old = { theme: 'dark', listWidth: 392 } as Settings
+    await start({ settings: () => Promise.resolve(old) })
+    expect(useSettings().values).toMatchObject({
+      listWidth: 392,
+      readingPane: 'right',
+      sidebarHidden: false,
+      listHeight: null,
+    })
+  })
+  it('are kept with the others', async () => {
+    const { api } = await start()
+    const chosen = { readingPane: 'below', sidebarHidden: true, listHeight: 260 } as const
+    await useSettings().update(chosen)
+    await useSettings().load()
+    expect(useSettings().values).toMatchObject(chosen)
+    expect(await api.settings()).toMatchObject(chosen)
+  })
+})
 
 describe('column widths', () => {
   it('keeps the standard layout until something is chosen', () => {

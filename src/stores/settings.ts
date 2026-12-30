@@ -16,6 +16,9 @@ const DEFAULTS: Settings = {
   syncDays: 90,
   sidebarWidth: null,
   listWidth: null,
+  readingPane: 'right',
+  sidebarHidden: false,
+  listHeight: null,
   singleKeyShortcuts: true,
   automaticUpdateChecks: null,
 }

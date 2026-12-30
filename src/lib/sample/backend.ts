@@ -90,6 +90,9 @@ export function createSampleBackend(now = Date.now(), options: SampleOptions = {
     syncDays: 90,
     sidebarWidth: null,
     listWidth: null,
+    readingPane: 'right',
+    sidebarHidden: false,
+    listHeight: null,
     singleKeyShortcuts: true,
     automaticUpdateChecks: options.update?.startsWith('question') ? null : false,
   }
