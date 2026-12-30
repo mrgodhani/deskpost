@@ -18,8 +18,10 @@ import Modal from '../ui/Modal.vue'
 import AiPanel from './AiPanel.vue'
 import CategoryMenu from './CategoryMenu.vue'
 import Composer from './Composer.vue'
+import MailboxesButton from './MailboxesButton.vue'
 import MessageCard from './MessageCard.vue'
 import Toolbar from './Toolbar.vue'
+import ViewMenu from './ViewMenu.vue'
 
 defineProps<{
   /** The list is not on screen, so this pane leads back to it. */
@@ -155,11 +157,14 @@ defineExpose({
     />
     <div
       v-if="back"
-      class="flex shrink-0 border-b border-line px-2 py-1"
-      :class="compose.docked && 'short:hidden'"
+      class="flex shrink-0 border-b border-line py-1 pr-2"
+      :class="[compose.docked && 'short:hidden', panes.sidebarBeside ? 'pl-2' : 'pl-4']"
       data-tauri-drag-region
     >
+      <!-- What is above the list otherwise, in the same places. -->
+      <MailboxesButton />
       <Btn variant="ghost" @click="mail.close()"><ArrowLeft aria-hidden="true" />Back to list</Btn>
+      <ViewMenu class="ml-auto" />
     </div>
     <Toolbar
       v-if="mail.openId !== null"

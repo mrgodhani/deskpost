@@ -53,6 +53,10 @@ export function reading(chosen: ReadingPane, windowWidth: number, height: number
   return 'right'
 }
 
+/** Whether the window has room for a choice. Hidden needs none. */
+export const fits = (chosen: ReadingPane, windowWidth: number, height: number) =>
+  chosen === 'hidden' || reading(chosen, windowWidth, height) === chosen
+
 /** The height that is left for the panes. */
 export const paneHeight = (windowHeight: number, sample: boolean) =>
   windowHeight - (sample ? SAMPLE_BANNER : 0)

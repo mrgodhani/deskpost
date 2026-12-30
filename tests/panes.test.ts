@@ -4,6 +4,7 @@ import { participants } from '@/lib/format'
 import {
   READER_MIN,
   clearOf,
+  fits as hasRoom,
   listHeight,
   listHeightLimits,
   paneHeight,
@@ -94,6 +95,9 @@ describe('what there is room for', () => {
     expect(reading('right', width, 900)).toBe(beside ? 'right' : 'turns')
     expect(reading('below', width, 900)).toBe(beside ? 'below' : 'turns')
     expect(reading('hidden', width, 900)).toBe('turns')
+    for (const choice of ['right', 'below'] as const)
+      expect(hasRoom(choice, width, 900)).toBe(beside)
+    expect(hasRoom('hidden', width, 900)).toBe(true)
   })
   it.each([
     [559, 'turns'],
@@ -103,6 +107,8 @@ describe('what there is room for', () => {
     expect(reading('below', 1320, height)).toBe(where)
     expect(reading('right', 1320, height)).toBe('right')
     expect(reading('hidden', 1320, height)).toBe('turns')
+    expect(hasRoom('below', 1320, height)).toBe(where === 'below')
+    expect(hasRoom('right', 1320, height)).toBe(true)
   })
   it('leaves the line about the sample mailbox out of the height', () => {
     expect(paneHeight(592, false)).toBe(592)
@@ -211,12 +217,12 @@ describe('a list with one line for each conversation', () => {
         (el) => el.getAttribute('aria-label') ?? el.textContent!.trim(),
       )
     const search = control('Search mail').element
-    expect(order()).toEqual(['All', 'Unread', 'Search mail'])
+    expect(order()).toEqual(['All', 'Unread', 'View', 'Search mail'])
     await chosen({ readingPane: 'below' })
-    expect(order()).toEqual(['Search mail', 'All', 'Unread'])
+    expect(order()).toEqual(['Search mail', 'All', 'Unread', 'View'])
     expect(control('Search mail').element).toBe(search)
   })
-  it.each(['Search mail', 'Unread'])('leaves the focus on "%s"', async (name) => {
+  it.each(['Search mail', 'Unread', 'View'])('leaves the focus on "%s"', async (name) => {
     await start()
     for (const readingPane of ['below', 'right', 'hidden'] as const) {
       ;(control(name).element as HTMLElement).focus()
@@ -1551,6 +1557,188 @@ describe('with the reading pane below the list', () => {
     // A browser scrolls back like this, as there is nothing left below.
     await scrollTo(0)
     expect(active()).toBe(last)
+  })
+})
+
+describe('the View button', () => {
+  const pane = (label: string) => region(label) as HTMLElement
+  const active = () => document.activeElement as HTMLElement
+  /** The one above the list, or beside "Back to list". jsdom finds both, also off screen. */
+  const button = (label = 'Conversations') => control('View', pane(label)).element as HTMLElement
+  const menu = () => document.querySelector<HTMLElement>('[role=menu][aria-label=View]')
+  const items = () => [...menu()!.querySelectorAll<HTMLElement>('[role^=menuitem]')]
+  const ticked = () =>
+    items()
+      .filter((item) => item.ariaChecked === 'true')
+      .map((item) => item.querySelector('span')!.textContent)
+  async function open(label?: string) {
+    button(label).focus()
+    button(label).click()
+    await settle()
+  }
+  async function pick(name: string, label?: string) {
+    await open(label)
+    await click(new RegExp(`^${name}`), menu()!)
+  }
+  /** What is off screen does not take the focus in a browser, but does in jsdom. */
+  function hiddenTakesNoFocus() {
+    const focus = HTMLElement.prototype.focus
+    const spy = vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (
+      this: HTMLElement,
+      options,
+    ) {
+      const off = '[style*="display: none"], [data-short] .short\\:hidden'
+      if (!this.closest(off)) focus.call(this, options)
+    })
+    onTestFinished(() => spy.mockRestore())
+  }
+
+  it('has one group of three choices, and a checkbox', async () => {
+    await start()
+    expect(button().getAttribute('aria-haspopup')).toBe('menu')
+    await open()
+    const group = menu()!.querySelector('[role=group]')!
+    expect(group.getAttribute('aria-label')).toBe('Reading pane')
+    expect(
+      items().map((item) => [
+        item.getAttribute('role'),
+        item.textContent,
+        item.ariaChecked,
+        group.contains(item),
+      ]),
+    ).toEqual([
+      ['menuitemradio', 'On the right', 'true', true],
+      ['menuitemradio', 'Below the list', 'false', true],
+      ['menuitemradio', 'Hidden', 'false', true],
+      ['menuitemcheckbox', 'Show sidebar', 'true', false],
+    ])
+    expect(menu()!.contains(active())).toBe(true)
+  })
+  it('keeps what is chosen, and ticks it', async () => {
+    const { api } = await start()
+    await pick('Below the list')
+    expect(usePanes().reading).toBe('below')
+    await pick('Show sidebar')
+    expect(await api.settings()).toMatchObject({ readingPane: 'below', sidebarHidden: true })
+    expect(control('Mailboxes', pane('Conversations'))).toBeTruthy()
+    await open()
+    expect(ticked()).toEqual(['Below the list'])
+    await click('Show sidebar', menu()!)
+    expect((await api.settings()).sidebarHidden).toBe(false)
+  })
+  it('shows the choice, and says what needs a larger window', async () => {
+    await start()
+    onTestFinished(() => void vi.unstubAllGlobals())
+    const NEEDS = 'Needs a larger window'
+    const said = async (width: number, height = 900) => {
+      vi.stubGlobal('innerHeight', height)
+      await resizeWindow(width)
+      await open()
+      expect(ticked()).toEqual(['On the right', 'Show sidebar'])
+      const names = items().filter((item) => item.textContent!.includes(NEEDS))
+      active().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+      await settle()
+      return names.map((item) => item.querySelector('span')!.textContent)
+    }
+    expect(await said(1320)).toEqual([])
+    expect(await said(1320, 500)).toEqual(['Below the list'])
+    expect(await said(700)).toEqual(['Show sidebar'])
+    expect(await said(640)).toEqual(['On the right', 'Below the list', 'Show sidebar'])
+  })
+  it('is beside "Back to list", with Mailboxes while the sidebar is away', async () => {
+    await start()
+    const row = () =>
+      [...control('Back to list').element.parentElement!.querySelectorAll('button')].map(
+        (b) => b.ariaLabel ?? b.textContent!.trim(),
+      )
+    await press('j')
+    // Both are on screen, and one button is enough.
+    expect(() => button('Reading pane')).toThrow()
+    await pick('Hidden')
+    expect(row()).toEqual(['Back to list', 'View'])
+    await pick('Show sidebar', 'Reading pane')
+    expect(row()).toEqual(['Mailboxes', 'Back to list', 'View'])
+    const mail = useMail()
+    mail.setSync({
+      accountId: mail.accounts[0]!.id,
+      phase: 'error',
+      lastSuccess: null,
+      message: 'Refused',
+    })
+    await settle()
+    expect(row()[0]).toBe('Mailboxes, sync problem')
+    await click(/^Mailboxes/, pane('Reading pane'))
+    expect(document.querySelector('[role=dialog] #sidebar')).not.toBeNull()
+  })
+  it('gives way to the selection', async () => {
+    await start()
+    useMail().toggle(useMail().threads[0]!.id)
+    await settle()
+    expect(() => button()).toThrow()
+  })
+  it('has the focus after each choice, wherever it is then', async () => {
+    await start()
+    await press('j')
+    const open = useMail().openId
+    hiddenTakesNoFocus()
+    let at = 'Conversations'
+    for (const [name, to] of [
+      ['Hidden', 'Reading pane'],
+      ['Show sidebar', 'Reading pane'],
+      ['On the right', 'Conversations'],
+      ['Below the list', 'Conversations'],
+      ['Hidden', 'Reading pane'],
+      ['Below the list', 'Conversations'],
+    ] as const) {
+      await pick(name, at)
+      expect(menu()).toBeNull()
+      expect(active()).toBe(button(to))
+      at = to
+    }
+    expect(useMail().openId).toBe(open)
+  })
+  it('gives the focus to the pane when a reply has taken the place of the button', async () => {
+    await start()
+    onTestFinished(() => void vi.unstubAllGlobals())
+    await press('j')
+    await press('r')
+    vi.stubGlobal('innerHeight', 480)
+    dispatchEvent(new Event('resize'))
+    await settle()
+    hiddenTakesNoFocus()
+    await pick('Hidden')
+    expect(pane('Reading pane').contains(active())).toBe(true)
+    expect(active()).not.toBe(button('Reading pane'))
+  })
+  it('goes back with the choice when that cannot be saved', async () => {
+    const offline = { code: 'offline', message: 'You are offline.', retryable: true }
+    await start({ saveSettings: () => Promise.reject(offline) })
+    await press('j')
+    hiddenTakesNoFocus()
+    await pick('Hidden')
+    expect(text()).toContain('You are offline.')
+    expect(active()).toBe(button())
+  })
+  it('closes its menu when the window changes the layout, and keeps the focus', async () => {
+    await start()
+    onTestFinished(() => void vi.unstubAllGlobals())
+    await press('j')
+    hiddenTakesNoFocus()
+    await open()
+    await resizeWindow(640)
+    expect(menu()).toBeNull()
+    expect(active()).toBe(button('Reading pane'))
+  })
+  it('leaves the row the focus when the conversation is closed with Escape', async () => {
+    await start()
+    await press('j')
+    const { openId } = useMail()
+    await pick('Hidden')
+    button('Reading pane').focus()
+    await press('Escape')
+    await vi.waitFor(() =>
+      expect(active().closest('[data-id]')?.getAttribute('data-id')).toBe(String(openId)),
+    )
   })
 })
 

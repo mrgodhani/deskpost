@@ -7,8 +7,10 @@ withDefaults(
   defineProps<{
     icon?: Component
     keys?: string
-    /** Only for one of several choices. Vue would make a missing one `false`. */
+    /** Only for something to choose. Vue would make a missing one `false`. */
     checked?: boolean
+    /** On or off by itself, and not one of several choices. */
+    toggles?: boolean
     danger?: boolean
     hint?: string
     disabled?: boolean
@@ -20,7 +22,7 @@ withDefaults(
 <template>
   <button
     type="button"
-    :role="checked === undefined ? 'menuitem' : 'menuitemradio'"
+    :role="checked === undefined ? 'menuitem' : toggles ? 'menuitemcheckbox' : 'menuitemradio'"
     :aria-checked="checked"
     :disabled="disabled"
     class="flex min-h-8 w-full items-center gap-2.5 rounded-md px-2 py-1 text-left text-base hover:bg-selected focus:bg-selected focus-visible:-outline-offset-2 disabled:opacity-45"

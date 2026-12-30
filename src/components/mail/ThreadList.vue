@@ -15,6 +15,7 @@ import RowMenu from './RowMenu.vue'
 import SelectionBar from './SelectionBar.vue'
 import ThreadRow from './ThreadRow.vue'
 import UnreadFilter from './UnreadFilter.vue'
+import ViewMenu from './ViewMenu.vue'
 
 const props = defineProps<{
   /** The open conversation has the place of the list, which is off screen. */
@@ -239,6 +240,10 @@ watch([() => props.covered, () => panes.reading, rowHeight], async (now, old) =>
   if (height !== oldHeight) measureRows()
   // All and Unread move to the other side of the search, and are made again there.
   const pressed = filter.value?.focused()
+  // So does View, which is also beside "Back to list". It has the focus after a choice in its menu.
+  const viewing =
+    (at !== before || height !== oldHeight) &&
+    !!document.activeElement?.closest('[aria-label=View]')
   const had = !isFocusFree()
   // A list that loads from the start, such as after a click on its mailbox, begins at the top.
   // Asked before anything waits, as its first rows can be there soon after.
@@ -247,6 +252,9 @@ watch([() => props.covered, () => panes.reading, rowHeight], async (now, old) =>
   if (pressed !== undefined) filter.value?.focus(pressed)
   const pane = document.querySelector<HTMLElement>('main')
   const within = (el?: Element | null) => !!el?.contains(document.activeElement)
+  // Without one on screen, the pane that is shown gets the focus below.
+  if (viewing)
+    (covered ? pane : section.value)?.querySelector<HTMLElement>('button[aria-label=View]')?.focus()
   if (covered) {
     if (!was && (isFocusFree() || within(section.value))) pane?.focus()
     return
@@ -485,8 +493,14 @@ defineExpose({
         data-tauri-drag-region
       >
         <MailboxesButton />
-        <h1 class="truncate text-lg font-semibold tracking-tight">{{ title }}</h1>
-        <UnreadFilter v-if="!wide" ref="filter" />
+        <h1 class="truncate text-lg font-semibold tracking-tight" :class="!wide && '-mr-1'">
+          {{ title }}
+        </h1>
+        <!-- Close together, so that "Favourites" fits beside Mailboxes in the narrowest list. -->
+        <template v-if="!wide">
+          <UnreadFilter ref="filter" />
+          <ViewMenu class="-mr-1 -ml-1.5" />
+        </template>
       </div>
       <div class="relative" :class="wide ? 'w-80 min-w-40' : 'mt-1.5'">
         <Search
@@ -516,7 +530,10 @@ defineExpose({
           <X class="size-3.5" aria-hidden="true" />
         </button>
       </div>
-      <UnreadFilter v-if="wide" ref="filter" />
+      <template v-if="wide">
+        <UnreadFilter ref="filter" />
+        <ViewMenu class="-mr-1" />
+      </template>
     </header>
 
     <!-- Outside the bar, because a region that arrives already filled is often not read out. -->

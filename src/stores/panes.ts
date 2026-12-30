@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { useBackend } from '@/lib/api'
 import * as lib from '@/lib/panes'
 import type { Pane, Size } from '@/lib/panes'
+import type { ReadingPane } from '@/lib/types'
 import { useSettings } from './settings'
 
 export const usePanes = defineStore('panes', () => {
@@ -22,6 +23,7 @@ export const usePanes = defineStore('panes', () => {
   const reading = computed(() =>
     lib.reading(settings.values.readingPane, windowWidth.value, height.value),
   )
+  const fits = (choice: ReadingPane) => lib.fits(choice, windowWidth.value, height.value)
 
   /** What is saved, with the size that is being chosen in its place. */
   const chosen = computed(() => {
@@ -73,6 +75,7 @@ export const usePanes = defineStore('panes', () => {
     room,
     sidebarBeside,
     reading,
+    fits,
     widths,
     wideList,
     senderWidth,
