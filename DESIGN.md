@@ -206,6 +206,12 @@ components:
   thread-row-compact:
     padding: "6px 12px 6px 36px"
     height: "56px"
+  thread-row-wide:
+    padding: "0 12px 0 36px"
+    height: "44px"
+  thread-row-wide-compact:
+    padding: "0 12px 0 36px"
+    height: "36px"
   thread-row-selected:
     backgroundColor: "{colors.selected}"
   thread-row-open-while-selecting:
@@ -214,6 +220,10 @@ components:
     backgroundColor: "{colors.accent-soft}"
     textColor: "{colors.accent-ink}"
     padding: "12px 12px 10px"
+    height: "97px"
+  selection-bar-wide:
+    padding: "8px 12px 7px"
+    height: "48px"
   menu:
     backgroundColor: "{colors.raised}"
     textColor: "{colors.ink}"
@@ -272,7 +282,7 @@ Cool greys with a slight blue cast carry the light theme, and midnight blue carr
 
 - **Wren Violet** (`accent`, #5b5fc7 light, #6266d4 dark): the fill of the main action, a switch that is on, a ticked checkbox (with an `accent-ink` edge, which keeps 3:1 on Violet Wash in dark), and the outline of a focused field. The brand mark in the sidebar uses it in light and `accent-ink` in dark.
 - **Wren Violet, pressed darker** (`accent-hover`, #4d51b6 light, #575bc8 dark): hover on a violet fill. It goes darker in both themes so the white label stays readable.
-- **Wren Violet Ink** (`accent-ink`, #4a4eb8 light, #b1b4f8 dark): violet as text. Inline actions such as "Load images" and "Undo", links, the tick in a menu, and the global focus ring. It is also the line under a field without a box while you type in it, and a column line that is dragged or has focus.
+- **Wren Violet Ink** (`accent-ink`, #4a4eb8 light, #b1b4f8 dark): violet as text. Inline actions such as "Load images" and "Undo", links, the tick in a menu, and the global focus ring. It is also the line under a field without a box while you type in it, and a line between the panes that is dragged or has focus.
 - **Violet Wash** (`selected` and `accent-soft`, #ececfa light, #262959 dark): the background of a selected conversation, of the open one while nothing is selected, the focused menu item, the selection bar, the active Ask AI button and the sample-mailbox banner.
 
 ### Neutral
@@ -334,7 +344,7 @@ One family does everything. Inter is neutral at small sizes and holds up in long
 
 ## Layout
 
-The window opens at 1320 by 820 and never goes below 1320 by 768. Even the widest columns fit in that. It fills the viewport and the page itself never scrolls; each column scrolls on its own.
+The window opens at 1320 by 820 and never goes below 1320 by 768. Even the widest columns fit in that. It fills the viewport and the page itself never scrolls; each pane scrolls on its own. A person chooses where the reading pane is and whether the sidebar shows. The standard is three columns:
 
 | Column | From 1024px | Below 1024px | Can be set to |
 | --- | --- | --- | --- |
@@ -342,19 +352,33 @@ The window opens at 1320 by 820 and never goes below 1320 by 768. Even the wides
 | Conversation list | 380px | 288px | 280 to 560px |
 | Reading pane | the rest | the rest | at least 400px |
 
-The first two columns can be resized, and the widths are kept with the other settings. When zooming in leaves too little room for them, the list gives way first and then the sidebar; the chosen widths return with the space. `src/lib/panes.ts` holds the numbers. Anything that lines up with a column reads `--sidebar-width` or `--list-width`, never a fixed number.
+The first two columns can be resized, and the sizes are kept with the other settings. When zooming in leaves too little room for them, the list gives way first and then the sidebar; the chosen widths return with the space. `src/lib/panes.ts` holds the numbers. Anything that lines up with a pane reads `--sidebar-width`, `--list-width` or `--list-height`, never a fixed number.
+
+**The reading pane** is in one of three places. What is chosen stays chosen while the window has no room for it, and comes back with the space.
+
+- **On the right:** the columns above.
+- **Below the list:** the list is above, and both have the whole width beside the sidebar. The list has 40% of the height, and can be set from 200px up to what leaves the reading pane 360px. With less than 560px for the two, they take turns.
+- **Hidden:** the list and the open conversation take turns in one place. The conversation has a row above its toolbar with Back to list on the left and View on the right. Back to list or Escape brings the list back where it was, with the focus on the row of the conversation. While selecting, the list keeps the place: a click or Enter selects a row instead of opening it, J and K only move as well, and a message or reply that was open waits until the selection ends.
+
+Changing it loads nothing again. The open conversation, a reply with its text, the selection and the place in the list stay, and the focus moves only when what had it goes. So the list and the reading pane keep their place in the template.
+
+**The sidebar** can be hidden. It is then behind a Mailboxes button and opens over the mail at 232px. The button comes first in the header of the list, of Drafts and of Outbox, and in the row of Back to list. Settings keeps its list of sections, at the width of the sidebar.
+
+**Wide list.** From 680px a conversation, the header of the list and the selection bar are one line each. The width decides, not the chosen layout, so this is any list with the reading pane below or hidden, unless the window is narrower. The sender has 22% of the width, between 150 and 240px. The search field and the first action of the selection bar start where the subjects do, unless the title is longer.
+
+**macOS** has its window buttons over the top left corner. Whatever is there leaves 38px free above its content: the sidebar, or without it the header of the list or the selection bar, that of Drafts and Outbox, or the row of Back to list. The window can be dragged by all of them.
 
 Settings shares the width of the sidebar and centres its content in a 768px column with 40px side padding. Drafts and Outbox take the full width beside the sidebar.
 
-**Fewer pixels.** Zooming in (Ctrl or ⌘ with + or −) leaves less room than the window's minimum size. Below 880px the sidebar moves behind a Mailboxes button and opens over the mail at 232px, and the list stays at 280px. Neither can be resized there. Below 680px the list and the open conversation take turns, with Back to list above the toolbar. The focus goes along, and the list comes back where it was. While selecting, the list keeps the one column: a click or Enter selects a row instead of opening it, J and K only move as well, and a message or reply that was open waits until the selection ends. Settings names its sections by icon. There, an AI request being reviewed may take the whole pane below the toolbar, with 16px sides, so that what is removed, the cost and how long it is kept show without scrolling where they fit. Below 480px of height a reply takes the whole reading pane.
+**Fewer pixels.** Zooming in (Ctrl or ⌘ with + or −) leaves less room than the window's minimum size. Below 880px the sidebar moves behind the Mailboxes button, and a list beside the reading pane stays at 280px. Neither can be resized there. Below 680px the list and the open conversation take turns, wherever the reading pane was chosen to be, and Settings names its sections by icon. A reply takes the whole reading pane when the window is at most 480px high or, with the reading pane below the list, when that pane is lower than 480px. At the standard height that is so in a window under 800px.
 
-**Shared edges.** The sidebar has a 12px gutter. List rows leave 36px on the left for the dot or checkbox and 12px on the right. The reading pane has 32px sides, and plain message text, attachments and the reply row all start at 76px, in line with the sender's name beside the 32px avatar. HTML mail needs the width, so its frame and the blocked-images notice sit 16px from the edges. The docked composer has 20px sides.
+**Shared edges.** The sidebar has a 12px gutter. List rows of every height leave 36px on the left for the dot or checkbox and 12px on the right. The reading pane has 32px sides, and plain message text, attachments and the reply row all start at 76px, in line with the sender's name beside the 32px avatar. HTML mail needs the width, so its frame and the blocked-images notice sit 16px from the edges. The docked composer has 20px sides.
 
 **Rhythm.** Spacing sits on a 4px base with 2px half steps for tight pairs. Icon to label is 6px in buttons, 8px in a field or the New message button, and 10px in sidebar and menu items. Dialogs pad 20px, settings sections start 36px apart, and a setting row is at least 52px tall.
 
-**Heights.** Buttons, icon buttons and fields are 32px. Inline action buttons and settings segments are 28px, and the All and Unread segments above the list are 24px. The account switcher, Back to mail and the first-run buttons are 36px. The toolbar is 48px, a panel header 44px, the composer footer 52px, a sidebar item 30px. List rows are fixed at 83px, or 56px in compact density, because the list is virtualised: content must fit the row, not stretch it.
+**Heights.** Buttons, icon buttons and fields are 32px. Inline action buttons and settings segments are 28px, and the All and Unread segments above the list are 24px. The account switcher, Back to mail and the first-run buttons are 36px. The toolbar is 48px, a panel header 44px, the composer footer 52px, a sidebar item 30px. List rows are fixed at 83px, or 56px in compact density, and in a wide list at 44px or 36px, because the list is virtualised: content must fit the row, not stretch it.
 
-**The Labels First Rule.** When the reading pane narrows, words go before buttons. The toolbar hides the Category label and the position counter at 760px, all labels at 600px, and only below 540px moves the less common actions, Favourite among them, into More and drops the dividers. Ask AI keeps its label at every width, because its icon does not explain itself. These are inner widths of the toolbar, 24px less than the pane. Every action stays reachable at every width. The selection bar has its own widths, measured inside its padding: no labels below 340px, the first action from there, and from 530px also Delete, Snooze and Category. Its seven buttons need 233px, and the narrowest list has 255px.
+**The Labels First Rule.** When the reading pane narrows, words go before buttons. The toolbar hides the Category label and the position counter at 760px, all labels at 600px, and only below 540px moves the less common actions, Favourite among them, into More and drops the dividers. Ask AI keeps its label at every width, because its icon does not explain itself. These are inner widths of the toolbar, 24px less than the pane. Every action stays reachable at every width. The selection bar has its own widths, measured inside its padding: no labels below 340px, the first action from there, and from 530px also Delete, Snooze and Category. In one line with the count, which starts at 656px, Category has its label only from 690px. The seven buttons need 233px, and the narrowest list has 255px.
 
 ## Elevation & Depth
 
@@ -370,11 +394,11 @@ Flat at rest, with depth shown by tone. Two grounds sit side by side, Desk Grey 
 
 **The Flat Until It Floats Rule.** If a surface does not cover other content, it has no shadow. A docked reply is part of the page and gets a firm top line; the same composer opened as a window floats and gets the pop shadow.
 
-Layers, from back to front: the column lines (10), address suggestions (20, inside the composer), the floating composer (30), the sidebar over the mail (40), menus (50), toasts and tooltips (60). Dialogs use the browser's top layer. The sidebar over the mail does not, because the top layer would hide its account menu.
+Layers, from back to front: the lines between the panes (10), address suggestions (20, inside the composer), the floating composer (30), the sidebar over the mail (40), menus (50), toasts and tooltips (60). Dialogs use the browser's top layer. The sidebar over the mail does not, because the top layer would hide its account menu.
 
 ### Motion
 
-Motion shows where something came from, then gets out of the way. Menus, and the sidebar when it opens over the mail, drop in over 140ms; dialogs, toasts, the AI panel and the floating composer rise over 200ms. Both use `cubic-bezier(0.16, 1, 0.3, 1)`. Buttons, fields, switches, mailbox items and list rows change colour over 150ms, and the arrow on an opened settings row turns in the same time. Menu items, segments and small text buttons change at once. Loading and syncing icons turn once a second. Surfaces do not animate on the way out. With reduced motion set in the system, entrances and transitions become instant and the turning icons stand still.
+Motion shows where something came from, then gets out of the way. Menus, and the sidebar when it opens over the mail, drop in over 140ms; dialogs, toasts, the AI panel and the floating composer rise over 200ms. Both use `cubic-bezier(0.16, 1, 0.3, 1)`. Buttons, fields, switches, mailbox items and list rows change colour over 150ms, and the arrow on an opened settings row turns in the same time. Menu items, segments and small text buttons change at once. Loading and syncing icons turn once a second. Surfaces do not animate on the way out. With reduced motion set in the system, entrances and transitions become instant and the turning icons stand still. A transition then takes 0s and not almost nothing, or every size would change a frame late, also those the code measures.
 
 ## Shapes
 
@@ -384,11 +408,11 @@ Corners are gently rounded and grow with the size of the object.
 - **6px:** the standard control. Buttons, fields, menu items, sidebar items, chips, notices.
 - **8px:** small floating surfaces and the HTML mail frame. Menus, toasts, suggestions.
 - **12px:** large floating surfaces. Dialogs and the floating composer.
-- **Full:** category dots, sender avatars, switches and the step numbers when connecting an account, and nothing else.
+- **Full:** category dots, sender avatars, switches, the step numbers when connecting an account and the ground of the mark on the Mailboxes button, and nothing else.
 
 Columns, list rows and the toolbar are square and run edge to edge. All borders are 1px, except the empty dot for unsorted mail, which is a 1.5px ring.
 
-Icons are Lucide outlines at 16px by default, 14px for small inline ones and 12px inside chips and checkboxes. The stroke is 1.75 for icon buttons, menu items and most icons that stand alone. Icons placed inside a standard button, and small ticks and arrows, keep Lucide's default of 2. The tick and the minus in the list checkbox use 3, because they are only 12px. The only filled icon is the favourite star. The brand mark is a separate drawing; its rules are in `brand/README.md`.
+Icons are Lucide outlines at 16px by default, 14px for small inline ones and 12px inside chips, checkboxes and the mark on the Mailboxes button. The stroke is 1.75 for icon buttons, menu items and most icons that stand alone. Icons placed inside a standard button, and small ticks and arrows, keep Lucide's default of 2. The tick and the minus in the list checkbox use 3 and that mark 2.5, because they are only 12px. The only filled icon is the favourite star. The brand mark is a separate drawing; its rules are in `brand/README.md`.
 
 ## Components
 
@@ -404,7 +428,7 @@ Plain, compact and predictable: 32px tall with 6px corners, 12px sides, a 14px l
 - **Loading:** a spinning icon joins the label and the button stops taking input. Where the wait is long, the label also says what is happening ("Checking the connection").
 - **Disabled:** 55% opacity, no pointer events.
 - **Focus:** a 2px `accent-ink` outline, 1px away. This is the default for everything focusable. Fields, list rows and menu items adjust it as noted below. The borderless inputs in the composer and command palette show the caret, and the ruled line under them turns `accent-ink`.
-- **High contrast:** in the system's forced colours mode, a primary button gets an edge, as its fill is gone. Backgrounds that carry state (selected row, current item, pressed segment, switch) are redrawn in `Highlight`. The open row while others are selected has a `Highlight` bar at its left edge instead, and a row that a menu is open for has a dashed edge, so that the three differ. Give any new state the same, in `src/styles.css`.
+- **High contrast:** in the system's forced colours mode, a primary button gets an edge, as its fill is gone. Backgrounds that carry state (selected row, current item, pressed segment, switch) are redrawn in `Highlight`. The open row while others are selected has a `Highlight` bar at its left edge instead, and a row that a menu is open for has a dashed edge, so that the three differ. The line that resizes a pane is 4px of `Highlight` under the pointer and with the focus. Give any new state the same, in `src/styles.css`.
 
 ### Icon buttons and the action toolbar
 
@@ -417,9 +441,9 @@ The toolbar is the signature of the reading pane: 48px tall, always present whil
 
 ### Selection bar
 
-While at least one conversation is selected, this takes the place of the list header (title, All and Unread, search). It is the same 97px tall, so no row moves when the first is selected or the last let go. Violet Wash, 12px sides.
+While at least one conversation is selected, this takes the place of the list header (title, All and Unread, View, search). It is as tall as that header, 97px, or 48px in a wide list, so no row moves when the first is selected or the last let go. Violet Wash, 12px sides.
 
-- **First row:** a checkbox in line with those of the rows, the count in line with the senders, and Clear in line with the times. The checkbox is mixed while some rows are selected and ticked when all are. It selects all that is loaded, or nothing.
+- **First row:** a checkbox in line with those of the rows, the count in line with the senders, and Clear in line with the times. The checkbox is mixed while some rows are selected and ticked when all are. It selects all that is loaded, or nothing. In a wide list both rows are one line: the count, Clear, then the actions.
 - **Second row:** Archive, Delete, Mark as junk, Snooze, a divider, Favourite, Mark as read, Change category. The folder decides, as in the toolbar. When zoomed so far in that they do not fit, they scroll sideways.
 - **Keyboard:** the actions are one tab stop, with Left, Right, Home and End inside. H and L open the menus here, R, A, F and I stay with the open message. Search gives the selection up.
 - **Read out:** the count is announced as it changes, and so is the end of the selection.
@@ -456,27 +480,41 @@ Desk Grey with 30px items: a 16px icon or a category dot, the name, and a count 
 
 **What agents did** may get a second line of the same form, after the update line when both are due: one total of what agents read and changed since the list was last opened ("Claude Code read 14 and changed 12 conversations"), counted up in place, with "Review" as its text button. It has no dismiss and goes when the list has been opened. It is read out once, when it appears. While agent access is on, the words "Agents allowed" stand on a line of their own under the time of the last check, in third ink and without a dot: an agent that is attached is no good news to show in green, and nothing here pulses, counts or raises a toast.
 
+**The Mailboxes button** stands in for the sidebar when that is not beside the mail. While something waits at the foot of the sidebar it carries a mark, a 12px exclamation mark in a circle, in the colour of the icon, at the top right on a round of Paper. Its name, and so its tooltip, then says what: "Mailboxes, sync problem", and in the same way "update ready", "update available", "restart waiting", "what agents did" or "agents stopped". It gives no count, as that goes up while an agent works.
+
 **A restart for an update** first waits for a message that is on its way. Then nothing takes input while the open message is saved and the update installed, not even an open dialog or menu, so any new layer has to follow `blocked` in the ui store. The window looks as before, and a toast with Undo stays where it is. If the restart ends, the focus is back where it was, and a toast says why unless the user ended it. After an update, one toast says so and offers the release notes. After one that could not be installed when the user quit, one toast says that, as an error, and leads to About. It waits until the question about automatic checks is answered, and until there is a first account.
 
-### Column lines
+### Lines between the panes
 
-The hairline to the right of the sidebar and of the list is also the handle that resizes it. It looks like any other hairline until it is used. The area that takes the pointer is 8px wide, centred on the line.
+The hairline to the right of the sidebar and of the list is also the handle that resizes it. With the reading pane below, it is the one under the list, and moves up and down. It looks like any other hairline until it is used. The area that takes the pointer is 8px wide, centred on the line.
 
 - **Hover:** a 2px `field-line`, after 100ms, so it does not flash when the pointer only passes over it.
 - **Dragging and keyboard focus:** a 2px `accent-ink` line.
-- **Pointer:** the columns follow the drag. Escape puts the width back, and a double click returns to the standard width.
-- **Keyboard:** arrows move it 16px, or 64px with Shift. Home and End go to the limits.
-- **Without dragging:** General settings offers Narrow, Standard and Wide for each column.
+- **Pointer:** the panes follow the drag. Escape puts the size back, and a double click returns to the standard size.
+- **Keyboard:** Left and Right move it 16px, or 64px with Shift. Up and Down do it for the line under the list. Home and End go to the limits. The size is saved once, when the key or the pointer is let go.
+- **Without dragging:** General settings offers Narrow, Standard and Wide for the sidebar (200, 232 and 288px) and the list (280, 380 and 480px), and Short, Standard and Tall for the height of the list (200px, 40%, and 640px or as much as fits). A row is there only while the chosen layout uses that size.
+- **Read out:** as a vertical or horizontal line, with its size in pixels.
+
+### View menu
+
+A button with only an icon, named View: beside All and Unread in the header of the list, and at the right of the row of Back to list. Like the rest of the header it gives way to the selection bar. The menu is 304px wide, in line with the right edge of its button. The group "Reading pane" has "On the right", "Below the list" and "Hidden", and under a hairline "Show sidebar" is ticked or not.
+
+- **The tick** is at what was chosen, not at what the window falls back to. A choice without room says "Needs a larger window" in third ink. It is not dimmed, as it can still be made.
+- **After a choice** the menu closes and the focus is on View, also where the button has moved.
+- **Elsewhere:** General settings has the rows "Reading pane" and "Sidebar", with the same note under the row when what is chosen has no room. The command palette has "Reading pane on the right", "Reading pane below the list", "Hide the reading pane" and "Show or hide the sidebar", without keys. It leaves out the place that is already chosen.
 
 ### Conversation row
 
 Three lines in a fixed 83px: sender and time, subject, then preview and category name. Compact density drops the preview and moves the category name up to the subject line, for a 56px row.
 
-- **Keyboard:** the list is one tab stop: the row that last had the focus, or the one opened since. Up and Down open the row above or below, and the focus goes with the open conversation. While selecting they only move the focus, and so do Ctrl or ⌘ with Up and Down at any time, so that nothing is marked as read on the way. J and K open the next and previous one, as the buttons do.
-- **Selecting:** the checkbox is drawn at 18px and pressed at 24px. X selects the row with the focus, or the open conversation when the focus is not in the list. While selecting, Space does the same for a row, and a click or Enter opens it. Actions are never for a row that only has the focus.
+In a wide list it is one line of 44px: sender and count, subject and then preview in third ink, category name, attachment, favourite, time. Compact density leaves out the preview, for 36px. Every part keeps its place when a row has none of it, so the columns line up. When rows change their height, the first one in view stays the first.
+
+- **Keyboard:** the list is one tab stop: the row that last had the focus, or the one opened since. Up and Down open the row above or below, and the focus goes with the open conversation. While selecting they only move the focus, and so do Ctrl or ⌘ with Up and Down at any time, so that nothing is marked as read on the way. J and K open the next and previous one, as the buttons do. Where the list and the conversation take turns, J, K, Up and Down only move the focus in the list, and Enter opens. In the conversation J and K go to the next and previous one.
+- **Selecting:** the checkbox is drawn at 18px and pressed at 24px. X selects the row with the focus, or the open conversation when the focus is not in the list. While selecting, Space does the same for a row, and a click or Enter opens it, or selects it too where the two take turns. Actions are never for a row that only has the focus.
 - **Several at once:** Shift with a click selects everything from the row last selected or let go to this one. Without one, it starts at the open row, or else at the row with the focus. Shift with Up or Down selects the row and the next one. Both only add, and open nothing. ⌘A or Ctrl+A selects all that is loaded, when the focus is on a row or in the selection bar; elsewhere the key is left to the system.
 - **Dot to checkbox:** a checkbox takes the place of the category dot when the pointer is over the row, when the checkbox itself has keyboard focus, and in every row while selecting. The text does not shift.
 - **Selection:** it stays while its mail stays in the list, so several actions can follow each other, such as Mark as read and then Archive. A row that leaves the list leaves the selection, and Undo selects it again.
+- **Read out:** when another conversation comes up in the place of the list, such as after J or Archive, its people and subject are read out, as there is no row for the focus to go to. After a toast they wait 2 seconds, so that it is heard first.
 - **Unread:** weight, as in the Weight First Rule. There is no extra badge, because the dot already means category.
 - **Open:** Violet Wash across the full width of the row. While others are selected it is the neutral `active` fill, so that violet means selected and nothing else.
 - **Selected:** Violet Wash and a ticked checkbox.
@@ -498,7 +536,7 @@ Lifted paper with 8px corners, 4px padding and the pop shadow. Items are at leas
 **The row menu** opens at the pointer, or under the row when a key opened it. Where there is no room to the right or below, it opens to the left or above, and it always stays 8px inside the window. Scrolling, resizing or a click elsewhere closes it, and the focus goes back to the row.
 
 - **What it is for:** the row alone, or everything selected when the row is part of a selection. When that needs saying, the first line says it in third ink: "3 conversations", or "This conversation only" for a row outside the selection, which then stays as it is. That line is also the menu's name, and the arrows skip it.
-- **Order:** Reply, Reply all, Forward; then what clears the row away; then what marks it; then Select or Clear selection. The names, keys and folder rules are those of the toolbar. What does not apply is left out, not dimmed. Replying is only for one conversation, and not while selecting in one column.
+- **Order:** Reply, Reply all, Forward; then what clears the row away; then what marks it; then Select or Clear selection. The names, keys and folder rules are those of the toolbar. What does not apply is left out, not dimmed. Replying is only for one conversation, and not while selecting where the list and the conversation take turns.
 - **Snooze and Change category** close it and open their own menus at the same point, for the same conversations.
 
 ### Dialogs
@@ -514,13 +552,21 @@ Lifted paper with 12px corners over a 35% black backdrop, 448px wide unless the 
 
 ### Command palette
 
-A 576px dialog with no visible title. A 48px search row with 15px text and no box sits on a hairline, above results in 36px rows with 6px corners and 13px group names in third ink. One Violet Wash highlight follows both the pointer and the arrow keys, and each command shows its key on the right.
+A 576px dialog with no visible title. A 48px search row with 15px text and no box sits on a hairline, above results in 36px rows with 6px corners and 13px group names in third ink. One Violet Wash highlight follows both the pointer and the arrow keys, and each command that has a key shows it on the right.
 
 ### Toasts
 
 A toast waits while the pointer or focus is on it, except Sending, which ends when the message leaves. One stays until it is closed: after an update that failed, where the old Sortwren is and that it has to be moved back before quitting. Of the others, the oldest goes when a fourth comes. Z takes back the newest of these offers. Clicking a button on a toast leaves the focus where it was; after a key, the focus goes back to the open conversation or its pane.
 
-Bottom left, over the list column and at most 356px wide, so they stay clear of the reply and AI buttons in the reading pane. While the floating composer is open they sit 80px from the bottom, above its Send button. While the sidebar is open over the mail they sit 128px from the bottom, above its foot, so that Undo and "Do not restart" can both be reached. Lifted paper with 8px corners and the pop shadow, an optional action in violet ink, and a dismiss button. Errors add a red icon and use the same neutral surface.
+At the left, over the list and at most 356px wide, so they stay clear of the reply and AI buttons in the reading pane.
+
+- **Beside the reading pane:** 16px from the bottom of the window.
+- **Above the reading pane:** 16px above the line under the list.
+- **Over a conversation in the place of the list:** 16px from the bottom, or as much higher as it takes to stay 8px clear of the toolbar, the reply buttons, Send and the buttons of the AI panel. With no such place, the toolbar, the reply buttons and Send come first.
+- **While the floating composer is open:** 80px from the bottom, above its Send button. Where the reading pane is below or hidden, they stay clear of the buttons of the conversation too.
+- **While the sidebar is open over the mail:** 128px from the bottom, above its foot, so that Undo and "Do not restart" can both be reached. Above the reading pane they are higher than that already.
+
+Lifted paper with 8px corners and the pop shadow, an optional action in violet ink, and a dismiss button. Errors add a red icon and use the same neutral surface.
 
 ### Connecting an account
 
@@ -548,7 +594,7 @@ If the mail cannot be opened, one screen fills the window. Its text is longer, s
 
 ### Request review
 
-The panel shown before every AI request the user starts. (Automatic AI sorting, which is off by default, asks once per account in a dialog and lists its requests under Privacy instead. An agent the person added sends no request of Sortwren's, so nothing is reviewed before it reads: what it searched for, read and changed is listed afterwards under Settings, Agents.) It rises from the bottom of the reading pane under a firm line and lists, as a ruled table, where the request goes, the model, what it contains, what was removed, the estimated cost and what the provider keeps. The full text is one click away, from a button beside Send, and opens above that bar. A reminder that the request may contain other people's information stands directly above the Send button, in the bar that stays in view. It is ordinary text, because an alarm shown every time is soon ignored. It uses the same type, rules and buttons as the rest of the app.
+The panel shown before every AI request the user starts. (Automatic AI sorting, which is off by default, asks once per account in a dialog and lists its requests under Privacy instead. An agent the person added sends no request of Sortwren's, so nothing is reviewed before it reads: what it searched for, read and changed is listed afterwards under Settings, Agents.) It rises from the bottom of the reading pane under a firm line, to at most 62% of its height. Unless the pane is beside the list, a request may take all of it below the toolbar, so that what is removed, the cost and how long it is kept show without scrolling where they fit. In a window narrower than 680px its sides are 16px. It lists, as a ruled table, where the request goes, the model, what it contains, what was removed, the estimated cost and what the provider keeps. The full text is one click away, from a button beside Send, and opens above that bar. A reminder that the request may contain other people's information stands directly above the Send button, in the bar that stays in view. It is ordinary text, because an alarm shown every time is soon ignored. It uses the same type, rules and buttons as the rest of the app.
 
 ## Do's and Don'ts
 
