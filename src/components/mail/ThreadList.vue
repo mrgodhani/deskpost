@@ -47,6 +47,9 @@ const title = computed(() => {
   return (mail.categoryId && mail.categoryById.get(mail.categoryId)?.name) || TITLES[mail.place]
 })
 
+/** Without the sidebar, the header and the bar in its place are where macOS has its buttons. */
+const corner = computed(() => !panes.sidebarBeside && 'titlebar-inset')
+
 const compact = computed(() => settings.values.density === 'compact')
 const rowHeight = computed(() => (compact.value ? 56 : 83))
 const list = useVirtualizer(
@@ -400,8 +403,13 @@ defineExpose({
     :class="panes.reading === 'turns' ? 'min-h-0 flex-1' : 'shrink-0'"
     aria-label="Conversations"
   >
-    <SelectionBar v-if="mail.checked.size" ref="bar" />
-    <header v-else class="border-b border-line px-3 pt-3 pb-2.5">
+    <SelectionBar v-if="mail.checked.size" ref="bar" :class="corner" />
+    <header
+      v-else
+      class="border-b border-line px-3 pt-3 pb-2.5"
+      :class="corner"
+      data-tauri-drag-region
+    >
       <div class="flex h-9 items-center gap-2 pl-1" data-tauri-drag-region>
         <MailboxesButton />
         <h1 class="truncate text-lg font-semibold tracking-tight">{{ title }}</h1>

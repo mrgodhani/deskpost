@@ -106,6 +106,7 @@ defineExpose({
   <div
     ref="root"
     class="@container border-b border-line bg-accent-soft px-3 pt-3 pb-2.5"
+    data-tauri-drag-region
     @click.capture="take"
     @contextmenu.prevent
   >

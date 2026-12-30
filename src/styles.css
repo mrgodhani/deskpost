@@ -274,7 +274,10 @@
   pointer-events: none;
 }
 
-/* Leaves room for the macOS window buttons, which sit over the sidebar. */
+/*
+ * Leaves room for the macOS window buttons, about 78 by 38 pixels, at whatever is at the top left:
+ * the sidebar, or without it the list or the open conversation.
+ */
 [data-overlay] .titlebar-inset {
   padding-top: 2.375rem;
 }

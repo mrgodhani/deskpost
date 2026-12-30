@@ -8,6 +8,7 @@ import type { Address } from '@/lib/types'
 import { useAi } from '@/stores/ai'
 import { useCompose } from '@/stores/compose'
 import { useMail } from '@/stores/mail'
+import { usePanes } from '@/stores/panes'
 import { useSettings } from '@/stores/settings'
 import { useUi } from '@/stores/ui'
 import Btn from '../ui/Btn.vue'
@@ -27,6 +28,7 @@ defineProps<{
 const mail = useMail()
 const compose = useCompose()
 const ai = useAi()
+const panes = usePanes()
 const ui = useUi()
 const settings = useSettings()
 const toolbar = ref<InstanceType<typeof Toolbar>>()
@@ -134,10 +136,17 @@ defineExpose({
     aria-label="Reading pane"
     tabindex="-1"
   >
+    <!-- Apart from the row below, as a reply can take the place of that. -->
+    <div
+      v-if="back && !panes.sidebarBeside"
+      class="titlebar-inset shrink-0"
+      data-tauri-drag-region
+    />
     <div
       v-if="back"
       class="flex shrink-0 border-b border-line px-2 py-1"
       :class="compose.docked && 'short:hidden'"
+      data-tauri-drag-region
     >
       <Btn variant="ghost" @click="mail.close()"><ArrowLeft aria-hidden="true" />Back to list</Btn>
     </div>

@@ -26,7 +26,7 @@ import Tooltip from './components/ui/Tooltip.vue'
 import UpdateQuestion from './components/UpdateQuestion.vue'
 import { isDesktop, toAppError, useBackend } from './lib/api'
 import { createKeyReader, isMac, type CommandId } from './lib/commands'
-import { restoreFocus } from './lib/focus'
+import { isFocusFree, restoreFocus } from './lib/focus'
 import { readMailto } from './lib/format'
 import type { AppError } from './lib/types'
 import { useActions } from './stores/actions'
@@ -207,6 +207,7 @@ const run: Record<CommandId, () => unknown> = {
     }),
   readingRight: () => settings.update({ readingPane: 'right' }),
   readingHidden: () => settings.update({ readingPane: 'hidden' }),
+  sidebar: () => settings.update({ sidebarHidden: !settings.values.sidebarHidden }),
   checkUpdates,
   shortcuts: () => (ui.shortcuts = true),
 }
@@ -270,6 +271,14 @@ watch(
 )
 
 watch([() => panes.room, () => panes.sidebarBeside], () => (ui.drawer = false))
+/**
+ * The sidebar, and the button that stands in for it, take the focus along when they go. The list
+ * may give it a better place first.
+ */
+watch(
+  () => panes.sidebarBeside,
+  () => void (isFocusFree() || setTimeout(() => restoreFocus())),
+)
 
 onMounted(async () => {
   addEventListener('keydown', swallow, true)

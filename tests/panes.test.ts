@@ -923,3 +923,168 @@ describe('without a reading pane', () => {
     expect(mail.openId).toBeNull()
   })
 })
+
+describe('without the sidebar', () => {
+  const pane = (label: string) => region(label) as HTMLElement
+  const beside = () => document.querySelector('nav#sidebar:not([role=dialog] *)') !== null
+  const drawer = () => document.querySelector('[role=dialog] #sidebar')
+  const active = () => document.activeElement as HTMLElement
+  const focusOn = (name: string | RegExp, scope?: Element) =>
+    (control(name, scope).element as HTMLElement).focus()
+  /** From what has the focus, which the palette then gives back. */
+  async function toggle() {
+    active().dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'k',
+        ctrlKey: true,
+        metaKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    )
+    await settle()
+    await click('Show or hide the sidebar')
+  }
+
+  it('is chosen in the palette, kept, and undone there', async () => {
+    const { api } = await start()
+    expect(() => control(/^Mailboxes/)).toThrow()
+    await toggle()
+    expect(beside()).toBe(false)
+    expect(document.querySelector('[aria-label="Resize sidebar"]')).toBeNull()
+    expect(control('Mailboxes')).toBeTruthy()
+    expect((await api.settings()).sidebarHidden).toBe(true)
+    await toggle()
+    expect(beside()).toBe(true)
+    expect(() => control(/^Mailboxes/)).toThrow()
+    expect((await api.settings()).sidebarHidden).toBe(false)
+  })
+  it('comes back, with the reason, when the choice cannot be saved', async () => {
+    const offline = { code: 'offline', message: 'You are offline.', retryable: true }
+    await start({ saveSettings: () => Promise.reject(offline) })
+    await toggle()
+    expect(beside()).toBe(true)
+    expect(text()).toContain('You are offline.')
+  })
+  it('opens the mailboxes over the mail, also from Drafts and Outbox', async () => {
+    await start()
+    await toggle()
+    for (const [name, at] of [
+      ['Drafts', 'drafts'],
+      ['Outbox', 'scheduled'],
+      ['Inbox', 'inbox'],
+    ] as const) {
+      focusOn('Mailboxes')
+      await click('Mailboxes')
+      expect(drawer()).not.toBeNull()
+      expect(drawer()!.contains(active())).toBe(true)
+      await click(new RegExp(`^${name}`), drawer()!)
+      expect(drawer()).toBeNull()
+      expect(useMail().place).toBe(at)
+      expect(beside()).toBe(false)
+    }
+  })
+  it('gives the button the focus back when the mailboxes are closed', async () => {
+    await start()
+    await toggle()
+    focusOn('Mailboxes')
+    await click('Mailboxes')
+    active().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    await settle()
+    expect(drawer()).toBeNull()
+    expect(active()).toBe(control('Mailboxes').element)
+  })
+  it.each([
+    ['inbox', 'Reading pane', 'Conversations'],
+    ['drafts', 'Drafts', 'Drafts'],
+  ] as const)('gives the focus to what is shown when it leaves (%s)', async (place, to, back) => {
+    await start()
+    useMail().go(place)
+    await settle()
+    focusOn(/^Sent/, pane('Mailboxes'))
+    await toggle()
+    expect(active()).toBe(pane(to))
+    // Its button leaves in turn. It was in the header of the list, which goes to a row.
+    focusOn('Mailboxes')
+    await toggle()
+    expect(pane(back).contains(active())).toBe(true)
+  })
+  it('does so too when the window gets too narrow for it and for the reading pane', async () => {
+    await start()
+    focusOn('Edit', pane('Mailboxes'))
+    await resizeWindow(640)
+    expect(active()).not.toBe(document.body)
+    vi.unstubAllGlobals()
+  })
+  it('gives the focus to the row of the open conversation', async () => {
+    await start()
+    await press('j')
+    sidebar().focus()
+    await toggle()
+    expect(active().closest('[data-id]')?.getAttribute('data-id')).toBe(String(useMail().openId))
+  })
+  it('leaves the panes, a reply and the focus in it as they are', async () => {
+    await start()
+    await press('j')
+    await press('r')
+    const field = control('Message').element as HTMLTextAreaElement
+    await control('Message').setValue('Half a sentence')
+    const same = [pane('Conversations'), pane('Reading pane')]
+    for (let i = 0; i < 2; i++) {
+      await toggle()
+      expect(active()).toBe(field)
+      expect(field.value).toBe('Half a sentence')
+      expect([pane('Conversations'), pane('Reading pane')]).toEqual(same)
+    }
+  })
+
+  describe('at the top left, under the window buttons of macOS', () => {
+    // How much room there is was measured in a browser. There is no layout here.
+    const inset = (el: Element) => el.classList.contains('titlebar-inset')
+    const drags = (el: Element) => el.hasAttribute('data-tauri-drag-region')
+    const top = () => pane('Conversations').firstElementChild!
+
+    it('leaves room above the list, and the same while selecting', async () => {
+      await start()
+      expect(inset(top())).toBe(false)
+      useMail().toggle(useMail().threads[0]!.id)
+      await settle()
+      expect(inset(top())).toBe(false)
+      await toggle()
+      expect([inset(top()), drags(top())]).toEqual([true, true])
+      useMail().checked = new Set()
+      await settle()
+      expect([inset(top()), drags(top())]).toEqual([true, true])
+    })
+    it('leaves room above Drafts', async () => {
+      await start()
+      useMail().go('drafts')
+      await settle()
+      const header = () => pane('Drafts').querySelector('header')!
+      expect(inset(header())).toBe(false)
+      await toggle()
+      expect([inset(header()), drags(header())]).toEqual([true, true])
+    })
+    it('leaves room above "Back to list", which drags the window', async () => {
+      await start()
+      const first = () => pane('Reading pane').firstElementChild!
+      await press('j')
+      await toggle()
+      // The list is on the left of it.
+      expect(inset(first())).toBe(false)
+      await useSettings().update({ readingPane: 'hidden' })
+      await settle()
+      expect([inset(first()), drags(first())]).toEqual([true, true])
+      expect(drags(control('Back to list').element.parentElement!)).toBe(true)
+      await toggle()
+      expect(inset(first())).toBe(false)
+      expect(drags(control('Back to list').element.parentElement!)).toBe(true)
+    })
+    it('does so too where the window has no room for the sidebar', async () => {
+      await start()
+      await resizeWindow(800)
+      expect(inset(top())).toBe(true)
+      vi.unstubAllGlobals()
+    })
+  })
+})
