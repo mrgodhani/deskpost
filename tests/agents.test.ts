@@ -14,6 +14,7 @@ import {
 import type { Account, AgentLogEntry, AgentsState, Draft, ThreadAction } from '@/lib/types'
 import { useMail } from '@/stores/mail'
 import { useCompose } from '@/stores/compose'
+import { useSettings } from '@/stores/settings'
 import { useUi } from '@/stores/ui'
 import { click, control, fill, region, settle, start, text } from './helpers'
 
@@ -1260,6 +1261,37 @@ describe('Settings, Agents, what agents did', () => {
     // The page that had the focus is gone: the mail takes it, as after any control that goes.
     expect(document.activeElement).not.toBe(document.body)
     expect(document.activeElement!.closest('#conversations, main')).not.toBeNull()
+  })
+
+  it('opens it where it can be seen, also when Drafts was left for Settings', async () => {
+    await listPage('changed')
+    useMail().go('drafts')
+    useUi().openSettings('agents')
+    await settle()
+    const marked = await openEntry('Marked 3 conversations as read')
+    await click('Draft proposal v3', marked)
+    expect(region('Reading pane').textContent).toContain('Draft proposal v3')
+  })
+
+  it('ends a selection that would keep the list in front of it, and only then', async () => {
+    await listPage('changed')
+    const { threads } = useMail()
+    const shown = () => (region('Reading pane') as HTMLElement).style.display !== 'none'
+    for (const [readingPane, selected] of [
+      ['right', 1],
+      ['hidden', 0],
+    ] as const) {
+      await useSettings().update({ readingPane })
+      useMail().checked = new Set([threads[0]!.id])
+      useUi().openSettings('agents')
+      await settle()
+      await seeList()
+      const marked = await openEntry('Marked 3 conversations as read')
+      await click('Draft proposal v3', marked)
+      expect(useMail().checked.size).toBe(selected)
+      expect(shown()).toBe(true)
+      expect(region('Reading pane').textContent).toContain('Draft proposal v3')
+    }
   })
 
   it('shows what a read handed over, when asked, built again', async () => {

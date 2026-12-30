@@ -1,8 +1,0 @@
-[advisories]
-ignore = [
-  # zbus 5 stops reading D-Bus after a message with an unknown header field
-  # (denial of service, Linux only). Fixed in 6.9.0, with no 5.x release, and
-  # tauri-plugin-notification, -opener and -single-instance still require 5.
-  # Remove this entry once no zbus 5 is left in Cargo.lock.
-  "RUSTSEC-2026-0724",
-]

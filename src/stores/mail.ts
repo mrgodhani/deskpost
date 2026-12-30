@@ -38,6 +38,11 @@ export const useMail = defineStore('mail', () => {
   const categories = ref<Category[]>([])
   const counts = ref<Counts>(NO_COUNTS)
   const sync = ref<Record<string, SyncState>>({})
+  /** Of the accounts that are shown. */
+  const syncStates = computed(() =>
+    Object.values(sync.value).filter((s) => !accountId.value || s.accountId === accountId.value),
+  )
+  const syncProblem = computed(() => syncStates.value.find((s) => s.phase === 'error'))
 
   const place = ref<Place>('inbox')
   const accountId = ref<string | null>(null)
@@ -489,6 +494,8 @@ export const useMail = defineStore('mail', () => {
     categories,
     counts,
     sync,
+    syncStates,
+    syncProblem,
     place,
     accountId,
     categoryId,

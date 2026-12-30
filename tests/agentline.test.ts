@@ -231,7 +231,7 @@ describe('the sidebar foot, with agents', () => {
   it('is in the sidebar that opens over the mail too', async () => {
     vi.stubGlobal('innerWidth', 700)
     await mailWindow('inUse')
-    await click('Mailboxes')
+    await click('Mailboxes, what agents did')
     expect(lineText()).toBe('Claude Code read 2 conversations')
     await click('Review', foot())
     expect(useUi().drawer).toBe(false)

@@ -8,6 +8,7 @@ import type { Address } from '@/lib/types'
 import { useAi } from '@/stores/ai'
 import { useCompose } from '@/stores/compose'
 import { useMail } from '@/stores/mail'
+import { usePanes } from '@/stores/panes'
 import { useSettings } from '@/stores/settings'
 import { useUi } from '@/stores/ui'
 import Btn from '../ui/Btn.vue'
@@ -17,8 +18,10 @@ import Modal from '../ui/Modal.vue'
 import AiPanel from './AiPanel.vue'
 import CategoryMenu from './CategoryMenu.vue'
 import Composer from './Composer.vue'
+import MailboxesButton from './MailboxesButton.vue'
 import MessageCard from './MessageCard.vue'
 import Toolbar from './Toolbar.vue'
+import ViewMenu from './ViewMenu.vue'
 
 defineProps<{
   /** The list is not on screen, so this pane leads back to it. */
@@ -27,11 +30,13 @@ defineProps<{
 const mail = useMail()
 const compose = useCompose()
 const ai = useAi()
+const panes = usePanes()
 const ui = useUi()
 const settings = useSettings()
 const toolbar = ref<InstanceType<typeof Toolbar>>()
 const expanded = ref<Set<number>>(new Set())
 const confirming = ref(false)
+const pane = ref<HTMLElement>()
 const busy = ref(false)
 
 const detail = computed(() => mail.detail)
@@ -113,8 +118,18 @@ async function unsubscribe() {
   }
 }
 
+/** A reply that takes the whole pane also takes the focus from what it hides. */
+watch(
+  () => panes.short && compose.docked,
+  (whole) => {
+    const held = document.activeElement
+    if (!whole || !held || held === pane.value || held.closest('[role=region]')) return
+    if (pane.value?.contains(held)) compose.recalled = true
+  },
+  { flush: 'post' },
+)
+
 // Later than the reply and the AI panel, which know a better place when they close.
-const pane = ref<HTMLElement>()
 onFocusLost(
   () => !!pane.value?.contains(document.activeElement),
   () => void nextTick(() => restoreFocus()),
@@ -134,16 +149,27 @@ defineExpose({
     aria-label="Reading pane"
     tabindex="-1"
   >
+    <!-- Apart from the row below, as a reply can take the place of that. -->
+    <div
+      v-if="back && !panes.sidebarBeside"
+      class="titlebar-inset shrink-0"
+      data-tauri-drag-region
+    />
     <div
       v-if="back"
-      class="flex shrink-0 border-b border-line px-2 py-1"
-      :class="compose.docked && 'short:hidden'"
+      class="flex shrink-0 border-b border-line py-1 pr-2"
+      :class="[compose.docked && 'short:hidden', panes.sidebarBeside ? 'pl-2' : 'pl-4']"
+      data-tauri-drag-region
     >
+      <!-- What is above the list otherwise, in the same places. -->
+      <MailboxesButton />
       <Btn variant="ghost" @click="mail.close()"><ArrowLeft aria-hidden="true" />Back to list</Btn>
+      <ViewMenu class="ml-auto" />
     </div>
     <Toolbar
       v-if="mail.openId !== null"
       ref="toolbar"
+      data-clear="first"
       :class="compose.docked && 'short:hidden'"
       @unsubscribe="confirming = true"
     />
@@ -199,7 +225,11 @@ defineExpose({
           :only="detail.messages.length === 1"
           @toggle="toggle(m.id)"
         />
-        <div v-if="!compose.docked" class="flex shrink-0 gap-2 px-8 pt-2 pb-10 pl-19">
+        <div
+          v-if="!compose.docked"
+          data-clear="first"
+          class="flex shrink-0 gap-2 px-8 pt-2 pb-10 pl-19"
+        >
           <button
             type="button"
             class="field flex min-w-0 flex-1 items-center gap-2 text-left text-ink-3"

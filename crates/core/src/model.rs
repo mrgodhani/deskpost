@@ -1267,6 +1267,17 @@ pub enum Density {
     Compact,
 }
 
+/// Where an open conversation shows. The interface falls back while the window
+/// has no room for it, and the choice stays.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ReadingPane {
+    Right,
+    Below,
+    /// In place of the list.
+    Hidden,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
@@ -1280,10 +1291,15 @@ pub struct Settings {
     pub redact_before_ai: bool,
     pub default_ai_provider: Option<AiProvider>,
     pub sync_days: u32,
-    /// Chosen column widths in pixels. `None` is the standard width. The interface
-    /// fits them to the window, so any value is safe to keep.
+    pub reading_pane: ReadingPane,
+    /// Then it opens over the mail.
+    pub sidebar_hidden: bool,
+    /// Chosen sizes in pixels. `None` is the standard size. The interface fits
+    /// them to the window, so any value is safe to keep.
     pub sidebar_width: Option<u32>,
     pub list_width: Option<u32>,
+    /// Only used while the reading pane is below the list.
+    pub list_height: Option<u32>,
     /// Shortcuts without Ctrl or ⌘. People who use voice input turn them off.
     pub single_key_shortcuts: bool,
     /// Whether Sortwren may look for updates by itself. `None` until the user
@@ -1303,8 +1319,11 @@ impl Default for Settings {
             redact_before_ai: true,
             default_ai_provider: None,
             sync_days: 90,
+            reading_pane: ReadingPane::Right,
+            sidebar_hidden: false,
             sidebar_width: None,
             list_width: None,
+            list_height: None,
             single_key_shortcuts: true,
             automatic_update_checks: None,
         }

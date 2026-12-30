@@ -530,6 +530,9 @@ export interface AgentHandedMessage {
   attachments: { name: string; size: number }[]
 }
 
+/** Where the conversation that is open goes. `hidden` is in place of the list. */
+export type ReadingPane = 'right' | 'below' | 'hidden'
+
 export interface Settings {
   theme: 'system' | 'light' | 'dark'
   density: 'comfortable' | 'compact'
@@ -543,6 +546,11 @@ export interface Settings {
   /** Chosen column widths in pixels. `null` is the standard width. */
   sidebarWidth: number | null
   listWidth: number | null
+  readingPane: ReadingPane
+  /** Behind the Mailboxes button, even with room for it beside the mail. */
+  sidebarHidden: boolean
+  /** The chosen height of the list above the reading pane, in pixels. `null` is the standard height. */
+  listHeight: number | null
   /** Shortcuts without Ctrl or ⌘. */
   singleKeyShortcuts: boolean
   /** `null` until the user has answered. A check by hand does not read it. */

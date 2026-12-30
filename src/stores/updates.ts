@@ -25,6 +25,39 @@ export const useUpdates = defineStore('updates', () => {
   const canCheck = computed(() => ['mac', 'deb'].includes(state.value?.place ?? ''))
   /** The user asked for the check that runs. It counts until its result is there. */
   const byHand = ref(false)
+  /**
+   * Only for what the user can do something about now. The rest is in About. `mark` says it in
+   * the name of the Mailboxes button, while the sidebar with the line in it is not there.
+   */
+  const line = computed(() => {
+    const status = state.value?.status
+    switch (status?.type) {
+      case 'ready':
+        return {
+          text: `Version ${status.version} is ready`,
+          mark: 'update ready',
+          button: 'Restart to update',
+          run: restart,
+        }
+      case 'available':
+        if (status.offer === 'changed') return null
+        return {
+          text: `Version ${status.version} is available`,
+          mark: 'update available',
+          button: 'Download',
+          run: openPage,
+        }
+      case 'waiting':
+        return {
+          text: 'Sortwren restarts when your message has left',
+          mark: 'restart waiting',
+          button: 'Do not restart',
+          run: cancelRestart,
+        }
+      default:
+        return null
+    }
+  })
   /** What a screen reader reads out: each change. What is known at the start is none. */
   const news = ref('')
   /**
@@ -135,5 +168,5 @@ export const useUpdates = defineStore('updates', () => {
     }
   }
 
-  return { state, news, shown, canCheck, listen, check, openPage, restart, cancelRestart }
+  return { state, line, news, shown, canCheck, listen, check, openPage, restart, cancelRestart }
 })

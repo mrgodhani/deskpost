@@ -59,7 +59,7 @@ The combination is the claim. Its parts are not unique, so never write "the only
 - Sortwren cannot see or change a user's account settings with a provider, and must say so. So it relies on the user's answer and never says that training is impossible. OpenAI needs Zero Data Retention or Modified Abuse Monitoring, because it may otherwise train its safety systems on what some customers send. Gemini needs active billing outside the Contributor Tier, a user of 18 or older, and use for work.
 - Automatic sorting without AI runs on local rules.
 - Updates: Sortwren asks once whether it may check for updates automatically. On macOS it downloads a new version and installs it on restart or quit. With the `.deb` it only says that one exists. The stores update the MSIX and the snap.
-- Appearance: light, dark (midnight blue) and follow-system. The sidebar and conversation list can be resized.
+- Appearance: light, dark (midnight blue) and follow-system. The reading pane is on the right of the conversation list, below it or hidden, and the sidebar is shown or hidden. Both, and the sizes of the sidebar and the list, are kept.
 - Platforms: macOS, Windows and Linux. The Windows build must be suitable for Microsoft Store submission. Linux gets a `.deb` and a snap for the Snap Store. Agent access is in the Mac app and the `.deb` only; the Windows and Snap Store packages say that it is not available yet.
 
 Deferred, and to be stated plainly: calendar. For agents also: sending with the user's approval, forwards, what is in attachments, and access narrower than an account. There will be no phone app, and the website does not mention one (decided on 28 December 2026). Snoozed and scheduled mail is handled only while the app is running, or when it next opens.

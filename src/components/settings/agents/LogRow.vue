@@ -5,6 +5,7 @@ import { restoreFocus } from '@/lib/focus'
 import { fileSize, fullDate, plural } from '@/lib/format'
 import type { Address, AgentHandedOver } from '@/lib/types'
 import { useMail } from '@/stores/mail'
+import { usePanes } from '@/stores/panes'
 import { useUi } from '@/stores/ui'
 import Btn from '../../ui/Btn.vue'
 import {
@@ -36,6 +37,7 @@ const props = defineProps<{
 const emit = defineEmits<{ toggle: []; undo: [] }>()
 
 const mail = useMail()
+const panes = usePanes()
 const ui = useUi()
 const id = useId()
 
@@ -140,6 +142,10 @@ const people = (list: Address[]) => list.map(person).join(', ')
 
 /** The conversation in the mail view, as it is now. The focus goes to the reading pane. */
 async function read(threadId: number) {
+  // Drafts and Outbox have no pane for it, and it must not be open where nobody sees it.
+  if (!mail.listPlace) mail.go('inbox')
+  // Where the two take turns, the list keeps the place for as long as something is selected.
+  if (panes.reading === 'turns') mail.checked = new Set()
   ui.screen = 'mail'
   void mail.open(threadId)
   await nextTick()

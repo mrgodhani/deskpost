@@ -2,6 +2,7 @@
 import { Clock, Paperclip, Trash2, X } from '@lucide/vue'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useBackend } from '@/lib/api'
+import { isKeyOf } from '@/lib/commands'
 import { restoreFocus } from '@/lib/focus'
 import { fileSize } from '@/lib/format'
 import { useCompose } from '@/stores/compose'
@@ -132,6 +133,8 @@ async function send(at: number | null = null) {
 }
 
 function keys(e: KeyboardEvent) {
+  // The palette opens over everything. Every other key is for the message.
+  if (isKeyOf('palette', e)) return
   if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
     e.preventDefault()
     send()
@@ -296,6 +299,7 @@ function keys(e: KeyboardEvent) {
     </p>
     <!-- The message has no box, so the line under it shows where the typing goes. -->
     <footer
+      data-clear="first"
       class="flex h-13 shrink-0 items-center gap-1 border-t px-3"
       :class="writing ? 'border-accent-ink' : 'border-line'"
     >

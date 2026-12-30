@@ -55,20 +55,17 @@ const folders: Item[] = [
 ]
 
 const account = computed(() => mail.accounts.find((a) => a.id === mail.accountId))
-const states = computed(() =>
-  Object.values(mail.sync).filter((s) => !mail.accountId || s.accountId === mail.accountId),
-)
-const problem = computed(() => states.value.find((s) => s.phase === 'error'))
 const status = computed(() => {
-  if (problem.value) return 'Sync problem'
-  if (states.value.some((s) => s.phase === 'syncing')) return 'Checking for mail'
-  if (states.value.length && states.value.every((s) => s.phase === 'offline')) return 'Offline'
-  const last = Math.max(0, ...states.value.map((s) => s.lastSuccess ?? 0))
+  if (mail.syncProblem) return 'Sync problem'
+  if (mail.syncStates.some((s) => s.phase === 'syncing')) return 'Checking for mail'
+  if (mail.syncStates.length && mail.syncStates.every((s) => s.phase === 'offline'))
+    return 'Offline'
+  const last = Math.max(0, ...mail.syncStates.map((s) => s.lastSuccess ?? 0))
   return last ? `Checked ${relative(last)}` : 'Not checked yet'
 })
 /** Said after the status while agents may connect and Sortwren waits for them. */
 const agentsAllowed = computed(() => !!agents.state?.allowed && agents.state.listening)
-const syncing = computed(() => states.value.some((s) => s.phase === 'syncing'))
+const syncing = computed(() => mail.syncStates.some((s) => s.phase === 'syncing'))
 
 const isHere = (place: Place, category: string | null = null) =>
   ui.screen === 'mail' && mail.place === place && mail.categoryId === category && !mail.search
@@ -212,10 +209,10 @@ const row =
         <!-- The status may take two or three lines: cut off, it would not say what it is for. -->
         <p class="min-w-0 flex-1 px-1.5 text-sm text-ink-3">
           <button
-            v-if="problem"
+            v-if="mail.syncProblem"
             type="button"
             class="-mx-1.5 block max-w-[calc(100%+0.75rem)] truncate rounded px-1.5 py-1 text-left font-medium text-danger hover:bg-danger-soft"
-            :data-tip="problem.message ?? undefined"
+            :data-tip="mail.syncProblem.message ?? undefined"
             @click="ui.openSettings('accounts')"
           >
             {{ status }}
