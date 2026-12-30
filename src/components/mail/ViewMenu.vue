@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { PanelsTopLeft } from '@lucide/vue'
 import { ref, watch } from 'vue'
-import type { ReadingPane, Settings } from '@/lib/types'
+import { READING_PLACES, roomHint } from '@/lib/panes'
+import type { Settings } from '@/lib/types'
 import { usePanes } from '@/stores/panes'
 import { useSettings } from '@/stores/settings'
 import IconBtn from '../ui/IconBtn.vue'
@@ -13,12 +14,6 @@ const panes = usePanes()
 const settings = useSettings()
 const open = ref(false)
 const button = ref<InstanceType<typeof IconBtn>>()
-const PLACES: [ReadingPane, string][] = [
-  ['right', 'On the right'],
-  ['below', 'Below the list'],
-  ['hidden', 'Hidden'],
-]
-const hint = (fits: boolean) => (fits ? undefined : 'Needs a larger window')
 
 /** The button has the focus before anything moves, so that the list can see where it belongs. */
 function close() {
@@ -42,10 +37,10 @@ watch([() => panes.reading, () => panes.wideList], () => open.value && close())
       <!-- The name of the group says the same. -->
       <p class="px-2 pt-1 pb-1.5 text-sm text-ink-3" aria-hidden="true">Reading pane</p>
       <MenuItem
-        v-for="[place, name] in PLACES"
+        v-for="[place, name] in READING_PLACES"
         :key="place"
         :checked="settings.values.readingPane === place"
-        :hint="hint(panes.fits(place))"
+        :hint="roomHint(panes.fits(place))"
         @click="choose({ readingPane: place })"
         >{{ name }}</MenuItem
       >
@@ -54,7 +49,7 @@ watch([() => panes.reading, () => panes.wideList], () => open.value && close())
     <MenuItem
       toggles
       :checked="!settings.values.sidebarHidden"
-      :hint="hint(panes.room === 'three')"
+      :hint="roomHint(panes.room === 'three')"
       @click="choose({ sidebarHidden: !settings.values.sidebarHidden })"
       >Show sidebar</MenuItem
     >

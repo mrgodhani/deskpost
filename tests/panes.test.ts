@@ -1742,6 +1742,101 @@ describe('the View button', () => {
   })
 })
 
+describe('the layout in Settings', () => {
+  const NEEDS = 'Needs a larger window'
+  const pressed = (row: string) =>
+    [...region(row).querySelectorAll('[aria-pressed=true]')].map((b) => b.textContent!.trim())
+  /** The rows of sizes, in their order. */
+  const sizes = () =>
+    [...document.querySelectorAll('main [role=group]')]
+      .map((group) => group.getAttribute('aria-label')!)
+      .filter((name) => /width|height/.test(name))
+  const note = (row: string) => region(row).parentElement!.textContent!.includes(NEEDS)
+  const needing = (row: string) =>
+    [...region(row).querySelectorAll(`[aria-description="${NEEDS}"]`)].map((b) =>
+      b.textContent!.trim(),
+    )
+  async function open(replace: Parameters<typeof start>[0] = {}) {
+    const { api } = await start(replace)
+    onTestFinished(() => void vi.unstubAllGlobals())
+    useUi().openSettings('general')
+    await settle()
+    return api
+  }
+
+  it('is chosen in two rows, and kept', async () => {
+    const api = await open()
+    expect(pressed('Reading pane')).toEqual(['On the right'])
+    expect(pressed('Sidebar')).toEqual(['Shown'])
+    await click('Below the list', region('Reading pane'))
+    await click('Hidden', region('Sidebar'))
+    expect(await api.settings()).toMatchObject({ readingPane: 'below', sidebarHidden: true })
+    expect(pressed('Reading pane')).toEqual(['Below the list'])
+    expect(pressed('Sidebar')).toEqual(['Hidden'])
+    useUi().screen = 'mail'
+    await settle()
+    expect(usePanes().reading).toBe('below')
+    expect(document.querySelector('#sidebar')).toBeNull()
+  })
+  it('offers only the sizes that the layout uses, and says once how to drag', async () => {
+    await open()
+    const drags = () => text().split('You can also drag').length - 1
+    expect(sizes()).toEqual(['Sidebar width', 'Conversation list width'])
+    expect(drags()).toBe(1)
+    await click('Hidden', region('Sidebar'))
+    expect(sizes()).toEqual(['Conversation list width'])
+    expect(drags()).toBe(1)
+    await click('Below the list', region('Reading pane'))
+    expect(sizes()).toEqual(['Conversation list height'])
+    await click('Hidden', region('Reading pane'))
+    expect(sizes()).toEqual([])
+    await click('Shown', region('Sidebar'))
+    expect(sizes()).toEqual(['Sidebar width'])
+  })
+  it('sets the height of the list, which gives way to the window', async () => {
+    const api = await open()
+    vi.stubGlobal('innerHeight', 832)
+    await resizeWindow(1320)
+    await click('Below the list', region('Reading pane'))
+    const height = 'Conversation list height'
+    expect(pressed(height)).toEqual(['Standard'])
+    await click('Short', region(height))
+    expect((await api.settings()).listHeight).toBe(200)
+    expect(drawn('--list-height')).toBe('200px')
+    await click('Tall', region(height))
+    expect((await api.settings()).listHeight).toBe(640)
+    expect(pressed(height)).toEqual(['Tall'])
+    expect(drawn('--list-height')).toBe('440px')
+    await click('Standard', region(height))
+    expect((await api.settings()).listHeight).toBeNull()
+    expect(drawn('--list-height')).toBe('320px')
+  })
+  it('says when the choice needs a larger window, and keeps its size', async () => {
+    await open()
+    vi.stubGlobal('innerHeight', 500)
+    await resizeWindow(1320)
+    expect([note('Reading pane'), note('Sidebar')]).toEqual([false, false])
+    expect(needing('Reading pane')).toEqual(['Below the list'])
+    await click('Below the list', region('Reading pane'))
+    expect(note('Reading pane')).toBe(true)
+    expect(sizes()).toContain('Conversation list height')
+    await resizeWindow(700)
+    expect(note('Sidebar')).toBe(true)
+    expect(needing('Sidebar')).toEqual(['Shown'])
+    expect(pressed('Sidebar')).toEqual(['Shown'])
+    await click('Hidden', region('Sidebar'))
+    await click('Hidden', region('Reading pane'))
+    expect([note('Reading pane'), note('Sidebar')]).toEqual([false, false])
+  })
+  it('goes back, with the reason, when it cannot be saved', async () => {
+    const offline = { code: 'offline', message: 'You are offline.', retryable: true }
+    await open({ saveSettings: () => Promise.reject(offline) })
+    await click('Below the list', region('Reading pane'))
+    expect(pressed('Reading pane')).toEqual(['On the right'])
+    expect(text()).toContain('You are offline.')
+  })
+})
+
 describe('without the sidebar', () => {
   const pane = (label: string) => region(label) as HTMLElement
   const beside = () => document.querySelector('nav#sidebar:not([role=dialog] *)') !== null

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { Monitor, Moon, Sun } from '@lucide/vue'
+import { computed } from 'vue'
 import { isMac } from '@/lib/commands'
-import { PANES, type Pane } from '@/lib/panes'
+import { READING_PLACES, roomHint, settingOf, sizeChoices, type Size } from '@/lib/panes'
 import { usePanes } from '@/stores/panes'
 import { useSettings } from '@/stores/settings'
 import Switch from '../ui/Switch.vue'
@@ -19,22 +20,29 @@ const densities = [
   ['comfortable', 'Comfortable'],
   ['compact', 'Compact'],
 ] as const
-/** The same choice as dragging the line beside a column, for anyone who cannot drag. */
-const columns: { pane: Pane; label: string; note?: string; wide: number }[] = [
-  {
-    pane: 'sidebar',
-    label: 'Sidebar width',
-    note: 'You can also drag the line beside a column. Double-click it for the standard width.',
-    wide: 288,
-  },
-  { pane: 'list', label: 'Conversation list width', wide: 480 },
-]
-const sizes = (pane: Pane, wide: number) =>
-  [
-    ['Narrow', PANES[pane].min],
-    ['Standard', null],
-    ['Wide', wide],
-  ] as const
+const sidebar = [
+  [false, 'Shown'],
+  [true, 'Hidden'],
+] as const
+const DRAG = 'You can also drag the line beside a column. Double-click it for the standard width.'
+const DRAG_DOWN =
+  'You can also drag the line under the list. Double-click it for the standard height.'
+/** The same choice as dragging a line, for anyone who cannot drag. Only sizes the layout uses. */
+const sizes = computed(() => {
+  const { readingPane, sidebarHidden } = s.values
+  const rows: { size: Size; label: string; note?: string }[] = []
+  if (!sidebarHidden) rows.push({ size: 'sidebar', label: 'Sidebar width', note: DRAG })
+  if (readingPane === 'right')
+    rows.push({
+      size: 'list',
+      label: 'Conversation list width',
+      // Once is enough for both columns.
+      note: sidebarHidden ? DRAG : undefined,
+    })
+  if (readingPane === 'below')
+    rows.push({ size: 'listHeight', label: 'Conversation list height', note: DRAG_DOWN })
+  return rows
+})
 const seg =
   'inline-flex h-7 items-center gap-1.5 rounded px-3 font-medium text-ink-3 hover:text-ink aria-pressed:bg-raised aria-pressed:text-ink aria-pressed:shadow-xs'
 </script>
@@ -69,15 +77,46 @@ const seg =
         </button>
       </div>
     </Row>
-    <Row v-for="c in columns" :key="c.pane" :label="c.label" :note="c.note">
-      <div class="flex rounded-md bg-sunken p-0.5" role="group" :aria-label="c.label">
+    <!-- A button says so by itself too, as a screen reader does not read the note with it. -->
+    <Row label="Reading pane" :note="roomHint(panes.fits(s.values.readingPane))">
+      <div class="flex rounded-md bg-sunken p-0.5" role="group" aria-label="Reading pane">
         <button
-          v-for="[text, width] in sizes(c.pane, c.wide)"
+          v-for="[value, text] in READING_PLACES"
+          :key="value"
+          type="button"
+          :class="seg"
+          :aria-pressed="s.values.readingPane === value"
+          :aria-description="roomHint(panes.fits(value))"
+          @click="s.update({ readingPane: value })"
+        >
+          {{ text }}
+        </button>
+      </div>
+    </Row>
+    <Row label="Sidebar" :note="roomHint(s.values.sidebarHidden || panes.room === 'three')">
+      <div class="flex rounded-md bg-sunken p-0.5" role="group" aria-label="Sidebar">
+        <button
+          v-for="[hidden, text] in sidebar"
           :key="text"
           type="button"
           :class="seg"
-          :aria-pressed="s.values[PANES[c.pane].setting] === width"
-          @click="panes.save(c.pane, width)"
+          :aria-pressed="s.values.sidebarHidden === hidden"
+          :aria-description="roomHint(hidden || panes.room === 'three')"
+          @click="s.update({ sidebarHidden: hidden })"
+        >
+          {{ text }}
+        </button>
+      </div>
+    </Row>
+    <Row v-for="r in sizes" :key="r.size" :label="r.label" :note="r.note">
+      <div class="flex rounded-md bg-sunken p-0.5" role="group" :aria-label="r.label">
+        <button
+          v-for="[text, pixels] in sizeChoices(r.size)"
+          :key="text"
+          type="button"
+          :class="seg"
+          :aria-pressed="s.values[settingOf(r.size)] === pixels"
+          @click="panes.save(r.size, pixels)"
         >
           {{ text }}
         </button>

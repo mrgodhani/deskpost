@@ -4,8 +4,8 @@ import type { ReadingPane, Settings } from './types'
 export type Pane = 'sidebar' | 'list'
 
 export const PANES = {
-  sidebar: { setting: 'sidebarWidth', min: 200, max: 320, standard: 232, small: 200 },
-  list: { setting: 'listWidth', min: 280, max: 560, standard: 380, small: 288 },
+  sidebar: { setting: 'sidebarWidth', min: 200, max: 320, standard: 232, small: 200, wide: 288 },
+  list: { setting: 'listWidth', min: 280, max: 560, standard: 380, small: 288, wide: 480 },
 } as const
 
 /** What has a line to drag: a column, or the height of the list above the reading pane. */
@@ -13,12 +13,23 @@ export type Size = Pane | 'listHeight'
 
 export const settingOf = (size: Size) => (size === 'listHeight' ? size : PANES[size].setting)
 
+/** The names of the choices, the same wherever they are offered. */
+export const READING_PLACES: [ReadingPane, string][] = [
+  ['right', 'On the right'],
+  ['below', 'Below the list'],
+  ['hidden', 'Hidden'],
+]
+/** What to say of a choice the window has no room for. */
+export const roomHint = (fits: boolean) => (fits ? undefined : 'Needs a larger window')
+
 /** The narrowest reading pane in which every toolbar button still fits. */
 export const READER_MIN = 400
 /** With the list above the reading pane: the least height of each, and what the list has by default. */
 export const LIST_MIN_HEIGHT = 200
 export const READER_MIN_HEIGHT = 360
 const LIST_SHARE = 0.4
+/** More than the share in all but the highest windows, and as much as fits in the others. */
+const LIST_TALL = 640
 /** Under this height a message and a reply to it do not show at once, as when zoomed far in. */
 const REPLY_MIN_HEIGHT = 480
 /** Between a message at the bottom of the window and the buttons it keeps clear of. */
@@ -115,6 +126,20 @@ export const listHeightLimits = (height: number) => ({
   min: LIST_MIN_HEIGHT,
   max: clamp(height - READER_MIN_HEIGHT, LIST_MIN_HEIGHT, Infinity),
 })
+
+/** What Settings offers for each size, for anyone who cannot drag. `null` is the standard one. */
+export const sizeChoices = (size: Size): [string, number | null][] =>
+  size === 'listHeight'
+    ? [
+        ['Short', LIST_MIN_HEIGHT],
+        ['Standard', null],
+        ['Tall', LIST_TALL],
+      ]
+    : [
+        ['Narrow', PANES[size].min],
+        ['Standard', null],
+        ['Wide', PANES[size].wide],
+      ]
 
 /** The height to draw. The saved one gives way first, and returns with the space. */
 export function listHeight(saved: number | null, height: number): number {
