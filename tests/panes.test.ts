@@ -12,6 +12,7 @@ import {
   sidebarBeside,
 } from '@/lib/panes'
 import type { Settings } from '@/lib/types'
+import { useAgents } from '@/stores/agents'
 import { useMail } from '@/stores/mail'
 import { usePanes } from '@/stores/panes'
 import { useSettings } from '@/stores/settings'
@@ -561,6 +562,61 @@ describe('a window with fewer pixels, as when zoomed in', () => {
       ),
     )
     vi.unstubAllGlobals()
+  })
+})
+
+describe('the Mailboxes button', () => {
+  const failed = { accountId: '', phase: 'error', lastSuccess: null, message: 'Refused' } as const
+  /** Without the sidebar beside the mail. */
+  async function behind(
+    replace: Parameters<typeof start>[0] = {},
+    options: Parameters<typeof start>[1] = {},
+  ) {
+    const { api } = await start(replace, options)
+    await useSettings().update({ sidebarHidden: true })
+    await settle()
+    return { api, mail: useMail() }
+  }
+  const button = () => control(/^Mailboxes/).element
+  const name = () => button().getAttribute('aria-label')
+  /** The icon, and a mark while something waits. */
+  const icons = () => button().querySelectorAll('svg').length
+
+  it('says nothing more while nothing waits', async () => {
+    const { mail } = await behind()
+    expect([name(), icons()]).toEqual(['Mailboxes', 1])
+    mail.setSync({ ...failed, accountId: mail.accounts[0]!.id, phase: 'offline' })
+    await settle()
+    expect([name(), icons()]).toEqual(['Mailboxes', 1])
+  })
+  it('says that an account has a sync problem, as the sidebar does', async () => {
+    const { mail } = await behind()
+    const [first, second] = mail.accounts.map((a) => a.id) as [string, string]
+    mail.setSync({ ...failed, accountId: first })
+    await settle()
+    expect([name(), icons()]).toEqual(['Mailboxes, sync problem', 2])
+    expect(button().getAttribute('data-tip')).toBe('Mailboxes, sync problem')
+    // The sidebar speaks only of the account that is shown.
+    mail.go('inbox', { account: second })
+    await settle()
+    expect([name(), icons()]).toEqual(['Mailboxes', 1])
+  })
+  it.each([
+    ['ready', 'update ready'],
+    ['deb', 'update available'],
+    ['waiting', 'restart waiting'],
+  ] as const)('says what can be done about an update (%s)', async (update, words) => {
+    await behind({}, { update })
+    expect([name(), icons()]).toEqual([`Mailboxes, ${words}`, 2])
+  })
+  it('says that agents did something, or are stopped, beside what else waits', async () => {
+    const { mail } = await behind({}, { agent: 'inUse', update: 'ready' })
+    expect(name()).toBe('Mailboxes, update ready, what agents did')
+    useAgents().state = { ...useAgents().state!, waitForReview: true }
+    mail.setSync({ ...failed, accountId: mail.accounts[0]!.id })
+    await settle()
+    expect(name()).toBe('Mailboxes, sync problem, update ready, agents stopped')
+    expect(icons()).toBe(2)
   })
 })
 
