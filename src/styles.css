@@ -186,7 +186,8 @@
     ::before,
     ::after {
       animation-duration: 0.01ms !important;
-      transition-duration: 0.01ms !important;
+      /* Not almost 0: every property would then change a frame late, also sizes that code measures. */
+      transition-duration: 0s !important;
     }
 
     /* A turn that never ends cannot be made instant, so it stands still. */

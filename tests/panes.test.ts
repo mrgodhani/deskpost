@@ -340,6 +340,14 @@ describe.each([
   })
 })
 
+it('changes sizes at once with reduced motion', () => {
+  // Any duration on every element is a transition of every property. The list then has no height
+  // for a frame, and lets go of its rows and the focus. There is no layout here to show that.
+  const css = readFileSync('src/styles.css', 'utf8')
+  const block = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)')).split('}')[0]!
+  expect(block).toContain('transition-duration: 0s !important;')
+})
+
 describe('a row', () => {
   const rows = () =>
     [...document.querySelectorAll<HTMLElement>('[data-row]')].slice(0, 3).map((r) => ({
