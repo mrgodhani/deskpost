@@ -5,6 +5,7 @@ import { useAgents } from './agents'
 import { useCompose } from './compose'
 import { useMail } from './mail'
 import { usePanes } from './panes'
+import { useSettings } from './settings'
 import { useUi } from './ui'
 import { useUpdates } from './updates'
 
@@ -16,6 +17,7 @@ export const useActions = defineStore('actions', () => {
   const mail = useMail()
   const compose = useCompose()
   const panes = usePanes()
+  const settings = useSettings()
   const ui = useUi()
   const updates = useUpdates()
   const agents = useAgents()
@@ -84,6 +86,11 @@ export const useActions = defineStore('actions', () => {
         return mail.listPlace && mail.threads.length > 0 && !mail.listError
       case 'undo':
         return ui.lastUndo !== null
+      // What is chosen, also while the window has no room for it.
+      case 'readingRight':
+        return settings.values.readingPane !== 'right'
+      case 'readingHidden':
+        return settings.values.readingPane !== 'hidden'
       case 'checkUpdates':
         return updates.canCheck
       case 'reviewAgents':

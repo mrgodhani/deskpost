@@ -23,6 +23,7 @@ const actions = useActions()
 const settings = useSettings()
 const panes = usePanes()
 const ui = useUi()
+const section = ref<HTMLElement>()
 const scroller = ref<HTMLElement>()
 const searchBox = ref<HTMLInputElement>()
 const bar = ref<InstanceType<typeof SelectionBar>>()
@@ -166,22 +167,37 @@ async function focusRow(at: number, free: () => boolean = () => true) {
 /**
  * Where the list and the message take turns, the focus goes along.
  * The list is back where it was, with the row of the message in view.
+ * When only the layout changes, the focus moves only if what had it is off screen.
  */
 let scrolled = 0
-watch(
-  () => props.covered,
-  async (covered) => {
-    if (covered) scrolled = scroller.value?.scrollTop ?? 0
-    await nextTick()
-    const pane = document.querySelector<HTMLElement>('main')
-    const left = covered ? scroller.value?.parentElement : pane
-    const free = () => isFocusFree() || !!left?.contains(document.activeElement)
-    if (covered) return void (free() && pane?.focus())
+let coveredBy: number | null = null
+watch([() => props.covered, () => panes.reading], async ([covered, at], [was, before]) => {
+  if (covered && !was) {
+    scrolled = scroller.value?.scrollTop ?? 0
+    coveredBy = mail.openId
+  }
+  const had = !isFocusFree()
+  await nextTick()
+  const pane = document.querySelector<HTMLElement>('main')
+  const within = (el?: Element | null) => !!el?.contains(document.activeElement)
+  if (covered) {
+    if (!was && (isFocusFree() || within(section.value))) pane?.focus()
+    return
+  }
+  const beside = at !== 'turns'
+  const free = () => isFocusFree() || (!beside && within(pane))
+  if (was) {
     if (scroller.value) scroller.value.scrollTop = scrolled
-    const at = mail.openIndex >= 0 ? mail.openIndex : Math.min(place, mail.threads.length - 1)
-    await focusRow(at, free)
-  },
-)
+    const row = mail.openIndex >= 0 ? mail.openIndex : Math.min(place, mail.threads.length - 1)
+    if (!beside) return void (await focusRow(row, free))
+    // The message is still there, and may have a reply that is being written.
+    if (mail.openId !== coveredBy) void focusRow(row, () => false)
+    if (free()) pane?.focus()
+  } else if (at !== before && had && free()) {
+    await focusRow(tabStop.value ?? 0, free)
+    if (free()) section.value?.focus()
+  }
+})
 
 /** Where they take turns, there is no pane beside the list to open a row into. */
 const ticking = computed(() => panes.reading === 'turns' && mail.checked.size > 0)
@@ -190,7 +206,8 @@ const pick = (id: number) => (ticking.value ? mail.toggle(id) : void mail.open(i
 /** Moves the focus and opens nothing. Returns where it goes. */
 function move(by: 1 | -1) {
   const from = mail.threads.findIndex((t) => t.id === focusedId())
-  const at = from < 0 ? place : Math.min(mail.threads.length - 1, Math.max(0, from + by))
+  const at =
+    from < 0 ? (tabStop.value ?? 0) : Math.min(mail.threads.length - 1, Math.max(0, from + by))
   if (at > mail.threads.length - 8) void mail.loadMore()
   void focusRow(at)
   return mail.threads[at]?.id
@@ -224,7 +241,6 @@ function refocus() {
   }
   restoreFocus()
 }
-const section = ref<HTMLElement>()
 let wasInBar = false
 onFocusLost(
   () => {
@@ -298,8 +314,9 @@ function arrows(event: KeyboardEvent) {
     const next = move(by)
     return mail.check([Number(item.dataset.id), ...(next === undefined ? [] : [next])])
   }
-  // While selecting, or with the key held, nothing is opened and so nothing is read.
-  if (mod || mail.checked.size) return void move(by)
+  // While selecting, with the key held, or where the message would take the place of the list,
+  // nothing is opened and so nothing is read.
+  if (mod || mail.checked.size || panes.reading === 'turns') return void move(by)
   const at = Number(item.getAttribute('aria-posinset')) - 1 + by
   const next = mail.threads[at]
   if (next) void mail.open(next.id)

@@ -36,6 +36,11 @@ const key = async (line: HTMLElement, name: string, init: KeyboardEventInit = {}
     )
   await settle()
 }
+/** Enter on a row, which a browser turns into a click. */
+const enter = async () => {
+  ;(document.activeElement as HTMLElement).click()
+  await settle()
+}
 const resizeWindow = async (to: number) => {
   vi.stubGlobal('innerWidth', to)
   dispatchEvent(new Event('resize'))
@@ -416,11 +421,14 @@ describe('a window with fewer pixels, as when zoomed in', () => {
     expect(region('Conversations').className).not.toContain('shrink-0')
     expect(shown('Reading pane')).toBe(false)
     await press('j')
+    expect(shown('Conversations')).toBe(true)
+    await enter()
     expect(shown('Conversations')).toBe(false)
     expect(shown('Reading pane')).toBe(true)
     await click('Back to list')
     expect(shown('Conversations')).toBe(true)
     await press('j')
+    await enter()
     await press('x')
     expect(shown('Conversations')).toBe(true)
     expect(
@@ -430,11 +438,12 @@ describe('a window with fewer pixels, as when zoomed in', () => {
     expect(control('Back to mail')).toBeTruthy()
     vi.unstubAllGlobals()
   })
-  /** One column with a conversation open, reached with J. */
+  /** One column with a conversation open. J goes to its row, and Enter opens it. */
   async function reading(steps = 1) {
     const { api } = await start()
     await size(640)
     for (let i = 0; i < steps; i++) await press('j')
+    if (steps) await enter()
     return { api, mail: useMail() }
   }
   const row = (id: number) =>
@@ -534,6 +543,7 @@ describe('a window with fewer pixels, as when zoomed in', () => {
     await settle()
     const next = mail.threads[2]!.id
     await press('j')
+    await enter()
     await press('j')
     await click('Back to list')
     // Both have been read, so the first one still unread takes their place.
@@ -543,5 +553,245 @@ describe('a window with fewer pixels, as when zoomed in', () => {
       ),
     )
     vi.unstubAllGlobals()
+  })
+})
+
+describe('without a reading pane', () => {
+  const pane = (label: string) => region(label) as HTMLElement
+  const shown = (label: string) => pane(label).style.display !== 'none'
+  const row = (id: number) =>
+    document.querySelector<HTMLElement>(`[data-id="${id}"] [data-row] > button`)!
+  const scroller = () => pane('Conversations').querySelector('.overflow-y-auto')!
+  const active = () => document.activeElement as HTMLElement
+  const focused = (el: Element | null) => vi.waitFor(() => expect(active()).toBe(el))
+  const HIDE = 'Hide the reading pane'
+  const RIGHT = 'Reading pane on the right'
+  const palette = () => press('k', { ctrlKey: true, metaKey: true })
+  const offered = () =>
+    [...document.querySelectorAll('#palette-list [role=option]')].map((o) => o.textContent)
+  async function choose(name: string) {
+    await palette()
+    await click(name)
+  }
+  async function hidden(replace: Parameters<typeof start>[0] = {}) {
+    const { api } = await start(replace)
+    await choose(HIDE)
+    const mail = useMail()
+    return { api, mail, ids: mail.threads.map((t) => t.id) }
+  }
+  const arrow = async (name: string) => {
+    active().dispatchEvent(
+      new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }),
+    )
+    await settle()
+  }
+
+  it('is chosen in the palette, kept, and undone there', async () => {
+    const { api } = await hidden()
+    expect(shown('Reading pane')).toBe(false)
+    expect(document.querySelector('#sidebar')).not.toBeNull()
+    expect(document.querySelector('[aria-label="Resize conversation list"]')).toBeNull()
+    expect((await api.settings()).readingPane).toBe('hidden')
+    await palette()
+    expect(offered()).toContain(RIGHT)
+    expect(offered()).not.toContain(HIDE)
+    await click(RIGHT)
+    expect(shown('Reading pane')).toBe(true)
+    expect((await api.settings()).readingPane).toBe('right')
+    await palette()
+    expect(offered()).toContain(HIDE)
+    expect(offered()).not.toContain(RIGHT)
+  })
+  it('offers what is not chosen, also when the window has no room for the choice', async () => {
+    await start()
+    await resizeWindow(640)
+    await palette()
+    expect(offered()).toContain(HIDE)
+    expect(offered()).not.toContain(RIGHT)
+    vi.unstubAllGlobals()
+  })
+  it('goes back and says why when the choice cannot be saved', async () => {
+    const offline = { code: 'offline', message: 'You are offline.', retryable: true }
+    await hidden({ saveSettings: () => Promise.reject(offline) })
+    expect(shown('Reading pane')).toBe(true)
+    expect(text()).toContain('You are offline.')
+  })
+
+  it('opens nothing with J, K and the arrows, and opens with Enter', async () => {
+    const { api, mail, ids } = await hidden()
+    const apply = vi.spyOn(api, 'apply')
+    for (let i = 0; i < 5; i++) await press('j')
+    await focused(row(ids[4]!))
+    await press('k')
+    await focused(row(ids[3]!))
+    await arrow('ArrowDown')
+    await arrow('ArrowDown')
+    await focused(row(ids[5]!))
+    await arrow('ArrowUp')
+    await focused(row(ids[4]!))
+    expect(mail.openId).toBeNull()
+    expect(apply).not.toHaveBeenCalled()
+    await enter()
+    expect(mail.openId).toBe(ids[4])
+    expect(shown('Conversations')).toBe(false)
+    await press('j')
+    expect(mail.openId).toBe(ids[5])
+    await press('k')
+    expect(mail.openId).toBe(ids[4])
+  })
+  it('archives from the list with X, then E, and opens nothing', async () => {
+    const { mail, ids } = await hidden()
+    await press('j')
+    await press('j')
+    await press('e')
+    expect(mail.threads.map((t) => t.id)).toEqual(ids)
+    await press('x')
+    await press('e')
+    expect(mail.threads.some((t) => t.id === ids[1])).toBe(false)
+    expect(mail.openId).toBeNull()
+    await focused(row(ids[2]!))
+  })
+  it('starts with J at the top of another mailbox, not where the last one was left', async () => {
+    const { mail, ids } = await hidden()
+    await mail.apply({ type: 'archive' }, { ids: ids.slice(0, 4) })
+    await mail.open(ids[9]!)
+    await settle()
+    await click('Back to list')
+    mail.go('archive')
+    await settle()
+    active().blur()
+    await press('j')
+    await focused(row(mail.threads[0]!.id))
+    expect(mail.openId).toBeNull()
+  })
+
+  it.each(['Back to list', 'Escape'])('returns to the same place (%s)', async (way) => {
+    const { mail, ids } = await hidden()
+    scroller().scrollTop = 400
+    row(ids[8]!).focus()
+    await enter()
+    expect(shown('Conversations')).toBe(false)
+    expect(document.querySelector('#sidebar')).not.toBeNull()
+    // A browser forgets this for what is off screen.
+    scroller().scrollTop = 0
+    await (way === 'Escape' ? press('Escape') : click(way))
+    await focused(row(ids[8]!))
+    expect(scroller().scrollTop).toBe(400)
+    expect(mail.openId).toBeNull()
+  })
+
+  it('keeps the conversation, its reply and the focus in it', async () => {
+    const { api } = await start()
+    const mail = useMail()
+    // Every conversation in turn, until one shows a message in a frame.
+    while (!document.querySelector('iframe')) await press('j')
+    const open = mail.openId
+    const frames = vi.spyOn(api, 'messageFrame')
+    const loads = vi.spyOn(api, 'thread')
+    await press('r')
+    await control('Message').setValue('Half a sentence')
+    const same = {
+      list: pane('Conversations'),
+      reader: pane('Reading pane'),
+      field: control('Message').element as HTMLTextAreaElement,
+      frame: document.querySelector('iframe'),
+    }
+    same.field.setSelectionRange(4, 4)
+    for (const [name, list] of [
+      [HIDE, false],
+      [RIGHT, true],
+      [HIDE, false],
+    ] as const) {
+      await choose(name)
+      expect(shown('Conversations')).toBe(list)
+      expect(shown('Reading pane')).toBe(true)
+      expect(active()).toBe(same.field)
+      expect(same.field.value).toBe('Half a sentence')
+      expect(same.field.selectionStart).toBe(4)
+      expect(pane('Conversations')).toBe(same.list)
+      expect(pane('Reading pane')).toBe(same.reader)
+      expect(document.querySelector('iframe')).toBe(same.frame)
+    }
+    expect(mail.openId).toBe(open)
+    expect(frames).not.toHaveBeenCalled()
+    expect(loads).not.toHaveBeenCalled()
+  })
+  it('keeps the AI panel', async () => {
+    await start()
+    await press('j')
+    await press('i')
+    const ai = pane('Ask AI')
+    await choose(HIDE)
+    expect(pane('Ask AI')).toBe(ai)
+    await choose(RIGHT)
+    expect(pane('Ask AI')).toBe(ai)
+  })
+  it('keeps the selection, and shows the conversation again when that ends', async () => {
+    await start()
+    const mail = useMail()
+    const ids = mail.threads.map((t) => t.id)
+    await mail.open(ids[0]!)
+    mail.toggle(ids[1]!)
+    mail.toggle(ids[2]!)
+    await press('r')
+    const field = active()
+    expect(field).toBe(control('Message').element)
+    await choose(HIDE)
+    expect([...mail.checked]).toEqual([ids[1], ids[2]])
+    expect(shown('Reading pane')).toBe(false)
+    // The reply is off screen, so the list has the focus.
+    await vi.waitFor(() => expect(pane('Conversations').contains(active())).toBe(true))
+    await click('Clear')
+    expect(shown('Reading pane')).toBe(true)
+    expect(mail.openId).toBe(ids[0])
+    expect(control('Message').element).toBe(field)
+  })
+  it('keeps the search and the place in the list', async () => {
+    await start()
+    const mail = useMail()
+    mail.filter({ search: 'e' })
+    await settle()
+    await mail.open(mail.threads[1]!.id)
+    await settle()
+    scroller().scrollTop = 500
+    await choose(HIDE)
+    scroller().scrollTop = 0
+    await choose(RIGHT)
+    expect(scroller().scrollTop).toBe(500)
+    expect(mail.search).toBe('e')
+  })
+  it('brings the row into view when another conversation was opened meanwhile', async () => {
+    const { mail, ids } = await hidden()
+    await mail.open(ids[0]!)
+    await settle()
+    for (let i = 0; i < 13; i++) await press('j')
+    expect(mail.openIndex).toBe(13)
+    await choose(RIGHT)
+    expect(scroller().scrollTop).toBe(14 * 83 - 900)
+    expect(active()).toBe(pane('Reading pane'))
+  })
+  it.each(['Reading pane', 'Resize conversation list'])(
+    'gives the list the focus when what had it leaves (%s)',
+    async (what) => {
+      await start()
+      pane(what).focus()
+      await choose(HIDE)
+      await focused(row(useMail().threads[0]!.id))
+      expect(useMail().openId).toBeNull()
+    },
+  )
+  it('gives the pane the focus when "Back to list" had it', async () => {
+    const { mail, ids } = await hidden()
+    await mail.open(ids[0]!)
+    await settle()
+    ;(control('Back to list').element as HTMLElement).focus()
+    await choose(RIGHT)
+    await focused(pane('Reading pane'))
+  })
+  it('leaves the keys at the top when nothing had the focus', async () => {
+    const { mail, ids } = await hidden()
+    await press('j')
+    await focused(row(ids[0]!))
+    expect(mail.openId).toBeNull()
   })
 })

@@ -71,8 +71,8 @@ const single = computed(() => panes.reading === 'turns' && mail.listPlace)
 /** While selecting, the list keeps that place. */
 const reading = computed(() => mail.openId !== null && !mail.checked.size)
 const covered = computed(() => single.value && reading.value)
-/** There the keys move through the list and select, as nothing can be opened beside it. */
-const picking = computed(() => single.value && actions.bulk)
+/** There J and K only move through the list, so that a step on the way opens and reads nothing. */
+const moving = computed(() => single.value && !covered.value)
 let stops: (() => void)[] = []
 
 const linkHost = computed(() => {
@@ -175,8 +175,8 @@ const run: Record<CommandId, () => unknown> = {
   categorize: () => shown()?.categorize(),
   askAi: () => mail.openId !== null && ai.open(mail.openId),
   undo: () => ui.undo(),
-  next: () => (picking.value ? list.value?.move(1) : mail.step(1)),
-  previous: () => (picking.value ? list.value?.move(-1) : mail.step(-1)),
+  next: () => (moving.value ? list.value?.move(1) : mail.step(1)),
+  previous: () => (moving.value ? list.value?.move(-1) : mail.step(-1)),
   select: () => {
     const id = list.value?.focusedId() ?? mail.openId
     if (id !== null) mail.toggle(id)
@@ -205,6 +205,8 @@ const run: Record<CommandId, () => unknown> = {
     settings.update({
       theme: document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark',
     }),
+  readingRight: () => settings.update({ readingPane: 'right' }),
+  readingHidden: () => settings.update({ readingPane: 'hidden' }),
   checkUpdates,
   shortcuts: () => (ui.shortcuts = true),
 }
@@ -320,7 +322,7 @@ onBeforeUnmount(() => {
       >
         Sample mailbox. The people and messages are invented, and nothing is sent.
       </div>
-      <div class="flex min-h-0 flex-1" :class="single && 'flex-col'" :inert="ui.drawer">
+      <div class="flex min-h-0 flex-1" :inert="ui.drawer">
         <SettingsView v-if="ui.screen === 'settings'" />
         <template v-else>
           <template v-if="panes.sidebarBeside">
@@ -328,7 +330,8 @@ onBeforeUnmount(() => {
             <Splitter pane="sidebar" label="Resize sidebar" controls="sidebar" />
           </template>
           <DraftList v-if="!mail.listPlace" />
-          <template v-else>
+          <!-- One box for every layout, as panes made again would load the message again. -->
+          <div v-else class="flex min-h-0 min-w-0 flex-1" :class="single && 'flex-col'">
             <ThreadList v-show="!covered" ref="list" :covered="covered" />
             <Splitter
               v-if="panes.room === 'three' && panes.reading === 'right'"
@@ -337,7 +340,7 @@ onBeforeUnmount(() => {
               controls="conversations"
             />
             <Reader v-show="!single || reading" ref="reader" :back="single" />
-          </template>
+          </div>
         </template>
       </div>
       <Drawer v-if="ui.drawer && !panes.sidebarBeside" />

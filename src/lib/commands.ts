@@ -38,6 +38,8 @@ export const COMMANDS = {
   agentSettings: { label: 'Agent settings', group: 'App' },
   reviewAgents: { label: 'Review what agents did', group: 'App' },
   theme: { label: 'Switch between light and dark', group: 'App' },
+  readingRight: { label: 'Reading pane on the right', group: 'App' },
+  readingHidden: { label: 'Hide the reading pane', group: 'App' },
   checkUpdates: { label: 'Check for updates', group: 'App' },
   shortcuts: { label: 'Keyboard shortcuts', keys: '?', group: 'App' },
 } as const satisfies Record<string, CommandInfo>
