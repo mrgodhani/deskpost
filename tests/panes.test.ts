@@ -21,6 +21,7 @@ import {
 import type { Settings } from '@/lib/types'
 import { useAgents } from '@/stores/agents'
 import { useAi } from '@/stores/ai'
+import { useCompose } from '@/stores/compose'
 import { useMail } from '@/stores/mail'
 import { usePanes } from '@/stores/panes'
 import { useSettings } from '@/stores/settings'
@@ -868,6 +869,22 @@ describe('without a reading pane', () => {
     expect(mail.threads.some((t) => t.id === ids[1])).toBe(false)
     expect(mail.openId).toBeNull()
     await focused(row(ids[2]!))
+  })
+  it('answers nothing while selecting, as the reply would be off screen', async () => {
+    const { mail, ids } = await hidden()
+    await press('j')
+    await enter()
+    expect(mail.openId).toBe(ids[0])
+    await press('x')
+    expect(shown('Reading pane')).toBe(false)
+    await press('r')
+    expect(useCompose().draft).toBeNull()
+
+    row(ids[0]!).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+    await settle()
+    const offers = document.querySelector('[role=menu]')!.textContent
+    expect(offers).toContain('Archive')
+    expect(offers).not.toMatch(/Reply|Forward/)
   })
   it('starts with J at the top of another mailbox, not where the last one was left', async () => {
     const { mail, ids } = await hidden()
