@@ -443,7 +443,7 @@ The toolbar is the signature of the reading pane: 48px tall, always present whil
 
 While at least one conversation is selected, this takes the place of the list header (title, All and Unread, View, search). It is as tall as that header, 97px, or 48px in a wide list, so no row moves when the first is selected or the last let go. Violet Wash, 12px sides.
 
-- **First row:** a checkbox in line with those of the rows, the count in line with the senders, and Clear in line with the times. The checkbox is mixed while some rows are selected and ticked when all are. It selects all that is loaded, or nothing. In a wide list both rows are one line: the count, Clear, then the actions.
+- **First row:** a checkbox in line with those of the rows, the count in line with the senders, and Clear in line with the times. The checkbox is mixed while some rows are selected and ticked when all are. It selects all that is loaded, or nothing. In a wide list both rows are one line: the count, Clear, then the actions, with 4px between Clear and the first of them.
 - **Second row:** Archive, Delete, Mark as junk, Snooze, a divider, Favourite, Mark as read, Change category. The folder decides, as in the toolbar. When zoomed so far in that they do not fit, they scroll sideways.
 - **Keyboard:** the actions are one tab stop, with Left, Right, Home and End inside. H and L open the menus here, R, A, F and I stay with the open message. Search gives the selection up.
 - **Read out:** the count is announced as it changes, and so is the end of the selection.
@@ -499,7 +499,7 @@ The hairline to the right of the sidebar and of the list is also the handle that
 
 A button with only an icon, named View: beside All and Unread in the header of the list, and at the right of the row of Back to list. Like the rest of the header it gives way to the selection bar. The menu is 304px wide, in line with the right edge of its button. The group "Reading pane" has "On the right", "Below the list" and "Hidden", and under a hairline "Show sidebar" is ticked or not.
 
-- **The tick** is at what was chosen, not at what the window falls back to. A choice without room says "Needs a larger window" in third ink. It is not dimmed, as it can still be made.
+- **The tick** is at what was chosen, not at what the window falls back to. A choice without room says "Needs a larger window" in third ink. With wider letters that takes a second line, and the name of the choice is never cut. It is not dimmed, as it can still be made.
 - **After a choice** the menu closes and the focus is on View, also where the button has moved.
 - **Elsewhere:** General settings has the rows "Reading pane" and "Sidebar", with the same note under the row when what is chosen has no room. The command palette has "Reading pane on the right", "Reading pane below the list", "Hide the reading pane" and "Show or hide the sidebar", without keys. It leaves out the place that is already chosen.
 
@@ -507,7 +507,7 @@ A button with only an icon, named View: beside All and Unread in the header of t
 
 Three lines in a fixed 83px: sender and time, subject, then preview and category name. Compact density drops the preview and moves the category name up to the subject line, for a 56px row.
 
-In a wide list it is one line of 44px: sender and count, subject and then preview in third ink, category name, attachment, favourite, time. Compact density leaves out the preview, for 36px. Every part keeps its place when a row has none of it, so the columns line up. When rows change their height, the first one in view stays the first.
+In a wide list it is one line of 44px: sender and count, subject and then preview in third ink, category name, attachment, favourite, time. Compact density leaves out the preview, for 36px. Every part keeps its place when a row has none of it, so the columns line up. When rows change their height, the first one in view stays the first, unless the row with the focus, or else the open one, would leave the view. The list then scrolls just far enough to keep that one, as it does when it gets lower itself.
 
 - **Keyboard:** the list is one tab stop: the row that last had the focus, or the one opened since. Up and Down open the row above or below, and the focus goes with the open conversation. While selecting they only move the focus, and so do Ctrl or ⌘ with Up and Down at any time, so that nothing is marked as read on the way. J and K open the next and previous one, as the buttons do. Where the list and the conversation take turns, J, K, Up and Down only move the focus in the list, and Enter opens. In the conversation J and K go to the next and previous one.
 - **Selecting:** the checkbox is drawn at 18px and pressed at 24px. X selects the row with the focus, or the open conversation when the focus is not in the list. While selecting, Space does the same for a row, and a click or Enter opens it, or selects it too where the two take turns. Actions are never for a row that only has the focus.

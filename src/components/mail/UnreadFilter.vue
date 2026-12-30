@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { useMail } from '@/stores/mail'
 
 /** Whether the list shows all of its mail or only what is unread. */
+defineProps<{ tight?: boolean }>()
 const mail = useMail()
 const root = ref<HTMLElement>()
 const buttons = () => [...(root.value?.querySelectorAll('button') ?? [])]
@@ -24,7 +25,8 @@ defineExpose({
       :key="String(o)"
       type="button"
       :aria-pressed="mail.unreadOnly === o"
-      class="h-6 rounded px-2 text-sm font-medium text-ink-3 hover:text-ink aria-pressed:bg-raised aria-pressed:text-ink aria-pressed:shadow-xs"
+      class="h-6 rounded text-sm font-medium text-ink-3 hover:text-ink aria-pressed:bg-raised aria-pressed:text-ink aria-pressed:shadow-xs"
+      :class="tight ? 'px-1.5' : 'px-2'"
       @click="mail.filter({ unread: o })"
     >
       {{ o ? 'Unread' : 'All' }}

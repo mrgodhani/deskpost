@@ -137,10 +137,12 @@ defineExpose({
       <p class="tabular truncate font-semibold text-accent-ink">
         {{ mail.checked.size.toLocaleString() }} selected
       </p>
+      <!-- In line with the times in the rows, or in one line clear of the first action. -->
       <button
         ref="clear"
         type="button"
-        class="-mr-2 ml-auto h-7 rounded-md px-2 text-sm font-medium text-accent-ink hover:bg-hover"
+        class="ml-auto h-7 rounded-md px-2 text-sm font-medium text-accent-ink hover:bg-hover"
+        :class="!panes.wideList && '-mr-2'"
         @click="mail.checked = new Set()"
       >
         Clear

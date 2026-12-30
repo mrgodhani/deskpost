@@ -37,8 +37,9 @@ withDefaults(
       aria-hidden="true"
     />
     <slot name="lead" />
-    <span class="min-w-0 flex-1 truncate"><slot /></span>
-    <span v-if="hint" class="text-sm text-ink-3">{{ hint }}</span>
+    <!-- With wider letters the hint takes a second line, as the name says what is chosen. -->
+    <span :class="hint ? 'shrink-0 grow' : 'min-w-0 flex-1 truncate'"><slot /></span>
+    <span v-if="hint" class="min-w-0 text-right text-sm text-ink-3">{{ hint }}</span>
     <Keys v-if="keys" :keys="keys" />
     <Check v-if="checked" class="size-4 shrink-0 text-accent-ink" aria-hidden="true" />
   </button>

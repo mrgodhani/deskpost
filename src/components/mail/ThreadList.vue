@@ -64,6 +64,8 @@ const AT = {
 const compact = computed(() => settings.values.density === 'compact')
 /** Wide enough for one line. The width decides, not the chosen layout. */
 const wide = computed(() => panes.wideList)
+/** Close together, so that "Newsletters" fits beside Mailboxes in the narrowest list. */
+const tight = computed(() => !wide.value && !panes.sidebarBeside)
 const rowHeight = computed(() => heightOf(wide.value, compact.value))
 /**
  * A list that gets higher at its end scrolls back, and says that before it says its new height. In
@@ -496,17 +498,23 @@ defineExpose({
     >
       <!-- In a wide list the search starts where the subjects do, unless the title is longer. -->
       <div
-        class="flex items-center gap-2 pl-1"
-        :class="wide ? 'h-8 min-w-[calc(var(--sender-width)+1.5rem)]' : 'h-9'"
+        class="flex items-center pl-1"
+        :class="[
+          wide ? 'h-8 min-w-[calc(var(--sender-width)+1.5rem)]' : 'h-9',
+          tight ? 'gap-1.5' : 'gap-2',
+        ]"
         data-tauri-drag-region
       >
         <MailboxesButton />
-        <h1 class="truncate text-lg font-semibold tracking-tight" :class="!wide && '-mr-1'">
+        <h1
+          class="truncate text-lg font-semibold tracking-tight"
+          :class="!wide && '-mr-1'"
+          :title="title"
+        >
           {{ title }}
         </h1>
-        <!-- Close together, so that "Favourites" fits beside Mailboxes in the narrowest list. -->
         <template v-if="!wide">
-          <UnreadFilter ref="filter" />
+          <UnreadFilter ref="filter" :tight="tight" />
           <ViewMenu class="-mr-1 -ml-1.5" />
         </template>
       </div>

@@ -293,6 +293,26 @@ describe('a list with one line for each conversation', () => {
     expect(scroller().scrollTop).toBe(Math.round(4.25 * 83))
     await vi.waitFor(() => expect(document.activeElement!.closest('li')).toBe(items()[6]))
   })
+  it('keeps the row with the focus when zooming in makes the rows higher and the list lower', async () => {
+    await start()
+    onTestFinished(() => void vi.unstubAllGlobals())
+    await chosen({ readingPane: 'hidden' })
+    // A browser has the new height at once, before anything is drawn again.
+    Object.defineProperty(scroller(), 'clientHeight', {
+      get: () => (innerWidth < 680 ? 255 : 688),
+    })
+    const row = items()[12]!.querySelector<HTMLElement>('[data-row] > button')!
+    row.focus()
+    await resizeWindow(660)
+    expect(document.activeElement).toBe(row)
+    expect(scroller().scrollTop).toBe(13 * 83 - 255)
+  })
+  it('has the whole title at hand where there is no room for it', async () => {
+    await start()
+    useMail().filter({ search: 'a' })
+    await settle()
+    expect(pane().querySelector('h1')!.title).toBe('Search results')
+  })
 })
 
 describe('column widths', () => {
