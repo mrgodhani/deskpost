@@ -54,8 +54,8 @@ export const useActions = defineStore('actions', () => {
   /** False when a command would do nothing here, or not what it says. */
   function can(id: CommandId): boolean {
     const any = mail.targets.length > 0 && ready.value
-    // In one column, the list has the screen while selecting.
-    const one = mail.openId !== null && !(bulk.value && panes.layout === 'one')
+    // Where they take turns, the list keeps the place while selecting.
+    const one = mail.openId !== null && !(bulk.value && panes.reading === 'turns')
     switch (id) {
       case 'reply':
       case 'replyAll':
@@ -77,7 +77,7 @@ export const useActions = defineStore('actions', () => {
       case 'select':
         return (
           mail.openId !== null ||
-          (bulk.value && panes.layout === 'one') ||
+          (bulk.value && panes.reading === 'turns') ||
           mail.threads.some((t) => t.id === focusedRow.value)
         )
       case 'selectAll':

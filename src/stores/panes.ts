@@ -1,27 +1,36 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import { PANES, paneLayout, paneLimits, paneWidths, type Pane } from '@/lib/panes'
+import { useBackend } from '@/lib/api'
+import * as lib from '@/lib/panes'
+import type { Pane } from '@/lib/panes'
 import { useSettings } from './settings'
 
 export const usePanes = defineStore('panes', () => {
   const settings = useSettings()
   const windowWidth = ref(innerWidth)
+  const windowHeight = ref(innerHeight)
   /** A width that is still being chosen. It is saved once, when the person lets go. */
   const draft = ref<{ pane: Pane; width: number } | null>(null)
   const dragging = ref(false)
 
-  const layout = computed(() => paneLayout(windowWidth.value))
+  /** How many columns the window has room for, whatever is chosen. */
+  const room = computed(() => lib.room(windowWidth.value))
+  const sidebarBeside = computed(() =>
+    lib.sidebarBeside(settings.values.sidebarHidden, windowWidth.value),
+  )
+  const height = computed(() => lib.paneHeight(windowHeight.value, useBackend().sample))
+  const reading = computed(() =>
+    lib.reading(settings.values.readingPane, windowWidth.value, height.value),
+  )
 
-  /** A sidebar that is not beside the list takes no width. */
   const widths = computed((): Record<Pane, number> => {
-    if (layout.value === 'two') return { sidebar: 0, list: PANES.list.min }
-    if (layout.value === 'one') return { sidebar: 0, list: windowWidth.value }
     const { sidebarWidth, listWidth } = settings.values
     const saved = { sidebarWidth, listWidth }
-    if (draft.value) saved[PANES[draft.value.pane].setting] = draft.value.width
-    return paneWidths(saved, windowWidth.value)
+    if (draft.value) saved[lib.PANES[draft.value.pane].setting] = draft.value.width
+    return lib.paneWidths(saved, windowWidth.value, reading.value, sidebarBeside.value)
   })
-  const limits = (pane: Pane) => paneLimits(pane, windowWidth.value, widths.value.sidebar)
+  const limits = (pane: Pane) =>
+    lib.paneLimits(pane, windowWidth.value, sidebarBeside.value ? widths.value.sidebar : 0)
 
   function resize(pane: Pane, width: number) {
     const { min, max } = limits(pane)
@@ -32,13 +41,28 @@ export const usePanes = defineStore('panes', () => {
   /** `null` is the standard width, which follows the size of the window. */
   async function save(pane: Pane, width: number | null) {
     draft.value = null
-    const { setting } = PANES[pane]
+    const { setting } = lib.PANES[pane]
     if (settings.values[setting] !== width) await settings.update({ [setting]: width })
   }
 
   const commit = async () => draft.value && save(draft.value.pane, draft.value.width)
   const cancel = () => (draft.value = null)
-  const measure = () => (windowWidth.value = innerWidth)
+  function measure() {
+    windowWidth.value = innerWidth
+    windowHeight.value = innerHeight
+  }
 
-  return { layout, widths, dragging, limits, resize, save, commit, cancel, measure }
+  return {
+    room,
+    sidebarBeside,
+    reading,
+    widths,
+    dragging,
+    limits,
+    resize,
+    save,
+    commit,
+    cancel,
+    measure,
+  }
 })

@@ -1,8 +1,19 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
-import { READER_MIN, paneLimits, paneWidths } from '@/lib/panes'
+import {
+  READER_MIN,
+  listHeight,
+  listHeightLimits,
+  paneHeight,
+  paneLimits,
+  paneWidths,
+  reading,
+  room,
+  sidebarBeside,
+} from '@/lib/panes'
 import type { Settings } from '@/lib/types'
 import { useMail } from '@/stores/mail'
+import { usePanes } from '@/stores/panes'
 import { useSettings } from '@/stores/settings'
 import { useUi } from '@/stores/ui'
 import { click, control, press, region, settle, start, text } from './helpers'
@@ -52,6 +63,73 @@ describe('the settings of the layout', () => {
   })
 })
 
+describe('what there is room for', () => {
+  it.each([
+    [679, 'one'],
+    [680, 'two'],
+    [681, 'two'],
+    [879, 'two'],
+    [880, 'three'],
+    [881, 'three'],
+  ])('at %i pixels wide is %s', (width, fits) => {
+    expect(room(width)).toBe(fits)
+    // The sidebar needs the third column, and hidden it stays away in any window.
+    expect(sidebarBeside(false, width)).toBe(fits === 'three')
+    expect(sidebarBeside(true, width)).toBe(false)
+    // The reading pane does not ask for the sidebar.
+    const beside = fits !== 'one'
+    expect(reading('right', width, 900)).toBe(beside ? 'right' : 'turns')
+    expect(reading('below', width, 900)).toBe(beside ? 'below' : 'turns')
+    expect(reading('hidden', width, 900)).toBe('turns')
+  })
+  it.each([
+    [559, 'turns'],
+    [560, 'below'],
+    [561, 'below'],
+  ])('at %i pixels high has the reading pane below: %s', (height, where) => {
+    expect(reading('below', 1320, height)).toBe(where)
+    expect(reading('right', 1320, height)).toBe('right')
+    expect(reading('hidden', 1320, height)).toBe('turns')
+  })
+  it('leaves the line about the sample mailbox out of the height', () => {
+    expect(paneHeight(592, false)).toBe(592)
+    expect(paneHeight(592, true)).toBe(560)
+  })
+  it('follows the window and keeps the choice', async () => {
+    await start()
+    const panes = usePanes()
+    const height = async (to: number) => {
+      vi.stubGlobal('innerHeight', to)
+      dispatchEvent(new Event('resize'))
+      await settle()
+    }
+    await useSettings().update({ readingPane: 'below' })
+    // The tests run on the sample mailbox, whose line takes 32 pixels.
+    await height(591)
+    expect(panes.reading).toBe('turns')
+    await height(592)
+    expect(panes.reading).toBe('below')
+    expect(useSettings().values.readingPane).toBe('below')
+    vi.unstubAllGlobals()
+  })
+})
+
+describe('the height of the list', () => {
+  it('is two fifths until something is chosen', () => {
+    expect(listHeight(null, 768)).toBe(307)
+    expect(listHeight(null, 1120)).toBe(448)
+  })
+  it('stays within its limits, and gives way first', () => {
+    expect(listHeightLimits(768)).toEqual({ min: 200, max: 408 })
+    expect([199, 200, 201].map((h) => listHeight(h, 768))).toEqual([200, 200, 201])
+    expect([407, 408, 409].map((h) => listHeight(h, 768))).toEqual([407, 408, 408])
+    expect([560, 561].map((h) => listHeight(400, h))).toEqual([200, 201])
+  })
+  it('never has a largest height below the smallest', () => {
+    expect(listHeightLimits(300)).toEqual({ min: 200, max: 200 })
+  })
+})
+
 describe('column widths', () => {
   it('keeps the standard layout until something is chosen', () => {
     expect(paneWidths(standard, 1280)).toEqual({ sidebar: 232, list: 380 })
@@ -78,6 +156,24 @@ describe('column widths', () => {
       sidebar: 200,
       list: 560,
     })
+  })
+  it('are fixed where only two columns fit', () => {
+    const wide = { sidebarWidth: 320, listWidth: 560 }
+    expect(paneWidths(wide, 879)).toEqual({ sidebar: 0, list: 280 })
+    expect(paneWidths(wide, 880)).toEqual({ sidebar: 200, list: 280 })
+    expect(paneWidths(wide, 881)).toEqual({ sidebar: 201, list: 280 })
+  })
+  it('give the list all that is left, unless the reading pane is beside it', () => {
+    for (const at of ['below', 'turns'] as const) {
+      expect(paneWidths(standard, 1320, at).list).toBe(1088)
+      expect(paneWidths(standard, 1320, at, false).list).toBe(1320)
+      expect(paneWidths(standard, 879, at, false).list).toBe(879)
+    }
+  })
+  it('give the list the room of a hidden sidebar', () => {
+    const wide = { sidebarWidth: 320, listWidth: 560 }
+    expect(paneWidths(wide, 960, 'right', true)).toEqual({ sidebar: 280, list: 280 })
+    expect(paneWidths(wide, 960, 'right', false)).toEqual({ sidebar: 280, list: 560 })
   })
   it('never offers a largest width below the smallest', () => {
     expect(paneLimits('list', 500, 200)).toEqual({ min: 280, max: 280 })
@@ -162,6 +258,20 @@ describe('resizing a column', () => {
     const wide = control('Wide', region('Conversation list width')).element
     expect(wide.getAttribute('aria-pressed')).toBe('true')
     expect(width(sidebar())).toBe(200)
+  })
+  it('does not depend on the sidebar of the mail, nor do the sections of Settings', async () => {
+    await start()
+    await useSettings().update({ sidebarHidden: true })
+    await settle()
+    expect(document.querySelector('#sidebar')).toBeNull()
+    expect(drawn('--sidebar-width')).toBe('0px')
+    await key(list(), 'ArrowRight')
+    expect(width(list())).toBe(396)
+    useUi().openSettings('general')
+    await settle()
+    expect(drawn('--sidebar-width')).toBe('232px')
+    await key(sidebar(), 'ArrowRight')
+    expect(width(sidebar())).toBe(248)
   })
   it('gives way to a smaller window and comes back', async () => {
     await start()

@@ -28,7 +28,7 @@ const Agents = defineAsyncComponent(() => import('./Agents.vue'))
 const ui = useUi()
 const panes = usePanes()
 /** With room for one column, the sections are named by their icons. */
-const slim = computed(() => panes.layout === 'one')
+const slim = computed(() => panes.room === 'one')
 const pane = ref<HTMLElement>()
 const sections: { id: SettingsSection; label: string; icon: Component }[] = [
   { id: 'accounts', label: 'Accounts', icon: UserRound },
@@ -64,9 +64,7 @@ watch(
     <nav
       id="sidebar"
       class="shrink-0 border-r border-line bg-app pb-3"
-      :class="
-        slim ? 'w-14 px-3' : panes.layout === 'two' ? 'w-50 px-3' : 'w-(--sidebar-width) px-3'
-      "
+      :class="slim ? 'w-14 px-3' : panes.room === 'two' ? 'w-50 px-3' : 'w-(--sidebar-width) px-3'"
       aria-label="Settings"
     >
       <div class="titlebar-inset pt-3 pb-2" data-tauri-drag-region>
@@ -101,7 +99,7 @@ watch(
       </ul>
     </nav>
     <Splitter
-      v-if="panes.layout === 'three'"
+      v-if="panes.room === 'three'"
       pane="sidebar"
       label="Resize sidebar"
       controls="sidebar"

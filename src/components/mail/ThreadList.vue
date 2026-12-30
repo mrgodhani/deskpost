@@ -15,7 +15,7 @@ import SelectionBar from './SelectionBar.vue'
 import ThreadRow from './ThreadRow.vue'
 
 const props = defineProps<{
-  /** The open conversation has the one column, and the list is off screen. */
+  /** The open conversation has the place of the list, which is off screen. */
   covered?: boolean
 }>()
 const mail = useMail()
@@ -71,8 +71,8 @@ watch(
   (i) => {
     if (i < 0) return
     place = i
-    // In one column the list is about to leave the screen, and cannot be measured.
-    if (panes.layout !== 'one') list.value.scrollToIndex(i, { align: 'auto' })
+    // Where they take turns, the list is about to leave the screen, and cannot be measured.
+    if (panes.reading !== 'turns') list.value.scrollToIndex(i, { align: 'auto' })
   },
 )
 watch(
@@ -164,7 +164,7 @@ async function focusRow(at: number, free: () => boolean = () => true) {
 }
 
 /**
- * In one column, the list and the message take turns, and the focus goes along.
+ * Where the list and the message take turns, the focus goes along.
  * The list is back where it was, with the row of the message in view.
  */
 let scrolled = 0
@@ -183,8 +183,8 @@ watch(
   },
 )
 
-/** In one column there is no pane beside the list to open a row into. */
-const ticking = computed(() => panes.layout === 'one' && mail.checked.size > 0)
+/** Where they take turns, there is no pane beside the list to open a row into. */
+const ticking = computed(() => panes.reading === 'turns' && mail.checked.size > 0)
 const pick = (id: number) => (ticking.value ? mail.toggle(id) : void mail.open(id))
 
 /** Moves the focus and opens nothing. Returns where it goes. */
@@ -371,7 +371,7 @@ defineExpose({
     ref="section"
     tabindex="-1"
     class="flex outline-none w-(--list-width) flex-col border-r border-line bg-surface"
-    :class="panes.layout === 'one' ? 'min-h-0 flex-1' : 'shrink-0'"
+    :class="panes.reading === 'turns' ? 'min-h-0 flex-1' : 'shrink-0'"
     aria-label="Conversations"
   >
     <SelectionBar v-if="mail.checked.size" ref="bar" />

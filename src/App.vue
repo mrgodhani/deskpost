@@ -62,9 +62,13 @@ const asking = ref(false)
 const list = ref<InstanceType<typeof ThreadList>>()
 const reader = ref<InstanceType<typeof Reader>>()
 const overlay = isDesktop() && isMac
-/** With one column, the list and the open conversation take turns. */
-const single = computed(() => panes.layout === 'one' && mail.listPlace)
-/** While selecting, the list keeps that one column. */
+/** Settings has its sections there, also while the sidebar of the mail is hidden. */
+const sidebarWidth = computed(() =>
+  panes.sidebarBeside || ui.screen === 'settings' ? panes.widths.sidebar : 0,
+)
+/** The list and the open conversation take turns in one place. */
+const single = computed(() => panes.reading === 'turns' && mail.listPlace)
+/** While selecting, the list keeps that place. */
 const reading = computed(() => mail.openId !== null && !mail.checked.size)
 const covered = computed(() => single.value && reading.value)
 /** There the keys move through the list and select, as nothing can be opened beside it. */
@@ -263,10 +267,7 @@ watch(
   { once: true },
 )
 
-watch(
-  () => panes.layout,
-  () => (ui.drawer = false),
-)
+watch([() => panes.room, () => panes.sidebarBeside], () => (ui.drawer = false))
 
 onMounted(async () => {
   addEventListener('keydown', swallow, true)
@@ -291,7 +292,7 @@ onBeforeUnmount(() => {
     :data-overlay="overlay || undefined"
     :data-resizing="panes.dragging || undefined"
     :style="{
-      '--sidebar-width': `${panes.widths.sidebar}px`,
+      '--sidebar-width': `${sidebarWidth}px`,
       '--list-width': `${panes.widths.list}px`,
     }"
   >
@@ -322,7 +323,7 @@ onBeforeUnmount(() => {
       <div class="flex min-h-0 flex-1" :class="single && 'flex-col'" :inert="ui.drawer">
         <SettingsView v-if="ui.screen === 'settings'" />
         <template v-else>
-          <template v-if="panes.layout === 'three'">
+          <template v-if="panes.sidebarBeside">
             <Sidebar />
             <Splitter pane="sidebar" label="Resize sidebar" controls="sidebar" />
           </template>
@@ -330,7 +331,7 @@ onBeforeUnmount(() => {
           <template v-else>
             <ThreadList v-show="!covered" ref="list" :covered="covered" />
             <Splitter
-              v-if="panes.layout === 'three'"
+              v-if="panes.room === 'three' && panes.reading === 'right'"
               pane="list"
               label="Resize conversation list"
               controls="conversations"
@@ -339,7 +340,7 @@ onBeforeUnmount(() => {
           </template>
         </template>
       </div>
-      <Drawer v-if="ui.drawer && panes.layout !== 'three'" />
+      <Drawer v-if="ui.drawer && !panes.sidebarBeside" />
       <Composer v-if="compose.draft && !compose.docked" />
       <DeleteForever />
       <UpdateQuestion v-if="asking" @close="asking = false" />
