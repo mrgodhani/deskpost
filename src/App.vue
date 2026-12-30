@@ -71,6 +71,8 @@ const single = computed(() => panes.reading === 'turns' && mail.listPlace)
 /** While selecting, the list keeps that place. */
 const reading = computed(() => mail.openId !== null && !mail.checked.size)
 const covered = computed(() => single.value && reading.value)
+/** Settings, Drafts and Outbox have the whole window, whatever the layout. */
+const mailShown = computed(() => phase.value === 'ready' && ui.screen === 'mail' && mail.listPlace)
 /** There J and K only move through the list, so that a step on the way opens and reads nothing. */
 const moving = computed(() => single.value && !covered.value)
 let stops: (() => void)[] = []
@@ -302,6 +304,7 @@ onBeforeUnmount(() => {
     class="flex h-full flex-col"
     :inert="ui.blocked"
     :data-overlay="overlay || undefined"
+    :data-short="panes.short || undefined"
     :data-resizing="panes.dragging || undefined"
     :style="{
       '--sidebar-width': `${sidebarWidth}px`,
@@ -393,7 +396,10 @@ onBeforeUnmount(() => {
         </div>
       </Modal>
     </template>
-    <Toasts />
+    <Toasts
+      :over-list="mailShown && panes.reading === 'below'"
+      :over-reader="mailShown && covered"
+    />
     <Tooltip />
   </div>
   <!--

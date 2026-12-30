@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import {
   READER_MIN,
+  clearOf,
   listHeight,
   listHeightLimits,
   paneHeight,
@@ -9,10 +10,12 @@ import {
   paneWidths,
   reading,
   room,
+  shortReader,
   sidebarBeside,
 } from '@/lib/panes'
 import type { Settings } from '@/lib/types'
 import { useAgents } from '@/stores/agents'
+import { useAi } from '@/stores/ai'
 import { useMail } from '@/stores/mail'
 import { usePanes } from '@/stores/panes'
 import { useSettings } from '@/stores/settings'
@@ -117,6 +120,15 @@ describe('what there is room for', () => {
     expect(panes.reading).toBe('below')
     expect(useSettings().values.readingPane).toBe('below')
     vi.unstubAllGlobals()
+  })
+})
+
+describe('a reply', () => {
+  it('takes the whole reading pane when that is low', () => {
+    // Below the list the height of the pane counts, and otherwise that of the window.
+    expect([479, 480].map((pane) => shortReader('below', 900, pane))).toEqual([true, false])
+    for (const at of ['right', 'turns'] as const)
+      expect([480, 481].map((window) => shortReader(at, window, window))).toEqual([true, false])
   })
 })
 
@@ -620,6 +632,24 @@ describe('the Mailboxes button', () => {
   })
 })
 
+describe('the place of a message at the bottom', () => {
+  const button = (from: number) => ({ from, to: from + 32 })
+  it('is the usual one while it covers nothing', () => {
+    expect(clearOf([], 16, 44, 768)).toBe(16)
+    expect(clearOf([button(300)], 16, 44, 768)).toBe(16)
+  })
+  it('is above the buttons, or between them when it fits there', () => {
+    expect(clearOf([button(40)], 16, 44, 768)).toBe(80)
+    // From 80 to 124 it is clear of the second row by 8 pixels, and one pixel less is too near.
+    expect(clearOf([button(132), button(40)], 16, 44, 768)).toBe(80)
+    expect(clearOf([button(131), button(40)], 16, 44, 768)).toBe(171)
+  })
+  it('is none where the window has no room for it', () => {
+    expect(clearOf([button(40)], 16, 44, 132)).toBe(80)
+    expect(clearOf([button(40)], 16, 44, 131)).toBeNull()
+  })
+})
+
 describe('without a reading pane', () => {
   const pane = (label: string) => region(label) as HTMLElement
   const shown = (label: string) => pane(label).style.display !== 'none'
@@ -843,6 +873,30 @@ describe('without a reading pane', () => {
     await settle()
     expect(active()).toBe(field)
     expect(left).toBe(true)
+  })
+  it('lifts a message at the bottom above the buttons of the conversation', async () => {
+    const { mail, ids } = await hidden()
+    vi.stubGlobal('innerHeight', 768)
+    onTestFinished(() => void vi.unstubAllGlobals())
+    // There is no layout here: the reply row ends 40 pixels above the bottom, as in a browser.
+    const box = (top: number, bottom: number) => ({ top, bottom }) as DOMRect
+    const rects = vi.spyOn(Element.prototype, 'getBoundingClientRect')
+    rects.mockImplementation(function (this: Element) {
+      return this.matches('[data-clear]:has(.field)') ? box(696, 728) : box(0, 0)
+    })
+    const toasts = () =>
+      document.querySelector<HTMLElement>('[role=status][aria-live=polite].fixed')!
+    Object.defineProperties(toasts(), {
+      offsetTop: { get: () => 708 },
+      offsetHeight: { get: () => 44 },
+    })
+    useUi().toast('Archived')
+    await settle()
+    expect(toasts().style.transform).toBe('')
+    await mail.open(ids[0]!)
+    await vi.waitFor(() => expect(toasts().style.transform).toBe('translateY(-64px)'))
+    mail.close()
+    await vi.waitFor(() => expect(toasts().style.transform).toBe(''))
   })
   it('keeps the AI panel', async () => {
     await start()
@@ -1076,6 +1130,73 @@ describe('with the reading pane below the list', () => {
     expect(text()).toContain('You are offline.')
   })
 
+  const whole = () => document.querySelector('[data-short]') !== null
+  it('gives a reply the whole pane while that is low, and keeps every word', async () => {
+    const { mail, ids } = await below()
+    await mail.open(ids[0]!)
+    await press('r')
+    await control('Message').setValue('Half a sentence')
+    const field = control('Message').element as HTMLTextAreaElement
+    // Three fifths of 800 pixels are just enough for both.
+    expect(whole()).toBe(false)
+    await high(831)
+    expect(whole()).toBe(true)
+    // A lower list makes room for the message again.
+    await key(list(), 'ArrowUp')
+    expect(whole()).toBe(false)
+    await key(list(), 'ArrowDown')
+    expect(whole()).toBe(true)
+    await choose('Hide the reading pane')
+    expect(whole()).toBe(false)
+    expect(control('Message').element).toBe(field)
+    expect(field.value).toBe('Half a sentence')
+  })
+  it('gives the reply the focus of what it hides, and of nothing else', async () => {
+    const { mail, ids } = await below()
+    await mail.open(ids[0]!)
+    await press('r')
+    ;(control('Cc, Bcc and subject').element as HTMLElement).focus()
+    await high(800)
+    expect(active()).toBe(control('Cc, Bcc and subject').element)
+    await high(832)
+    ;(control('Reply', region('Conversation actions')).element as HTMLElement).focus()
+    await high(800)
+    expect(active()).toBe(control('Message').element)
+  })
+  it('lets the review of an AI request take the pane, unless that is beside the list', async () => {
+    const { api, mail, ids } = await below()
+    await api.setAiKey('anthropic', 'sk-ant-synthetic')
+    const { settings } = (await api.aiProviders()).find((p) => p.hasKey)!
+    await api.saveAiSettings({ ...settings, conditionsConfirmed: true })
+    await useAi().load()
+    await mail.open(ids[0]!)
+    await press('i')
+    const panel = 'section[aria-label="Ask AI"]'
+    const limited = () => document.querySelector(panel)!.classList.contains('max-h-[62%]')
+    expect(limited()).toBe(true)
+    await click('Summarise')
+    expect(control('Send and summarise')).toBeTruthy()
+    expect(limited()).toBe(false)
+    await choose('Hide the reading pane')
+    expect(limited()).toBe(false)
+    await choose('Reading pane on the right')
+    expect(limited()).toBe(true)
+  })
+  it('has messages at the bottom over the list, but not where that is not shown', async () => {
+    await below()
+    const toasts = () =>
+      document.querySelector<HTMLElement>('[role=status][aria-live=polite].fixed')!
+    expect(toasts().style.bottom).toBe('calc(480px + 1rem)')
+    await key(list(), 'Home')
+    expect(toasts().style.bottom).toBe('calc(600px + 1rem)')
+    useMail().go('drafts')
+    await settle()
+    expect(toasts().style.bottom).toBe('')
+    useMail().go('inbox')
+    useUi().openSettings()
+    await settle()
+    expect(toasts().style.bottom).toBe('')
+  })
   it('takes turns in a window that is too low, and comes back with the room', async () => {
     const { api, mail, ids } = await below()
     await key(list(), 'End')

@@ -19,6 +19,10 @@ export const READER_MIN = 400
 export const LIST_MIN_HEIGHT = 200
 export const READER_MIN_HEIGHT = 360
 const LIST_SHARE = 0.4
+/** Under this height a message and a reply to it do not show at once, as when zoomed far in. */
+const REPLY_MIN_HEIGHT = 480
+/** Between a message at the bottom of the window and the buttons it keeps clear of. */
+const TOAST_GAP = 8
 /** The line above the mail that says that this is the sample mailbox. */
 const SAMPLE_BANNER = 32
 /** Below this window width the standard columns are the small ones. */
@@ -99,4 +103,28 @@ export const listHeightLimits = (height: number) => ({
 export function listHeight(saved: number | null, height: number): number {
   const { min, max } = listHeightLimits(height)
   return clamp(saved ?? height * LIST_SHARE, min, max)
+}
+
+/**
+ * Whether a reply takes the whole reading pane. Below the list that depends on the height of the
+ * pane, and otherwise on the window, as the pane has nearly all of it.
+ */
+export const shortReader = (at: Reading, windowHeight: number, readerHeight: number) =>
+  at === 'below' ? readerHeight < REPLY_MIN_HEIGHT : windowHeight <= REPLY_MIN_HEIGHT
+
+/** From where to where something reaches, in pixels above the bottom of the window. */
+export interface Span {
+  from: number
+  to: number
+}
+
+/**
+ * The lowest place, from `start` up, where something `height` high covers none of the others, or
+ * nothing if the window has none.
+ */
+export function clearOf(others: Span[], start: number, height: number, windowHeight: number) {
+  let at = start
+  for (const { from, to } of [...others].sort((a, b) => a.from - b.from))
+    if (to > at - TOAST_GAP && from < at + height + TOAST_GAP) at = to + TOAST_GAP
+  return at + height + TOAST_GAP <= windowHeight ? at : null
 }

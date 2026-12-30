@@ -3,8 +3,8 @@
 
 @custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
 @custom-variant compact (&:where([data-density=compact], [data-density=compact] *));
-/* Too short to show a message and a reply to it at once, as when zoomed far in. */
-@custom-variant short (@media (max-height: 480px));
+/* The reading pane is too short to show a message and a reply to it at once. */
+@custom-variant short (&:where([data-short] *));
 
 /* Components use the semantic names below, never raw values. */
 :root {

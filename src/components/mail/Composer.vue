@@ -299,6 +299,7 @@ function keys(e: KeyboardEvent) {
     </p>
     <!-- The message has no box, so the line under it shows where the typing goes. -->
     <footer
+      data-clear="first"
       class="flex h-13 shrink-0 items-center gap-1 border-t px-3"
       :class="writing ? 'border-accent-ink' : 'border-line'"
     >

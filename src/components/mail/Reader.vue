@@ -34,6 +34,7 @@ const settings = useSettings()
 const toolbar = ref<InstanceType<typeof Toolbar>>()
 const expanded = ref<Set<number>>(new Set())
 const confirming = ref(false)
+const pane = ref<HTMLElement>()
 const busy = ref(false)
 
 const detail = computed(() => mail.detail)
@@ -115,8 +116,18 @@ async function unsubscribe() {
   }
 }
 
+/** A reply that takes the whole pane also takes the focus from what it hides. */
+watch(
+  () => panes.short && compose.docked,
+  (whole) => {
+    const held = document.activeElement
+    if (!whole || !held || held === pane.value || held.closest('[role=region]')) return
+    if (pane.value?.contains(held)) compose.recalled = true
+  },
+  { flush: 'post' },
+)
+
 // Later than the reply and the AI panel, which know a better place when they close.
-const pane = ref<HTMLElement>()
 onFocusLost(
   () => !!pane.value?.contains(document.activeElement),
   () => void nextTick(() => restoreFocus()),
@@ -153,6 +164,7 @@ defineExpose({
     <Toolbar
       v-if="mail.openId !== null"
       ref="toolbar"
+      data-clear="first"
       :class="compose.docked && 'short:hidden'"
       @unsubscribe="confirming = true"
     />
@@ -208,7 +220,11 @@ defineExpose({
           :only="detail.messages.length === 1"
           @toggle="toggle(m.id)"
         />
-        <div v-if="!compose.docked" class="flex shrink-0 gap-2 px-8 pt-2 pb-10 pl-19">
+        <div
+          v-if="!compose.docked"
+          data-clear="first"
+          class="flex shrink-0 gap-2 px-8 pt-2 pb-10 pl-19"
+        >
           <button
             type="button"
             class="field flex min-w-0 flex-1 items-center gap-2 text-left text-ink-3"
