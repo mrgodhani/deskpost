@@ -2,6 +2,7 @@
 import { Clock, Paperclip, Trash2, X } from '@lucide/vue'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useBackend } from '@/lib/api'
+import { isKeyOf } from '@/lib/commands'
 import { restoreFocus } from '@/lib/focus'
 import { fileSize } from '@/lib/format'
 import { useCompose } from '@/stores/compose'
@@ -132,6 +133,8 @@ async function send(at: number | null = null) {
 }
 
 function keys(e: KeyboardEvent) {
+  // The palette opens over everything. Every other key is for the message.
+  if (isKeyOf('palette', e)) return
   if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
     e.preventDefault()
     send()

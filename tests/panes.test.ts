@@ -574,7 +574,19 @@ describe('without a reading pane', () => {
   const focused = (el: Element | null) => vi.waitFor(() => expect(active()).toBe(el))
   const HIDE = 'Hide the reading pane'
   const RIGHT = 'Reading pane on the right'
-  const palette = () => press('k', { ctrlKey: true, metaKey: true })
+  /** From what has the focus, as a browser sends it, so that a field could keep it. */
+  const palette = async () => {
+    active().dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'k',
+        ctrlKey: true,
+        metaKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    )
+    await settle()
+  }
   const offered = () =>
     [...document.querySelectorAll('#palette-list [role=option]')].map((o) => o.textContent)
   async function choose(name: string) {
@@ -746,6 +758,35 @@ describe('without a reading pane', () => {
     expect(mail.openId).toBe(open)
     expect(frames).not.toHaveBeenCalled()
     expect(loads).not.toHaveBeenCalled()
+  })
+  it('takes the key of the palette from a reply, and no other', async () => {
+    await start()
+    const mail = useMail()
+    await press('j')
+    const open = mail.openId
+    await press('r')
+    const field = active()
+    expect(field).toBe(control('Message').element)
+    for (const init of [{}, { ctrlKey: true, metaKey: true, altKey: true }])
+      field.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', bubbles: true, ...init }))
+    for (const key of ['j', 'e', ',', 'a'])
+      field.dispatchEvent(
+        new KeyboardEvent('keydown', { key, bubbles: true, ctrlKey: true, metaKey: true }),
+      )
+    await settle()
+    expect(useUi().palette).toBe(false)
+    expect(useUi().screen).toBe('mail')
+    expect(mail.openId).toBe(open)
+    await palette()
+    expect(useUi().palette).toBe(true)
+    // In Chromium the field takes no typing when the dialog leaves after the focus is back.
+    ;(control('Type an action or search your mail').element as HTMLElement).focus()
+    let left = false
+    field.addEventListener('focus', () => (left = !document.querySelector('dialog')))
+    useUi().palette = false
+    await settle()
+    expect(active()).toBe(field)
+    expect(left).toBe(true)
   })
   it('keeps the AI panel', async () => {
     await start()
