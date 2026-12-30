@@ -76,6 +76,40 @@ describe('the settings of the layout', () => {
     expect(useSettings().values).toMatchObject(chosen)
     expect(await api.settings()).toMatchObject(chosen)
   })
+  it('go back to what was saved when two choices in a row cannot be', async () => {
+    const fail: (() => void)[] = []
+    const { api } = await start({
+      saveSettings: () =>
+        new Promise((_, reject) => {
+          fail.push(() => reject({ code: 'storage', message: 'Disk full.', retryable: true }))
+        }),
+    })
+    const settings = useSettings()
+    void settings.update({ readingPane: 'hidden' })
+    void settings.update({ sidebarHidden: true })
+    expect(settings.values).toMatchObject({ readingPane: 'hidden', sidebarHidden: true })
+    await settle()
+    fail[0]!()
+    await settle()
+    // The second one is still being saved, and stays until that fails too.
+    expect(settings.values).toMatchObject({ readingPane: 'right', sidebarHidden: true })
+    fail[1]!()
+    await settle()
+    expect(settings.values).toMatchObject({ readingPane: 'right', sidebarHidden: false })
+    expect(settings.values).toEqual({ ...settings.values, ...(await api.settings()) })
+  })
+  it('keep a choice that could be saved, without the one before it that could not', async () => {
+    const { api } = await start()
+    const settings = useSettings()
+    vi.spyOn(api, 'saveSettings').mockRejectedValueOnce({ code: 'storage', message: 'Disk full.' })
+    await Promise.all([
+      settings.update({ readingPane: 'hidden' }),
+      settings.update({ sidebarHidden: true }),
+    ])
+    const kept = { readingPane: 'right', sidebarHidden: true }
+    expect(settings.values).toMatchObject(kept)
+    expect(await api.settings()).toMatchObject(kept)
+  })
 })
 
 describe('what there is room for', () => {
