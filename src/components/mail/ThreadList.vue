@@ -170,13 +170,21 @@ async function focusRow(at: number, free: () => boolean = () => true) {
  * When only the layout changes, the focus moves only if what had it is off screen.
  */
 let scrolled = 0
+let scrolledIn = ''
 let coveredBy: number | null = null
+/** Which list is shown. A place in one means nothing in another. */
+const shown = () =>
+  [mail.place, mail.accountId, mail.categoryId, mail.unreadOnly, mail.search].join('\n')
 watch([() => props.covered, () => panes.reading], async ([covered, at], [was, before]) => {
   if (covered && !was) {
     scrolled = scroller.value?.scrollTop ?? 0
+    scrolledIn = shown()
     coveredBy = mail.openId
   }
   const had = !isFocusFree()
+  // A list that loads from the start, such as after a click on its mailbox, begins at the top.
+  // Asked before anything waits, as its first rows can be there soon after.
+  const same = scrolledIn === shown() && mail.threads.length > 0
   await nextTick()
   const pane = document.querySelector<HTMLElement>('main')
   const within = (el?: Element | null) => !!el?.contains(document.activeElement)
@@ -187,7 +195,8 @@ watch([() => props.covered, () => panes.reading], async ([covered, at], [was, be
   const beside = at !== 'turns'
   const free = () => isFocusFree() || (!beside && within(pane))
   if (was) {
-    if (scroller.value) scroller.value.scrollTop = scrolled
+    if (scroller.value) scroller.value.scrollTop = same ? scrolled : 0
+    if (!same) place = 0
     const row = mail.openIndex >= 0 ? mail.openIndex : Math.min(place, mail.threads.length - 1)
     if (!beside) return void (await focusRow(row, free))
     // The message is still there, and may have a reply that is being written.

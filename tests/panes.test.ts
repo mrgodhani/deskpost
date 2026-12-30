@@ -688,6 +688,29 @@ describe('without a reading pane', () => {
     expect(mail.openId).toBeNull()
   })
 
+  it.each([
+    ['another mailbox', () => useMail().go('sent')],
+    ['another category', () => useMail().go('inbox', { category: 'cat-clients' })],
+    ['the same mailbox, loaded again', () => useMail().go('inbox')],
+    [
+      'a search',
+      () => {
+        useMail().go('inbox')
+        useMail().filter({ search: 'e' })
+      },
+    ],
+  ])('starts at the top of %s, not where the last list was left', async (_, go) => {
+    const { mail, ids } = await hidden()
+    scroller().scrollTop = 400
+    await mail.open(ids[8]!)
+    await settle()
+    expect(shown('Conversations')).toBe(false)
+    go()
+    await settle()
+    expect(shown('Conversations')).toBe(true)
+    expect(scroller().scrollTop).toBe(0)
+  })
+
   it('keeps the conversation, its reply and the focus in it', async () => {
     const { api } = await start()
     const mail = useMail()
