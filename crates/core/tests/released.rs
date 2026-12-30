@@ -151,6 +151,9 @@ fn fill(store: &Store) {
         sync_days: 365,
         sidebar_width: Some(260),
         list_width: Some(480),
+        reading_pane: ReadingPane::Hidden,
+        sidebar_hidden: true,
+        list_height: Some(320),
         single_key_shortcuts: false,
         automatic_update_checks: Some(true),
     };
