@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { CircleAlert, X } from '@lucide/vue'
-import { onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { onFocusLost, restoreFocus } from '@/lib/focus'
 import { clearOf, type Span } from '@/lib/panes'
 import { useCompose } from '@/stores/compose'
@@ -16,6 +16,11 @@ const props = defineProps<{
 const ui = useUi()
 const panes = usePanes()
 const compose = useCompose()
+/** A message is written in the floating window. That reaches over the list above a reading pane. */
+const floating = computed(() => !!compose.draft && !compose.docked)
+const raised = computed(() => props.overList && !floating.value)
+/** The buttons of the conversation are under it, or beside the floating window. */
+const clears = computed(() => props.overReader || (props.overList && floating.value))
 
 const root = ref<HTMLElement>()
 /** Its buttons go with the toast. A click on them leaves the focus where it was. */
@@ -44,7 +49,7 @@ function visible(el: Element): Span[] {
 function place() {
   cancelAnimationFrame(frame)
   const box = root.value
-  if (!box || !props.overReader || !ui.toasts.length) {
+  if (!box || !clears.value || !ui.toasts.length) {
     lift.value = 0
     return
   }
@@ -61,7 +66,7 @@ function place() {
     lift.value = (from(all, start) ?? from(first, start) ?? start) - start
   frame = requestAnimationFrame(place)
 }
-watch(() => [ui.toasts, props.overReader], place, { flush: 'post' })
+watch(() => [ui.toasts, clears.value], place, { flush: 'post' })
 onBeforeUnmount(() => cancelAnimationFrame(frame))
 </script>
 
@@ -75,9 +80,9 @@ onBeforeUnmount(() => cancelAnimationFrame(frame))
   <div
     ref="root"
     class="pointer-events-none fixed left-[calc(var(--sidebar-width)+0.75rem)] z-60 flex w-[min(calc(var(--list-width)-1.5rem),22.25rem)] flex-col gap-2"
-    :class="ui.drawer ? 'bottom-32' : compose.draft && !compose.docked ? 'bottom-20' : 'bottom-4'"
+    :class="ui.drawer ? 'bottom-32' : floating ? 'bottom-20' : 'bottom-4'"
     :style="{
-      bottom: overList ? `calc(${panes.readerHeight}px + 1rem)` : undefined,
+      bottom: raised ? `calc(${panes.readerHeight}px + 1rem)` : undefined,
       transform: lift ? `translateY(${-lift}px)` : undefined,
     }"
     role="status"

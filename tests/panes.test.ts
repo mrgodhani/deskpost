@@ -1436,6 +1436,32 @@ describe('with the reading pane below the list', () => {
     await settle()
     expect(toasts().style.bottom).toBe('')
   })
+  it('has them where the other layouts do while a message is written in its window', async () => {
+    const { mail, ids } = await below()
+    const toasts = () =>
+      document.querySelector<HTMLElement>('[role=status][aria-live=polite].fixed')!
+    await mail.open(ids[0]!)
+    await settle()
+    // There is no layout here: a reply button of the conversation, beside the window, is there.
+    const rects = vi.spyOn(Element.prototype, 'getBoundingClientRect')
+    onTestFinished(() => rects.mockRestore())
+    rects.mockImplementation(function (this: Element) {
+      const there = this.matches('main [data-clear]:has(.field)')
+      return (there ? { top: 700, bottom: 732 } : { top: 0, bottom: 0 }) as DOMRect
+    })
+    Object.defineProperties(toasts(), {
+      offsetTop: { get: () => 708 },
+      offsetHeight: { get: () => 44 },
+    })
+    await click('New message')
+    expect(toasts().style.bottom).toBe('')
+    expect(toasts().className).toContain('bottom-20')
+    useUi().toast('Archived')
+    await vi.waitFor(() => expect(toasts().style.transform).toBe('translateY(-60px)'))
+    await click('Save and close')
+    expect(toasts().style.bottom).toBe('calc(480px + 1rem)')
+    await vi.waitFor(() => expect(toasts().style.transform).toBe(''))
+  })
   it('takes turns in a window that is too low, and comes back with the room', async () => {
     const { api, mail, ids } = await below()
     await key(list(), 'End')
