@@ -206,6 +206,7 @@ const run: Record<CommandId, () => unknown> = {
       theme: document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark',
     }),
   readingRight: () => settings.update({ readingPane: 'right' }),
+  readingBelow: () => settings.update({ readingPane: 'below' }),
   readingHidden: () => settings.update({ readingPane: 'hidden' }),
   sidebar: () => settings.update({ sidebarHidden: !settings.values.sidebarHidden }),
   checkUpdates,
@@ -305,6 +306,7 @@ onBeforeUnmount(() => {
     :style="{
       '--sidebar-width': `${sidebarWidth}px`,
       '--list-width': `${panes.widths.list}px`,
+      '--list-height': `${panes.listHeight}px`,
     }"
   >
     <!-- Here from the start, as a screen reader announces only what changes in it. -->
@@ -336,15 +338,25 @@ onBeforeUnmount(() => {
         <template v-else>
           <template v-if="panes.sidebarBeside">
             <Sidebar />
-            <Splitter pane="sidebar" label="Resize sidebar" controls="sidebar" />
+            <Splitter size="sidebar" label="Resize sidebar" controls="sidebar" />
           </template>
           <DraftList v-if="!mail.listPlace" />
           <!-- One box for every layout, as panes made again would load the message again. -->
-          <div v-else class="flex min-h-0 min-w-0 flex-1" :class="single && 'flex-col'">
+          <div
+            v-else
+            class="flex min-h-0 min-w-0 flex-1"
+            :class="panes.reading !== 'right' && 'flex-col'"
+          >
             <ThreadList v-show="!covered" ref="list" :covered="covered" />
             <Splitter
               v-if="panes.room === 'three' && panes.reading === 'right'"
-              pane="list"
+              size="list"
+              label="Resize conversation list"
+              controls="conversations"
+            />
+            <Splitter
+              v-else-if="panes.reading === 'below'"
+              size="listHeight"
               label="Resize conversation list"
               controls="conversations"
             />

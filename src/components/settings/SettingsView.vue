@@ -100,7 +100,7 @@ watch(
     </nav>
     <Splitter
       v-if="panes.room === 'three'"
-      pane="sidebar"
+      size="sidebar"
       label="Resize sidebar"
       controls="sidebar"
     />

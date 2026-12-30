@@ -93,6 +93,8 @@ export const useActions = defineStore('actions', () => {
       // What is chosen, also while the window has no room for it.
       case 'readingRight':
         return settings.values.readingPane !== 'right'
+      case 'readingBelow':
+        return settings.values.readingPane !== 'below'
       case 'readingHidden':
         return settings.values.readingPane !== 'hidden'
       case 'checkUpdates':

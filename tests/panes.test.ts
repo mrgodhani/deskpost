@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import {
   READER_MIN,
   listHeight,
@@ -921,6 +921,250 @@ describe('without a reading pane', () => {
     await press('j')
     await focused(row(ids[0]!))
     expect(mail.openId).toBeNull()
+  })
+})
+
+describe('with the reading pane below the list', () => {
+  const pane = (label: string) => region(label) as HTMLElement
+  const shown = (label: string) => pane(label).style.display !== 'none'
+  const active = () => document.activeElement as HTMLElement
+  const scroller = () => pane('Conversations').querySelector('.overflow-y-auto')!
+  const vertical = async (line: HTMLElement, type: string, clientY = 0) => {
+    line.dispatchEvent(new PointerEvent(type, { clientY, pointerId: 1, bubbles: true }))
+    await settle()
+  }
+  const palette = async () => {
+    active().dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'k',
+        ctrlKey: true,
+        metaKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    )
+    await settle()
+  }
+  const choose = async (name: string) => {
+    await palette()
+    await click(name)
+  }
+  const BELOW = 'Reading pane below the list'
+  /** The panes have 800 pixels, as the line about the sample mailbox takes 32. */
+  const high = async (to: number) => {
+    vi.stubGlobal('innerHeight', to)
+    dispatchEvent(new Event('resize'))
+    await settle()
+  }
+  async function below(replace: Parameters<typeof start>[0] = {}) {
+    const { api } = await start(replace)
+    onTestFinished(() => void vi.unstubAllGlobals())
+    await high(832)
+    await choose(BELOW)
+    const mail = useMail()
+    return { api, mail, ids: mail.threads.map((t) => t.id) }
+  }
+
+  it('is chosen in the palette, kept, and undone there', async () => {
+    const { api } = await below()
+    expect([shown('Conversations'), shown('Reading pane')]).toEqual([true, true])
+    expect(document.querySelector('#sidebar')).not.toBeNull()
+    expect((await api.settings()).readingPane).toBe('below')
+    // There is no layout here. In a browser the box is a column, and the list has this height.
+    expect(pane('Conversations').parentElement!.className).toContain('flex-col')
+    expect(pane('Conversations').className).toContain('h-(--list-height)')
+    expect(drawn('--list-height')).toBe('320px')
+    await palette()
+    const offered = [...document.querySelectorAll('#palette-list [role=option]')].map(
+      (o) => o.textContent,
+    )
+    expect(offered).not.toContain(BELOW)
+    expect(offered).toContain('Hide the reading pane')
+    await click('Reading pane on the right')
+    expect(pane('Conversations').parentElement!.className).not.toContain('flex-col')
+    expect(list().getAttribute('aria-orientation')).toBe('vertical')
+  })
+  it('has the hairline of the list only on the side of the reading pane', async () => {
+    await below()
+    const lines = () =>
+      ['border-r', 'border-b'].map((c) => pane('Conversations').classList.contains(c))
+    expect(lines()).toEqual([false, true])
+    await choose('Reading pane on the right')
+    expect(lines()).toEqual([true, false])
+  })
+  it('opens with J, as both are on screen', async () => {
+    const { mail, ids } = await below()
+    await press('j')
+    expect(mail.openId).toBe(ids[0])
+    expect(shown('Conversations')).toBe(true)
+    expect(() => control('Back to list')).toThrow()
+  })
+
+  it('has a horizontal line that says its height and limits', async () => {
+    await below()
+    const said = ['orientation', 'valuenow', 'valuemin', 'valuemax', 'valuetext', 'controls']
+    expect(said.map((name) => list().getAttribute(`aria-${name}`))).toEqual([
+      'horizontal',
+      '320',
+      '200',
+      '440',
+      '320 pixels',
+      'conversations',
+    ])
+    expect(sidebar().getAttribute('aria-orientation')).toBe('vertical')
+  })
+  it('follows the pointer up and down, and saves once, on release', async () => {
+    const { api } = await below()
+    const save = vi.spyOn(api, 'saveSettings')
+    const resizing = () => document.querySelector<HTMLElement>('[data-resizing]')?.dataset.resizing
+    await vertical(list(), 'pointerdown', 352)
+    await vertical(list(), 'pointermove', 380)
+    await vertical(list(), 'pointermove', 392.4)
+    expect(drawn('--list-height')).toBe('360px')
+    expect(resizing()).toBe('listHeight')
+    await vertical(list(), 'pointermove', 5000)
+    expect(width(list())).toBe(440)
+    await vertical(list(), 'pointermove', 0)
+    expect(width(list())).toBe(200)
+    await vertical(list(), 'pointermove', 372)
+    expect(save).not.toHaveBeenCalled()
+    await vertical(list(), 'pointerup', 372)
+    expect(resizing()).toBeUndefined()
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(await api.settings()).toMatchObject({ listHeight: 340, listWidth: null })
+  })
+  it('puts the height back on Escape without closing the message', async () => {
+    const { api, mail, ids } = await below()
+    await mail.open(ids[0]!)
+    const save = vi.spyOn(api, 'saveSettings')
+    await vertical(list(), 'pointerdown', 352)
+    await vertical(list(), 'pointermove', 300)
+    expect(width(list())).toBe(268)
+    await key(list(), 'Escape')
+    expect(width(list())).toBe(320)
+    expect(mail.openId).toBe(ids[0])
+    await vertical(list(), 'pointerup', 300)
+    expect(save).not.toHaveBeenCalled()
+  })
+  it('takes the up and down arrows, Home, End and a double click', async () => {
+    const { api } = await below()
+    const save = vi.spyOn(api, 'saveSettings')
+    await key(list(), 'ArrowRight')
+    await key(list(), 'ArrowLeft')
+    expect(save).not.toHaveBeenCalled()
+    await key(list(), 'ArrowDown')
+    expect(width(list())).toBe(336)
+    expect(save).toHaveBeenCalledTimes(1)
+    await key(list(), 'ArrowUp', { shiftKey: true })
+    expect(width(list())).toBe(272)
+    await key(list(), 'End')
+    expect(width(list())).toBe(440)
+    await key(list(), 'Home')
+    expect((await api.settings()).listHeight).toBe(200)
+    list().dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
+    await settle()
+    expect(width(list())).toBe(320)
+    expect((await api.settings()).listHeight).toBeNull()
+    expect(useMail().openId).toBeNull()
+  })
+  it('puts a height back when it cannot be saved', async () => {
+    const offline = { code: 'offline', message: 'You are offline.', retryable: true }
+    const { api } = await below()
+    vi.spyOn(api, 'saveSettings').mockRejectedValue(offline)
+    await key(list(), 'ArrowDown')
+    expect(width(list())).toBe(320)
+    expect(text()).toContain('You are offline.')
+  })
+
+  it('takes turns in a window that is too low, and comes back with the room', async () => {
+    const { api, mail, ids } = await below()
+    await key(list(), 'End')
+    await mail.open(ids[2]!)
+    await press('r')
+    await control('Message').setValue('Half a sentence')
+    const field = control('Message').element as HTMLTextAreaElement
+    const same = [pane('Conversations'), pane('Reading pane')]
+    await high(591)
+    expect([shown('Conversations'), shown('Reading pane')]).toEqual([false, true])
+    expect(document.querySelector('[aria-label="Resize conversation list"]')).toBeNull()
+    expect(control('Back to list')).toBeTruthy()
+    expect((await api.settings()).readingPane).toBe('below')
+    // The chosen height gives way first, and returns too.
+    await high(592)
+    expect([shown('Conversations'), shown('Reading pane')]).toEqual([true, true])
+    expect(width(list())).toBe(200)
+    await high(832)
+    expect(width(list())).toBe(440)
+    expect([pane('Conversations'), pane('Reading pane')]).toEqual(same)
+    expect(active()).toBe(field)
+    expect(field.value).toBe('Half a sentence')
+  })
+  it('works without the sidebar beside it, and gives way where only one column fits', async () => {
+    await below()
+    await resizeWindow(700)
+    expect(document.querySelector('#sidebar')).toBeNull()
+    await key(list(), 'ArrowDown')
+    expect(width(list())).toBe(336)
+    await resizeWindow(679)
+    expect([shown('Conversations'), shown('Reading pane')]).toEqual([true, false])
+  })
+  it('gives a row the focus when the line had it and goes', async () => {
+    const { mail, ids } = await below()
+    list().focus()
+    await high(500)
+    await vi.waitFor(() => expect(active().closest('li')?.dataset.id).toBe(String(ids[0])))
+    expect(mail.openId).toBeNull()
+  })
+  it.each(['Reading pane on the right', 'Hide the reading pane'])(
+    'keeps the open row in view when the list gets lower (from: %s)',
+    async (from) => {
+      const { mail, ids } = await below()
+      await choose(from)
+      await mail.open(ids[8]!)
+      await settle()
+      // There is no layout here: every element is 900 pixels high until this says otherwise.
+      const view = scroller()
+      expect(view.scrollTop).toBe(0)
+      Object.defineProperty(view, 'clientHeight', {
+        get: () => (pane('Conversations').matches('.border-b') ? 210 : 900),
+      })
+      await choose(BELOW)
+      expect(view.scrollTop).toBe(9 * 83 - 210)
+    },
+  )
+  it('leaves the focus on the last row when the list gets higher', async () => {
+    // What a browser calls once it has drawn the new height, which is after it has scrolled.
+    const drawnAgain: (() => void)[] = []
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(call: (entries: unknown[]) => void) {
+          drawnAgain.push(() => call([{}]))
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    )
+    const { ids } = await below()
+    const view = scroller()
+    const get = () => (pane('Conversations').matches('.border-b') ? 210 : 1400)
+    for (const size of ['clientHeight', 'offsetHeight']) Object.defineProperty(view, size, { get })
+    drawnAgain.forEach((call) => call())
+    const scrollTo = async (top: number) => {
+      view.scrollTop = top
+      view.dispatchEvent(new Event('scroll'))
+      await settle()
+    }
+    await scrollTo(ids.length * 83 - 210)
+    const last = document.querySelector<HTMLElement>(
+      `[data-id="${ids.at(-1)}"] [data-row] > button`,
+    )!
+    last.focus()
+    await choose('Hide the reading pane')
+    // A browser scrolls back like this, as there is nothing left below.
+    await scrollTo(0)
+    expect(active()).toBe(last)
   })
 })
 

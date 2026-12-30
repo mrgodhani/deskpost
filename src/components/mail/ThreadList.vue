@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useVirtualizer } from '@tanstack/vue-virtual'
+import { observeElementOffset, useVirtualizer } from '@tanstack/vue-virtual'
 import { Search, X } from '@lucide/vue'
 import { computed, nextTick, onBeforeUnmount, onUpdated, ref, watch } from 'vue'
 import { isFocusFree, onFocusLost, restoreFocus } from '@/lib/focus'
@@ -50,15 +50,33 @@ const title = computed(() => {
 /** Without the sidebar, the header and the bar in its place are where macOS has its buttons. */
 const corner = computed(() => !panes.sidebarBeside && 'titlebar-inset')
 
+/** The line is on the side of the reading pane. */
+const AT = {
+  right: 'shrink-0 border-r',
+  below: 'h-(--list-height) shrink-0 border-b',
+  turns: 'min-h-0 flex-1',
+}
+
 const compact = computed(() => settings.values.density === 'compact')
 const rowHeight = computed(() => (compact.value ? 56 : 83))
-const list = useVirtualizer(
+/**
+ * A list that gets higher at its end scrolls back, and says that before it says its new height. In
+ * between, the last rows would be let go, and the focus with them.
+ */
+const observeOffset: typeof observeElementOffset = (instance, tell) =>
+  observeElementOffset(instance, (offset, scrolling) => {
+    const box = scroller.value
+    if (box) instance.scrollRect = { width: box.offsetWidth, height: box.offsetHeight }
+    tell(offset, scrolling)
+  })
+const list = useVirtualizer<HTMLElement, Element>(
   computed(() => ({
     count: mail.threads.length,
     getScrollElement: () => scroller.value ?? null,
     estimateSize: () => rowHeight.value,
     getItemKey: (i: number) => mail.threads[i]?.id ?? i,
     overscan: 8,
+    observeElementOffset: observeOffset,
   })),
 )
 const rows = computed(() => list.value.getVirtualItems())
@@ -175,6 +193,16 @@ async function focusRow(at: number, free: () => boolean = () => true) {
 let scrolled = 0
 let scrolledIn = ''
 let coveredBy: number | null = null
+/** The row with the focus, or else the open one, if all of it is in view. */
+function rowInView() {
+  const id = focusedId()
+  const at = id === null ? mail.openIndex : mail.threads.findIndex((t) => t.id === id)
+  const box = scroller.value
+  if (at < 0 || !box) return null
+  const top = at * rowHeight.value - box.scrollTop
+  return top >= 0 && top + rowHeight.value <= box.clientHeight ? at : null
+}
+let inView: number | null = null
 /** Which list is shown. A place in one means nothing in another. */
 const shown = () =>
   [mail.place, mail.accountId, mail.categoryId, mail.unreadOnly, mail.search].join('\n')
@@ -184,6 +212,8 @@ watch([() => props.covered, () => panes.reading], async ([covered, at], [was, be
     scrolledIn = shown()
     coveredBy = mail.openId
   }
+  // Asked while the list still has its old height.
+  if (!was) inView = rowInView()
   const had = !isFocusFree()
   // A list that loads from the start, such as after a click on its mailbox, begins at the top.
   // Asked before anything waits, as its first rows can be there soon after.
@@ -203,9 +233,12 @@ watch([() => props.covered, () => panes.reading], async ([covered, at], [was, be
     const row = mail.openIndex >= 0 ? mail.openIndex : Math.min(place, mail.threads.length - 1)
     if (!beside) return void (await focusRow(row, free))
     // The message is still there, and may have a reply that is being written.
-    if (mail.openId !== coveredBy) void focusRow(row, () => false)
+    if (mail.openId !== coveredBy || inView !== null) void focusRow(row, () => false)
     if (free()) pane?.focus()
-  } else if (at !== before && had && free()) {
+  } else if (at !== before) {
+    // Above the reading pane the list is lower, and a row out of view would lose the focus.
+    if (inView !== null) void focusRow(inView, () => false)
+    if (!had || !free()) return
     await focusRow(tabStop.value ?? 0, free)
     if (free()) section.value?.focus()
   }
@@ -399,8 +432,8 @@ defineExpose({
     id="conversations"
     ref="section"
     tabindex="-1"
-    class="flex outline-none w-(--list-width) flex-col border-r border-line bg-surface"
-    :class="panes.reading === 'turns' ? 'min-h-0 flex-1' : 'shrink-0'"
+    class="flex outline-none w-(--list-width) flex-col border-line bg-surface"
+    :class="AT[panes.reading]"
     aria-label="Conversations"
   >
     <SelectionBar v-if="mail.checked.size" ref="bar" :class="corner" />

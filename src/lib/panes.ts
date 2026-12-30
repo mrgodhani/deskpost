@@ -8,6 +8,11 @@ export const PANES = {
   list: { setting: 'listWidth', min: 280, max: 560, standard: 380, small: 288 },
 } as const
 
+/** What has a line to drag: a column, or the height of the list above the reading pane. */
+export type Size = Pane | 'listHeight'
+
+export const settingOf = (size: Size) => (size === 'listHeight' ? size : PANES[size].setting)
+
 /** The narrowest reading pane in which every toolbar button still fits. */
 export const READER_MIN = 400
 /** With the list above the reading pane: the least height of each, and what the list has by default. */

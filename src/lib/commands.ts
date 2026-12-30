@@ -39,6 +39,7 @@ export const COMMANDS = {
   reviewAgents: { label: 'Review what agents did', group: 'App' },
   theme: { label: 'Switch between light and dark', group: 'App' },
   readingRight: { label: 'Reading pane on the right', group: 'App' },
+  readingBelow: { label: 'Reading pane below the list', group: 'App' },
   readingHidden: { label: 'Hide the reading pane', group: 'App' },
   sidebar: { label: 'Show or hide the sidebar', group: 'App' },
   checkUpdates: { label: 'Check for updates', group: 'App' },
