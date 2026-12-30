@@ -90,8 +90,11 @@ watch(rows, (now) => {
   const last = now.at(-1)
   if (last && last.index > mail.threads.length - 12) void mail.loadMore()
 })
-/** Where the open conversation is in the list, or was before it left. */
-let place = 0
+/**
+ * Where the open conversation is in the list, or was before it left. After a visit to Settings one
+ * is open from the start.
+ */
+let place = Math.max(0, mail.openIndex)
 watch(
   () => mail.openIndex,
   (i) => {
@@ -196,7 +199,6 @@ async function focusRow(at: number, free: () => boolean = () => true) {
  * The place is kept in rows, as they can change their height, also while the list is off screen.
  */
 let scrolled = 0
-let scrolledIn = ''
 let coveredBy: number | null = null
 /** The row with the focus, or else the open one, if all of it is in view. */
 function rowInView(height: number) {
@@ -211,6 +213,7 @@ let inView: number | null = null
 /** Which list is shown. A place in one means nothing in another. */
 const shown = () =>
   [mail.place, mail.accountId, mail.categoryId, mail.unreadOnly, mail.search].join('\n')
+let scrolledIn = props.covered ? shown() : ''
 /** The first row in view stays the first one. */
 const offset = () => Math.round(scrolled * rowHeight.value)
 /** Rows of another height. Drawn where the list is about to be, so that the focus keeps its row. */
@@ -249,12 +252,20 @@ watch([() => props.covered, () => panes.reading, rowHeight], async (now, old) =>
     return
   }
   const beside = at !== 'turns'
-  const free = () => isFocusFree() || (!beside && within(pane))
+  // With its button gone, the reading pane may have left the focus on the list as a whole.
+  const free = () =>
+    isFocusFree() ||
+    (!beside && (within(pane) || (was && document.activeElement === section.value)))
   if (was) {
     if (scroller.value) scroller.value.scrollTop = same ? offset() : 0
     if (!same) place = 0
     const row = mail.openIndex >= 0 ? mail.openIndex : Math.min(place, mail.threads.length - 1)
-    if (!beside) return void (await focusRow(row, free))
+    if (!beside) {
+      await focusRow(row, free)
+      // No row is left, or none is there yet.
+      if (isFocusFree() || within(pane)) section.value?.focus()
+      return
+    }
     // The message is still there, and may have a reply that is being written.
     if (mail.openId !== coveredBy || inView !== null) void focusRow(row, () => false)
     if (free()) pane?.focus()

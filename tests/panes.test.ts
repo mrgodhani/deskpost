@@ -891,7 +891,85 @@ describe('without a reading pane', () => {
     expect(scroller().scrollTop).toBe(300)
     expect(mail.openId).toBeNull()
   })
-
+  /** In a browser nothing off screen takes the focus. jsdom gives it to everything. */
+  function onScreenOnly() {
+    const focus = HTMLElement.prototype.focus
+    const spy = vi.spyOn(HTMLElement.prototype, 'focus')
+    spy.mockImplementation(function (this: HTMLElement, options) {
+      if (!this.closest('[style*="display: none"]')) focus.call(this, options)
+    })
+    onTestFinished(() => spy.mockRestore())
+  }
+  it.each([
+    ['the toolbar', () => control('Reply', pane('Conversation actions'))],
+    [
+      'the reply buttons',
+      () => control('Forward', document.querySelector('main .field')!.parentElement!),
+    ],
+  ])('goes to the row, and on with the arrows, from a button of %s', async (_, button) => {
+    const { mail, ids } = await hidden()
+    onScreenOnly()
+    // As in a browser, the list has no height and no rows until it is drawn again.
+    Object.defineProperty(scroller(), 'offsetHeight', {
+      get: () => (shown('Conversations') ? 900 : 0),
+    })
+    const drawAgain = () => {
+      scroller().scrollTop += 1
+      scroller().dispatchEvent(new Event('scroll'))
+    }
+    await mail.open(ids[2]!)
+    await settle()
+    drawAgain()
+    await settle()
+    expect(row(ids[2]!)).toBeNull()
+    ;(button().element as HTMLElement).focus()
+    expect(pane('Reading pane').contains(active())).toBe(true)
+    await press('Escape')
+    drawAgain()
+    await vi.waitFor(() => expect(active()).toBe(row(ids[2]!)))
+    await arrow('ArrowDown')
+    await focused(row(ids[3]!))
+  })
+  it('gives the list the focus when its last unread conversation is closed', async () => {
+    const { mail } = await hidden()
+    await mail.apply({ type: 'markRead' }, { ids: mail.threads.slice(1).map((t) => t.id) })
+    await mail.apply({ type: 'markUnread' }, { ids: [mail.threads[0]!.id] })
+    onScreenOnly()
+    mail.filter({ unread: true })
+    await settle()
+    expect(mail.threads).toHaveLength(1)
+    await press('j')
+    await enter()
+    expect(shown('Conversations')).toBe(false)
+    await press('Escape')
+    expect(text()).toContain('No unread mail here')
+    await focused(pane('Conversations'))
+  })
+  it('gives the list the focus when the last conversation in it is archived', async () => {
+    const { mail } = await hidden()
+    onScreenOnly()
+    mail.go('inbox', { category: 'clients' })
+    await settle()
+    const [last, ...others] = mail.threads.map((t) => t.id)
+    await mail.apply({ type: 'archive' }, { ids: others })
+    await press('j')
+    await enter()
+    expect(mail.openId).toBe(last)
+    await press('e')
+    expect(mail.threads).toHaveLength(0)
+    await focused(pane('Conversations'))
+  })
+  it('goes to the row of the conversation that stayed open during a visit to Settings', async () => {
+    const { mail, ids } = await hidden()
+    onScreenOnly()
+    await mail.open(ids[8]!)
+    useUi().openSettings()
+    await settle()
+    await press('Escape')
+    expect(shown('Reading pane')).toBe(true)
+    await press('Escape')
+    await focused(row(ids[8]!))
+  })
   it.each([
     ['another mailbox', () => useMail().go('sent')],
     ['another category', () => useMail().go('inbox', { category: 'cat-clients' })],
