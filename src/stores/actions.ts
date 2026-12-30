@@ -80,8 +80,12 @@ export const useActions = defineStore('actions', () => {
         return (
           mail.openId !== null ||
           (bulk.value && panes.reading === 'turns') ||
-          mail.threads.some((t) => t.id === focusedRow.value)
+          (mail.listPlace && mail.threads.some((t) => t.id === focusedRow.value))
         )
+      case 'next':
+      case 'previous':
+        // Drafts and Outbox have none, and the one before them would open its mail unseen.
+        return mail.listPlace
       case 'selectAll':
         return mail.listPlace && mail.threads.length > 0 && !mail.listError
       case 'undo':

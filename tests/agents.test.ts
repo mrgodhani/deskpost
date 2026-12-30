@@ -1262,6 +1262,16 @@ describe('Settings, Agents, what agents did', () => {
     expect(document.activeElement!.closest('#conversations, main')).not.toBeNull()
   })
 
+  it('opens it where it can be seen, also when Drafts was left for Settings', async () => {
+    await listPage('changed')
+    useMail().go('drafts')
+    useUi().openSettings('agents')
+    await settle()
+    const marked = await openEntry('Marked 3 conversations as read')
+    await click('Draft proposal v3', marked)
+    expect(region('Reading pane').textContent).toContain('Draft proposal v3')
+  })
+
   it('shows what a read handed over, when asked, built again', async () => {
     const handedOver = vi.fn()
     await listPage('changed', (sample) => ({

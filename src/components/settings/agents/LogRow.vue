@@ -140,6 +140,8 @@ const people = (list: Address[]) => list.map(person).join(', ')
 
 /** The conversation in the mail view, as it is now. The focus goes to the reading pane. */
 async function read(threadId: number) {
+  // Drafts and Outbox have no pane for it, and it must not be open where nobody sees it.
+  if (!mail.listPlace) mail.go('inbox')
   ui.screen = 'mail'
   void mail.open(threadId)
   await nextTick()
