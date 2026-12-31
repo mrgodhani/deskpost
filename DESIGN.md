@@ -437,15 +437,16 @@ The toolbar is the signature of the reading pane: 48px tall, always present whil
 - **Shape:** 32px tall and at least 32px wide, 6px corners, 16px icon. The common actions also carry a word.
 - **Touch:** where the pointer is a finger, as in the sample mailbox on a phone, the buttons of the narrow toolbar are 40px. Previous and next then move into More.
 - **States:** second ink at rest; hover adds a fill and full ink; an open menu holds the `active` fill. Ask AI turns Violet Wash while its panel is open. Disabled is 40% opacity.
-- **Names:** a button tied to a command takes its key, and by default its name and tooltip, from `src/lib/commands.ts`, the same list that feeds the command palette and the shortcut sheet. Toggles change the name to match their state ("Mark as read"). Buttons that depend on the folder, such as Move to Inbox, bring their own.
+- **Names:** a button tied to a command takes its key, and by default its name and tooltip, from `src/lib/commands.ts`, the same list that feeds the command palette and the shortcut sheet. Toggles change the name to match their state ("Mark as read"), in the palette too. Move to Inbox, Delete for good and Bring back now depend on where the mail is. They are commands like the others, but have no key.
+- **What is offered:** only what changes something for the mail it is for, or for at least one of the selected. So mail in Sent alone has no Archive, Mark as junk or Snooze, and only mail in the inbox can be snoozed. What can be archived shows Archive, other mail that can go back shows Move to Inbox. In Archive it is always Move to Inbox, and Trash and Junk have Move to Inbox and Delete for good. One exception: Mark as unread is also there for mail that is only the user's own, where it says "Nothing changed".
 
 ### Selection bar
 
 While at least one conversation is selected, this takes the place of the list header (title, All and Unread, View, search). It is as tall as that header, 97px, or 48px in a wide list, so no row moves when the first is selected or the last let go. Violet Wash, 12px sides.
 
 - **First row:** a checkbox in line with those of the rows, the count in line with the senders, and Clear in line with the times. The checkbox is mixed while some rows are selected and ticked when all are. It selects all that is loaded, or nothing. In a wide list both rows are one line: the count, Clear, then the actions, with 4px between Clear and the first of them.
-- **Second row:** Archive, Delete, Mark as junk, Snooze, a divider, Favourite, Mark as read, Change category. The folder decides, as in the toolbar. When zoomed so far in that they do not fit, they scroll sideways.
-- **Keyboard:** the actions are one tab stop, with Left, Right, Home and End inside. H and L open the menus here, R, A, F and I stay with the open message. Search gives the selection up.
+- **Second row:** Archive, Delete, Mark as junk, Snooze, a divider, Favourite, Mark as read, Change category. The mail decides which of them are there, as in the toolbar. When zoomed so far in that they do not fit, they scroll sideways.
+- **Keyboard:** the actions are one tab stop, the one used last or else the first there is, with Left, Right, Home and End inside. H and L open the menus here, R, A, F and I stay with the open message. Search gives the selection up.
 - **Read out:** the count is announced as it changes, and so is the end of the selection.
 - **List not loaded:** the count stays, the actions are disabled and Clear works.
 - **Focus:** when the control with the focus goes, the focus goes to the row that took the place of the first one that left, else to the row last selected, else to the reading pane or the list. Focus in the message or a reply stays there.
@@ -513,7 +514,7 @@ In a wide list it is one line of 44px: sender and count, subject and then previe
 - **Selecting:** the checkbox is drawn at 18px and pressed at 24px. X selects the row with the focus, or the open conversation when the focus is not in the list. While selecting, Space does the same for a row, and a click or Enter opens it, or selects it too where the two take turns. Actions are never for a row that only has the focus.
 - **Several at once:** Shift with a click selects everything from the row last selected or let go to this one. Without one, it starts at the open row, or else at the row with the focus. Shift with Up or Down selects the row and the next one. Both only add, and open nothing. ⌘A or Ctrl+A selects all that is loaded, when the focus is on a row or in the selection bar; elsewhere the key is left to the system.
 - **Dot to checkbox:** a checkbox takes the place of the category dot when the pointer is over the row, when the checkbox itself has keyboard focus, and in every row while selecting. The text does not shift.
-- **Selection:** it stays while its mail stays in the list, so several actions can follow each other, such as Mark as read and then Archive. A row that leaves the list leaves the selection, and Undo selects it again.
+- **Selection:** it stays while its mail stays in the list, so several actions can follow each other, such as Mark as read and then Archive. A row that leaves the list leaves the selection, and Undo selects it again. An action that changes nothing leaves the rows, the selection and the open conversation as they are, and a toast says "Nothing changed".
 - **Read out:** when another conversation comes up in the place of the list, such as after J or Archive, its people and subject are read out, as there is no row for the focus to go to. After a toast they wait 2 seconds, so that it is heard first.
 - **Unread:** weight, as in the Weight First Rule. There is no extra badge, because the dot already means category.
 - **Open:** Violet Wash across the full width of the row. While others are selected it is the neutral `active` fill, so that violet means selected and nothing else.
@@ -536,7 +537,7 @@ Lifted paper with 8px corners, 4px padding and the pop shadow. Items are at leas
 **The row menu** opens at the pointer, or under the row when a key opened it. Where there is no room to the right or below, it opens to the left or above, and it always stays 8px inside the window. Scrolling, resizing or a click elsewhere closes it, and the focus goes back to the row.
 
 - **What it is for:** the row alone, or everything selected when the row is part of a selection. When that needs saying, the first line says it in third ink: "3 conversations", or "This conversation only" for a row outside the selection, which then stays as it is. That line is also the menu's name, and the arrows skip it.
-- **Order:** Reply, Reply all, Forward; then what clears the row away; then what marks it; then Select or Clear selection. The names, keys and folder rules are those of the toolbar. What does not apply is left out, not dimmed. Replying is only for one conversation, and not while selecting where the list and the conversation take turns.
+- **Order:** Reply, Reply all, Forward; then what clears the row away; then what marks it; then Select or Clear selection. The names, the keys and what is offered are those of the toolbar. What does not apply is left out, not dimmed. Replying is only for one conversation, and not while selecting where the list and the conversation take turns.
 - **Snooze and Change category** close it and open their own menus at the same point, for the same conversations.
 
 ### Dialogs
@@ -553,6 +554,8 @@ Lifted paper with 12px corners over a 35% black backdrop, 448px wide unless the 
 ### Command palette
 
 A 576px dialog with no visible title. A 48px search row with 15px text and no box sits on a hairline, above results in 36px rows with 6px corners and 13px group names in third ink. One Violet Wash highlight follows both the pointer and the arrow keys, and each command that has a key shows it on the right.
+
+What can be done with the open or the selected conversations has the name it has in the toolbar, so an unread one shows "Mark as read". "Mark as unread" finds it as well.
 
 ### Toasts
 
@@ -605,7 +608,7 @@ The panel shown before every AI request the user starts. (Automatic AI sorting, 
 - **Do** pair colour with words: a category dot with its name, an error border with its reason.
 - **Do** give boxed inputs and other custom form controls the `field-line` border, which keeps 3:1 contrast in both themes.
 - **Do** keep text at `ink-3` or stronger, and at 4.5:1 or better on its background.
-- **Do** add new actions to `src/lib/commands.ts` first, so the toolbar, palette and shortcut sheet agree.
+- **Do** add new actions to `src/lib/commands.ts` first, so the toolbar, palette and shortcut sheet agree. For one that is done with conversations, `src/stores/actions.ts` says when it is offered and what it does.
 - **Do** keep controls at 32px and corners at 6px unless this file names another size.
 - **Do** design the empty, loading, failed and disabled states along with the main one. Failures say what happened and offer the next step.
 

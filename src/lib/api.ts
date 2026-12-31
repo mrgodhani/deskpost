@@ -26,6 +26,8 @@ export interface Backend {
 
   counts(accountId: string | null): Promise<T.Counts>
   threads(query: T.ThreadQuery): Promise<T.ThreadPage>
+  /** Which of these conversations are in this list now, in no particular order. */
+  listed(list: T.ThreadList, ids: number[]): Promise<number[]>
   thread(id: number): Promise<T.ThreadDetail>
   messageFrame(id: number, allowRemote: boolean): Promise<T.MessageFrame>
   saveAttachment(id: number): Promise<string | null>

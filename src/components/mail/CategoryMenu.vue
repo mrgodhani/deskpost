@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { CircleSlash2 } from '@lucide/vue'
-import { ref, shallowRef, watch } from 'vue'
+import { ref, watch } from 'vue'
 import type { MenuPoint } from '@/lib/focus'
 import { useMail } from '@/stores/mail'
 import Dot from '../ui/Dot.vue'
@@ -10,29 +10,19 @@ import MenuItem from '../ui/MenuItem.vue'
 const props = defineProps<{
   current: string | null
   bulk?: boolean
-  /** Who it is for. Otherwise the selected conversations, or else the open one. */
-  of?: number[]
+  /** What to sort. Whoever opens the menu keeps it the same while it is open. */
+  of: number[]
   /** Opens here, without a button. */
   from?: MenuPoint
 }>()
 const mail = useMail()
 const open = defineModel<boolean>('open', { default: false })
 const learn = ref(false)
-/** What the menu was opened for. Some of it can leave the list meanwhile. */
-const ids = shallowRef<number[]>([])
-watch(
-  open,
-  (now) => {
-    if (!now) return
-    ids.value = props.of ?? mail.targets
-    learn.value = false
-  },
-  { flush: 'sync', immediate: true },
-)
+watch(open, () => (learn.value = false))
 const pick = (categoryId: string | null) =>
   void mail.apply(
     { type: 'categorize', categoryId, learn: learn.value && categoryId !== null },
-    { ids: ids.value },
+    { ids: props.of },
   )
 </script>
 

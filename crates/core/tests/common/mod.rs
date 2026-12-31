@@ -222,7 +222,7 @@ pub fn summary(store: &Store, id: ThreadId) -> ThreadSummary {
 
 pub fn act(store: &Store, id: ThreadId, action: ThreadAction) -> String {
     let applied = store.apply(&[id], &action, NOW).expect("applies");
-    assert_eq!(applied.affected, 1, "{action:?} changes the thread");
+    assert_eq!(applied.changed, [id], "{action:?} changes the thread");
     applied.undo_token.expect("can be undone")
 }
 

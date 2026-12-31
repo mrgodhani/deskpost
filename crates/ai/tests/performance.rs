@@ -12,7 +12,7 @@
 use std::time::{Duration, Instant};
 
 use sortwren_ai::{for_agent, lets_someone_in};
-use sortwren_core::model::{Address, Message, ThreadDetail, ThreadSummary};
+use sortwren_core::model::{Address, Message, ThreadCan, ThreadDetail, ThreadSummary};
 
 const PAGE: usize = 50;
 const CONVERSATION: usize = 40_000;
@@ -105,6 +105,7 @@ fn conversation(id: i64, subject: &str, texts: Vec<String>) -> ThreadDetail {
             category_id: None,
             reason: None,
             snoozed_until: None,
+            can: ThreadCan::default(),
         },
         messages,
     }

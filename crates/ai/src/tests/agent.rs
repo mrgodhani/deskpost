@@ -1,7 +1,8 @@
 //! What an agent is given: details replaced in the whole text before anything
 //! is cut, placeholders without numbers, and no invisible characters.
 
-use crate::{RECOGNISERS, for_agent, hides_more_than_a_link};
+use crate::verdict::hides_more_than_a_link;
+use crate::{RECOGNISERS, for_agent};
 
 /// One value of every kind that `sensitive` recognises, with the words that
 /// announce it and the placeholder that takes its place.
@@ -370,14 +371,28 @@ fn nothing_but_a_link_is_replaced_where_it_says_so() {
     }
 }
 
-/// The code of a file without its tests, as one number (FNV-1a, 64 bits).
-/// Line endings do not count, as a checkout may change them.
-fn digest(source: &str) -> u64 {
-    let code = source
+/// The files that decide what `Verdict` tells, by their module names. No
+/// other file of this crate has a say in it, which the last test here checks.
+const DECIDING: [(&str, &str); 4] = [
+    ("verdict", include_str!("../verdict.rs")),
+    ("sensitive", include_str!("../sensitive.rs")),
+    ("redact", include_str!("../redact.rs")),
+    ("unseen", include_str!("../unseen.rs")),
+];
+
+/// The code of a file without its tests.
+fn code(source: &str) -> &str {
+    source
         .split("\n#[cfg(test)]")
         .next()
-        .expect("has a first part");
-    code.bytes()
+        .expect("has a first part")
+}
+
+/// The code of a file as one number (FNV-1a, 64 bits). Line endings do not
+/// count, as a checkout may change them.
+fn digest(source: &str) -> u64 {
+    code(source)
+        .bytes()
         .filter(|byte| *byte != b'\r')
         .fold(0xcbf2_9ce4_8422_2325, |hash: u64, byte| {
             (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
@@ -387,20 +402,50 @@ fn digest(source: &str) -> u64 {
 /// What is noted of mail in a mailbox was found with the rules of its time,
 /// and it is looked at again only when `RECOGNISERS` has another number.
 ///
-/// When this fails, a file with the rules has changed. If the change can
-/// make any mail be told otherwise (whether it lets someone in, or what is
-/// replaced in it), raise `RECOGNISERS` in `lib.rs` by one. Then, and also
-/// when it cannot, write the new numbers here.
+/// When this fails, one of the files that decide has changed: the joining of
+/// subject and text, mail without a text or the list of fields in
+/// `verdict.rs`, the words and shapes in `sensitive.rs`, what those borrow
+/// from `redact.rs`, or the characters nobody sees in `unseen.rs`. If the
+/// change can make any mail be told otherwise (whether it is kept back, or
+/// what is replaced in it), raise `RECOGNISERS` in `lib.rs` by one. Then, and
+/// also when it cannot, write the new numbers here.
 #[test]
 fn a_change_to_the_rules_asks_for_a_new_number() {
     let now = (
         RECOGNISERS,
-        digest(include_str!("../sensitive.rs")),
-        digest(include_str!("../redact.rs")),
+        DECIDING.map(|(name, source)| (name, digest(source))),
     );
-    let written_down = (1, 2167688806194786698, 17112979693128168084);
+    let written_down = (
+        1,
+        [
+            ("verdict", 14694919230500897531),
+            ("sensitive", 2167688806194786698),
+            ("redact", 17112979693128168084),
+            ("unseen", 13314053480766600134),
+        ],
+    );
     assert_eq!(
         now, written_down,
-        "the rules changed: see the comment of this test (the number, sensitive.rs, redact.rs)"
+        "the rules changed: see the comment of this test"
     );
+}
+
+/// The test above sees a change only in the files it names. When this fails,
+/// one of them uses another file of this crate: name that one there too, or
+/// do without it.
+#[test]
+fn the_files_that_decide_use_no_others_of_this_crate() {
+    for (name, source) in DECIDING {
+        assert!(!code(source).contains("super::"), "{name}: name it in full");
+        for used in code(source).split("crate::").skip(1) {
+            let used = used
+                .split(|c: char| !c.is_alphanumeric() && c != '_')
+                .next()
+                .unwrap_or_default();
+            assert!(
+                DECIDING.iter().any(|(deciding, _)| *deciding == used),
+                "{name} uses {used:?}"
+            );
+        }
+    }
 }

@@ -19,6 +19,7 @@ export const desktopBackend: Backend = {
 
   counts: (accountId) => invoke('counts', { accountId }),
   threads: (query) => invoke('threads_list', { query }),
+  listed: (list, ids) => invoke('threads_listed', { list, ids }),
   thread: (id) => invoke('thread_get', { id }),
   messageFrame: (id, allowRemote) => invoke('message_frame', { id, allowRemote }),
   saveAttachment: (id) => invoke('attachment_save', { id }),

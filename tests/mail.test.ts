@@ -5,7 +5,18 @@ import type { AccountInput, Draft, ThreadSummary } from '@/lib/types'
 import { useCompose } from '@/stores/compose'
 import { useMail } from '@/stores/mail'
 import { useSettings } from '@/stores/settings'
-import { body, click, control, fill, press, region, settle, start, text } from './helpers'
+import {
+  body,
+  click,
+  control,
+  elsewhere,
+  fill,
+  press,
+  region,
+  settle,
+  start,
+  text,
+} from './helpers'
 
 const offline = { code: 'offline', message: 'You are offline.', retryable: true }
 
@@ -224,7 +235,7 @@ describe('deleting for good', () => {
     await ask()
     expect(dialog()!.textContent).toContain('1 conversation will be removed')
     // Moved on another device.
-    await api.apply([ids[1]!], { type: 'moveToInbox' })
+    await elsewhere(api, [ids[1]!], { type: 'moveToInbox' })
     await vi.waitFor(() => expect(mail.threads.some((t) => t.id === ids[1])).toBe(false))
     await settle()
     if (dialog()) await click('Delete for good', dialog()!)
@@ -240,7 +251,7 @@ describe('deleting for good', () => {
     await settle()
     await ask()
     expect(dialog()!.textContent).toContain('2 conversations will be removed')
-    await api.apply([ids[1]!], { type: 'moveToInbox' })
+    await elsewhere(api, [ids[1]!], { type: 'moveToInbox' })
     await vi.waitFor(() => expect(dialog()!.textContent).toContain('1 conversation will be'))
     await click('Delete for good', dialog()!)
     expect(await Promise.all(ids.map(remains))).toEqual([true, true, false])
@@ -320,7 +331,7 @@ describe('deleting for good', () => {
     await settle()
     await ask()
     // Read on another device.
-    await api.apply(ids, { type: 'markRead' })
+    await elsewhere(api, ids, { type: 'markRead' })
     await vi.waitFor(() => expect(mail.threads).toHaveLength(0))
     await settle()
     expect(dialog()!.textContent).toContain('1 conversation will be removed')
@@ -334,7 +345,7 @@ describe('deleting for good', () => {
     await mail.open(ids[0]!)
     await settle()
     await ask()
-    await api.apply(ids, { type: 'moveToInbox' })
+    await elsewhere(api, ids, { type: 'moveToInbox' })
     await vi.waitFor(() => expect(dialog()).toBeNull())
     expect(text()).toContain('That mail is no longer in Trash')
   })
@@ -353,7 +364,7 @@ describe('deleting for good', () => {
     ['the mail is deleted', () => click('Delete for good', dialog()!)],
     [
       'the mail has left Trash',
-      (api: Backend, ids: number[]) => api.apply(ids, { type: 'moveToInbox' }),
+      (api: Backend, ids: number[]) => elsewhere(api, ids, { type: 'moveToInbox' }),
     ],
   ])('gives the focus a place once %s', async (_when, end) => {
     const { api, mail, ids } = await trash(1)
@@ -380,7 +391,10 @@ describe('finding mail', () => {
     const mail = useMail()
     mail.filter({ search: 'from:priya' })
     await settle()
-    expect(mail.threads.every((t) => t.participants[0]!.name === 'Priya Nair')).toBe(true)
+    expect(mail.threads.map((t) => t.participants.at(-1)!.name)).toEqual([
+      'Priya Nair',
+      'Priya Nair',
+    ])
     mail.filter({ search: 'zzzz' })
     await settle()
     expect(mail.threads).toHaveLength(0)
@@ -783,14 +797,36 @@ describe('writing', () => {
     await press('j')
     await press('r')
     const compose = useCompose()
+    const ada = { name: null, email: 'ada@lovelace.example' }
     expect(compose.draft!.body).toBe('Important')
     expect(text()).toContain('You are offline.')
     // Nor does a message called back from the outbox, which is safe in Drafts.
-    const waiting = await api.send({ ...compose.draft!, id: 0, body: 'Sent before' }, null)
+    const waiting = await api.send(
+      { ...compose.draft!, id: 0, to: [ada], body: 'Sent before' },
+      null,
+    )
     await compose.cancel(waiting.id)
     expect(compose.draft!.body).toBe('Important')
     expect(compose.drafts.map((d: Draft) => d.body)).toContain('Sent before')
     expect(text()).toContain('The message you called back is in Drafts')
+  })
+  it('counts a new draft and lists it once it is saved, while it is still open', async () => {
+    const { api } = await start()
+    const compose = useCompose()
+    const shown = () => useMail().counts.drafts
+    const before = shown()
+    await press('c')
+    await fill('Message', 'Three things')
+    expect(shown()).toBe(before)
+    expect(await compose.save()).toBe(true)
+    expect(shown()).toBe(before + 1)
+    expect(compose.drafts.map((d: Draft) => d.id)).toContain(compose.draft!.id)
+    // Saved again it is the same one, so nothing is asked for.
+    const counts = vi.spyOn(api, 'counts')
+    await fill('Message', 'Three more things')
+    expect(await compose.save()).toBe(true)
+    expect(counts).not.toHaveBeenCalled()
+    expect(shown()).toBe(before + 1)
   })
   it('does not claim a queued message was sent', async () => {
     await start()

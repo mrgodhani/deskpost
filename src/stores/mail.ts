@@ -9,6 +9,7 @@ import type {
   SyncState,
   ThreadAction,
   ThreadDetail,
+  ThreadList,
   ThreadSummary,
   View,
 } from '@/lib/types'
@@ -21,15 +22,13 @@ const NO_COUNTS: Counts = { inboxUnread: 0, favourites: 0, snoozed: 0, drafts: 0
 
 export type Place = View | 'drafts' | 'scheduled'
 
-/** Actions after which a conversation no longer belongs in the current list. */
-const LEAVES = new Set<ThreadAction['type']>([
-  'archive',
-  'delete',
-  'deleteForever',
-  'junk',
-  'moveToInbox',
-  'snooze',
-  'unsnooze',
+/** They say something about a conversation, and one goes on reading it. The others clear it away. */
+const MARKS = new Set<ThreadAction['type']>([
+  'markRead',
+  'markUnread',
+  'favourite',
+  'unfavourite',
+  'categorize',
 ])
 
 export const useMail = defineStore('mail', () => {
@@ -96,18 +95,16 @@ export const useMail = defineStore('mail', () => {
     { flush: 'sync' },
   )
 
-  const query = (from: string | null, limit = PAGE) => ({
+  /** Which list is showing. */
+  const list = (): ThreadList => ({
     view: place.value as View,
     accountId: accountId.value,
     categoryId: categoryId.value,
     search: search.value.trim() || null,
     unreadOnly: unreadOnly.value,
-    cursor: from,
-    limit,
   })
-
-  /** Which list is showing. */
-  const listed = () => JSON.stringify(query(null))
+  const query = (from: string | null, limit = PAGE) => ({ ...list(), cursor: from, limit })
+  const isShowing = (which: ThreadList) => JSON.stringify(list()) === JSON.stringify(which)
 
   const isConnected = (email: string) =>
     accounts.value.some((a) => a.email.toLowerCase() === email.toLowerCase())
@@ -373,53 +370,70 @@ export const useMail = defineStore('mail', () => {
   async function apply(action: ThreadAction, options: { ids?: number[]; quiet?: boolean } = {}) {
     const ids = options.ids ?? targets.value
     if (!ids.length) return
-    const leaving = LEAVES.has(action.type) && place.value !== 'favourites' && !search.value
-    const wasOpen = openId.value !== null && ids.includes(openId.value)
+    // Settled before anything waits: a refresh can change all of it meanwhile.
     const reading = openId.value
-    // Settled before anything waits: a refresh can drop the selection meanwhile.
     const selecting = checked.value.size > 0
+    const rows = threads.value
+    // Mail can be open without a row, such as when it was read in a search for unread mail.
+    const hadRow = openIndex.value >= 0
+    const following = rows.slice(openIndex.value + 1)
     const before = {
-      list: listed(),
-      rows: threads.value.length,
+      list: list(),
+      rows: rows.length,
       ticked: ids.filter((id) => checked.value.has(id)),
     }
-    const removes =
-      LEAVES.has(action.type) || (action.type === 'unfavourite' && place.value === 'favourites')
-    if (wasOpen && removes) taken = openId.value
-    // Marked as read on purpose, or taken away, it no longer keeps its place.
-    const released = !options.quiet && (removes || action.type === 'markRead')
-    const kept = released ? ids.filter((id) => opened.delete(id)) : []
-    // Move on to the next conversation, as people clearing an inbox expect.
-    // While selecting they are not reading, so nothing is opened for them.
-    const acted = new Set(ids)
-    const stay = (t: ThreadSummary) => !acted.has(t.id)
-    const after =
-      threads.value.slice(openIndex.value + 1).find(stay) ?? threads.value.findLast(stay)
     try {
-      const result = await useBackend().apply(ids, action)
-      if (leaving) {
-        const here = listed() === before.list
-        if (here) threads.value = threads.value.filter(stay)
-        checked.value = new Set([...checked.value].filter((id) => !acted.has(id)))
-        if (wasOpen && openId.value === reading) {
-          if (here && after && !selecting) void open(after.id)
-          else close()
-        }
+      const { changed, undoToken } = await useBackend().apply(ids, action)
+      const left = await leftList(before.list, changed, action)
+      left.forEach((id) => opened.delete(id))
+      // Marked as read on purpose, it no longer keeps its place.
+      if (action.type === 'markRead' && !options.quiet && changed.length)
+        ids.forEach((id) => opened.delete(id))
+      // Without a row it took none away, so it stays open for as long as it exists.
+      const lost =
+        reading !== null &&
+        left.has(reading) &&
+        openId.value === reading &&
+        (hadRow || action.type === 'deleteForever')
+      if (lost) taken = reading
+      // After a mark, the refresh takes away what is no longer in the list.
+      if (left.size && !MARKS.has(action.type)) {
+        const remains = (t: ThreadSummary) => !left.has(t.id)
+        const here = isShowing(before.list)
+        if (here) threads.value = threads.value.filter(remains)
+        checked.value = new Set([...checked.value].filter((id) => !left.has(id)))
+        // Move on to the next conversation, as people clearing an inbox expect.
+        // While selecting they are not reading, so nothing is opened for them.
+        const next = following.find(remains) ?? rows.findLast(remains)
+        if (lost && hadRow && here && next && !selecting) void open(next.id)
+        else if (lost) close()
       }
-      if (!options.quiet || leaving) {
-        const token = result.undoToken
-        const run = token ? () => undo(token, before) : null
+      if (!options.quiet) {
+        const run = undoToken ? () => undo(undoToken, before) : null
         if (run) ui.offerUndo(run)
-        ui.toast(describe(action, result.affected), {
+        ui.toast(changed.length ? describe(action, changed.length) : 'Nothing changed', {
           action: run ? { label: 'Undo', run, undoes: true } : undefined,
         })
       }
       await refresh()
     } catch (error) {
-      taken = null
-      kept.forEach((id) => opened.add(id))
       ui.reportError(error)
       await refresh()
+    }
+  }
+
+  /** Which of the conversations that an action changed are no longer in this list. */
+  async function leftList(from: ThreadList, changed: number[], { type }: ThreadAction) {
+    // Read or unread, a row keeps its place at first. See `withRead`.
+    if (!changed.length || type === 'markRead' || type === 'markUnread') return new Set<number>()
+    try {
+      // For the same reason only the place counts, not that it has been read.
+      const there = await useBackend().listed({ ...from, unreadOnly: false }, changed)
+      return new Set(changed.filter((id) => !there.includes(id)))
+    } catch (error) {
+      // The action itself worked, so its Undo is still offered. The refresh shows the rest.
+      ui.reportError(error)
+      return new Set<number>()
     }
   }
 
@@ -435,20 +449,14 @@ export const useMail = defineStore('mail', () => {
   }
 
   /**
-   * Stops asking about mail that has moved out of Trash or Junk meanwhile. The
-   * list cannot tell: a filter also hides mail that is still there.
+   * Stops asking about mail that has moved out of Trash or Junk meanwhile. What
+   * is shown cannot tell: a filter also hides mail that is still there.
    */
   async function recheckForGood() {
     const asked = forGood.value
     if (!asked.length) return
     const all = { accountId: null, categoryId: null, search: null, unreadOnly: false }
-    const there = new Set<number>()
-    let next: string | null = null
-    do {
-      const page = await useBackend().threads({ ...query(next, MAX_PAGE), ...all })
-      for (const t of page.items) there.add(t.id)
-      next = page.nextCursor
-    } while (next && !asked.every((id) => there.has(id)))
+    const there = new Set(await useBackend().listed({ ...list(), ...all }, asked))
     const gone = asked.filter((id) => !there.has(id))
     // The dialog can have been answered while this waited.
     if (!forGood.value.some((id) => gone.includes(id))) return
@@ -458,7 +466,7 @@ export const useMail = defineStore('mail', () => {
   }
 
   /** Selected mail that the action took out of the list comes back selected. */
-  async function undo(token: string, before: { list: string; rows: number; ticked: number[] }) {
+  async function undo(token: string, before: { list: ThreadList; rows: number; ticked: number[] }) {
     const rows = new Set(threads.value.map((t) => t.id))
     // Not what the person has let go since.
     const back = before.ticked.filter((id) => checked.value.has(id) || !rows.has(id))
@@ -466,7 +474,7 @@ export const useMail = defineStore('mail', () => {
       await useBackend().undo(token)
       taken = null
       const same = [...checked.value].every((id) => before.ticked.includes(id))
-      if (same && back.length && listed() === before.list) {
+      if (same && back.length && isShowing(before.list)) {
         checked.value = new Set([...checked.value, ...back])
         least = before.rows
       }

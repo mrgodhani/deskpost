@@ -25,7 +25,13 @@ import Toasts from './components/ui/Toasts.vue'
 import Tooltip from './components/ui/Tooltip.vue'
 import UpdateQuestion from './components/UpdateQuestion.vue'
 import { isDesktop, toAppError, useBackend } from './lib/api'
-import { createKeyReader, isMac, type CommandId } from './lib/commands'
+import {
+  createKeyReader,
+  isConversationCommand,
+  isMac,
+  type CommandId,
+  type ConversationCommand,
+} from './lib/commands'
 import { isFocusFree, restoreFocus } from './lib/focus'
 import { participants, readMailto } from './lib/format'
 import type { AppError } from './lib/types'
@@ -60,7 +66,6 @@ const sample = ref(false)
 /** Whether to check for updates automatically. Not asked during the first run. */
 const asking = ref(false)
 const list = ref<InstanceType<typeof ThreadList>>()
-const reader = ref<InstanceType<typeof Reader>>()
 const overlay = isDesktop() && isMac
 /** Settings has its sections there, also while the sidebar of the mail is hidden. */
 const sidebarWidth = computed(() =>
@@ -181,20 +186,11 @@ function checkUpdates() {
   updates.check()
 }
 
-/** Where the buttons are for what an action is for. */
-const shown = () => (actions.bulk ? list.value : reader.value)
-
-const run: Record<CommandId, () => unknown> = {
+/** What is done with conversations comes with its offer, from the actions store. */
+const run: Record<Exclude<CommandId, ConversationCommand>, () => unknown> = {
   reply: () => compose.respond('reply'),
   replyAll: () => compose.respond('replyAll'),
   forward: () => compose.respond('forward'),
-  archive: () => mail.apply({ type: 'archive' }),
-  delete: () => mail.apply({ type: 'delete' }),
-  junk: () => mail.apply({ type: 'junk' }),
-  snooze: () => shown()?.snooze(),
-  favourite: () => actions.flipFavourite(),
-  unread: () => actions.flipUnread(),
-  categorize: () => shown()?.categorize(),
   askAi: () => mail.openId !== null && ai.open(mail.openId),
   undo: () => ui.undo(),
   next: () => (moving.value ? list.value?.move(1) : mail.step(1)),
@@ -234,7 +230,10 @@ const run: Record<CommandId, () => unknown> = {
   checkUpdates,
   shortcuts: () => (ui.shortcuts = true),
 }
-const execute = (id: CommandId) => void (actions.can(id) && run[id]())
+function execute(id: CommandId) {
+  if (isConversationCommand(id)) actions.offerOf(id)?.run()
+  else if (actions.can(id)) run[id]()
+}
 /** The palette goes first, so that the command finds the focus where it was before. */
 async function choose(id: CommandId) {
   ui.palette = false
@@ -385,7 +384,7 @@ onBeforeUnmount(() => {
               label="Resize conversation list"
               controls="conversations"
             />
-            <Reader v-show="!single || reading" ref="reader" :back="single" />
+            <Reader v-show="!single || reading" :back="single" />
           </div>
         </template>
       </div>

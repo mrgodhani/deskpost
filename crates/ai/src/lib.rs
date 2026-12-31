@@ -9,6 +9,8 @@ mod price;
 mod prompt;
 mod redact;
 mod sensitive;
+mod unseen;
+mod verdict;
 mod wire;
 
 #[cfg(test)]
@@ -23,6 +25,8 @@ use sortwren_core::model::{
 };
 
 pub use describe::{ProviderInfo, describe};
+pub use unseen::visible;
+pub use verdict::{Verdict, lets_someone_in};
 
 use http::{Failure, Transport};
 use redact::Redactor;
@@ -31,17 +35,16 @@ use redact::Redactor;
 const PREVIEW_LIFETIME: Millis = 10 * 60 * 1_000;
 const MAX_REASON: usize = 160;
 
-/// The number of the rules by which mail is looked at for agents: what
-/// `lets_someone_in` tells, and what `for_agent` and `hides_more_than_a_link`
-/// recognise. What was found is noted in the mailbox with this number, and a
-/// mailbox with another number has all its mail looked at again.
+/// The number of the rules by which a conversation is judged for agents: what
+/// `Verdict` tells. It is noted in the mailbox with this number, and a mailbox
+/// with another number has all its mail looked at again.
 ///
-/// RAISE THIS BY ONE with every change to what those three find: a rule in
-/// `sensitive.rs`, what it borrows from `redact.rs`, `prompt::visible`, and
-/// in the app `agents/marking.rs`. Otherwise mail that was looked at before
-/// keeps what the old rules said of it, and an agent's search goes by that.
-/// A test in `tests/agent.rs` fails when `sensitive.rs` or `redact.rs`
-/// changes, and asks for this.
+/// RAISE THIS BY ONE with every change that can make any mail be told
+/// otherwise. All that decides is in four files: `verdict.rs`, `sensitive.rs`,
+/// `redact.rs` and `unseen.rs`. Without a new number, mail that was looked at
+/// before keeps what the old rules said of it, and an agent's search goes by
+/// that. A test in `tests/agent.rs` fails when one of the four changes, and
+/// asks for this.
 pub const RECOGNISERS: u32 = 1;
 
 /// What the user asked for, and the conversation it is about.
@@ -56,31 +59,6 @@ pub struct AskContext {
     pub categories: Vec<Category>,
     /// May be empty. Left out when sorting, which does not need it.
     pub user_name: String,
-}
-
-/// Whether any message lets someone in: with a sign-in code or link, a
-/// password reset, a password or a key. Such mail is never sorted
-/// automatically, as nobody would see the request first.
-///
-/// A subject and its text are also read as one, as "Your code" may be all the
-/// subject says and "481 516" all the text.
-pub fn lets_someone_in(thread: &ThreadDetail) -> bool {
-    /// A name in the subject has its value at the start of the text.
-    const START: usize = 200;
-    thread.messages.iter().any(|message| {
-        let subject = prompt::visible(&message.subject);
-        let text = prompt::visible(&message.text);
-        if sensitive::lets_someone_in(&subject) || sensitive::lets_someone_in(&text) {
-            return true;
-        }
-        let whole = format!("{subject}\n{text}");
-        let start = whole
-            .char_indices()
-            .nth(subject.chars().count() + 1 + START)
-            .map_or(whole.len(), |(at, _)| at);
-        sensitive::says_it_lets_someone_in(&whole)
-            || sensitive::holds_what_lets_someone_in(&whole[..start])
-    })
 }
 
 /// Text of a mail as an agent may have it.
@@ -126,29 +104,8 @@ impl AgentText {
 /// Give it the whole text and cut the result, never the other way round: a
 /// detail that lies across a cut would otherwise not be recognised.
 pub fn for_agent(text: &str) -> AgentText {
-    let (text, replaced) = redact::for_agent(&prompt::visible(text));
+    let (text, replaced) = redact::for_agent(&visible(text));
     AgentText { text, replaced }
-}
-
-/// Whether `for_agent` replaces more in this text than the tails of links: a
-/// card number, a date of birth, a password and the like. An agent's words
-/// find a message only where this is false of all it gets of it. The index
-/// of words holds the mail as it came, so a match would tell such a detail
-/// piece by piece.
-///
-/// The tail of a link does not count. Nearly all mail has one, and it is one
-/// word of the index, which a search confirms only when it is guessed whole.
-/// What another rule recognises inside a tail does count.
-pub fn hides_more_than_a_link(text: &str) -> bool {
-    sensitive::holds_more_than_link_details(&prompt::visible(text))
-}
-
-/// A text without the characters a person cannot see, and with every line
-/// ending as a line feed: the first step of `for_agent`, alone. A text that
-/// an agent wrote is compared with it, so that a draft holds nothing the
-/// person would not find when reading it.
-pub fn visible(text: &str) -> String {
-    prompt::visible(text)
 }
 
 /// A request that is ready to send. The bytes cannot be changed after the
@@ -334,7 +291,7 @@ async fn run_through(
         let result = match prepared.preview.task {
             AiTask::Categorize => prepared.category(&reply.text)?,
             AiTask::Summarize | AiTask::DraftReply => {
-                let text = prompt::visible(&reply.text);
+                let text = visible(&reply.text);
                 AiResult::Text {
                     text: prepared.redactor.restore(text.trim()),
                 }
@@ -440,7 +397,7 @@ fn clause(reason: &str) -> String {
         "The", "This", "It", "It's", "You", "You're", "You've", "Your", "They", "There", "A", "An",
         "Someone", "Because", "Its", "These", "That", "He",
     ];
-    let mut text = prompt::flatten(&prompt::visible(reason));
+    let mut text = prompt::flatten(&visible(reason));
     if text
         .get(..8)
         .is_some_and(|start| start.eq_ignore_ascii_case("because "))

@@ -101,6 +101,19 @@ export interface ThreadSummary {
   categoryId: string | null
   reason: SortReason | null
   snoozedUntil: number | null
+  can: ThreadCan
+}
+
+/**
+ * What would change something if it were done to this conversation alone. The rest can always be
+ * done: moving to Trash, marking and choosing a category. Only "mark as unread" does nothing where
+ * the user wrote all of it.
+ */
+export interface ThreadCan {
+  archive: boolean
+  moveToInbox: boolean
+  junk: boolean
+  snooze: boolean
 }
 
 export interface Message {
@@ -135,12 +148,17 @@ export interface MessageFrame {
 
 export type View = 'inbox' | 'favourites' | 'snoozed' | 'sent' | 'archive' | 'trash' | 'junk'
 
-export interface ThreadQuery {
+/** A list as a whole. */
+export interface ThreadList {
   view: View
   accountId: string | null
   categoryId: string | null
   search: string | null
   unreadOnly: boolean
+}
+
+/** A page of one. */
+export interface ThreadQuery extends ThreadList {
   cursor: string | null
   limit: number
 }
@@ -174,7 +192,8 @@ export type ThreadAction =
 
 export interface Applied {
   undoToken: string | null
-  affected: number
+  /** The conversations it changed. For the others there was nothing to do. */
+  changed: number[]
 }
 
 export interface Category {

@@ -196,7 +196,7 @@ describe('restarting the sample mailbox with a message on its way', () => {
     const tomorrow = await api.send(draft!, Date.now() + 24 * HOUR)
     expect(await api.restartToUpdate(false)).toBe('save')
     expect(told).toEqual([])
-    await api.send(draft!, null)
+    await api.send({ ...draft!, id: 0 }, null)
     expect(await api.restartToUpdate(true)).toBe('again')
     const answer = vi.fn()
     void api.restartToUpdate(false).then(answer)

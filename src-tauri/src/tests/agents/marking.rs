@@ -5,11 +5,12 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::time::Duration;
 
+use sortwren_ai::Verdict;
 use sortwren_core::Part;
 use sortwren_core::model::*;
 
 use super::super::{App, address, app, open_inbox};
-use crate::agents::marking::{lets_in, mark};
+use crate::agents::marking::mark;
 use crate::state::{Core, Event, now};
 
 const NONE: [ThreadId; 0] = [];
@@ -100,7 +101,7 @@ fn found(app: &App, agent: AgentId) -> Vec<ThreadId> {
 
 /// Goes once through what was not looked at, as the background work does.
 fn look(app: &App) {
-    mark(&app.core, &AtomicBool::new(false), lets_in).unwrap();
+    mark(&app.core, &AtomicBool::new(false), Verdict::of).unwrap();
 }
 
 fn waiting(app: &App) -> Vec<ThreadId> {
@@ -202,7 +203,7 @@ fn the_database_is_free_while_a_conversation_is_judged() {
         wait.recv_timeout(Duration::from_secs(10))
             .expect("the database is held while the text is read")
             .expect("reads and writes");
-        lets_in(thread)
+        Verdict::of(thread)
     };
     mark(&app.core, &AtomicBool::new(false), judge).unwrap();
     assert_eq!(judged.load(Ordering::SeqCst), 2);
@@ -216,7 +217,7 @@ fn mail_that_arrives_while_a_conversation_is_judged_has_it_looked_at_again() {
     let talk = plain(&app.core, 1);
     let arrived = AtomicBool::new(false);
     let judge = |thread: &ThreadDetail| {
-        let verdict = lets_in(thread);
+        let verdict = Verdict::of(thread);
         if !arrived.swap(true, Ordering::SeqCst) {
             answer(&app.core, 2, 1, "Your sign-in code is 481516.");
         }
@@ -244,28 +245,20 @@ fn a_conversation_that_cannot_be_read_does_not_stop_the_others() {
                 app.core.store.apply(&[second], &action, now()).unwrap();
             }
         }
-        lets_in(thread)
+        Verdict::of(thread)
     };
     mark(&app.core, &AtomicBool::new(false), judge).unwrap();
     assert!(app.core.store.thread(second).is_err(), "it is gone");
     assert_eq!(found(&app, agent), [first, third]);
 }
 
-/// A message with formatting only, of which no text could be made, may say
-/// anything.
+/// A message with formatting only, of which no text could be made, is kept
+/// back by its verdict. It is stored so that the verdict sees that.
 #[test]
-fn mail_whose_text_is_not_known_counts_as_letting_someone_in() {
+fn mail_that_is_stored_without_a_text_is_held_back() {
     let app = app();
     let agent = reader(&app);
     let talk = plain(&app.core, 1);
-    let mut read = app.core.store.thread(talk).unwrap();
-    assert!(!lets_in(&read), "plain mail");
-    read.messages[0].text = " \n".into();
-    assert!(!lets_in(&read), "an empty message says nothing");
-    read.messages[0].has_html = true;
-    assert!(lets_in(&read), "its words are only in the formatting");
-
-    // Stored that way, it is held back.
     let picture = IncomingMessage {
         html: Some("<img src=\"cid:code\">".into()),
         ..message(2, None, "")
@@ -286,7 +279,7 @@ fn a_stopped_pass_notes_nothing_more() {
     let stop = AtomicBool::new(false);
     let judge = |thread: &ThreadDetail| {
         stop.store(true, Ordering::SeqCst);
-        lets_in(thread)
+        Verdict::of(thread)
     };
     mark(&app.core, &stop, judge).unwrap();
     assert_eq!(waiting(&app).first(), Some(&first));
@@ -301,7 +294,7 @@ async fn a_pass_from_before_everything_was_erased_notes_nothing() {
     plain(&app.core, 1);
     let judge = |thread: &ThreadDetail| {
         app.core.count_erasure();
-        lets_in(thread)
+        Verdict::of(thread)
     };
     mark(&app.core, &AtomicBool::new(false), judge).unwrap();
     assert_eq!(waiting(&app).len(), 1);
@@ -338,7 +331,7 @@ fn mail_that_was_looked_at_with_other_rules_is_looked_at_again() {
     let pass = || {
         let judge = |thread: &ThreadDetail| {
             looked.fetch_add(1, Ordering::SeqCst);
-            lets_in(thread)
+            Verdict::of(thread)
         };
         mark(&app.core, &AtomicBool::new(false), judge).unwrap();
         looked.swap(0, Ordering::SeqCst)

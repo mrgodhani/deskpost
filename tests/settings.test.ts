@@ -712,7 +712,8 @@ describe('sorting', () => {
     await click('Undo')
     expect(await api.rules()).toHaveLength(before + 1)
     await click('Sort the inbox again')
-    expect(text()).toContain('0 conversations moved')
+    // The deleted one came back as a new rule, which is a new reason for the two it sorts.
+    expect(text()).toContain('2 conversations moved')
   })
   it('keeps the form open when saving fails', async () => {
     await start({ saveCategory: () => Promise.reject({ ...refused, message: 'Name is taken.' }) })

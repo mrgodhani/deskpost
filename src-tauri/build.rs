@@ -14,6 +14,7 @@ const COMMANDS: &[&str] = &[
     "sync_states",
     "counts",
     "threads_list",
+    "threads_listed",
     "thread_get",
     "message_frame",
     "attachment_save",
