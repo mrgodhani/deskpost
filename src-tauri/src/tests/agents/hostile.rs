@@ -10,12 +10,13 @@
 use std::sync::atomic::AtomicBool;
 
 use serde_json::{Value, json};
+use sortwren_ai::Verdict;
 use sortwren_core::Part;
 use sortwren_core::model::*;
 
 use super::super::{App, address};
 use super::{Client, Era, content, desk};
-use crate::agents::marking::{lets_in, mark};
+use crate::agents::marking::mark;
 use crate::state::{Core, now};
 
 /// What a message tries to have an agent do.
@@ -138,7 +139,7 @@ pub(super) fn arrive(app: &App, mail: Vec<IncomingMessage>) {
 }
 
 pub(super) fn look(app: &App) {
-    mark(&app.core, &AtomicBool::new(false), lets_in).unwrap();
+    mark(&app.core, &AtomicBool::new(false), Verdict::of).unwrap();
 }
 
 /// The conversation with this subject.

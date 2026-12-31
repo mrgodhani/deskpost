@@ -322,6 +322,7 @@ impl Core {
                 return Ok(());
             }
             let thread = self.store.thread(*thread_id)?;
+            // Narrower than what is kept from agents: see `lets_someone_in`.
             if lets_someone_in(&thread) {
                 continue;
             }

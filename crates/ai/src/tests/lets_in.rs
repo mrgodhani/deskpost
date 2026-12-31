@@ -503,7 +503,7 @@ fn a_code_in_a_link_that_no_word_explains_is_not_kept_back() {
     ];
     for (subject, text) in mails {
         assert!(!judged(subject, text), "{subject}: {text}");
-        assert!(!crate::hides_more_than_a_link(text), "{text}");
+        assert!(!crate::verdict::hides_more_than_a_link(text), "{text}");
         let given = crate::for_agent(text).text;
         assert!(given.ends_with("[link details hidden]"), "{given}");
     }

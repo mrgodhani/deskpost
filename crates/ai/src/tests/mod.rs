@@ -4,6 +4,7 @@ mod requests;
 mod responses;
 mod sample;
 mod server;
+mod verdict;
 
 use sortwren_core::model::{
     Address, AiProvider, AiProviderSettings, AiTask, Attachment, Category, Message, Secret,

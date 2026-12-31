@@ -2,6 +2,8 @@
 //! finds only those that are known not to, so all mail is looked at: what was
 //! there before this was noted, what arrives, and every conversation that
 //! shows other mail than when it was read. The store empties its note then.
+//! What is told of a conversation is `sortwren_ai::Verdict`'s to decide. This
+//! has only when to look, in what portions and when to stop.
 //!
 //! The same look notes for every message whether an agent gets it with a
 //! detail replaced. An agent's words find only messages that are known to
@@ -17,9 +19,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use sortwren_ai::{RECOGNISERS, hides_more_than_a_link, lets_someone_in};
+use sortwren_ai::{RECOGNISERS, Verdict};
 use sortwren_core::LookedAt;
-use sortwren_core::model::{AppError, Message, ThreadDetail};
+use sortwren_core::model::{AppError, ThreadDetail};
 use tauri::async_runtime::JoinHandle;
 
 use crate::state::Core;
@@ -58,7 +60,8 @@ async fn run(core: Arc<Core>, stopped: Arc<AtomicBool>) {
         let (reader, stop) = (core.clone(), stopped.clone());
         // Nothing is said when a pass fails. Whatever it left is still to be
         // looked at, so no agent finds it, and the next pass tries again.
-        let _ = tauri::async_runtime::spawn_blocking(move || mark(&reader, &stop, lets_in)).await;
+        let _ =
+            tauri::async_runtime::spawn_blocking(move || mark(&reader, &stop, Verdict::of)).await;
         tokio::select! {
             () = core.not_looked_at.notified() => {}
             () = tokio::time::sleep(TURN) => {}
@@ -72,44 +75,10 @@ async fn run(core: Arc<Core>, stopped: Arc<AtomicBool>) {
 /// it. Asked at the start, before agents are let in, and before every pass,
 /// since "Erase everything" forgets the number.
 ///
-/// The rules have one number, `sortwren_ai::RECOGNISERS`. A change to what
-/// `lets_in` or `replaces` below tell needs a higher one too.
+/// The rules are all in `sortwren_ai`, behind `Verdict`, and have one number,
+/// `RECOGNISERS`. Nothing here decides about mail.
 pub(crate) fn keep_to_the_rules(core: &Core) -> Result<(), AppError> {
     core.store.note_rules(RECOGNISERS).map(drop)
-}
-
-/// Whether a conversation is kept from agents. The words that tell are in
-/// `sortwren_ai`. When they cannot be known it counts as letting someone in:
-/// a message with formatting of which no text could be made may say anything.
-pub(crate) fn lets_in(thread: &ThreadDetail) -> bool {
-    let unknown = |text: &str, has_html: bool| has_html && text.trim().is_empty();
-    thread
-        .messages
-        .iter()
-        .any(|message| unknown(&message.text, message.has_html))
-        || lets_someone_in(thread)
-}
-
-/// Whether an agent gets this message with a detail replaced, in anything a
-/// search matches its words against: the subject, the names and addresses of
-/// the people, and the text. The names of files are looked at too, so that
-/// the note is about all an agent gets of a message. Each text is looked at
-/// by itself and whole, as `tools/given.rs` hands it over.
-///
-/// The tail of a link does not count, though an agent gets the link without
-/// it. Nearly all mail has such a link, and no word would find it.
-pub(crate) fn replaces(message: &Message) -> bool {
-    let replaced = hides_more_than_a_link;
-    let people = std::iter::once(&message.from)
-        .chain(&message.to)
-        .chain(&message.cc);
-    let mut people =
-        people.flat_map(|person| person.name.as_deref().into_iter().chain([&*person.email]));
-    let mut files = message.attachments.iter().map(|file| &*file.filename);
-    replaced(&message.subject)
-        || people.any(replaced)
-        || files.any(replaced)
-        || replaced(&message.text)
 }
 
 /// Goes once through the conversations that were not looked at, in the order
@@ -122,7 +91,7 @@ pub(crate) fn replaces(message: &Message) -> bool {
 pub(crate) fn mark(
     core: &Core,
     stopped: &AtomicBool,
-    judge: impl Fn(&ThreadDetail) -> bool,
+    judge: impl Fn(&ThreadDetail) -> Verdict,
 ) -> Result<(), AppError> {
     keep_to_the_rules(core)?;
     // After "Erase everything" the same number is another conversation.
@@ -143,10 +112,10 @@ pub(crate) fn mark(
             let Ok(read) = core.store.thread(id) else {
                 continue;
             };
-            let lets_in = judge(&read);
-            // Nothing is found of a conversation that lets someone in.
-            let replaced = |message: &Message| lets_in || replaces(message);
-            looked_at.push(LookedAt::new(&read, lets_in, replaced));
+            let verdict = judge(&read);
+            looked_at.push(LookedAt::new(&read, verdict.kept_back(), |message| {
+                verdict.replaces(message)
+            }));
         }
         if !wanted() {
             return Ok(());
