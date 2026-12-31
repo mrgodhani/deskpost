@@ -7,6 +7,7 @@ mod categories;
 mod content;
 mod encryption;
 mod ingest;
+mod moves;
 mod placement;
 mod queue;
 mod reading;

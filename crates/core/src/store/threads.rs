@@ -7,6 +7,7 @@ use rusqlite::types::Value;
 use rusqlite::{Connection, Params, Row, Transaction, params, params_from_iter};
 
 use super::content::{attachments_of, unsubscribe_of};
+use super::moves::{self, Whereabouts};
 use super::{
     ARCHIVE, DRAFTS, INBOX, JUNK, OTHER, SENT, Store, TRASH, collect, enum_from, exists, first,
     run, to_u32,
@@ -14,7 +15,7 @@ use super::{
 use crate::error::{Result, not_found};
 use crate::model::{
     AccountId, Address, AppError, Counts, Message, MessageId, Millis, SortReason, ThreadDetail,
-    ThreadId, ThreadPage, ThreadQuery, ThreadSummary, View,
+    ThreadId, ThreadList, ThreadPage, ThreadQuery, ThreadSummary, View,
 };
 use crate::search::{self, Search};
 
@@ -23,9 +24,9 @@ const MAX_PAGE: u32 = 200;
 /// The most conversations an agent gets at once.
 const MAX_AGENT_PAGE: u32 = 50;
 
-const SUMMARY: &str = "t.id, t.account_id, t.subject, t.participants, t.snippet, t.last_date, t.message_count, t.unread, t.favourite, t.has_attachments, t.category_id, t.reason_source, t.reason_text, t.reason_rule_id, t.snoozed_until";
+const SUMMARY: &str = "t.id, t.account_id, t.subject, t.participants, t.snippet, t.last_date, t.message_count, t.unread, t.favourite, t.has_attachments, t.category_id, t.reason_source, t.reason_text, t.reason_rule_id, t.snoozed_until, t.in_inbox, t.in_trash, t.in_junk";
 
-fn read_summary(row: &Row<'_>) -> Result<ThreadSummary> {
+fn read_summary(connection: &Connection, row: &Row<'_>) -> Result<ThreadSummary> {
     let category_id: Option<String> = row.get(10)?;
     let source: Option<String> = row.get(11)?;
     // "In Clients because …" needs a category to be about.
@@ -37,8 +38,15 @@ fn read_summary(row: &Row<'_>) -> Result<ThreadSummary> {
         }),
         _ => None,
     };
+    let id = row.get(0)?;
+    let snoozed_until: Option<Millis> = row.get(14)?;
+    let at = Whereabouts {
+        in_inbox: row.get(15)?,
+        in_trash: row.get(16)?,
+        in_junk: row.get(17)?,
+    };
     Ok(ThreadSummary {
-        id: row.get(0)?,
+        id,
         account_id: row.get(1)?,
         subject: row.get(2)?,
         participants: serde_json::from_str(&row.get::<_, String>(3)?)?,
@@ -50,7 +58,8 @@ fn read_summary(row: &Row<'_>) -> Result<ThreadSummary> {
         has_attachments: row.get(9)?,
         category_id,
         reason,
-        snoozed_until: row.get(14)?,
+        snoozed_until,
+        can: moves::can(connection, id, at, snoozed_until.is_some())?,
     })
 }
 
@@ -90,7 +99,9 @@ fn page(
             next_cursor: None,
         });
     };
-    let mut items = collect(connection, &sql, params_from_iter(values), read_summary)?;
+    let mut items = collect(connection, &sql, params_from_iter(values), |row| {
+        read_summary(connection, row)
+    })?;
     // One extra row was read to learn whether another page exists.
     let more = items.len() > limit as usize;
     items.truncate(limit as usize);
@@ -108,7 +119,7 @@ pub(super) fn detail(connection: &Connection, id: ThreadId) -> Result<Option<Thr
         connection,
         &format!("SELECT {SUMMARY} FROM threads t WHERE t.id = ?1"),
         [id],
-        read_summary,
+        |row| read_summary(connection, row),
     )?;
     let Some(summary) = summary else {
         return Ok(None);
@@ -132,6 +143,20 @@ impl Store {
         let search = search::parse(query.search.as_deref().unwrap_or_default());
         let built = build_query(query, search, None, now, limit)?;
         self.read(|c| page(c, built, limit))
+    }
+
+    /// Which of these threads are in this list now, in no particular order.
+    pub fn listed(
+        &self,
+        list: &ThreadList,
+        threads: &[ThreadId],
+        now: Millis,
+    ) -> Result<Vec<ThreadId>> {
+        let search = search::parse(list.search.as_deref().unwrap_or_default());
+        let Some((sql, values)) = build_listed(list, search, threads, now)? else {
+            return Ok(Vec::new());
+        };
+        self.read(|c| collect(c, &sql, params_from_iter(values), |row| Ok(row.get(0)?)))
     }
 
     pub fn thread(&self, id: ThreadId) -> Result<ThreadDetail> {
@@ -186,6 +211,25 @@ fn count(connection: &Connection, sql: &str, params: impl Params) -> Result<u32>
     Ok(first(connection, sql, params, |row| Ok(to_u32(row.get(0)?)))?.unwrap_or(0))
 }
 
+/// What a thread has to meet to be in a list, with the values it names.
+#[derive(Default)]
+struct Filters {
+    all: Vec<String>,
+    values: Vec<Value>,
+}
+
+impl Filters {
+    /// Adds a value and returns the name that stands for it in the SQL.
+    fn place(&mut self, value: Value) -> String {
+        self.values.push(value);
+        format!("?{}", self.values.len())
+    }
+
+    fn sql(&self) -> String {
+        self.all.join(" AND ")
+    }
+}
+
 /// The SQL and values for a page, or `None` when nothing can match.
 fn build_query(
     query: &ThreadQuery,
@@ -194,14 +238,59 @@ fn build_query(
     now: Millis,
     limit: u32,
 ) -> Result<Option<(String, Vec<Value>)>> {
-    if search.matches_nothing || agent.is_some_and(|agent| agent.accounts.is_empty()) {
+    let Some(mut filters) = filters(&query.list(), search, agent, now) else {
         return Ok(None);
-    }
-    let mut values: Vec<Value> = Vec::new();
-    let mut place = |value: Value| {
-        values.push(value);
-        format!("?{}", values.len())
     };
+    if let Some(cursor) = &query.cursor {
+        let (date, id) = parse_cursor(cursor)?;
+        let date = filters.place(Value::Integer(date));
+        let id = filters.place(Value::Integer(id));
+        filters
+            .all
+            .push(format!("(t.last_date, t.id) < ({date}, {id})"));
+    }
+    let extra = filters.place(Value::Integer(i64::from(limit) + 1));
+    let sql = format!(
+        "SELECT {SUMMARY} FROM threads t WHERE {} ORDER BY t.last_date DESC, t.id DESC LIMIT {extra}",
+        filters.sql()
+    );
+    Ok(Some((sql, filters.values)))
+}
+
+/// The SQL and values that pick those of `threads` that are in a list, or
+/// `None` when nothing can match.
+fn build_listed(
+    list: &ThreadList,
+    search: Search,
+    threads: &[ThreadId],
+    now: Millis,
+) -> Result<Option<(String, Vec<Value>)>> {
+    let Some(mut filters) = filters(list, search, None, now) else {
+        return Ok(None);
+    };
+    let asked = filters.place(Value::Text(serde_json::to_string(threads)?));
+    // Looks up the threads asked about, and does not walk the list for them.
+    let sql = format!(
+        "SELECT t.id FROM threads t NOT INDEXED
+         WHERE t.id IN (SELECT value FROM json_each({asked})) AND {}",
+        filters.sql()
+    );
+    Ok(Some((sql, filters.values)))
+}
+
+/// What makes up a list, or `None` when nothing can be in it. Pages and
+/// `listed` both use it, so that they cannot differ.
+fn filters(
+    list: &ThreadList,
+    search: Search,
+    agent: Option<&ForAgent<'_>>,
+    now: Millis,
+) -> Option<Filters> {
+    if search.matches_nothing || agent.is_some_and(|agent| agent.accounts.is_empty()) {
+        return None;
+    }
+    let mut built = Filters::default();
+    let mut place = |value: Value| built.place(value);
     let mut filters: Vec<String> = Vec::new();
     // The window's search from the inbox looks at all mail. An agent says
     // which it means.
@@ -209,7 +298,7 @@ fn build_query(
         Some(agent) => agent.everywhere,
         None => search.is_filtering(),
     };
-    match query.view {
+    match list.view {
         View::Inbox if everywhere => filters.push("t.live = 1".into()),
         View::Inbox => {
             let now = place(Value::Integer(now));
@@ -230,10 +319,10 @@ fn build_query(
         View::Trash => filters.push("t.in_trash = 1".into()),
         View::Junk => filters.push("t.in_junk = 1".into()),
     }
-    if let Some(account) = &query.account_id {
+    if let Some(account) = &list.account_id {
         // Only the plain inbox has an index that starts with the account. The
         // plus keeps the others on the index of their view.
-        let plain_inbox = matches!(query.view, View::Inbox) && !everywhere;
+        let plain_inbox = matches!(list.view, View::Inbox) && !everywhere;
         filters.push(format!(
             "{}t.account_id = {}",
             if plain_inbox { "" } else { "+" },
@@ -261,13 +350,13 @@ fn build_query(
             filters.push(format!("t.last_date < {}", place(Value::Integer(before))));
         }
     }
-    if let Some(category) = &query.category_id {
+    if let Some(category) = &list.category_id {
         filters.push(format!(
             "t.category_id = {}",
             place(Value::Text(category.clone()))
         ));
     }
-    if query.unread_only || search.unread {
+    if list.unread_only || search.unread {
         filters.push("t.unread = 1".into());
     }
     if search.favourite {
@@ -300,17 +389,8 @@ fn build_query(
              WHERE message_fts MATCH {fts} AND m.missing_since IS NULL{shown})"
         ));
     }
-    if let Some(cursor) = &query.cursor {
-        let (date, id) = parse_cursor(cursor)?;
-        let (date, id) = (place(Value::Integer(date)), place(Value::Integer(id)));
-        filters.push(format!("(t.last_date, t.id) < ({date}, {id})"));
-    }
-    let extra = place(Value::Integer(i64::from(limit) + 1));
-    let sql = format!(
-        "SELECT {SUMMARY} FROM threads t WHERE {} ORDER BY t.last_date DESC, t.id DESC LIMIT {extra}",
-        filters.join(" AND ")
-    );
-    Ok(Some((sql, values)))
+    built.all = filters;
+    Some(built)
 }
 
 fn parse_cursor(cursor: &str) -> Result<(i64, i64)> {
@@ -606,6 +686,26 @@ mod tests {
             // By date from the start, so a common word needs no sort.
             assert!(plan.contains("threads_live"), "{plan}");
             assert!(!plan.contains("ORDER BY"), "{plan}");
+        }
+    }
+
+    #[test]
+    fn listed_looks_up_the_threads_and_never_walks_the_list() {
+        for words in [None, Some("quarterly report")] {
+            for view in [View::Inbox, View::Archive, View::Trash] {
+                let mut query = query(view);
+                query.search = words.map(str::to_owned);
+                let search = search::parse(words.unwrap_or_default());
+                let plan = plan_of(build_listed(&query.list(), search, &[1, 2], 10));
+                assert!(
+                    plan.contains("SEARCH t USING INTEGER PRIMARY KEY"),
+                    "{plan}"
+                );
+                assert!(
+                    !plan.contains("SCAN t") && !plan.contains("SCAN m"),
+                    "{plan}"
+                );
+            }
         }
     }
 

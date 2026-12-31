@@ -279,7 +279,8 @@ describe('the menu of one conversation', () => {
     ])
   })
   it.each([
-    ['archive', ['Move to Inbox', 'Delete', 'Mark as junk', 'Snooze']],
+    // Only mail in the inbox can be snoozed.
+    ['archive', ['Move to Inbox', 'Delete', 'Mark as junk']],
     ['trash', ['Move to Inbox', 'Delete for good']],
     ['junk', ['Move to Inbox', 'Delete for good']],
     ['snoozed', ['Archive', 'Delete', 'Mark as junk', 'Bring back now']],

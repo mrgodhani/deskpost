@@ -222,6 +222,19 @@ pub struct ThreadSummary {
     pub category_id: Option<CategoryId>,
     pub reason: Option<SortReason>,
     pub snoozed_until: Option<Millis>,
+    pub can: ThreadCan,
+}
+
+/// What would change something if it were done to this thread alone. It depends
+/// on where its messages are, which no folder's name tells. Not listed is what
+/// can always be done: moving to Trash, marking and choosing a category.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThreadCan {
+    pub archive: bool,
+    pub move_to_inbox: bool,
+    pub junk: bool,
+    pub snooze: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -351,6 +364,30 @@ pub struct ThreadQuery {
     pub limit: u32,
 }
 
+/// A list as a whole: a query without the page.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThreadList {
+    pub view: View,
+    pub account_id: Option<AccountId>,
+    pub category_id: Option<CategoryId>,
+    pub search: Option<String>,
+    pub unread_only: bool,
+}
+
+impl ThreadQuery {
+    /// The list that this is a page of.
+    pub fn list(&self) -> ThreadList {
+        ThreadList {
+            view: self.view,
+            account_id: self.account_id.clone(),
+            category_id: self.category_id.clone(),
+            search: self.search.clone(),
+            unread_only: self.unread_only,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ThreadPage {
@@ -402,7 +439,8 @@ pub enum ThreadAction {
 pub struct Applied {
     /// Absent when the action cannot be undone.
     pub undo_token: Option<String>,
-    pub affected: u32,
+    /// The threads it changed. For the others there was nothing to do.
+    pub changed: Vec<ThreadId>,
 }
 
 // ---------- Sorting ----------

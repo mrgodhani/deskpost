@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import type { CommandId } from '@/lib/commands'
+import type { ThreadCan } from '@/lib/types'
 import { useAgents } from './agents'
 import { useCompose } from './compose'
 import { useMail } from './mail'
@@ -30,25 +31,41 @@ export const useActions = defineStore('actions', () => {
     () => !bulk.value || (!mail.listError && !(mail.loading && !mail.threads.length)),
   )
 
-  /** What these conversations are, taken together, and so what to offer for them. */
+  const binned = computed(() => mail.place === 'trash' || mail.place === 'junk')
+
+  /**
+   * What these conversations are, taken together, and so what to offer for them: what changes
+   * something for at least one of them.
+   */
   function offer(ids: number[]) {
     const wanted = new Set(ids)
     let rows = mail.threads.filter((t) => wanted.has(t.id))
     // The open conversation can be missing from the list, such as after a search.
     const open = mail.detail?.summary
     if (!rows.length && open && wanted.has(open.id)) rows = [open]
+    const any = (what: keyof ThreadCan) => rows.some((t) => t.can[what])
+    // In Trash and Junk mail is brought back or deleted for good, and nothing else.
+    const here = !binned.value
+    // What is in Archive is filed already. There, archiving could only bring back a message that
+    // was deleted from the conversation.
+    const archive = here && mail.place !== 'archive' && any('archive')
+    // With only some of them snoozed, one new time for all makes sense.
+    const snoozed = rows.length > 0 && rows.every((t) => t.snoozedUntil !== null)
     return {
       favourite: rows.length > 0 && rows.every((t) => t.favourite),
       unread: rows.some((t) => t.unread),
-      /** With only some of them snoozed, one new time for all makes sense. */
-      snoozed: rows.length > 0 && rows.every((t) => t.snoozedUntil !== null),
+      archive,
+      moveToInbox: !archive && (!here || any('moveToInbox')),
+      delete: here,
+      deleteForGood: !here,
+      junk: here && any('junk'),
+      snooze: here && !snoozed && any('snooze'),
+      bringBack: here && snoozed,
     }
   }
   const offered = computed(() => offer(mail.targets))
   const favourite = computed(() => offered.value.favourite)
   const unread = computed(() => offered.value.unread)
-  const snoozed = computed(() => offered.value.snoozed)
-  const binned = computed(() => mail.place === 'trash' || mail.place === 'junk')
 
   const flipFavourite = () => mail.apply({ type: favourite.value ? 'unfavourite' : 'favourite' })
   const flipUnread = () => mail.apply({ type: unread.value ? 'markRead' : 'markUnread' })
@@ -66,12 +83,10 @@ export const useActions = defineStore('actions', () => {
       case 'askAi':
         return one && !compose.docked
       case 'archive':
-        return any && !binned.value && mail.place !== 'archive'
       case 'delete':
       case 'junk':
-        return any && !binned.value
       case 'snooze':
-        return any && !binned.value && !snoozed.value
+        return any && offered.value[id]
       case 'favourite':
       case 'unread':
       case 'categorize':
@@ -112,10 +127,9 @@ export const useActions = defineStore('actions', () => {
     focusedRow,
     ready,
     offer,
+    offered,
     favourite,
     unread,
-    snoozed,
-    binned,
     flipFavourite,
     flipUnread,
     can,

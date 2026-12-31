@@ -24,6 +24,7 @@
     "allow-sync-states",
     "allow-counts",
     "allow-threads-list",
+    "allow-threads-listed",
     "allow-thread-get",
     "allow-message-frame",
     "allow-attachment-save",

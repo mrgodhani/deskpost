@@ -7,7 +7,7 @@ mod server;
 
 use sortwren_core::model::{
     Address, AiProvider, AiProviderSettings, AiTask, Attachment, Category, Message, Secret,
-    ThreadDetail, ThreadSummary,
+    ThreadCan, ThreadDetail, ThreadSummary,
 };
 
 use crate::AskContext;
@@ -82,6 +82,7 @@ fn thread(messages: Vec<Message>) -> ThreadDetail {
             category_id: None,
             reason: None,
             snoozed_until: None,
+            can: ThreadCan::default(),
         },
         messages,
     }

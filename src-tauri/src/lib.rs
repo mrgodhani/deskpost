@@ -72,6 +72,7 @@ pub fn run() {
             commands::sync_states,
             commands::counts,
             commands::threads_list,
+            commands::threads_listed,
             commands::thread_get,
             commands::message_frame,
             commands::attachment_save,

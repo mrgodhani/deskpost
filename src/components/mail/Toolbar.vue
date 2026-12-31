@@ -38,7 +38,7 @@ const mail = useMail()
 const compose = useCompose()
 const ai = useAi()
 const actions = useActions()
-const { bulk, favourite, unread, snoozed, binned } = storeToRefs(actions)
+const { bulk, favourite, unread, offered } = storeToRefs(actions)
 const emit = defineEmits<{ unsubscribe: [] }>()
 const snoozing = ref(false)
 const sorting = ref(false)
@@ -116,21 +116,21 @@ defineExpose({
     <!-- While others are selected, these are in the bar above the list. -->
     <template v-if="!bulk">
       <IconBtn
-        v-if="binned || mail.place === 'archive'"
-        :icon="mail.place === 'archive' ? ArchiveRestore : Inbox"
+        v-if="offered.moveToInbox"
+        :icon="offered.deleteForGood ? Inbox : ArchiveRestore"
         label="Move to Inbox"
         text="Move to Inbox"
         @click="mail.apply({ type: 'moveToInbox' })"
       />
       <IconBtn
-        v-else
+        v-else-if="offered.archive"
         :icon="Archive"
         command="archive"
         text="Archive"
         @click="mail.apply({ type: 'archive' })"
       />
       <IconBtn
-        v-if="binned"
+        v-if="offered.deleteForGood"
         :icon="Trash2"
         label="Delete for good"
         class="text-danger"
@@ -138,19 +138,19 @@ defineExpose({
       />
       <IconBtn v-else :icon="Trash2" command="delete" @click="mail.apply({ type: 'delete' })" />
       <IconBtn
-        v-if="!binned && !tight"
+        v-if="offered.junk && !tight"
         :icon="OctagonAlert"
         command="junk"
         @click="mail.apply({ type: 'junk' })"
       />
       <IconBtn
-        v-if="snoozed && !snoozing"
+        v-if="offered.bringBack && !snoozing"
         :icon="Undo2"
         label="Bring back now"
         @click="mail.apply({ type: 'unsnooze' })"
       />
       <TimeMenu
-        v-else-if="!binned"
+        v-else-if="offered.snooze || snoozing"
         v-slot="{ toggle, attrs }"
         v-model:open="snoozing"
         label="Snooze until"
@@ -221,7 +221,7 @@ defineExpose({
           >{{ unread ? 'Mark as read' : 'Mark as unread' }}</MenuItem
         >
         <MenuItem
-          v-if="!bulk && !binned"
+          v-if="!bulk && offered.junk"
           :icon="OctagonAlert"
           keys="!"
           @click="mail.apply({ type: 'junk' })"

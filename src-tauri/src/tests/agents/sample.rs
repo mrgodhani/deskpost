@@ -347,6 +347,7 @@ fn stored(id: i64, thread: &Value) -> ThreadDetail {
             category_id: None,
             reason: None,
             snoozed_until: None,
+            can: ThreadCan::default(),
         },
         messages,
     }

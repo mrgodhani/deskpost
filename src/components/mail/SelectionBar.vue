@@ -30,7 +30,7 @@ import TimeMenu from './TimeMenu.vue'
 const mail = useMail()
 const panes = usePanes()
 const actions = useActions()
-const { favourite, unread, snoozed, binned, ready } = storeToRefs(actions)
+const { favourite, unread, offered, ready } = storeToRefs(actions)
 const root = ref<HTMLElement>()
 const tools = ref<HTMLElement>()
 const clear = ref<HTMLButtonElement>()
@@ -50,9 +50,17 @@ watch(ready, (now) => {
 
 /** The actions are one Tab stop: the one used last. Arrows move between them. */
 const last = ref('first')
-const stop = computed(() =>
-  binned.value && ['junk', 'later'].includes(last.value) ? 'first' : last.value,
-)
+const stop = computed(() => {
+  const { archive, moveToInbox, junk, snooze, bringBack } = offered.value
+  // Not all of them are offered for every mail.
+  const there: Record<string, boolean> = {
+    first: archive || moveToInbox,
+    junk,
+    later: snooze || bringBack || snoozing.value,
+  }
+  if (there[last.value] ?? true) return last.value
+  return there.first ? 'first' : 'delete'
+})
 const tool = (name: string) => ({
   'data-tool': name,
   tabindex: stop.value === name ? 0 : -1,
@@ -160,8 +168,8 @@ defineExpose({
       @focusin="remember"
     >
       <IconBtn
-        v-if="binned || mail.place === 'archive'"
-        :icon="mail.place === 'archive' ? ArchiveRestore : Inbox"
+        v-if="offered.moveToInbox"
+        :icon="offered.deleteForGood ? Inbox : ArchiveRestore"
         label="Move to Inbox"
         text="Move to Inbox"
         :text-class="first"
@@ -169,7 +177,7 @@ defineExpose({
         @click="mail.apply({ type: 'moveToInbox' })"
       />
       <IconBtn
-        v-else
+        v-else-if="offered.archive"
         :icon="Archive"
         command="archive"
         text="Archive"
@@ -178,7 +186,7 @@ defineExpose({
         @click="mail.apply({ type: 'archive' })"
       />
       <IconBtn
-        v-if="binned"
+        v-if="offered.deleteForGood"
         :icon="Trash2"
         label="Delete for good"
         text="Delete for good"
@@ -196,41 +204,40 @@ defineExpose({
         v-bind="tool('delete')"
         @click="mail.apply({ type: 'delete' })"
       />
-      <template v-if="!binned">
+      <IconBtn
+        v-if="offered.junk"
+        :icon="OctagonAlert"
+        command="junk"
+        v-bind="tool('junk')"
+        @click="mail.apply({ type: 'junk' })"
+      />
+      <IconBtn
+        v-if="offered.bringBack && !snoozing"
+        :icon="Undo2"
+        label="Bring back now"
+        text="Bring back"
+        :text-class="more"
+        v-bind="tool('later')"
+        @click="mail.apply({ type: 'unsnooze' })"
+      />
+      <TimeMenu
+        v-else-if="offered.snooze || snoozing"
+        v-slot="{ toggle, attrs }"
+        v-model:open="snoozing"
+        label="Snooze until"
+        action="Snooze"
+        note="Returns while Sortwren is open, or the next time you open it."
+        @pick="mail.apply({ type: 'snooze', until: $event }, { ids: toSnooze })"
+      >
         <IconBtn
-          :icon="OctagonAlert"
-          command="junk"
-          v-bind="tool('junk')"
-          @click="mail.apply({ type: 'junk' })"
-        />
-        <IconBtn
-          v-if="snoozed && !snoozing"
-          :icon="Undo2"
-          label="Bring back now"
-          text="Bring back"
+          :icon="Clock"
+          command="snooze"
+          text="Snooze"
           :text-class="more"
-          v-bind="tool('later')"
-          @click="mail.apply({ type: 'unsnooze' })"
+          v-bind="{ ...attrs, ...tool('later') }"
+          @click="toggle"
         />
-        <TimeMenu
-          v-else
-          v-slot="{ toggle, attrs }"
-          v-model:open="snoozing"
-          label="Snooze until"
-          action="Snooze"
-          note="Returns while Sortwren is open, or the next time you open it."
-          @pick="mail.apply({ type: 'snooze', until: $event }, { ids: toSnooze })"
-        >
-          <IconBtn
-            :icon="Clock"
-            command="snooze"
-            text="Snooze"
-            :text-class="more"
-            v-bind="{ ...attrs, ...tool('later') }"
-            @click="toggle"
-          />
-        </TimeMenu>
-      </template>
+      </TimeMenu>
       <span class="mx-1 h-5 w-px shrink-0 bg-ink-3/50" />
       <IconBtn
         :icon="Star"

@@ -1,8 +1,9 @@
-import type { AppError, ThreadDetail, View } from '../types'
+import type { AppError, Message, ThreadSummary, View } from '../types'
 
 /** A conversation as the sample mailbox keeps it. */
 export interface Stored {
-  detail: ThreadDetail
+  /** What can be done with it follows from the rest, so it is worked out when asked for. */
+  detail: { summary: Omit<ThreadSummary, 'can'>; messages: Message[] }
   view: View
   html: string | null
 }

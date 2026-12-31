@@ -75,8 +75,8 @@ function show(id: number, at: { x: number; y: number }) {
   const several = ticked && mail.checked.size > 1
   const ids = several ? [...mail.checked] : [id]
   const place = mail.threads.findIndex((t) => ids.includes(t.id))
-  const { favourite, unread, snoozed } = actions.offer(ids)
-  const { binned } = actions
+  const offered = actions.offer(ids)
+  const { favourite, unread } = offered
   const act = (action: ThreadAction) => () => mail.apply(action, { ids })
   const answer = (kind: 'reply' | 'replyAll' | 'forward') => () => compose.answer(id, kind)
   // Where they take turns, the list keeps the place while selecting.
@@ -91,30 +91,27 @@ function show(id: number, at: { x: number; y: number }) {
         ]
       : [],
     [
-      binned || mail.place === 'archive'
-        ? {
-            icon: binned ? Inbox : ArchiveRestore,
-            label: 'Move to Inbox',
-            run: act({ type: 'moveToInbox' }),
-          }
-        : command('archive', Archive, act({ type: 'archive' })),
-      ...(binned
-        ? [
-            {
-              icon: Trash2,
-              label: 'Delete for good',
-              danger: true,
-              run: () => mail.askForGood(ids),
-            },
-          ]
-        : [
-            command('delete', Trash2, act({ type: 'delete' })),
-            command('junk', OctagonAlert, act({ type: 'junk' })),
-            snoozed
-              ? { icon: Undo2, label: 'Bring back now', run: act({ type: 'unsnooze' }) }
-              : command('snooze', Clock, () => (snoozing.value = true)),
-          ]),
-    ],
+      offered.archive && command('archive', Archive, act({ type: 'archive' })),
+      offered.moveToInbox && {
+        icon: offered.deleteForGood ? Inbox : ArchiveRestore,
+        label: 'Move to Inbox',
+        run: act({ type: 'moveToInbox' }),
+      },
+      offered.delete && command('delete', Trash2, act({ type: 'delete' })),
+      offered.deleteForGood && {
+        icon: Trash2,
+        label: 'Delete for good',
+        danger: true,
+        run: () => mail.askForGood(ids),
+      },
+      offered.junk && command('junk', OctagonAlert, act({ type: 'junk' })),
+      offered.bringBack && {
+        icon: Undo2,
+        label: 'Bring back now',
+        run: act({ type: 'unsnooze' }),
+      },
+      offered.snooze && command('snooze', Clock, () => (snoozing.value = true)),
+    ].filter((item) => item !== false),
     [
       command(
         'favourite',

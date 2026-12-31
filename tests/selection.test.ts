@@ -167,7 +167,8 @@ describe('the actions for a selection', () => {
 
   it.each([
     ['inbox', ['Archive', 'Delete', 'Mark as junk', 'Snooze']],
-    ['archive', ['Move to Inbox', 'Delete', 'Mark as junk', 'Snooze']],
+    // Only mail in the inbox can be snoozed.
+    ['archive', ['Move to Inbox', 'Delete', 'Mark as junk']],
     ['trash', ['Move to Inbox', 'Delete for good']],
     ['junk', ['Move to Inbox', 'Delete for good']],
   ] as const)('are in the list and nowhere else (%s)', async (place, first) => {
@@ -417,8 +418,9 @@ describe('undo of an action on a selection', () => {
     }
     api.apply = async (ids) => {
       ids.forEach((id) => inbox.delete(id))
-      return { undoToken: 'undo', affected: ids.length }
+      return { undoToken: 'undo', changed: ids }
     }
+    api.listed = async (_list, ids) => ids.filter((id) => inbox.has(id))
     api.undo = async () => Array.from({ length: 200 }, (_, i) => inbox.add(1000 + i)) && undefined
     mail.go('inbox')
     await settle()
@@ -552,9 +554,13 @@ describe('what is offered', () => {
     const { offer } = useActions()
     const plain = mail.threads.find((t) => !t.favourite && !t.unread)!
     const star = mail.threads.find((t) => t.favourite)!
-    expect(offer([plain.id])).toEqual({ favourite: false, unread: false, snoozed: false })
+    const nothing = {
+      ...{ favourite: false, unread: false, archive: false, moveToInbox: false, junk: false },
+      ...{ snooze: false, bringBack: false, delete: true, deleteForGood: false },
+    }
+    expect(offer([plain.id])).toEqual({ ...nothing, archive: true, junk: true, snooze: true })
     expect(offer([star.id]).favourite).toBe(true)
-    expect(offer([99_999])).toEqual({ favourite: false, unread: false, snoozed: false })
+    expect(offer([99_999])).toEqual(nothing)
   })
 })
 

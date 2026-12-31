@@ -159,6 +159,26 @@ fn twenty_thousand_messages_stay_fast() {
         let time = slowest(|| drop(store.threads(&query, NOW).expect("lists")));
         within(name, time, 50, 1_500);
     }
+    // Asked after every action, for as many as are selected.
+    let selected = ids(
+        &store,
+        &ThreadQuery {
+            limit: 200,
+            ..query(View::Inbox)
+        },
+    );
+    for (name, search) in [
+        ("still in the inbox", None),
+        ("still found, common words", Some("quarterly rep".into())),
+    ] {
+        let list = ThreadQuery {
+            search,
+            ..query(View::Inbox)
+        }
+        .list();
+        let time = slowest(|| drop(store.listed(&list, &selected, NOW).expect("looks up")));
+        within(name, time, 50, 1_500);
+    }
     let time = slowest(|| drop(store.counts(None, NOW).expect("counts")));
     within("counts", time, 50, 1_500);
 
