@@ -9,7 +9,7 @@ Desktop mail app: Tauri 2 (Rust), SQLite, Vue 3 with Pinia, Tailwind CSS 4, Type
 | Rust, IPC, sync, storage, AI requests, agent access | `docs/architecture.md` |
 | Anything visible | `DESIGN.md` |
 | Features, user-facing wording, claims about other apps | `PRODUCT.md` |
-| Signing, packaging, release | `docs/release.md` |
+| Signing, packaging, updates, release | `docs/release.md` |
 | Any code | `CONSTRAINTS.md`: the performance budgets and the rules for tests. Never weaken it to make a change pass |
 | What is stored, sent, connected to or erased | `docs/privacy.md` and `docs/privacy-details.md`. They promise to change before the app does: update them, with their date, in the same change |
 
@@ -67,6 +67,7 @@ node --test --experimental-test-coverage --test-coverage-lines=80 .github/script
   - Gate, protocol and tools compile only under `cfg(any(unix, test))`; nothing listens on Windows or in the store packages.
   - No text says that sign-in mail or sensitive details are never handed over, what an agent's company does with mail, or "the only".
 - The provider privacy controls of Sortwren's own AI are constants, and so are an agent's limits (`AGENT_LIMITS`). Do not turn them into settings.
+- An update is installed only with a signature from our key that names its version. Nothing is checked automatically before the user agreed. A change to the updater, its plugin, key or signing needs a new rehearsal (`docs/release.md`).
 - TLS is always verified. Only `Loopback`, for a mail bridge on the same computer, relaxes the certificate check.
 - Add only libraries under permissive licences, such as MIT, Apache-2.0, BSD or ISC. No copyleft (GPL, LGPL, AGPL, MPL and the like), and none that limit use, such as non-commercial or source-available terms. Check the licence, also of what a library brings along, before you add it. `pnpm notices` stops at any other licence in the app; never accept one there without asking the owner. The few exceptions, with their reasons, are in `choices.json` as `also`.
 
