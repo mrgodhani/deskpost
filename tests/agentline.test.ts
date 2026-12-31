@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Backend, BackendEvents } from '@/lib/api'
+import type { Backend } from '@/lib/api'
 import type { SampleAgent } from '@/lib/sample/agent'
 import { createSampleBackend } from '@/lib/sample/backend'
 import type { AgentNews, AgentsState } from '@/lib/types'
 import { newsText } from '@/stores/agents'
 import { useMail } from '@/stores/mail'
 import { useUi } from '@/stores/ui'
-import { click, control, press, settle, start, text } from './helpers'
+import { announcer, click, control, press, settle, start, text } from './helpers'
 
 /** The app on the sample mailbox with what agents did before, and a way to say what Rust says. */
 async function mailWindow(
@@ -14,19 +14,12 @@ async function mailWindow(
   replace: (sample: Backend) => Partial<Backend> = () => ({}),
 ) {
   const sample = createSampleBackend(Date.now(), { agent })
-  const handlers = new Map<string, (payload: never) => void>()
+  const { on, tell } = announcer(sample)
   await start({
     ...sample,
-    on: async (event, handler) => {
-      handlers.set(event, handler as never)
-      return sample.on(event, handler)
-    },
+    on,
     ...replace(sample),
   })
-  const tell = async <K extends keyof BackendEvents>(event: K, payload: BackendEvents[K]) => {
-    handlers.get(event)?.(payload as never)
-    await settle()
-  }
   return { sample, tell }
 }
 
@@ -247,6 +240,87 @@ describe('the sidebar foot, with agents', () => {
     expect(line()).toBeNull()
     expect(heard()).toBe('')
     expect(footText()).toContain('Agents allowed')
+  })
+
+  it('goes also when the person leaves before the settings have loaded again', async () => {
+    const waiting: (() => void)[] = []
+    let held = false
+    await mailWindow('inUse', (sample) => ({
+      agents: async () => {
+        if (held) await new Promise<void>((letGo) => waiting.push(letGo))
+        return sample.agents()
+      },
+      agentLog: async (older) => {
+        held = true
+        return sample.agentLog(older)
+      },
+    }))
+    await click('Review', foot())
+    await click('Back to mail')
+    waiting.forEach((letGo) => letGo())
+    await settle()
+    expect(line()).toBeNull()
+    expect(heard()).toBe('')
+  })
+
+  it('goes also when the person leaves before the list is there', async () => {
+    let letGo = () => {}
+    await mailWindow('inUse', (sample) => ({
+      agentLog: async (older) => {
+        // The app has counted the look, and its answer is on its way.
+        const page = await sample.agentLog(older)
+        await new Promise<void>((resolve) => (letGo = resolve))
+        return page
+      },
+    }))
+    await click('Review', foot())
+    await click('Back to mail')
+    expect(lineText()).toBe('Claude Code read 2 conversations')
+    letGo()
+    await settle()
+    expect(line()).toBeNull()
+    expect(heard()).toBe('')
+    expect(useUi().toasts).toHaveLength(0)
+  })
+
+  it('does not come back with an answer from before the list was opened', async () => {
+    // Each answer is what held when it was asked for, and waits until the test lets it go.
+    const waiting: (() => void)[] = []
+    let held = false
+    const { sample, tell } = await mailWindow('inUse', (sample) => ({
+      agentsState: async () => {
+        const answer = await sample.agentsState()
+        if (held) await new Promise<void>((letGo) => waiting.push(letGo))
+        return answer
+      },
+    }))
+    useUi().openSettings('agents')
+    await settle()
+    held = true
+    await tell('agent-activity', null)
+    useUi().openSettings('agents', 'what-agents-did')
+    await settle()
+    expect((await sample.agentsState()).news).toMatchObject({ read: 0, changed: 0 })
+    // The later question is answered first.
+    while (waiting.length) {
+      waiting.pop()!()
+      await settle()
+    }
+    expect(heard()).toBe('')
+    await click('Back to mail')
+    expect(line()).toBeNull()
+  })
+
+  it('asks one question for a call of an agent, also while the settings are open', async () => {
+    const asked = vi.fn()
+    const { tell } = await mailWindow('inUse', (sample) => ({
+      agentsState: () => (asked(), sample.agentsState()),
+    }))
+    useUi().openSettings('agents')
+    await settle()
+    asked.mockClear()
+    await tell('agent-activity', null)
+    expect(asked).toHaveBeenCalledTimes(1)
   })
 
   it('says that agents are stopped until the list is opened, with Review, also without news', async () => {

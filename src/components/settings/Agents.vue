@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { Info, Plus, X } from '@lucide/vue'
-import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { toAppError, useBackend } from '@/lib/api'
-import type { AgentsState, AgentStatus } from '@/lib/types'
+import { oneAtATime } from '@/lib/questions'
+import type { AgentStatus } from '@/lib/types'
 import { useAgents } from '@/stores/agents'
 import { useUi } from '@/stores/ui'
 import Btn from '../ui/Btn.vue'
@@ -16,7 +17,7 @@ import Section from './Section.vue'
 
 /**
  * What stays impossible whatever an agent asks and whatever level it has. These are constants of
- * the app (rule 9 in docs/architecture.md), not settings.
+ * the app (rule 11 in docs/architecture.md), not settings.
  */
 const NEVER = [
   'Send mail, or schedule it',
@@ -31,9 +32,10 @@ const NEVER = [
 ]
 
 const ui = useUi()
-/** What the mail window says of agents. It is told what this page learns. */
 const known = useAgents()
-const state = ref<AgentsState | null>(null)
+/** Whether this page has its first answers. What the window knew before can be old. */
+const loaded = ref(false)
+const state = computed(() => (loaded.value ? known.state : null))
 const agents = ref<AgentStatus[]>([])
 /** Why nothing is shown, in words. */
 const problem = ref('')
@@ -53,42 +55,15 @@ let stops: (() => void)[] = []
 let gone = false
 let ticking: ReturnType<typeof setInterval> | undefined
 
-let asking: Promise<void> | null = null
-let again = false
-
-async function ask() {
-  const api = useBackend()
-  const [nextState, nextAgents] = await Promise.all([api.agentsState(), api.agents()])
+const loadList = oneAtATime(async () => {
   if (gone) return
-  state.value = nextState
-  known.state = nextState
-  agents.value = nextAgents
+  const next = await useBackend().agents()
+  if (gone) return
+  agents.value = next
   now.value = Date.now()
-  if (!nextAgents.some((agent) => agent.id === open.value)) open.value = null
-}
-
-/**
- * One question at a time, and one more afterwards for all that happened meanwhile. The app
- * answers in any order, so two questions at once could leave the older answer on the page, and an
- * agent at work is answered many times a second.
- */
-function load(): Promise<void> {
-  if (asking) {
-    again = true
-    return asking
-  }
-  asking = (async () => {
-    try {
-      do {
-        again = false
-        await ask()
-      } while (again && !gone)
-    } finally {
-      asking = null
-    }
-  })()
-  return asking
-}
+  if (!next.some((agent) => agent.id === open.value)) open.value = null
+})
+const load = () => Promise.all([known.load(), loadList()])
 
 /** After something changed. The page stays as it is when the answer does not come. */
 const refresh = () => load().catch(ui.reportError)
@@ -99,6 +74,7 @@ async function first() {
   const waited = setTimeout(() => (slow.value = true), 1000)
   try {
     await load()
+    loaded.value = true
   } catch (error) {
     problem.value = toAppError(error).message
   } finally {
@@ -121,7 +97,8 @@ onMounted(async () => {
     api.on('agents-changed', () => void refresh()),
     api.on('agent-activity', () => {
       activity.value++
-      void refresh()
+      // The window asks for the rest itself, for the line in the sidebar.
+      void loadList().catch(ui.reportError)
     }),
     api.on('agent-contact', (id) => {
       contacted.value = [...contacted.value, id]

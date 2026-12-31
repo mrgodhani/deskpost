@@ -1,6 +1,6 @@
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Backend, BackendEvents } from '@/lib/api'
+import type { Backend } from '@/lib/api'
 import { AGENT, type SampleAgent } from '@/lib/sample/agent'
 import { createSampleBackend } from '@/lib/sample/backend'
 import {
@@ -16,24 +16,17 @@ import { useMail } from '@/stores/mail'
 import { useCompose } from '@/stores/compose'
 import { useSettings } from '@/stores/settings'
 import { useUi } from '@/stores/ui'
-import { click, control, fill, region, settle, start, text } from './helpers'
+import { announcer, click, control, fill, region, settle, start, text } from './helpers'
 
 /** The app on the sample mailbox, and a way to say what Rust says in the background. */
 async function listening(replace: Partial<Backend> = {}) {
   const sample = createSampleBackend()
-  const handlers = new Map<string, (payload: never) => void>()
+  const { on, tell } = announcer(sample)
   const { api } = await start({
     ...sample,
-    on: async (event, handler) => {
-      handlers.set(event, handler as never)
-      return sample.on(event, handler)
-    },
+    on,
     ...replace,
   })
-  const tell = async <K extends keyof BackendEvents>(event: K, payload: BackendEvents[K]) => {
-    handlers.get(event)?.(payload as never)
-    await settle()
-  }
   return { api, sample, tell }
 }
 
@@ -232,7 +225,7 @@ async function agentsPage(
   replace: (sample: Backend) => Partial<Backend> = () => ({}),
 ) {
   const sample = createSampleBackend(Date.now(), { agent })
-  const handlers = new Map<string, (payload: never) => void>()
+  const { on, tell } = announcer(sample)
   const calls = {
     allowAgents: vi.fn(sample.allowAgents),
     addAgent: vi.fn(sample.addAgent),
@@ -244,18 +237,11 @@ async function agentsPage(
   await start({
     ...sample,
     ...calls,
-    on: async (event, handler) => {
-      handlers.set(event, handler as never)
-      return sample.on(event, handler)
-    },
+    on,
     ...replace(sample),
   })
   useUi().openSettings('agents')
   await settle()
-  const tell = async <K extends keyof BackendEvents>(event: K, payload: BackendEvents[K]) => {
-    handlers.get(event)?.(payload as never)
-    await settle()
-  }
   return { sample, calls, tell }
 }
 

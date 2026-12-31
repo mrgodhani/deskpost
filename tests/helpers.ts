@@ -99,3 +99,25 @@ export const region = (label: string) => {
 }
 
 export type { VueWrapper }
+
+/**
+ * What Rust says in the background, said by the test. As in the app, everything that listens to
+ * an event hears it, until it stops listening.
+ */
+export function announcer(sample: Backend) {
+  const listening = new Map<string, Set<(payload: never) => void>>()
+  const on: Backend['on'] = async (event, handler) => {
+    const handlers = listening.get(event) ?? new Set()
+    listening.set(event, handlers.add(handler as never))
+    const stop = await sample.on(event, handler)
+    return () => {
+      handlers.delete(handler as never)
+      stop()
+    }
+  }
+  const tell = async <K extends keyof BackendEvents>(event: K, payload: BackendEvents[K]) => {
+    listening.get(event)?.forEach((handler) => handler(payload as never))
+    await settle()
+  }
+  return { on, tell }
+}
