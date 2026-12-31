@@ -11,6 +11,7 @@ use std::time::Duration;
 use imap_proto::{
     AttributeValue, Capability, MailboxDatum, NameAttribute, Response, ResponseCode, Status,
 };
+use sortwren_core::FOLDER_CHANGED_TEXT;
 use sortwren_core::model::{
     AppError, FlagState, FolderRole, IncomingMessage, Millis, RemoteChange, RemoteOp, Secret,
     TlsMode,
@@ -40,8 +41,8 @@ const PARTIAL_BYTES: u32 = 2 * 1024 * 1024;
 const MAX_BATCH_BYTES: u64 = 64 * 1024 * 1024;
 const UIDS_PER_COMMAND: usize = 200;
 
-/// The error code of `apply` when the server has renumbered the folder, so the
-/// UID in the change now names another message. Nothing was sent.
+/// The error code when the server has renumbered a folder since its UIDs were
+/// learned, so they now name other messages. Nothing was read or changed.
 pub const RENUMBERED: &str = "folder_renumbered";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,6 +52,15 @@ pub struct FolderStatus {
     /// 0 when the server does not say.
     pub uid_next: u32,
     pub exists: u32,
+}
+
+/// A folder under the numbering its UIDs were learned under. Everything that
+/// takes or gives UIDs refuses with `RENUMBERED` once the server has another.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Numbered<'a> {
+    pub name: &'a str,
+    /// From `FolderStatus`: 0 when the server does not say.
+    pub uid_validity: u32,
 }
 
 pub struct ImapSession {
@@ -80,6 +90,14 @@ enum Idled {
     Changed,
     Stopped,
     TimeUp,
+}
+
+fn check_numbering(folder: Numbered<'_>, status: FolderStatus) -> Result<FolderStatus, AppError> {
+    if status.uid_validity == folder.uid_validity {
+        Ok(status)
+    } else {
+        Err(AppError::retryable(RENUMBERED, FOLDER_CHANGED_TEXT))
+    }
 }
 
 impl ImapSession {
@@ -221,6 +239,22 @@ impl ImapSession {
         Ok(status)
     }
 
+    /// Opens a folder again, to see what is in it now.
+    async fn reopen(&mut self, folder: Numbered<'_>) -> Result<FolderStatus, AppError> {
+        let status = self.select(folder.name).await?;
+        check_numbering(folder, status)
+    }
+
+    /// Opens a folder unless it is open already.
+    async fn keep_open(&mut self, folder: Numbered<'_>) -> Result<FolderStatus, AppError> {
+        let open = self.selected.as_deref() == Some(folder.name);
+        let status = match self.seen.get(folder.name) {
+            Some(status) if open => *status,
+            _ => self.select(folder.name).await?,
+        };
+        check_numbering(folder, status)
+    }
+
     /// Fetches messages with a UID above `after_uid`, oldest first, without
     /// marking them as read. Unfinished drafts are left out.
     ///
@@ -233,7 +267,7 @@ impl ImapSession {
     pub async fn new_messages(
         &mut self,
         account_id: &str,
-        folder: &str,
+        folder: Numbered<'_>,
         after_uid: u32,
         since_days: u32,
         limit: usize,
@@ -246,11 +280,11 @@ impl ImapSession {
     /// leaves out older mail, 0 does not.
     pub async fn find_uids(
         &mut self,
-        folder: &str,
+        folder: Numbered<'_>,
         after_uid: u32,
         since_days: u32,
     ) -> Result<Vec<u32>, AppError> {
-        let status = self.select(folder).await?;
+        let status = self.reopen(folder).await?;
         if status.exists == 0 || after_uid == u32::MAX {
             return Ok(Vec::new());
         }
@@ -280,13 +314,11 @@ impl ImapSession {
     pub async fn download(
         &mut self,
         account_id: &str,
-        folder: &str,
+        folder: Numbered<'_>,
         uids: &mut Vec<u32>,
         limit: usize,
     ) -> Result<Vec<IncomingMessage>, AppError> {
-        if self.selected.as_deref() != Some(folder) {
-            self.select(folder).await?;
-        }
+        self.keep_open(folder).await?;
         let batch = self.choose_batch(&uids[..limit.min(uids.len())]).await?;
         let taken: HashSet<u32> = uids
             .drain(..batch.whole.len() + batch.partial.len())
@@ -294,12 +326,12 @@ impl ImapSession {
         let mut found: BTreeMap<u32, IncomingMessage> = BTreeMap::new();
         for chunk in batch.whole.chunks(UIDS_PER_COMMAND) {
             let command = format!("UID FETCH {} (UID FLAGS BODY.PEEK[])", uid_set(chunk));
-            self.fetch_bodies(&command, account_id, folder, false, &mut found)
+            self.fetch_bodies(&command, account_id, folder.name, false, &mut found)
                 .await?;
         }
         for uid in batch.partial {
             let command = format!("UID FETCH {uid} (UID FLAGS BODY.PEEK[]<0.{PARTIAL_BYTES}>)");
-            self.fetch_bodies(&command, account_id, folder, true, &mut found)
+            self.fetch_bodies(&command, account_id, folder.name, true, &mut found)
                 .await?;
         }
         found.retain(|uid, _| taken.contains(uid));
@@ -394,8 +426,12 @@ impl ImapSession {
     /// The read and starred state of every message from `from_uid` up, in UID
     /// order. Drafts and messages marked for deletion are left out. An error is
     /// returned unless the list is complete.
-    pub async fn flags(&mut self, folder: &str, from_uid: u32) -> Result<Vec<FlagState>, AppError> {
-        let status = self.select(folder).await?;
+    pub async fn flags(
+        &mut self,
+        folder: Numbered<'_>,
+        from_uid: u32,
+    ) -> Result<Vec<FlagState>, AppError> {
+        let status = self.reopen(folder).await?;
         if status.exists == 0 {
             return Ok(Vec::new());
         }
@@ -444,20 +480,11 @@ impl ImapSession {
     /// as done. An archive, trash or junk folder is created if there is none.
     /// Refuses with `RENUMBERED` when the UID no longer means what it did.
     pub async fn apply(&mut self, op: &RemoteOp, folders: &[RemoteFolder]) -> Result<(), AppError> {
-        let open = self.selected.as_deref() == Some(op.folder.as_str());
-        let status = match self.seen.get(&op.folder) {
-            Some(status) if open => *status,
-            _ => self.select(&op.folder).await?,
-        };
-        if status.uid_validity != op.uid_validity {
-            return Err(AppError::retryable(
-                RENUMBERED,
-                format!(
-                    "{} has renumbered one of your folders. Sortwren will find the message again first.",
-                    self.host
-                ),
-            ));
-        }
+        self.keep_open(Numbered {
+            name: &op.folder,
+            uid_validity: op.uid_validity,
+        })
+        .await?;
         let uid = op.uid;
         match &op.change {
             RemoteChange::SetSeen { value } => self.store(uid, "\\Seen", *value).await,
@@ -477,12 +504,10 @@ impl ImapSession {
     /// messages of any age.
     pub async fn find_message(
         &mut self,
-        folder: &str,
+        folder: Numbered<'_>,
         message_id: &str,
     ) -> Result<Option<u32>, AppError> {
-        if self.selected.as_deref() != Some(folder) {
-            self.select(folder).await?;
-        }
+        self.keep_open(folder).await?;
         // The brackets make this the whole ID, as servers match any part of it.
         self.search_id(&format!("<{message_id}>"), "find a message")
             .await
@@ -1112,6 +1137,16 @@ mod tests {
         )
     }
 
+    const INBOX: Numbered<'static> = numbered("INBOX");
+
+    /// As `select_reply` numbers it.
+    const fn numbered(name: &str) -> Numbered<'_> {
+        Numbered {
+            name,
+            uid_validity: 7,
+        }
+    }
+
     fn op(change: RemoteChange) -> RemoteOp {
         RemoteOp {
             id: 1,
@@ -1148,7 +1183,7 @@ mod tests {
         let endpoint = endpoint(1, TlsMode::Implicit);
         is_send(async move {
             let mut session = ImapSession::connect(&endpoint, &password()).await?;
-            session.new_messages("a", "INBOX", 0, 1, 1).await?;
+            session.new_messages("a", INBOX, 0, 1, 1).await?;
             session
                 .wait_for_changes("INBOX", Duration::ZERO, std::future::pending())
                 .await?;
@@ -1371,10 +1406,7 @@ mod tests {
             ],
         )
         .await;
-        let messages = session
-            .new_messages("a1", "INBOX", 10, 90, 50)
-            .await
-            .unwrap();
+        let messages = session.new_messages("a1", INBOX, 10, 90, 50).await.unwrap();
         let summary: Vec<_> = messages
             .iter()
             .map(|m| (m.uid, m.subject.as_str(), m.seen, m.flagged))
@@ -1427,7 +1459,7 @@ mod tests {
             ],
         )
         .await;
-        let messages = session.new_messages("a1", "INBOX", 0, 0, 50).await.unwrap();
+        let messages = session.new_messages("a1", INBOX, 0, 0, 50).await.unwrap();
         let uids: Vec<_> = messages.iter().map(|m| m.uid).collect();
         assert_eq!(uids, [1, 2]);
         assert_eq!(messages[0].subject, "Big");
@@ -1460,7 +1492,7 @@ mod tests {
         )
         .await;
         let mut uids = vec![9, 8, 7, 2];
-        let messages = session.download("a1", "INBOX", &mut uids, 3).await.unwrap();
+        let messages = session.download("a1", INBOX, &mut uids, 3).await.unwrap();
         assert_eq!(messages.len(), 1);
         assert_eq!(messages[0].uid, 9);
         assert_eq!(uids, [8, 7, 2]);
@@ -1472,12 +1504,12 @@ mod tests {
         let (mut session, script) = open("", vec![select(0, 1), select(0, 1)]).await;
         assert!(
             session
-                .new_messages("a1", "INBOX", 0, 90, 50)
+                .new_messages("a1", INBOX, 0, 90, 50)
                 .await
                 .unwrap()
                 .is_empty()
         );
-        assert!(session.flags("INBOX", 1).await.unwrap().is_empty());
+        assert!(session.flags(INBOX, 1).await.unwrap().is_empty());
         said(session, script).await;
     }
 
@@ -1499,7 +1531,7 @@ mod tests {
                 ],
             )
             .await;
-            let error = session.flags("INBOX", 0).await.unwrap_err();
+            let error = session.flags(INBOX, 0).await.unwrap_err();
             assert_eq!(error.code, code);
             said(session, script).await;
         }
@@ -1520,9 +1552,53 @@ mod tests {
         .await;
         let state = |uid, seen, flagged| FlagState { uid, seen, flagged };
         assert_eq!(
-            session.flags("INBOX", 6).await.unwrap(),
+            session.flags(INBOX, 6).await.unwrap(),
             [state(6, true, false), state(8, false, true)]
         );
+        said(session, script).await;
+    }
+
+    #[tokio::test]
+    async fn uids_are_refused_once_the_folder_has_another_numbering() {
+        let old = Numbered {
+            uid_validity: 6,
+            ..INBOX
+        };
+        let (mut session, script) = open("", vec![select(2, 3); 3]).await;
+        let mut codes = vec![
+            session.find_uids(old, 0, 0).await.unwrap_err().code,
+            session.flags(old, 1).await.unwrap_err().code,
+            session
+                .new_messages("a1", old, 0, 0, 9)
+                .await
+                .unwrap_err()
+                .code,
+        ];
+        // These two use the folder as it is open.
+        let mut uids = vec![2];
+        let refused = session.download("a1", old, &mut uids, 9).await;
+        codes.push(refused.unwrap_err().code);
+        codes.push(session.find_message(old, "a@b").await.unwrap_err().code);
+        assert_eq!(codes, [RENUMBERED; 5]);
+        assert_eq!(uids, [2], "nothing is taken off the list");
+        said(session, script).await;
+    }
+
+    #[tokio::test]
+    async fn a_server_that_gives_no_numbering_is_read_all_the_same() {
+        let silent = step("SELECT", "* 1 EXISTS\r\n{tag} OK done\r\n");
+        let list = step(
+            "UID FETCH 1:*",
+            "* 1 FETCH (UID 5 FLAGS ())\r\n{tag} OK done\r\n",
+        );
+        let (mut session, script) = open("", vec![silent.clone(), silent, list]).await;
+        let uid_validity = session.select("INBOX").await.unwrap().uid_validity;
+        assert_eq!(uid_validity, 0);
+        let folder = Numbered {
+            uid_validity,
+            ..INBOX
+        };
+        assert_eq!(session.flags(folder, 1).await.unwrap().len(), 1);
         said(session, script).await;
     }
 
@@ -1563,10 +1639,22 @@ mod tests {
         )
         .await;
         let find = "old@example.com";
-        assert_eq!(session.find_message("Trash", find).await.unwrap(), Some(8));
-        assert_eq!(session.find_message("Trash", find).await.unwrap(), None);
-        assert!(session.find_message("Trash", find).await.is_err());
-        assert_eq!(session.find_message("Trash", "ö@x").await.unwrap(), None);
+        assert_eq!(
+            session.find_message(numbered("Trash"), find).await.unwrap(),
+            Some(8)
+        );
+        assert_eq!(
+            session.find_message(numbered("Trash"), find).await.unwrap(),
+            None
+        );
+        assert!(session.find_message(numbered("Trash"), find).await.is_err());
+        assert_eq!(
+            session
+                .find_message(numbered("Trash"), "ö@x")
+                .await
+                .unwrap(),
+            None
+        );
         said(session, script).await;
     }
 
