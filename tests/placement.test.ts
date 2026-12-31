@@ -5,7 +5,7 @@ import type { ThreadAction, ThreadCan, ThreadList, View } from '@/lib/types'
 import { useActions } from '@/stores/actions'
 import { useMail } from '@/stores/mail'
 import { useUi } from '@/stores/ui'
-import { click, press, region, settle, start, text } from './helpers'
+import { click, control, press, region, settle, start, text } from './helpers'
 
 const DAY = 86_400_000
 const names = (scope: Element) =>
@@ -186,6 +186,63 @@ describe('what an action took out of the list', () => {
     await mail.apply({ type: 'categorize', categoryId: null, learn: false })
     expect(mail.threads.some((t) => t.id === id)).toBe(false)
     expect(mail.openId).toBe(id)
+  })
+  it.each(['e', '#'])('opens nothing in place of mail that had no row (%s)', async (key) => {
+    const { api } = await start()
+    const mail = useMail()
+    await api.apply(
+      mail.threads.slice(0, 3).map((t) => t.id),
+      { type: 'markUnread' },
+    )
+    mail.filter({ search: 'is:unread' })
+    await settle()
+    const id = mail.threads[1]!.id
+    await mail.open(id)
+    await mail.refresh()
+    await settle()
+    // It has been read, so the search no longer finds it.
+    const rows = mail.threads.map((t) => [t.id, t.unread])
+    expect(rows.length).toBeGreaterThan(1)
+    expect(rows.map(([row]) => row)).not.toContain(id)
+    await press(key)
+    await settle()
+    expect(mail.openId).toBe(id)
+    expect(mail.threads.map((t) => [t.id, t.unread])).toEqual(rows)
+  })
+  it('goes on reading what was archived after it was no longer a favourite', async () => {
+    const { mail, ids } = await favourites()
+    await press('s')
+    await press('e')
+    await settle()
+    expect(text()).toContain('Conversation archived')
+    expect(mail.openId).toBe(ids[0])
+    expect(mail.threads.map((t) => t.id)).toEqual(ids.slice(1))
+  })
+  it('closes mail without a row once it is deleted for good', async () => {
+    const { api } = await start()
+    const mail = useMail()
+    const ids = mail.threads.slice(0, 3).map((t) => t.id)
+    await api.apply(ids, { type: 'delete' })
+    mail.go('trash')
+    await settle()
+    await mail.open(ids[0]!)
+    mail.filter({ search: 'nothing has these words' })
+    await settle()
+    expect(mail.threads).toEqual([])
+    expect(mail.openId).toBe(ids[0])
+    await mail.apply({ type: 'deleteForever' })
+    await settle()
+    expect(mail.openId).toBeNull()
+  })
+  it('keeps the focus where Archive was when Move to Inbox takes its place', async () => {
+    const { mail, ids } = await favourites()
+    const archive = control('Archive', region('Conversation actions')).element as HTMLElement
+    archive.focus()
+    archive.click()
+    await settle()
+    expect(mail.openId).toBe(ids[0])
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Move to Inbox')
+    expect(region('Conversation actions').contains(document.activeElement)).toBe(true)
   })
   it('is asked about the list it was in, though another is shown by then', async () => {
     const { api, mail, ids } = await favourites()

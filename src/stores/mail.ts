@@ -374,6 +374,8 @@ export const useMail = defineStore('mail', () => {
     const reading = openId.value
     const selecting = checked.value.size > 0
     const rows = threads.value
+    // Mail can be open without a row, such as when it was read in a search for unread mail.
+    const hadRow = openIndex.value >= 0
     const following = rows.slice(openIndex.value + 1)
     const before = {
       list: list(),
@@ -387,7 +389,12 @@ export const useMail = defineStore('mail', () => {
       // Marked as read on purpose, it no longer keeps its place.
       if (action.type === 'markRead' && !options.quiet && changed.length)
         ids.forEach((id) => opened.delete(id))
-      const lost = reading !== null && left.has(reading) && openId.value === reading
+      // Without a row it took none away, so it stays open for as long as it exists.
+      const lost =
+        reading !== null &&
+        left.has(reading) &&
+        openId.value === reading &&
+        (hadRow || action.type === 'deleteForever')
       if (lost) taken = reading
       // After a mark, the refresh takes away what is no longer in the list.
       if (left.size && !MARKS.has(action.type)) {
@@ -398,7 +405,7 @@ export const useMail = defineStore('mail', () => {
         // Move on to the next conversation, as people clearing an inbox expect.
         // While selecting they are not reading, so nothing is opened for them.
         const next = following.find(remains) ?? rows.findLast(remains)
-        if (lost && here && next && !selecting) void open(next.id)
+        if (lost && hadRow && here && next && !selecting) void open(next.id)
         else if (lost) close()
       }
       if (!options.quiet) {

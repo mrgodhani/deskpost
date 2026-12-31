@@ -227,7 +227,8 @@ pub struct ThreadSummary {
 
 /// What would change something if it were done to this thread alone. It depends
 /// on where its messages are, which no folder's name tells. Not listed is what
-/// can always be done: moving to Trash, marking and choosing a category.
+/// can always be done: moving to Trash, marking and choosing a category. Only
+/// "mark as unread" does nothing where the user wrote all of it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ThreadCan {

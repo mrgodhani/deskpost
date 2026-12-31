@@ -144,8 +144,11 @@ export const useActions = defineStore('actions', () => {
   /** For the selected conversations, or else for the open one. */
   const offered = computed(() => offers(mail.targets, bulk.value ? 'bar' : 'toolbar'))
   /** The same for one command, for the keys and the palette. */
-  const offerOf = (id: CommandId) =>
-    ready.value ? offered.value.find((offer) => offer.id === id) : undefined
+  function offerOf(id: CommandId): Offer | undefined {
+    // The palette also opens over Settings, where the mail that would be gone is not in sight.
+    if (!ready.value || (id === 'deleteForGood' && ui.screen !== 'mail')) return undefined
+    return offered.value.find((offer) => offer.id === id)
+  }
 
   /** False when a command would do nothing here, or not what it says. */
   function can(id: CommandId): boolean {

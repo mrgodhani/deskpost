@@ -10,6 +10,7 @@
     "The words of a search as FTS5 finds them. The sample looks for a part of a word anywhere in a conversation, so the script has whole words of one message, the last of them perhaps unfinished, and neither \"to:\" nor \"subject:\".",
     "Folders of single messages. In the sample a conversation is in one place as a whole. In the app your own reply is in Sent, and stays there when the rest goes to Junk, so conversation 1 never goes to Junk here, and all of Sent is listed once it is in Trash.",
     "The order of the rules when several senders are learned at once.",
+    "How often the owner wrote to a sender, which the store counts again when it sorts again. The sample keeps the number in facts.json, so conversation 17 is not sorted again in the inbox here.",
     "New mail, the queue for the server and custom folders.",
     "The end of an undo after 24 hours, and the moment a snoozed conversation is announced as back.",
     "What the built-in checks say next when the category of their first answer is gone.",

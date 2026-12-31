@@ -106,7 +106,8 @@ export interface ThreadSummary {
 
 /**
  * What would change something if it were done to this conversation alone. The rest can always be
- * done: moving to Trash, marking and choosing a category.
+ * done: moving to Trash, marking and choosing a category. Only "mark as unread" does nothing where
+ * the user wrote all of it.
  */
 export interface ThreadCan {
   archive: boolean

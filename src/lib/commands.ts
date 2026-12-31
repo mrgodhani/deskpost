@@ -73,6 +73,14 @@ export type ConversationCommand = (typeof CONVERSATION_COMMANDS)[number]
 export const isConversationCommand = (id: CommandId): id is ConversationCommand =>
   (CONVERSATION_COMMANDS as readonly CommandId[]).includes(id)
 
+const PLACE: Partial<Record<ConversationCommand, ConversationCommand>> = {
+  moveToInbox: 'archive',
+  deleteForGood: 'delete',
+  bringBack: 'snooze',
+}
+/** Some take turns in one place. The focus and the Tab stop stay there when one follows another. */
+export const placeOf = (id: ConversationCommand) => PLACE[id] ?? id
+
 export const isMac = /mac/i.test(globalThis.navigator?.platform ?? '')
 
 /** "Mod+K" becomes ["⌘", "K"] on a Mac and ["Ctrl", "K"] elsewhere. */

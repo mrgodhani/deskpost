@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { storeToRefs } from 'pinia'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import type { ConversationCommand } from '@/lib/commands'
+import { placeOf, type ConversationCommand } from '@/lib/commands'
 import { onFocusLost } from '@/lib/focus'
 import { useActions } from '@/stores/actions'
 import { useMail } from '@/stores/mail'
@@ -33,13 +33,6 @@ watch(ready, (now) => {
   if (held) clear.value?.focus()
 })
 
-/** These take turns in one place, which keeps the Tab stop when one turns into the other. */
-const PLACE: Partial<Record<ConversationCommand, ConversationCommand>> = {
-  moveToInbox: 'archive',
-  deleteForGood: 'delete',
-  bringBack: 'snooze',
-}
-const placeOf = (id: ConversationCommand) => PLACE[id] ?? id
 /** The actions are one Tab stop: the one used last. Arrows move between them. */
 const last = ref<string>('archive')
 const stop = computed(() => {

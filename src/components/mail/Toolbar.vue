@@ -2,7 +2,7 @@
 import { ChevronDown, ChevronUp, Ellipsis, MailX, Sparkles } from '@lucide/vue'
 import { storeToRefs } from 'pinia'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { COMMANDS, type ConversationCommand } from '@/lib/commands'
+import { COMMANDS, placeOf, type ConversationCommand } from '@/lib/commands'
 import { onFocusLost, restoreFocus } from '@/lib/focus'
 import { ICONS } from '@/lib/icons'
 import { useActions } from '@/stores/actions'
@@ -66,10 +66,20 @@ const WORDS: Partial<Record<ConversationCommand, string>> = {
   categorize: 'toolbar-extra',
 }
 
-// Selecting takes some of the buttons to the bar above the list.
+// Archive turns into Move to Inbox when the mail stays open, and the focus stays in its place.
+// Selecting takes some of the buttons to the bar above the list, which leaves only the first.
+let held: string | undefined
 onFocusLost(
-  () => !!bar.value?.contains(document.activeElement),
-  () => bar.value?.querySelector('button')?.focus(),
+  () => {
+    const at = document.activeElement
+    if (!at || !bar.value?.contains(at)) return false
+    held = at.closest<HTMLElement>('[data-tool]')?.dataset.tool
+    return true
+  },
+  () => {
+    const same = held && bar.value?.querySelector<HTMLElement>(`[data-tool=${held}]`)
+    ;(same || bar.value?.querySelector('button'))?.focus()
+  },
 )
 
 let observer: ResizeObserver | undefined
@@ -110,6 +120,7 @@ const divider = 'mx-1 h-5 w-px shrink-0 bg-line-strong'
           :key="offer.id"
           :offer="offer"
           at="toolbar"
+          :data-tool="placeOf(offer.id)"
           :text="offer.id in WORDS"
           :text-class="WORDS[offer.id]"
           :current="category"

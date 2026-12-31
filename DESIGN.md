@@ -438,7 +438,7 @@ The toolbar is the signature of the reading pane: 48px tall, always present whil
 - **Touch:** where the pointer is a finger, as in the sample mailbox on a phone, the buttons of the narrow toolbar are 40px. Previous and next then move into More.
 - **States:** second ink at rest; hover adds a fill and full ink; an open menu holds the `active` fill. Ask AI turns Violet Wash while its panel is open. Disabled is 40% opacity.
 - **Names:** a button tied to a command takes its key, and by default its name and tooltip, from `src/lib/commands.ts`, the same list that feeds the command palette and the shortcut sheet. Toggles change the name to match their state ("Mark as read"), in the palette too. Move to Inbox, Delete for good and Bring back now depend on where the mail is. They are commands like the others, but have no key.
-- **What is offered:** only what changes something for the mail it is for, or for at least one of the selected. So mail in Sent alone has no Archive, Mark as junk or Snooze, and only mail in the inbox can be snoozed. What can be archived shows Archive, other mail that can go back shows Move to Inbox. In Archive it is always Move to Inbox, and Trash and Junk have Move to Inbox and Delete for good.
+- **What is offered:** only what changes something for the mail it is for, or for at least one of the selected. So mail in Sent alone has no Archive, Mark as junk or Snooze, and only mail in the inbox can be snoozed. What can be archived shows Archive, other mail that can go back shows Move to Inbox. In Archive it is always Move to Inbox, and Trash and Junk have Move to Inbox and Delete for good. One exception: Mark as unread is also there for mail that is only the user's own, where it says "Nothing changed".
 
 ### Selection bar
 

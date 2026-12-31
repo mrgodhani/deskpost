@@ -308,6 +308,24 @@ describe('command palette', () => {
     await settle()
     expect(document.querySelector('[role=menu]')).toBeNull()
   })
+  it('deletes nothing for good from over Settings, where the mail is not in sight', async () => {
+    const { api } = await start()
+    const mail = useMail()
+    const ui = useUi()
+    await api.apply([mail.threads[0]!.id], { type: 'delete' })
+    mail.go('trash')
+    await settle()
+    await mail.open(mail.threads[0]!.id)
+    ui.palette = true
+    await settle()
+    expect(offered()).toContain('Delete for good')
+    ui.palette = false
+    ui.openSettings()
+    ui.palette = true
+    await settle()
+    expect(offered()).toContain('Move to Inbox')
+    expect(offered()).not.toContain('Delete for good')
+  })
 })
 
 describe.each(['drafts', 'scheduled'] as const)('without a list, in %s', (place) => {
