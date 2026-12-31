@@ -76,7 +76,7 @@ const reload = () => location.reload()
   <Section title="Reading">
     <Row
       label="Load remote images automatically"
-      note="Images from a sender's server can reveal when you opened a message. Off means you choose each time."
+      note="Images from a sender’s server can reveal when you opened a message."
     >
       <Switch
         label="Load remote images automatically"
@@ -84,10 +84,7 @@ const reload = () => location.reload()
         @update:model-value="s.update({ loadRemoteImages: $event })"
       />
     </Row>
-    <Row
-      label="Check links before opening"
-      note="Shows the real address of a link before it opens in your browser."
-    >
+    <Row label="Check links before opening" note="Shows where a link really goes.">
       <Switch
         label="Check links before opening"
         :model-value="s.values.confirmLinks"
@@ -98,7 +95,7 @@ const reload = () => location.reload()
 
   <Section
     title="What was sent to AI"
-    note="Every request of Sortwren’s own AI that carried mail, with its full text, until you clear this list or remove the account. The list is stored only on this computer. What agents read is listed under Agents."
+    note="Every request of Sortwren’s own AI that carried mail, with its full text. Stored only on this computer, until you clear this list or remove the account. What agents read is listed under Agents."
   >
     <template #action><Btn v-if="log.length" @click="clear">Clear list</Btn></template>
     <ul v-if="log.length" class="border-t border-line">
@@ -126,14 +123,12 @@ const reload = () => location.reload()
       </li>
     </ul>
     <Btn v-if="more" class="mt-3" :loading="loading" @click="older">Show older</Btn>
-    <p v-if="!log.length" class="border-y border-line py-3 text-ink-3">
-      Nothing is listed. Requests that send mail to AI appear here.
-    </p>
+    <p v-if="!log.length" class="border-y border-line py-3 text-ink-3">Nothing is listed.</p>
   </Section>
 
   <Section
     title="Your data"
-    note="Mail is stored in one encrypted file. Its key is protected by your system's credential store, so a copy of the file alone cannot be read. Anyone who can use this computer as you can still open Sortwren. Attachments you save are ordinary files."
+    note="Mail is stored in one encrypted file, so a copy of it alone cannot be read. Anyone who can use this computer as you can still open Sortwren. Attachments you save are ordinary files."
   >
     <Row label="Location"
       ><span class="selectable max-w-96 text-right text-ink-2 [overflow-wrap:anywhere]">{{

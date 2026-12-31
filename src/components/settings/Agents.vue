@@ -10,6 +10,7 @@ import Btn from '../ui/Btn.vue'
 import Modal from '../ui/Modal.vue'
 import Switch from '../ui/Switch.vue'
 import AgentLog from './AgentLog.vue'
+import Fold from './Fold.vue'
 import AgentRow from './agents/AgentRow.vue'
 import NewAgent from './agents/NewAgent.vue'
 import Row from './Row.vue'
@@ -166,15 +167,15 @@ async function removed() {
   <template v-else>
     <Section
       title="Agent access"
-      note="An agent is an AI program on this computer that works for you, such as Claude Code, Codex or Cursor. With access it can search, read and organise your mail and write drafts. Mail that an agent reads goes to the company behind the agent, under that company’s terms. Sortwren cannot see where it goes."
+      note="With access, an AI agent on this computer, such as Claude Code or Codex, can search, read and organise your mail and write drafts. Mail that an agent reads goes to the company behind the agent, under that company’s terms. Sortwren cannot see where it goes."
     >
       <Row
         label="Allow agents to connect"
         :note="
           !state.allowed
-            ? 'Off. Nothing waits for agents, and none can connect.'
+            ? 'Off. No agent can connect.'
             : state.listening
-              ? 'While Sortwren is open, it waits for agents on this computer.'
+              ? 'Agents can connect while Sortwren is open.'
               : undefined
         "
       >
@@ -189,23 +190,24 @@ async function removed() {
         Sortwren is not waiting for agents right now, so none can connect.
         {{ state.notListening }}
       </p>
-      <h3 class="mt-4 font-medium">What no agent can do</h3>
-      <ul class="mt-1.5 columns-2 gap-x-8 text-ink-2 max-lg:columns-1">
-        <li v-for="line in NEVER" :key="line" class="mb-1.5 flex break-inside-avoid gap-2">
-          <X class="mt-0.75 size-4 shrink-0 text-ink-3" aria-hidden="true" />{{ line }}
-        </li>
-      </ul>
-      <ul class="mt-4 max-w-[68ch] space-y-1.5 text-ink-2">
-        <li class="flex gap-2">
-          <Info class="mt-0.75 size-4 shrink-0 text-ink-3" aria-hidden="true" />Sortwren also holds
-          back sign-in mail and replaces card numbers and the like where it recognises them. It can
-          miss some, and there is no preview.
-        </li>
-        <li class="flex gap-2">
-          <Info class="mt-0.75 size-4 shrink-0 text-ink-3" aria-hidden="true" />What Sortwren cannot
-          control: what an agent’s company does with the mail it reads.
-        </li>
-      </ul>
+      <!-- Open while it helps to decide. After that the person's own agents come first. -->
+      <Fold
+        :key="String(state.allowed)"
+        class="mt-4"
+        title="What no agent can do"
+        :start-open="!state.allowed"
+      >
+        <ul class="columns-2 gap-x-8 text-ink-2 max-lg:columns-1">
+          <li v-for="line in NEVER" :key="line" class="mb-1.5 flex break-inside-avoid gap-2">
+            <X class="mt-0.75 size-4 shrink-0 text-ink-3" aria-hidden="true" />{{ line }}
+          </li>
+        </ul>
+      </Fold>
+      <p class="mt-3 flex max-w-[68ch] gap-2 text-ink-2">
+        <Info class="mt-0.75 size-4 shrink-0 text-ink-3" aria-hidden="true" />Sortwren also holds
+        back sign-in mail and replaces card numbers and the like where it recognises them. It can
+        miss some, and there is no preview.
+      </p>
       <p v-if="state.refused" class="mt-4 text-ink-3">
         {{
           state.refused === 1
@@ -222,7 +224,7 @@ async function removed() {
         !state.helper
           ? undefined
           : !state.allowed && agents.length
-            ? 'Agent access is off, so none of these can connect. Their access is kept.'
+            ? 'Their access is kept while agent access is off.'
             : undefined
       "
     >
@@ -232,8 +234,8 @@ async function removed() {
         ></template
       >
       <p v-if="!state.helper" class="mb-3 max-w-[68ch] text-warn">
-        Sortwren cannot find its helper program, sortwren-mcp, beside the app, so it has no command
-        to give an agent. Install Sortwren again to add an agent or make a new key.
+        Sortwren cannot find its helper program, sortwren-mcp. Install Sortwren again to add an
+        agent or make a new key.
       </p>
       <NewAgent
         v-if="adding && state.helper"

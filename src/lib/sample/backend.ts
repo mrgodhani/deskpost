@@ -407,12 +407,21 @@ export function createSampleBackend(now = Date.now(), options: SampleOptions = {
   const providerState = (provider: T.AiProvider): T.AiProviderState => {
     const key = keys.get(provider)
     const current = aiSettings.get(provider)!
-    const { name, conditions, conditionsUrl, enforced, limits, policyUrl, keysUrl } =
+    const { name, conditions, conditionsUrl, retention, enforced, limits, policyUrl, keysUrl } =
       PROVIDERS[provider]
     const blocked =
       key && !current.conditionsConfirmed ? `Confirm ${name}'s conditions for this key.` : null
     return {
-      ...clone({ name, conditions, conditionsUrl, enforced, limits, policyUrl, keysUrl }),
+      ...clone({
+        name,
+        conditions,
+        conditionsUrl,
+        retention,
+        enforced,
+        limits,
+        policyUrl,
+        keysUrl,
+      }),
       settings: clone(current),
       hasKey: !!key,
       ready: !!key && !blocked,

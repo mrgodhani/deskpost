@@ -13,7 +13,7 @@ const how = computed(() => {
   if (props.kind === 'cursor')
     return 'Put this in the file .cursor/mcp.json in your home folder. If the file already lists servers, add the “sortwren” part to them.'
   if (props.kind === 'other')
-    return 'Put this where your agent keeps its MCP servers. Most agents read this form. Your agent’s instructions say which file it is.'
+    return 'Put this where your agent keeps its MCP servers. Your agent’s instructions say which file it is.'
   const name = KINDS.find(({ id }) => id === props.kind)!.name
   return `Paste this into a terminal and press Enter. It adds Sortwren to the settings of ${name}.`
 })
@@ -40,12 +40,14 @@ async function copy() {
       :aria-label="`${block ? 'Settings block' : 'Command'} with the key of ${agent}`"
       class="selectable mt-2 overflow-auto rounded-md bg-sunken p-3 font-mono text-sm whitespace-pre-wrap text-ink [overflow-wrap:anywhere]"
       >{{ command }}</pre>
+    <p class="mt-2 max-w-[68ch] text-ink-2">
+      This holds the agent’s key, and Sortwren shows it only once.
+    </p>
     <Btn class="mt-2" @click="copy">Copy</Btn>
     <p class="mt-3 max-w-[68ch] text-ink-3">
-      This holds the agent’s key, and Sortwren shows it only once. The key then stays in the agent’s
-      own settings{{ block ? '' : ' and in the terminal’s history' }}. Any program that runs as you
-      and can read {{ block ? 'that file' : 'those' }} can use it. Copy puts it on the clipboard. It
-      stops working if Sortwren is moved to another folder.
+      The key stays in the agent’s own settings{{ block ? '' : ' and in the terminal’s history' }}.
+      Any program that runs as you and can read {{ block ? 'that file' : 'those' }} can use it. If
+      you move Sortwren, make a new key.
     </p>
   </div>
 </template>

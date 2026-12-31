@@ -596,6 +596,8 @@ pub struct AiProviderState {
     /// sent, because Sortwren cannot see it.
     pub conditions: Vec<String>,
     pub conditions_url: String,
+    /// How long the provider may keep a request.
+    pub retention: String,
     /// Privacy controls Sortwren sets on every request, in plain words.
     pub enforced: Vec<String>,
     /// What Sortwren cannot control or see, in plain words.

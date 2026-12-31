@@ -8,6 +8,7 @@ import Btn from '../ui/Btn.vue'
 import Modal from '../ui/Modal.vue'
 import { listed, LISTED, outcome, UNDO_HOURS, type Listed, type Settled } from './agents/log'
 import LogRow from './agents/LogRow.vue'
+import Fold from './Fold.vue'
 import Section from './Section.vue'
 
 /**
@@ -276,12 +277,20 @@ onBeforeUnmount(() => {
     ref="section"
     :anchor="ANCHOR"
     title="What agents did"
-    :note="`Every search, read, change and draft of an agent, and most calls that Sortwren refused it, until you clear this list or remove the account. Some refused calls leave no entry: one from a paused agent, one with a wrong key, and one that asks for its accounts or categories. The list is stored only on this computer and keeps about ${LISTED.toLocaleString()} entries. A change can be undone here for ${UNDO_HOURS} hours, as far as the mail has not changed again since.`"
+    :note="`Every search, read, change and draft of an agent, and most calls that Sortwren refused it. The list is stored only on this computer. A change can be undone for ${UNDO_HOURS} hours, as far as the mail has not changed since.`"
   >
     <template #action
       ><Btn v-if="entries?.length" @click="clearing = true">Clear list</Btn></template
     >
     <p class="sr-only" role="status">{{ said }}</p>
+    <Fold class="mb-3" title="About this list">
+      <p class="max-w-[68ch] text-ink-2">
+        Some refused calls leave no entry: one from a paused agent, one with a wrong key, and one
+        that asks for its accounts or categories. The list keeps about
+        {{ LISTED.toLocaleString() }} entries, and older ones drop out. You can clear it, and
+        removing an account removes its entries.
+      </p>
+    </Fold>
     <Btn v-if="!seen" ref="start" @click="see" @focus="pass">Show the list</Btn>
     <div v-else-if="problem">
       <p class="max-w-[68ch] text-ink-2" role="alert">
@@ -304,9 +313,7 @@ onBeforeUnmount(() => {
           Show what is new
         </button>
       </p>
-      <p v-if="!entries.length" class="border-y border-line py-3 text-ink-3">
-        Nothing is listed. What agents search for, read and change appears here.
-      </p>
+      <p v-if="!entries.length" class="border-y border-line py-3 text-ink-3">Nothing is listed.</p>
       <ul v-else ref="list" class="border-t border-line">
         <LogRow
           v-for="row in rows"

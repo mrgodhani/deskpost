@@ -132,7 +132,6 @@
       },
       "enforced": [
         "Every request tells OpenAI not to save it, or the answer, as response history.",
-        "Requests go straight from this computer to the provider, under your own key.",
         "The AI gets no tools, so it cannot open links, send mail or change your mailbox."
       ],
       "fastModel": "gpt-6-luna",
@@ -172,7 +171,6 @@
         }
       },
       "enforced": [
-        "Requests go straight from this computer to the provider, under your own key.",
         "The AI gets no tools, so it cannot open links, send mail or change your mailbox."
       ],
       "fastModel": "claude-haiku-5-5",
@@ -218,18 +216,13 @@
       },
       "enforced": [
         "Every request tells Google not to save it, or the answer, as conversation history.",
-        "Requests go straight from this computer to the provider, under your own key.",
         "The AI gets no tools, so it cannot open links, send mail or change your mailbox."
       ],
       "fastModel": "gemini-3.5-flash-lite",
       "host": "generativelanguage.googleapis.com",
       "keysUrl": "https://aistudio.google.com/api-keys",
       "limits": [
-        "Without billing, Google may use your mail to improve its products, and people at Google may read it. No request setting turns that off.",
-        "The same goes for projects in the Gemini API Contributor Tier, also with billing.",
-        "Sortwren cannot see your project's billing or tier, so it relies on your answer.",
-        "With billing, Google says it does not use this data to improve its products. It still keeps it for 55 days to check for abuse, and Sortwren cannot switch that off.",
-        "Google's terms say you must be 18 or older, and that this service is for professional or business purposes, \"not for consumer use\"."
+        "With billing, Google says it does not use this data to improve its products. It still keeps it for 55 days to check for abuse, and Sortwren cannot switch that off."
       ],
       "name": "Google Gemini",
       "policyUrl": "https://aistudio.google.com/docs/terms",
@@ -266,7 +259,6 @@
         "Every request allows only services that OpenRouter lists as zero retention.",
         "A service that cannot follow every setting in the request is not used.",
         "Requests do not name Sortwren, and ask OpenRouter to keep the app out of its public listings.",
-        "Requests go straight from this computer to the provider, under your own key.",
         "The AI gets no tools, so it cannot open links, send mail or change your mailbox."
       ],
       "fastModel": "anthropic/claude-haiku-5.5",

@@ -122,7 +122,7 @@ const newRule = () =>
 <template>
   <Section
     title="Categories"
-    note="Mail is sorted on this computer. Your own choice always wins, then your rules, then Sortwren's built-in checks."
+    note="Your own choice always wins, then your rules, then Sortwren’s built-in checks."
   >
     <template #action
       ><Btn @click="newCategory"><Plus aria-hidden="true" />New category</Btn></template

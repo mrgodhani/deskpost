@@ -42,23 +42,19 @@ const visit = () => void useBackend().openExternal(SOURCE).catch(ui.reportError)
     </Section>
     <div class="mt-9 max-w-[62ch] space-y-3 text-ink-2">
       <p>
-        Sortwren sorts, reads and answers your mail on your own computer. There is no Sortwren
-        account and no Sortwren server.
+        There is no Sortwren account and no Sortwren server. Sortwren never trains on your mail.
       </p>
-      <p>Calendar and mobile apps are not part of this release.</p>
-      <p>
-        Sortwren is free and open-source software under the MIT licence. Copyright (c) 2026 Meet
-        Godhani.
-      </p>
+      <p>There is no calendar in this release.</p>
+      <p>Free and open source under the MIT licence. Copyright (c) 2026 Meet Godhani.</p>
     </div>
     <div class="mt-7">
-      <Row label="Sortwren’s licence" note="What you may do with Sortwren, in full.">
+      <Row label="Sortwren’s licence">
         <Btn @click="open = 'own'">Read the licence</Btn>
       </Row>
       <Row label="Source code" note="Opens github.com in your browser.">
         <Btn @click="visit">Open the source code</Btn>
       </Row>
-      <Row label="Other people’s software" note="What Sortwren is built from, with its licences.">
+      <Row label="Other people’s software">
         <Btn @click="open = 'others'">Licences of other software</Btn>
       </Row>
     </div>

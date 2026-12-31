@@ -158,7 +158,7 @@
     "name": "Other (IMAP and SMTP)",
     "imap": null,
     "smtp": null,
-    "instructions": "Enter the IMAP and SMTP server names and ports from your mail provider. Many providers list them under a heading such as mail app or email client setup.",
+    "instructions": "Enter the server names and ports from your mail provider. Look for a heading such as mail app or email client setup.",
     "passwordPage": null,
     "helpUrl": null
   }

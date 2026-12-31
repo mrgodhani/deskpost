@@ -1871,7 +1871,7 @@ describe('the layout in Settings', () => {
   })
   it('offers only the sizes that the layout uses, and says once how to drag', async () => {
     await open()
-    const drags = () => text().split('You can also drag').length - 1
+    const drags = () => text().split('Or drag the line').length - 1
     expect(sizes()).toEqual(['Sidebar width', 'Conversation list width'])
     expect(drags()).toBe(1)
     await click('Hidden', region('Sidebar'))
