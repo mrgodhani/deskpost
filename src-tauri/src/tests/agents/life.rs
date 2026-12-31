@@ -562,6 +562,36 @@ mod sockets {
         app.core.close().unwrap();
     }
 
+    /// As when the disk is full. Nothing was erased, so all goes on.
+    #[tokio::test]
+    async fn agents_can_connect_again_when_nothing_could_be_erased() {
+        let (app, place, _parent) = desk(HERE);
+        app.core.store.allow_agents(true).unwrap();
+        app.core.start().unwrap();
+        app.core.store.refuse_writes().unwrap();
+
+        app.core.erase_all().await.unwrap_err();
+
+        assert!(listens(&place));
+        app.core.close().unwrap();
+    }
+
+    /// Quitting keeps agents out and then sends the last message, which can
+    /// take a while. The window is still there, and erasing can fail.
+    #[tokio::test]
+    async fn agents_stay_out_when_nothing_could_be_erased_while_sortwren_closes() {
+        let (app, place, _parent) = desk(HERE);
+        app.core.store.allow_agents(true).unwrap();
+        app.core.start().unwrap();
+        app.core.keep_agents_out();
+        app.core.store.refuse_writes().unwrap();
+
+        app.core.erase_all().await.unwrap_err();
+
+        assert!(!listens(&place), "an agent can connect while it closes");
+        app.core.close().unwrap();
+    }
+
     /// The mail does not wait for agents.
     #[tokio::test]
     async fn a_place_that_is_not_the_users_is_told_to_them_not_to_agents() {

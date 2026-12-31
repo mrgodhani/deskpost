@@ -12,7 +12,7 @@ use sortwren_core::{DatabaseFile, FileKey, Store};
 
 use crate::auth::AI_PROVIDERS;
 use crate::opening::{on_disk, with_new_key};
-use crate::state::Core;
+use crate::state::{Core, Event};
 use crate::sync;
 use crate::vault::{Vault, ai_key, database_key, in_snap, mail_key};
 
@@ -49,14 +49,21 @@ impl Core {
         let erased = {
             let _one = self.switching();
             self.turn_agents_away();
-            self.store.erase_all(&names)
+            let erased = self.store.erase_all(&names);
+            // Nothing was erased, so agents may go on too. Not where they are
+            // kept out: Sortwren may be closing or installing an update.
+            if erased.is_err()
+                && let Err(error) = self.open_to_agents()
+            {
+                self.emit(Event::Notice(error.message));
+            }
+            erased
         };
         if let Err(error) = erased {
             // Nothing was erased, so the accounts have to go on working.
             for account in &accounts {
                 sync::start(self, &account.id);
             }
-            self.admit_agents();
             return Err(error);
         }
         self.count_erasure();
