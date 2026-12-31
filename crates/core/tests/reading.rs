@@ -1,6 +1,7 @@
 mod common;
 
 use common::*;
+use sortwren_core::Store;
 use sortwren_core::model::*;
 
 #[test]
@@ -274,15 +275,8 @@ fn html_attachments_and_images_are_served_safely() {
             .contains(&format!("mailview://localhost/remote/{}/1", shown.id))
     );
 
-    assert_eq!(
-        store
-            .remote_image_url(shown.id, 1)
-            .expect("reads")
-            .as_deref(),
-        Some("https://t.example/b.png")
-    );
-    assert_eq!(store.remote_image_url(shown.id, 2).expect("reads"), None);
-    assert_eq!(store.remote_image_url(999, 0).expect("reads"), None);
+    assert_eq!(page.remote.len(), 2);
+    assert_eq!(page.remote[1], "https://t.example/b.png");
     let image = store.inline_image(shown.id, "logo@press").expect("reads");
     assert_eq!(image, Some(("image/png".into(), vec![9; 4])));
     assert_eq!(
@@ -322,4 +316,50 @@ fn unreadable_html_falls_back_to_text() {
         .message_html(id, false, "mailview://localhost")
         .expect("renders");
     assert!(page.html.contains("Text of message 1."));
+}
+
+/// For a word in very much mail, FTS5 keeps a shortcut to the pages of its index. It
+/// followed that to a page which a deletion had emptied, and on into the next word.
+#[test]
+fn a_search_for_two_words_finds_only_mail_with_both_after_a_deletion() {
+    let folder = tempfile::tempdir().expect("temp folder");
+    // The usual size of a page, and one so small that the shortcut has many parts.
+    for size in [4_050, 100] {
+        let path = folder.path().join(format!("{size}.db"));
+        let store = Store::create(&path, &file_key(1)).expect("creates");
+        add_account(&store, "a", ME, MailProvider::Custom);
+        opened(&path)
+            .execute(
+                "INSERT INTO message_fts (message_fts, rank) VALUES ('pgsz', ?1)",
+                [size],
+            )
+            .expect("sets");
+        let one = |uid: u32| {
+            let (text, folder) = match uid {
+                1 => ("often oftenz".into(), "INBOX"),
+                2..=11 => ("often ".repeat(3_000), "INBOX"),
+                12..=13 => ("often ".repeat(3_000), "Trash"),
+                _ => ("oftenz ".repeat(50), "INBOX"),
+            };
+            IncomingMessage {
+                text,
+                folder: folder.into(),
+                ..mail(uid, "anna@client.example", &format!("Note {uid}"))
+            }
+        };
+        ingest(&store, (1..=450).map(one).collect());
+        let both = ThreadQuery {
+            search: Some("often oftenz".into()),
+            ..query(View::Inbox)
+        };
+        let before = ids(&store, &both);
+        assert_eq!(before.len(), 1, "with pages of {size}");
+
+        let trash = list(&store, View::Trash);
+        assert_eq!(trash.len(), 2);
+        store
+            .apply(&trash, &ThreadAction::DeleteForever, NOW)
+            .expect("deletes");
+        assert_eq!(ids(&store, &both), before, "with pages of {size}");
+    }
 }

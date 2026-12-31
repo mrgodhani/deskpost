@@ -8,6 +8,7 @@ import type { AiPreview, HiddenKind } from '@/lib/types'
 import { useAi } from '@/stores/ai'
 import { useCompose } from '@/stores/compose'
 import { useMail } from '@/stores/mail'
+import { usePanes } from '@/stores/panes'
 import { useUi } from '@/stores/ui'
 import Btn from '../ui/Btn.vue'
 import IconBtn from '../ui/IconBtn.vue'
@@ -15,15 +16,29 @@ import IconBtn from '../ui/IconBtn.vue'
 const ai = useAi()
 const mail = useMail()
 const compose = useCompose()
+const panes = usePanes()
 const ui = useUi()
 const showPayload = ref(false)
-const reminder = useId()
+const full = ref<HTMLElement | null>(null)
+const [reminder, payload] = [useId(), useId()]
 const opener = document.activeElement
 onBeforeUnmount(() => void nextTick(() => ai.isOpen || restoreFocus(opener)))
+
+/** The text opens above the buttons, which stay at the bottom and would cover it. */
+async function togglePayload() {
+  showPayload.value = !showPayload.value
+  await nextTick()
+  full.value?.scrollIntoView({ block: 'end' })
+}
 
 /** A key that waits for its conditions to be confirmed. */
 const waiting = computed(() => ai.providers.find((p) => p.blockedReason))
 const preview = computed(() => ('preview' in ai.stage ? ai.stage.preview : null))
+/**
+ * The request is on screen. Unless the pane is beside the list, it may take all of it under the
+ * toolbar, so that it can be read.
+ */
+const asking = computed(() => ai.stage.name === 'review' || ai.stage.name === 'running')
 const suggested = computed(() => {
   if (ai.stage.name !== 'done' || ai.stage.result.type !== 'category') return null
   const { categoryId, reason } = ai.stage.result
@@ -76,21 +91,18 @@ async function accept(categoryId: string) {
 
 <template>
   <section
-    class="slide-up max-h-[62%] shrink-0 overflow-y-auto border-t border-line-strong bg-surface"
+    class="slide-up overflow-y-auto border-t border-line-strong bg-surface"
+    :class="preview && asking && panes.reading !== 'right' ? 'min-h-0' : 'max-h-[62%] shrink-0'"
     aria-label="Ask AI"
   >
-    <div class="flex h-11 items-center gap-2 pr-3 pl-8">
+    <div class="flex h-11 items-center gap-2 pr-3 pl-8 max-[680px]:pl-4">
       <h2 class="font-semibold">
-        {{
-          ai.stage.name === 'review' || ai.stage.name === 'running'
-            ? `What goes to ${preview?.providerName}`
-            : 'Ask AI'
-        }}
+        {{ asking ? `What goes to ${preview?.providerName}` : 'Ask AI' }}
       </h2>
       <IconBtn :icon="X" label="Close" class="ml-auto" @click="ai.close()" />
     </div>
 
-    <div class="px-8 pb-6" aria-live="polite">
+    <div class="px-8 pb-6 max-[680px]:px-4" aria-live="polite">
       <div v-if="!ai.active && ai.stage.name === 'choose'" class="flex items-start gap-4">
         <KeyRound
           class="mt-0.5 size-5 shrink-0 text-ink-3"
@@ -106,18 +118,22 @@ async function accept(categoryId: string) {
             AI is off. To use it, add your own key for OpenAI, Claude, Gemini or OpenRouter. When
             you ask AI about a conversation, you see the request before it is sent.
           </p>
-          <Btn variant="primary" class="mt-3" @click="ui.openSettings('ai')">{{
+          <Btn data-clear variant="primary" class="mt-3" @click="ui.openSettings('ai')">{{
             waiting ? 'Open AI settings' : 'Set up AI'
           }}</Btn>
         </div>
       </div>
 
       <template v-else-if="ai.stage.name === 'choose'">
-        <div class="flex flex-wrap gap-2">
+        <div data-clear class="flex flex-wrap gap-2">
           <Btn @click="ai.prepare('summarize')"><ListChecks aria-hidden="true" />Summarise</Btn>
           <Btn @click="ai.prepare('categorize')"><Tag aria-hidden="true" />Suggest a category</Btn>
         </div>
-        <form class="mt-3 flex max-w-2xl gap-2" @submit.prevent="ai.prepare('draftReply')">
+        <form
+          data-clear
+          class="mt-3 flex max-w-2xl gap-2"
+          @submit.prevent="ai.prepare('draftReply')"
+        >
           <input
             v-model="ai.instruction"
             class="field"
@@ -138,7 +154,7 @@ async function accept(categoryId: string) {
 
       <template v-else-if="(ai.stage.name === 'review' || ai.stage.name === 'running') && preview">
         <dl
-          class="grid max-w-3xl grid-cols-[10.5rem_1fr] border-t border-line [&>*]:border-b [&>*]:border-line [&>*]:py-1.5 [&>dt]:text-ink-3"
+          class="grid max-w-3xl grid-cols-[10.5rem_1fr] max-[680px]:grid-cols-[7.5rem_1fr] border-t border-line [&>*]:border-b [&>*]:border-line [&>*]:py-1.5 max-[680px]:[&>*]:py-1 short:[&>*]:py-1 [&>dt]:text-ink-3"
         >
           <dt>Goes to</dt>
           <dd>{{ preview.host }}, using your key</dd>
@@ -156,27 +172,21 @@ async function accept(categoryId: string) {
           <dt>Kept by provider</dt>
           <dd>{{ preview.retention }}</dd>
         </dl>
-        <button
-          type="button"
-          class="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-accent-ink hover:underline"
-          :aria-expanded="showPayload"
-          @click="showPayload = !showPayload"
-        >
-          <FileText class="size-4" :stroke-width="1.75" aria-hidden="true" />{{
-            showPayload ? 'Hide the full text' : 'Read the full text'
-          }}
-        </button>
         <pre
           v-if="showPayload"
+          :id="payload"
+          ref="full"
           tabindex="0"
-          class="selectable mt-2 max-h-56 max-w-3xl overflow-auto rounded-md bg-sunken p-3 font-sans text-sm leading-relaxed whitespace-pre-wrap text-ink-2 [overflow-wrap:anywhere]"
+          class="selectable mt-3 max-h-56 scroll-mb-32 max-w-3xl overflow-auto rounded-md bg-sunken p-3 font-sans text-sm leading-relaxed whitespace-pre-wrap text-ink-2 [overflow-wrap:anywhere]"
           >{{ preview.payload }}</pre>
-        <div class="sticky bottom-0 -mb-6 bg-surface pt-3 pb-5">
+        <div
+          class="sticky bottom-0 -mb-6 bg-surface pt-3 pb-5 max-[680px]:pt-2 max-[680px]:pb-4 short:pt-2 short:pb-4"
+        >
           <p :id="reminder" class="max-w-[72ch] text-ink-2">
             This may contain other people's information. Send it only if you are allowed to share it
             with {{ preview.providerName }}.
           </p>
-          <div class="mt-3 flex gap-2">
+          <div data-clear="first" class="mt-3 flex flex-wrap gap-2">
             <Btn
               variant="primary"
               :loading="ai.stage.name === 'running'"
@@ -191,6 +201,16 @@ async function accept(categoryId: string) {
             <Btn variant="ghost" @click="ai.back()">{{
               ai.stage.name === 'running' ? 'Ignore the answer' : 'Cancel'
             }}</Btn>
+            <!-- Here, and not under the facts, so that it is in view however low the window is. -->
+            <Btn
+              variant="ghost"
+              :aria-expanded="showPayload"
+              :aria-controls="showPayload ? payload : undefined"
+              @click="togglePayload"
+              ><FileText aria-hidden="true" />{{
+                showPayload ? 'Hide the full text' : 'Read the full text'
+              }}</Btn
+            >
           </div>
         </div>
       </template>
@@ -200,7 +220,7 @@ async function accept(categoryId: string) {
           <div class="selectable max-w-[72ch] text-md leading-relaxed whitespace-pre-wrap">
             {{ ai.stage.result.text }}
           </div>
-          <div class="mt-4 flex gap-2">
+          <div data-clear class="mt-4 flex gap-2">
             <Btn
               v-if="ai.task === 'draftReply'"
               variant="primary"
@@ -217,7 +237,7 @@ async function accept(categoryId: string) {
             {{ suggested.reason }}.
           </p>
           <p v-else>None of your categories fits this conversation well.</p>
-          <div class="mt-4 flex gap-2">
+          <div data-clear class="mt-4 flex gap-2">
             <Btn v-if="suggested.category" variant="primary" @click="accept(suggested.category.id)"
               >Move to {{ suggested.category.name }}</Btn
             >
@@ -239,7 +259,7 @@ async function accept(categoryId: string) {
 
       <template v-else-if="ai.stage.name === 'failed'">
         <p class="max-w-[72ch] text-danger">{{ ai.stage.message }}</p>
-        <div class="mt-3 flex gap-2">
+        <div data-clear class="mt-3 flex gap-2">
           <Btn @click="ai.stage.retry ? ai.prepare(ai.task) : ai.back()">{{
             ai.stage.retry ? 'Try again' : 'Back'
           }}</Btn>

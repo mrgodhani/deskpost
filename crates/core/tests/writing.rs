@@ -1,8 +1,8 @@
 mod common;
 
 use common::*;
-use sortwren_core::Store;
 use sortwren_core::model::*;
+use sortwren_core::{ReplyKind, Store};
 
 fn draft(to: &[&str]) -> Draft {
     Draft {
@@ -17,6 +17,7 @@ fn draft(to: &[&str]) -> Draft {
         kind: DraftKind::New,
         attachments: Vec::new(),
         updated_at: 0,
+        written_by: None,
     }
 }
 
@@ -165,6 +166,40 @@ fn a_message_that_has_to_wait_keeps_its_number() {
 }
 
 #[test]
+fn a_reply_starts_with_the_fields_of_its_own_account() {
+    let store = store();
+    add_account(&store, "b", "second@example.com", MailProvider::Custom);
+    let patch = AccountPatch {
+        signature: Some("Sam Okafor\nOkafor Design".into()),
+        ..AccountPatch::default()
+    };
+    store.patch_account("b", &patch).expect("saves");
+    let mut message = mail(1, "anna@client.example", "Plan");
+    message.account_id = "b".into();
+    message.to = vec![address("second@example.com"), address("jo@client.example")];
+    message.cc = vec![address(ME)];
+    let thread = ingest_one(&store, message);
+    let id = store.thread(thread).expect("reads").messages[0].id;
+
+    let reply = store.reply(id, ReplyKind::Reply, "").expect("reads");
+    assert_eq!(reply.to, [address("anna@client.example")]);
+    assert!(reply.cc.is_empty());
+    assert_eq!(reply.subject, "Re: Plan");
+    assert_eq!(reply.body, "\n\nSam Okafor\nOkafor Design");
+
+    // The other account's address is someone else here.
+    let all = store
+        .reply(id, ReplyKind::ReplyAll, "Yes.\n\nSam")
+        .expect("reads");
+    assert_eq!(all.to, [address("anna@client.example")]);
+    assert_eq!(all.cc, [address("jo@client.example"), address(ME)]);
+    assert_eq!(all.body, "Yes.\n\nSam Okafor\nOkafor Design");
+
+    let unknown = store.reply(999, ReplyKind::Reply, "");
+    assert_eq!(unknown.expect_err("unknown").code, "not_found");
+}
+
+#[test]
 fn replies_carry_the_chain_and_survive_a_deleted_source() {
     let store = store();
     let mut message = mail(1, "anna@client.example", "Plan");
@@ -302,7 +337,31 @@ fn settings_saved_by_earlier_versions_still_load() {
     let old: Settings = serde_json::from_str(r#"{"theme":"dark","syncDays":365}"#).expect("reads");
     assert_eq!((old.theme, old.sync_days), (Theme::Dark, 365));
     assert_eq!((old.sidebar_width, old.list_width), (None, None));
+    assert_eq!(
+        (old.reading_pane, old.sidebar_hidden, old.list_height),
+        (ReadingPane::Right, false, None)
+    );
     assert_eq!(old.automatic_update_checks, None);
+}
+
+#[test]
+fn the_mail_layout_has_the_names_the_interface_uses() {
+    for (pane, name) in [
+        (ReadingPane::Right, "right"),
+        (ReadingPane::Below, "below"),
+        (ReadingPane::Hidden, "hidden"),
+    ] {
+        let settings = Settings {
+            reading_pane: pane,
+            ..Settings::default()
+        };
+        let sent = serde_json::to_value(&settings).expect("writes");
+        assert_eq!(sent["readingPane"], name);
+        assert_eq!(sent["sidebarHidden"], false);
+        assert!(sent["listHeight"].is_null());
+        let back: Settings = serde_json::from_value(sent).expect("reads");
+        assert_eq!(back.reading_pane, pane);
+    }
 }
 
 #[test]
@@ -313,6 +372,9 @@ fn settings_and_logs_round_trip() {
         theme: Theme::Dark,
         undo_send_seconds: 30,
         list_width: Some(480),
+        reading_pane: ReadingPane::Below,
+        sidebar_hidden: true,
+        list_height: Some(320),
         automatic_update_checks: Some(false),
         ..Settings::default()
     };
@@ -320,6 +382,10 @@ fn settings_and_logs_round_trip() {
     let saved = store.settings().expect("reads");
     assert_eq!(saved.theme, Theme::Dark);
     assert_eq!((saved.sidebar_width, saved.list_width), (None, Some(480)));
+    assert_eq!(
+        (saved.reading_pane, saved.sidebar_hidden, saved.list_height),
+        (ReadingPane::Below, true, Some(320))
+    );
     assert_eq!(saved.automatic_update_checks, Some(false));
     let silly = Settings {
         undo_send_seconds: 9_999,
@@ -449,4 +515,68 @@ fn settings_and_logs_round_trip() {
     store.kv_delete("client").expect("finds nothing to do");
     assert_eq!(store.kv_get("client").expect("reads"), None);
     assert_eq!(store.kv_get("other").expect("reads").as_deref(), Some("3"));
+}
+
+#[test]
+fn a_draft_from_the_window_names_no_agent_whatever_it_says() {
+    let store = store();
+    let claimed = || Draft {
+        written_by: Some("Claude Code".into()),
+        ..draft(&["x@y.example"])
+    };
+    let saved = store.save_draft(claimed(), NOW).expect("saves");
+    assert_eq!(saved.written_by, None);
+    let again = Draft {
+        id: saved.id,
+        ..claimed()
+    };
+    let again = store.save_draft(again, NOW + 1).expect("saves");
+    assert_eq!(again.written_by, None);
+    assert_eq!(store.drafts().expect("lists")[0].written_by, None);
+
+    // Opening it in the composer changes nothing of it, and a draft that is
+    // gone by then is no failure.
+    store.draft_opened(saved.id, NOW + 2).expect("notes");
+    store.draft_opened(saved.id + 1, NOW + 2).expect("notes");
+    let listed = store.drafts().expect("lists");
+    assert_eq!((listed.len(), listed[0].updated_at), (1, NOW + 1));
+
+    let sent = Draft {
+        id: saved.id,
+        ..claimed()
+    };
+    let queued = store.enqueue(sent, NOW).expect("queues");
+    assert_eq!(queued.draft.written_by, None);
+    assert_eq!(
+        store
+            .enqueue(claimed(), NOW)
+            .expect("queues")
+            .draft
+            .written_by,
+        None
+    );
+    let back = store.cancel_send(queued.id, NOW).expect("takes it back");
+    assert_eq!(back.written_by, None);
+}
+
+#[test]
+fn the_composer_gets_a_draft_as_it_is_stored_and_one_that_is_gone_is_said() {
+    let store = store();
+    let saved = store
+        .save_draft(draft(&["x@y.example"]), NOW)
+        .expect("saves");
+    // What a list still shows can be older than what is stored.
+    let newer = Draft {
+        body: "Newer text".into(),
+        ..saved.clone()
+    };
+    store.save_draft(newer, NOW + 1).expect("saves");
+
+    let opened = store.open_draft(saved.id, NOW + 2).expect("opens");
+    assert_eq!((opened.id, opened.body.as_str()), (saved.id, "Newer text"));
+    assert_eq!(opened.updated_at, NOW + 1, "opening is no change");
+
+    store.delete_draft(saved.id).expect("deletes");
+    let gone = store.open_draft(saved.id, NOW + 3).expect_err("is gone");
+    assert_eq!(gone.code, "not_found");
 }

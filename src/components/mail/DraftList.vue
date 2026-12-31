@@ -4,12 +4,14 @@ import { fullDate, listDate, personName } from '@/lib/format'
 import type { Draft } from '@/lib/types'
 import { useCompose } from '@/stores/compose'
 import { useMail } from '@/stores/mail'
+import { usePanes } from '@/stores/panes'
 import Btn from '../ui/Btn.vue'
 import MailboxesButton from './MailboxesButton.vue'
 
 /** Drafts and the outbox: messages that have not left yet. */
 const mail = useMail()
 const compose = useCompose()
+const panes = usePanes()
 const outbox = computed(() => mail.place === 'scheduled')
 const mine = (d: Draft) => !mail.accountId || d.accountId === mail.accountId
 const drafts = computed(() => compose.drafts.filter(mine))
@@ -23,7 +25,11 @@ const names = (d: Draft) => d.to.map(personName).join(', ') || 'No recipient'
     :aria-label="outbox ? 'Outbox' : 'Drafts'"
     tabindex="-1"
   >
-    <header class="border-b border-line px-8 pt-4 pb-3" data-tauri-drag-region>
+    <header
+      class="border-b border-line px-8 pt-4 pb-3"
+      :class="!panes.sidebarBeside && 'titlebar-inset'"
+      data-tauri-drag-region
+    >
       <div class="flex items-center gap-2">
         <MailboxesButton />
         <h1 class="text-lg font-semibold tracking-tight">{{ outbox ? 'Outbox' : 'Drafts' }}</h1>
@@ -61,10 +67,14 @@ const names = (d: Draft) => d.to.map(personName).join(', ') || 'No recipient'
           <button
             type="button"
             class="flex w-full items-center gap-4 px-8 py-3 text-left hover:bg-hover"
-            @click="compose.start({ ...d })"
+            @click="compose.open(d)"
           >
             <span class="w-44 shrink-0 truncate font-medium">{{ names(d) }}</span>
-            <span class="min-w-0 flex-1 truncate"
+            <!-- The mark gives way to the subject in a narrow window, and takes its space along. -->
+            <span v-if="d.writtenBy" class="-mr-4 flex max-w-50 min-w-0 overflow-hidden text-ink-3"
+              ><span class="mr-2 truncate">By {{ d.writtenBy }}</span></span
+            >
+            <span class="min-w-0 flex-[1_0_3.5rem] truncate"
               ><span>{{ d.subject || 'No subject' }}</span
               ><span class="ml-2 text-ink-3">{{ d.body }}</span></span
             >

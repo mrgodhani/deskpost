@@ -8,9 +8,7 @@ use rusqlite::types::Value;
 use super::*;
 use crate::model::*;
 
-#[path = "../../../tests/common/mod.rs"]
-mod common;
-use common::*;
+use crate::store::common::*;
 
 /// Every row of every table that is kept in the file.
 type Rows = Vec<(String, Vec<Vec<Value>>)>;
@@ -65,6 +63,7 @@ fn fill(path: &Path) -> Store {
                 kind: DraftKind::New,
                 attachments: Vec::new(),
                 updated_at: NOW,
+                written_by: None,
             },
             NOW,
         )

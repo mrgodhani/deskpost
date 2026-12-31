@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
   ArrowLeft,
+  Bot,
   Info,
   Keyboard,
   ShieldCheck,
@@ -22,15 +23,17 @@ import Sorting from './Sorting.vue'
 // Not needed at the start.
 const AiProviders = defineAsyncComponent(() => import('./AiProviders.vue'))
 const About = defineAsyncComponent(() => import('./About.vue'))
+const Agents = defineAsyncComponent(() => import('./Agents.vue'))
 
 const ui = useUi()
 const panes = usePanes()
 /** With room for one column, the sections are named by their icons. */
-const slim = computed(() => panes.layout === 'one')
+const slim = computed(() => panes.room === 'one')
 const pane = ref<HTMLElement>()
 const sections: { id: SettingsSection; label: string; icon: Component }[] = [
   { id: 'accounts', label: 'Accounts', icon: UserRound },
   { id: 'ai', label: 'AI providers', icon: Sparkles },
+  { id: 'agents', label: 'Agents', icon: Bot },
   { id: 'sorting', label: 'Sorting', icon: Tags },
   { id: 'general', label: 'General', icon: SlidersHorizontal },
   { id: 'privacy', label: 'Privacy and data', icon: ShieldCheck },
@@ -40,6 +43,7 @@ const sections: { id: SettingsSection; label: string; icon: Component }[] = [
 const views: Record<SettingsSection, Component> = {
   accounts: Accounts,
   ai: AiProviders,
+  agents: Agents,
   sorting: Sorting,
   general: General,
   privacy: Privacy,
@@ -55,13 +59,12 @@ watch(
 </script>
 
 <template>
-  <div class="flex min-w-0 flex-1">
+  <!-- In one column this is an item of a column, which would grow with the page and never scroll. -->
+  <div class="flex min-h-0 min-w-0 flex-1">
     <nav
       id="sidebar"
       class="shrink-0 border-r border-line bg-app pb-3"
-      :class="
-        slim ? 'w-14 px-3' : panes.layout === 'two' ? 'w-50 px-3' : 'w-(--sidebar-width) px-3'
-      "
+      :class="slim ? 'w-14 px-3' : panes.room === 'two' ? 'w-50 px-3' : 'w-(--sidebar-width) px-3'"
       aria-label="Settings"
     >
       <div class="titlebar-inset pt-3 pb-2" data-tauri-drag-region>
@@ -83,7 +86,7 @@ watch(
             class="flex h-7.5 w-full items-center gap-2.5 rounded-md px-2 text-left text-ink-2 hover:bg-hover aria-[current=page]:bg-active aria-[current=page]:font-medium aria-[current=page]:text-ink"
             :aria-current="ui.section === s.id ? 'page' : undefined"
             :data-tip="slim ? s.label : undefined"
-            @click="ui.section = s.id"
+            @click="ui.openSettings(s.id)"
           >
             <component
               :is="s.icon"
@@ -96,8 +99,8 @@ watch(
       </ul>
     </nav>
     <Splitter
-      v-if="panes.layout === 'three'"
-      pane="sidebar"
+      v-if="panes.room === 'three'"
+      size="sidebar"
       label="Resize sidebar"
       controls="sidebar"
     />

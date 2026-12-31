@@ -102,7 +102,7 @@ const keep = () => {
 
   <Section
     title="What was sent to AI"
-    note="Every request that carried mail, with its full text, until you clear this list or remove the account. The list is stored only on this computer."
+    note="Every request of Sortwren’s own AI that carried mail, with its full text, until you clear this list or remove the account. The list is stored only on this computer. What agents read is listed under Agents."
   >
     <template #action><Btn v-if="log.length" @click="clear">Clear list</Btn></template>
     <ul v-if="log.length" class="border-t border-line">
@@ -161,11 +161,12 @@ const keep = () => {
     <form class="p-5 pt-2" @submit.prevent="erase">
       <p class="text-ink-2">
         This removes all accounts, saved sign-ins, AI keys, stored mail, drafts, rules and settings,
-        and any older mail file that was set aside. Mail at your providers is not touched.
+        agent access and the list of what agents did, and any older mail file that was set aside.
+        Mail at your providers is not touched.
       </p>
       <label for="erase" class="mt-4 mb-1 block font-medium">Type ERASE to confirm</label>
       <input id="erase" v-model="typed" class="field" autocomplete="off" spellcheck="false" />
-      <div class="mt-5 flex justify-end gap-2">
+      <div class="mt-5 flex flex-wrap justify-end gap-2">
         <Btn :disabled="busy" @click="keep">Keep my data</Btn
         ><Btn type="submit" variant="danger" :loading="busy" :disabled="typed !== 'ERASE'"
           >Erase everything</Btn

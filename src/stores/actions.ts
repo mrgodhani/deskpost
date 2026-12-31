@@ -1,9 +1,11 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import type { CommandId } from '@/lib/commands'
+import { useAgents } from './agents'
 import { useCompose } from './compose'
 import { useMail } from './mail'
 import { usePanes } from './panes'
+import { useSettings } from './settings'
 import { useUi } from './ui'
 import { useUpdates } from './updates'
 
@@ -15,8 +17,10 @@ export const useActions = defineStore('actions', () => {
   const mail = useMail()
   const compose = useCompose()
   const panes = usePanes()
+  const settings = useSettings()
   const ui = useUi()
   const updates = useUpdates()
+  const agents = useAgents()
 
   const bulk = computed(() => mail.checked.size > 0)
   /** The row with the focus, also while a dialog has it and will give it back. */
@@ -52,8 +56,8 @@ export const useActions = defineStore('actions', () => {
   /** False when a command would do nothing here, or not what it says. */
   function can(id: CommandId): boolean {
     const any = mail.targets.length > 0 && ready.value
-    // In one column, the list has the screen while selecting.
-    const one = mail.openId !== null && !(bulk.value && panes.layout === 'one')
+    // Where they take turns, the list keeps the place while selecting.
+    const one = mail.openId !== null && !(bulk.value && panes.reading === 'turns')
     switch (id) {
       case 'reply':
       case 'replyAll':
@@ -75,15 +79,29 @@ export const useActions = defineStore('actions', () => {
       case 'select':
         return (
           mail.openId !== null ||
-          (bulk.value && panes.layout === 'one') ||
-          mail.threads.some((t) => t.id === focusedRow.value)
+          (bulk.value && panes.reading === 'turns') ||
+          (mail.listPlace && mail.threads.some((t) => t.id === focusedRow.value))
         )
+      case 'next':
+      case 'previous':
+        // Drafts and Outbox have none, and the one before them would open its mail unseen.
+        return mail.listPlace
       case 'selectAll':
         return mail.listPlace && mail.threads.length > 0 && !mail.listError
       case 'undo':
         return ui.lastUndo !== null
+      // What is chosen, also while the window has no room for it.
+      case 'readingRight':
+        return settings.values.readingPane !== 'right'
+      case 'readingBelow':
+        return settings.values.readingPane !== 'below'
+      case 'readingHidden':
+        return settings.values.readingPane !== 'hidden'
       case 'checkUpdates':
         return updates.canCheck
+      case 'reviewAgents':
+        // Without agent access there is no list.
+        return agents.state?.offered !== false
       default:
         return true
     }

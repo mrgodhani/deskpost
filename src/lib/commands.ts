@@ -35,7 +35,13 @@ export const COMMANDS = {
   palette: { label: 'Command palette', keys: 'Mod+K', group: 'App' },
   sync: { label: 'Check for new mail', keys: 'Mod+R', group: 'App' },
   settings: { label: 'Settings', keys: 'Mod+,', group: 'App' },
+  agentSettings: { label: 'Agent settings', group: 'App' },
+  reviewAgents: { label: 'Review what agents did', group: 'App' },
   theme: { label: 'Switch between light and dark', group: 'App' },
+  readingRight: { label: 'Reading pane on the right', group: 'App' },
+  readingBelow: { label: 'Reading pane below the list', group: 'App' },
+  readingHidden: { label: 'Hide the reading pane', group: 'App' },
+  sidebar: { label: 'Show or hide the sidebar', group: 'App' },
   checkUpdates: { label: 'Check for updates', group: 'App' },
   shortcuts: { label: 'Keyboard shortcuts', keys: '?', group: 'App' },
 } as const satisfies Record<string, CommandInfo>
@@ -57,6 +63,15 @@ const SEQUENCE_MS = 1000
 /** Keys that act without Ctrl or ⌘. A person can turn these off. */
 export const isSingleKey = (keys: string) => !keys.startsWith('Mod+')
 
+const pressed = (event: KeyboardEvent) =>
+  event.key.length === 1 ? event.key.toUpperCase() : event.key
+
+/** Whether this is the key of a command that is held with Ctrl or ⌘. */
+export const isKeyOf = (id: CommandId, event: KeyboardEvent) =>
+  (isMac ? event.metaKey : event.ctrlKey) &&
+  !event.altKey &&
+  (COMMANDS[id] as CommandInfo).keys === `Mod+${pressed(event)}`
+
 /**
  * Turns key presses into command ids. Single keys never fire while typing. What
  * is not `ours` just now is left to the system.
@@ -73,9 +88,9 @@ export function createKeyReader(
   return (event: KeyboardEvent) => {
     if (event.defaultPrevented || event.isComposing) return
     const mod = isMac ? event.metaKey : event.ctrlKey
-    const key = event.key.length === 1 ? event.key.toUpperCase() : event.key
+    const key = pressed(event)
     if (mod && !event.altKey) {
-      const hit = entries.find(([, c]) => c.keys === `Mod+${key}`)
+      const hit = entries.find(([id]) => isKeyOf(id, event))
       if (hit && (!blocked() || hit[0] === 'palette') && ours(hit[0])) {
         event.preventDefault()
         run(hit[0])

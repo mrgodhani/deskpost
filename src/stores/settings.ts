@@ -16,6 +16,9 @@ const DEFAULTS: Settings = {
   syncDays: 90,
   sidebarWidth: null,
   listWidth: null,
+  readingPane: 'right',
+  sidebarHidden: false,
+  listHeight: null,
   singleKeyShortcuts: true,
   automaticUpdateChecks: null,
 }
@@ -31,29 +34,45 @@ export const useSettings = defineStore('settings', () => {
     document.documentElement.dataset.density = density
   }
 
+  /** What the last save or load left. The choices still waiting to be saved are shown over it. */
+  let saved = values.value
+  const waiting: Partial<Settings>[] = []
+  let queue = Promise.resolve()
+
   async function load() {
     if (!media && typeof matchMedia === 'function') {
       media = matchMedia('(prefers-color-scheme: dark)')
       media.addEventListener('change', paint)
     }
     try {
-      values.value = { ...DEFAULTS, ...(await useBackend().settings()) }
+      saved = { ...DEFAULTS, ...(await useBackend().settings()) }
+      values.value = Object.assign({}, saved, ...waiting)
     } finally {
       paint()
     }
   }
 
-  async function update(patch: Partial<Settings>) {
-    const before = values.value
-    values.value = { ...before, ...patch }
-    paint()
+  async function save(patch: Partial<Settings>) {
+    const next = { ...saved, ...patch }
     try {
-      await useBackend().saveSettings(values.value)
+      await useBackend().saveSettings(next)
+      saved = next
+      waiting.shift()
     } catch (error) {
-      values.value = before
+      // Only this choice goes back, and not one made since.
+      waiting.shift()
+      values.value = Object.assign({}, saved, ...waiting)
       paint()
       useUi().reportError(error)
     }
+  }
+
+  /** Shows at once. Saved one after another, so that each save has only what was kept before it. */
+  function update(patch: Partial<Settings>) {
+    waiting.push(patch)
+    values.value = { ...values.value, ...patch }
+    paint()
+    return (queue = queue.then(() => save(patch)))
   }
 
   return { values, load, update }

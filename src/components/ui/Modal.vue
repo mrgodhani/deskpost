@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { X } from '@lucide/vue'
-import { onBeforeUnmount, onMounted, ref, useId } from 'vue'
+import { onMounted, onUnmounted, ref, useId } from 'vue'
 import { useUi } from '@/stores/ui'
 import IconBtn from './IconBtn.vue'
 
@@ -17,8 +17,9 @@ onMounted(() => {
   opener = document.activeElement
   dialog.value?.showModal()
 })
-onBeforeUnmount(() => {
-  dialog.value?.close()
+// Only once it is gone, which also closes it. In Chromium a dialog that is removed after it gave
+// the focus back takes the caret along, and the field then takes no typing.
+onUnmounted(() => {
   if (opener instanceof HTMLElement && opener.isConnected) opener.focus()
 })
 </script>
@@ -38,7 +39,9 @@ onBeforeUnmount(() => {
     <div class="flex max-h-[86vh] flex-col">
       <h2 v-if="hideTitle" :id="id" class="sr-only">{{ title }}</h2>
       <header v-else class="flex shrink-0 items-center gap-3 pt-4 pr-3 pl-5">
-        <h2 :id="id" class="min-w-0 flex-1 text-lg font-semibold">{{ title }}</h2>
+        <h2 :id="id" class="min-w-0 flex-1 text-lg font-semibold [overflow-wrap:anywhere]">
+          {{ title }}
+        </h2>
         <IconBtn :icon="X" label="Close" @click="emit('close')" />
       </header>
       <slot />

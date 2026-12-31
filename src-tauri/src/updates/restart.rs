@@ -283,6 +283,9 @@ impl Updates {
         // It reads the keychain, which may not know the program any more once
         // another one is in its place on the disk.
         sync::stop_all(&core);
+        // An agent would otherwise talk to a version that is being replaced.
+        // Not even the switch lets one in until this is over.
+        core.keep_agents_out();
         let installed = match core.store.kv_set(NOTED, &version) {
             Ok(()) => self.install_now(version).await,
             Err(error) => {
@@ -294,6 +297,7 @@ impl Updates {
             for account in &accounts {
                 sync::start(&core, &account.id);
             }
+            core.admit_agents();
             return Err(error);
         }
         self.start_again().await

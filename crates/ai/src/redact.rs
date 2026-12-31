@@ -246,23 +246,16 @@ impl Redactor {
     }
 
     fn sensitive(&mut self, text: &str) -> String {
-        let mut result = String::with_capacity(text.len());
-        let mut copied = 0;
-        for found in sensitive::find(text) {
-            let detail = &text[found.span.clone()];
-            result.push_str(&text[copied..found.span.start]);
-            let key = match found.kind {
+        replace_found(text, |kind, detail| {
+            let key = match kind {
                 HiddenKind::Password | HiddenKind::Key => detail.to_string(),
                 _ => detail.chars().filter(|c| c.is_alphanumeric()).collect(),
             };
-            result.push_str(&match found.kind {
+            match kind {
                 HiddenKind::Link => LINK_DETAILS.to_string(),
                 kind => self.replaced.placeholder(kind, key, detail),
-            });
-            copied = found.span.end;
-        }
-        result.push_str(&text[copied..]);
-        result
+            }
+        })
     }
 
     fn phones(&mut self, text: &str) -> String {
@@ -321,6 +314,37 @@ impl Redactor {
         });
         NAMES.into_iter().filter_map(count).chain(links).collect()
     }
+}
+
+/// Puts what `placeholder` returns in the place of every detail that
+/// `sensitive` finds.
+fn replace_found(text: &str, mut placeholder: impl FnMut(HiddenKind, &str) -> String) -> String {
+    let mut result = String::with_capacity(text.len());
+    let mut copied = 0;
+    for found in sensitive::find(text) {
+        result.push_str(&text[copied..found.span.start]);
+        result.push_str(&placeholder(found.kind, &text[found.span.clone()]));
+        copied = found.span.end;
+    }
+    result.push_str(&text[copied..]);
+    result
+}
+
+/// Replaces what `sensitive` finds for an agent, and says how many places
+/// were replaced. The placeholders have no number, so nothing in one result
+/// can be matched to another, and nothing is kept that could put a value
+/// back. Email addresses and phone numbers stay: an agent cannot search by
+/// sender or write to someone without them.
+pub(crate) fn for_agent(text: &str) -> (String, u32) {
+    let mut replaced: u32 = 0;
+    let text = replace_found(text, |kind, _| {
+        replaced = replaced.saturating_add(1);
+        match kind {
+            HiddenKind::Link => LINK_DETAILS.to_string(),
+            kind => format!("[{} hidden]", name(kind)),
+        }
+    });
+    (text, replaced)
 }
 
 fn email_key(address: &str) -> String {

@@ -5,10 +5,12 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use rusqlite::{OptionalExtension, Transaction, params};
 
 use super::accounts::{AccountFacts, facts, folder_named};
-use super::categories::{Unmatched, sort_thread};
+use super::categories::{Unmatched, all_rules, sort_thread};
 use super::placement::{add_placement, placements, update_missing};
 use super::queue::{has_queued_change, is_leaving, resolve_waiting};
+use super::removal::delete_messages;
 use super::threads::refresh_thread;
+use super::wipe::clear_unused;
 use super::{INBOX, JUNK, SENT, Store, WEEK, collect, exists, first, run};
 use crate::error::Result;
 use crate::model::{FlagState, IncomingMessage, Millis, ThreadId};
@@ -64,6 +66,7 @@ pub(super) fn ingest_batch(
         inserted: batch.inserted,
         ..IngestReport::default()
     };
+    let rules = all_rules(tx)?;
     for thread in &batch.new_inbox {
         if exists(
             tx,
@@ -76,7 +79,7 @@ pub(super) fn ingest_batch(
                 "UPDATE threads SET snoozed_until = NULL WHERE id = ?1",
                 [thread],
             )?;
-            sort_thread(tx, *thread, Unmatched::Keep)?;
+            sort_thread(tx, *thread, Unmatched::Keep, &rules)?;
             report.new_inbox_threads.push(*thread);
         }
     }
@@ -89,7 +92,7 @@ pub(super) fn ingest_batch(
             |row| Ok(row.get(0)?),
         )?;
         for thread in waiting {
-            sort_thread(tx, thread, Unmatched::Keep)?;
+            sort_thread(tx, thread, Unmatched::Keep, &rules)?;
         }
     }
     Ok(report)
@@ -106,8 +109,32 @@ impl Store {
     /// local change keep it.
     pub fn apply_flags(&self, account_id: &str, folder: &str, flags: &[FlagState]) -> Result<()> {
         self.write(|tx| {
+            // Nearly all are as they were, so only the others are looked up.
+            let stored: Vec<(u32, (i64, bool, bool))> = collect(
+                tx,
+                "SELECT p.uid, m.id, m.seen, m.flagged FROM folders f
+                 JOIN placements p ON p.folder_id = f.id JOIN messages m ON m.id = p.message_id
+                 WHERE f.account_id = ?1 AND f.name = ?2 AND p.uid IS NOT NULL",
+                [account_id, folder],
+                |row| Ok((row.get(0)?, (row.get(1)?, row.get(2)?, row.get(3)?))),
+            )?;
+            let stored: HashMap<_, _> = stored.into_iter().collect();
+            let changed: HashSet<i64> = flags
+                .iter()
+                .filter_map(|flag| {
+                    let (id, seen, flagged) = *stored.get(&flag.uid)?;
+                    ((seen, flagged) != (flag.seen, flag.flagged)).then_some(id)
+                })
+                .collect();
+            // A message can be in the folder twice. All its copies count, in
+            // order, or it would change back and forth at every check.
+            let differs = |flag: &&FlagState| {
+                stored
+                    .get(&flag.uid)
+                    .is_some_and(|(id, ..)| changed.contains(id))
+            };
             let mut touched = BTreeSet::new();
-            for flag in flags {
+            for flag in flags.iter().filter(differs) {
                 let known = first(
                     tx,
                     "SELECT m.id, m.thread_id, m.seen, m.flagged, m.match_key FROM placements p
@@ -228,14 +255,17 @@ fn forget_missing(tx: &Transaction<'_>, now: Millis) -> Result<()> {
         |row| Ok(row.get(0)?),
     )?;
     if !threads.is_empty() {
-        run(
+        let gone: Vec<i64> = collect(
             tx,
-            "DELETE FROM messages WHERE missing_since IS NOT NULL AND missing_since < ?1",
+            "SELECT id FROM messages WHERE missing_since IS NOT NULL AND missing_since < ?1",
             [now - WEEK],
+            |row| Ok(row.get(0)?),
         )?;
+        delete_messages(tx, &gone)?;
         for thread in threads {
             refresh_thread(tx, thread)?;
         }
+        clear_unused(tx, None)?;
     }
     Ok(())
 }

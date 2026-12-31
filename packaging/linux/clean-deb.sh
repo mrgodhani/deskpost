@@ -9,8 +9,10 @@ umask 022
 
 package=$1
 plugin=usr/lib/Sortwren/gstreamer-1.0/libgsttauriasset.so
+# The app and the helper that an agent starts. Tauri packs every program of the package.
+programs='usr/bin/sortwren usr/bin/sortwren-mcp'
 # Everything else that belongs in the package.
-expected='^usr/(bin/sortwren|share/applications/Sortwren\.desktop|share/doc/sortwren/copyright|share/icons/hicolor/[^/]+/apps/sortwren\.png)$'
+expected='^usr/(bin/sortwren(-mcp)?|share/applications/Sortwren\.desktop|share/doc/sortwren/copyright|share/icons/hicolor/[^/]+/apps/sortwren\.png)$'
 
 stop() {
   echo "${CI:+::error::}$1 See packaging/linux/clean-deb.sh." >&2
@@ -30,6 +32,11 @@ cd "$root"
 files=$(find . -path ./DEBIAN -prune -o ! -type d -printf '%P\n' | LC_ALL=C sort)
 unknown=$(grep -vE "$expected" <<< "$files" || true)
 [ -z "$unknown" ] || stop "$package has files that nobody has reviewed: ${unknown//$'\n'/, }."
+for program in $programs; do
+  grep -qx "$program" <<< "$files" || stop "$package has no $program."
+  [ -f "$program" ] && [ ! -L "$program" ] && [ "$(stat -c %a "$program")" = 755 ] ||
+    stop "$program in $package is not a program that everyone can start and only root can change."
+done
 grep -qx usr/share/doc/sortwren/copyright <<< "$files" || stop "$package has no list of licences."
 grep -q 'Licences of other software' usr/share/doc/sortwren/copyright || stop "The list of licences in $package is not the right file."
 

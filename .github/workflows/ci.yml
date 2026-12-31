@@ -36,6 +36,9 @@ jobs:
       - run: pnpm run "$SCRIPT"
         env:
           SCRIPT: ${{ matrix.script }}
+      - name: Compare the size with its budget
+        if: matrix.script == 'build'
+        run: pnpm check:size
 
   licences:
     name: Licences of other software
@@ -75,6 +78,10 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-15, windows-2025, ubuntu-24.04]
+    env:
+      # Enough to name the line in a backtrace. The rest is for a debugger, and
+      # makes linking slower and the cache larger.
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
     defaults:
       run:
         # Git Bash on Windows, as in the release workflow.
@@ -100,10 +107,25 @@ jobs:
         # Git Bash has its own, which lacks modules. This one also brings NASM.
         if: runner.os == 'Windows'
         run: echo 'OPENSSL_SRC_PERL=C:\Strawberry\perl\bin\perl.exe' >> "$GITHUB_ENV"
+      - name: Put temporary files on the drive of the checkout
+        # The system drive is slow on GitHub's Windows runners, and many tests
+        # write whole databases to the disk.
+        if: runner.os == 'Windows'
+        run: |
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
       - name: Provide a placeholder interface
         # Tauri embeds dist at compile time. The frontend job builds the real one.
         run: mkdir -p dist && echo '<!doctype html>' > dist/index.html
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Build the helper that an agent starts
+        # A test of the app starts it with the app at the other end of a real socket.
+        # Cargo tells the helper's place only to the tests in src-tauri/tests, so that
+        # test asks here. Windows has no socket for agents yet.
+        if: runner.os != 'Windows'
+        run: |
+          cargo build -p sortwren --bin sortwren-mcp --locked
+          echo "SORTWREN_HELPER=$PWD/target/debug/sortwren-mcp" >> "$GITHUB_ENV"
       - run: cargo test --workspace --locked
       - name: Test the MSIX script
         if: runner.os == 'Windows'
@@ -121,6 +143,27 @@ jobs:
             -PublisherDisplayName 'Example Ltd' `
             -Version 1.0.0 `
             -Executable target/debug/sortwren.exe
+
+  speed:
+    # The budgets of CONSTRAINTS.md hold for a release build. The Rust jobs test a
+    # debug build, with limits that only catch work that grew out of hand.
+    name: Speed of the mail database
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: ${{ env.RUST_VERSION }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # The same as `pnpm check:speed`, without setting up Node.
+      - run: cargo test --release --locked -p sortwren-core --test performance -- --nocapture
+        env:
+          # In memory. GitHub's disks are shared, and waiting for one took from 40 to
+          # 200 ms with the same code.
+          TMPDIR: /dev/shm
 
   audit:
     name: Dependency audit

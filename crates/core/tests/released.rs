@@ -129,6 +129,7 @@ fn fill(store: &Store) {
             size: 4,
         }],
         updated_at: 0,
+        written_by: None,
     };
     store.save_draft(draft("Unfinished"), NOW).expect("saves");
     let failed = store.enqueue(draft("Refused"), NOW).expect("queues");
@@ -150,6 +151,9 @@ fn fill(store: &Store) {
         sync_days: 365,
         sidebar_width: Some(260),
         list_width: Some(480),
+        reading_pane: ReadingPane::Hidden,
+        sidebar_hidden: true,
+        list_height: Some(320),
         single_key_shortcuts: false,
         automatic_update_checks: Some(true),
     };
@@ -161,6 +165,94 @@ fn fill(store: &Store) {
         conditions_confirmed: true,
     };
     store.save_ai_settings(&ai).expect("saves");
+
+    store.allow_agents(true).expect("turns it on");
+    let agent = store.add_agent("Claude Code", NOW).expect("adds").agent.id;
+    // Only in the account that stays when a test removes the other.
+    store
+        .set_agent_level(agent, "a", AgentLevel::Draft, true, NOW)
+        .expect("sets");
+    store.agent_used(agent, NOW + MINUTE).expect("notes");
+    let paused = store.add_agent("Codex", NOW).expect("adds").agent.id;
+    store.pause_agent(paused, true).expect("pauses");
+    // What it did, and what counts towards its limits.
+    let read = list(store, View::Inbox)[0];
+    let listed = NewAgentLogEntry {
+        account_id: "a".into(),
+        threads: vec![read],
+        query: Some("invoice".into()),
+        filters: Some(r#"{"place":"inbox"}"#.into()),
+        change: Some(ThreadAction::MarkRead),
+        undo_token: Some("undo".into()),
+    };
+    let call = store
+        .log_agent_call(agent, AgentTool::Change, NOW + MINUTE, &[listed])
+        .expect("lists");
+    let result = AgentLogResult {
+        account_id: "a".into(),
+        returned: 1,
+        replaced: 2,
+    };
+    store.finish_agent_log(call, &[result]).expect("adds");
+    let undone = [("a".to_owned(), 1)];
+    store
+        .agent_change_undone("undo", Some(agent), NOW + 2 * MINUTE, &undone)
+        .expect("notes");
+    for _ in 0..2 {
+        let reason = "This agent may not write drafts in this account.";
+        store
+            .log_agent_refusal(
+                agent,
+                AgentTool::WriteDraft,
+                Some("a"),
+                reason,
+                NOW + MINUTE,
+            )
+            .expect("lists");
+    }
+    for (tool, amount) in [
+        (AgentTool::Search, 1),
+        (AgentTool::Read, 1),
+        (AgentTool::Change, 3),
+        (AgentTool::WriteDraft, 1),
+    ] {
+        let stopped = store.count_agent_work(agent, tool, amount, NOW + MINUTE);
+        assert_eq!(stopped.expect("counts"), None);
+    }
+    // Two drafts of its own: one it changed, and one the user has opened.
+    let mark = store.mailbox_mark().expect("reads");
+    let written = |subject: &str| {
+        let new = AgentNewDraft {
+            mark: mark.clone(),
+            account_id: "a".into(),
+            kind: DraftKind::New,
+            thread: None,
+            to: Some(vec![address("ben@client.example")]),
+            cc: None,
+            subject: Some(subject.into()),
+            body: "Here it is.".into(),
+        };
+        let saved = store.agent_write_draft(agent, &new, NOW + MINUTE);
+        match saved.expect("answers") {
+            AgentDrafted::Saved { draft, .. } => draft,
+            AgentDrafted::Refused(refusal) => panic!("refused: {refusal:?}"),
+        }
+    };
+    let change = AgentDraftChange {
+        mark: mark.clone(),
+        draft: written("By the agent"),
+        version: 1,
+        body: Some("Here it is, changed.".into()),
+        ..AgentDraftChange::default()
+    };
+    let changed = store.agent_change_draft(agent, &change, NOW + MINUTE);
+    assert!(
+        matches!(changed, Ok(AgentDrafted::Saved { .. })),
+        "{changed:?}"
+    );
+    store
+        .draft_opened(written("Opened"), NOW + 2 * MINUTE)
+        .expect("notes");
 }
 
 /// What the present code finds in a database. The HTML is read as it is stored,
@@ -192,6 +284,26 @@ fn content(store: &Store, raw: &Connection) -> Value {
         .expect("reads")
         .collect::<Result<_, _>>()
         .expect("reads");
+    // An agent's settings file has its key, so the same one has to stay known.
+    let agent_keys: Vec<String> = raw
+        .prepare("SELECT hex(key_hash) FROM agents ORDER BY id")
+        .expect("reads")
+        .query_map([], |row| row.get(0))
+        .expect("reads")
+        .collect::<Result<_, _>>()
+        .expect("reads");
+    // Who may still change a draft is not handed out with it.
+    let drafts_state: Vec<Value> = raw
+        .prepare("SELECT id, agent_id, version, opened_at FROM drafts ORDER BY id")
+        .expect("reads")
+        .query_map([], |row| {
+            let (id, agent): (i64, Option<i64>) = (row.get(0)?, row.get(1)?);
+            let (version, opened): (i64, Option<i64>) = (row.get(2)?, row.get(3)?);
+            Ok(json!({ "id": id, "agent": agent, "version": version, "opened": opened }))
+        })
+        .expect("reads")
+        .collect::<Result<_, _>>()
+        .expect("reads");
     json!({
         "accounts": store.accounts().expect("reads"),
         "messages": mail,
@@ -199,11 +311,22 @@ fn content(store: &Store, raw: &Connection) -> Value {
         "html": html,
         "contacts": store.contacts("", 50).expect("reads"),
         "drafts": store.drafts().expect("reads"),
+        "draftsState": drafts_state,
         "outbox": store.outbox().expect("reads"),
         "categories": store.categories().expect("reads"),
         "rules": store.rules().expect("reads"),
         "settings": store.settings().expect("reads"),
         "aiSettings": store.ai_settings(AiProvider::Anthropic).expect("reads"),
+        "agents": store.agents().expect("reads"),
+        "agentAccess": json!({
+            "allowed": store.agents_allowed().expect("reads"),
+            "mark": store.mailbox_mark().expect("reads"),
+            "keys": agent_keys,
+        }),
+        "agentLog": store.agent_log(None, 50).expect("reads"),
+        "agentCounts": store.agents().expect("reads").iter().map(|agent| {
+            store.agent_counts(agent.id, NOW + MINUTE).expect("reads")
+        }).collect::<Vec<_>>(),
     })
 }
 
@@ -320,7 +443,7 @@ fn a_database_made_now_passes_and_every_loss_is_noticed() {
     let lost = differences_after(folder, "1.2.0", |_, _| {});
     assert!(lost.is_empty(), "{lost:#?}");
 
-    let losses: [(&str, Change); 11] = [
+    let losses: [(&str, Change); 24] = [
         ("/accounts", |store, _| {
             store.remove_account("b").expect("removes");
         }),
@@ -331,6 +454,24 @@ fn a_database_made_now_passes_and_every_loss_is_noticed() {
         ("/drafts", |store, _| {
             let id = store.drafts().expect("reads")[0].id;
             store.delete_draft(id).expect("deletes");
+        }),
+        ("/drafts/0/writtenBy", |_, raw| {
+            let sql = "UPDATE drafts SET agent_name = NULL
+                       WHERE id = (SELECT MAX(id) FROM drafts)";
+            change(raw, sql);
+        }),
+        ("/draftsState/1/agent", |_, raw| {
+            let sql = "UPDATE drafts SET agent_id = NULL
+                       WHERE id = (SELECT MIN(id) FROM drafts WHERE agent_id IS NOT NULL)";
+            change(raw, sql);
+        }),
+        ("/draftsState/1/version", |_, raw| {
+            change(raw, "UPDATE drafts SET version = 1 WHERE version = 2");
+        }),
+        ("/draftsState/2/opened", |_, raw| {
+            let sql = "UPDATE drafts SET opened_at = NULL
+                       WHERE id = (SELECT MAX(id) FROM drafts)";
+            change(raw, sql);
         }),
         ("/outbox", |store, _| {
             let id = store.outbox().expect("reads")[0].id;
@@ -364,6 +505,36 @@ fn a_database_made_now_passes_and_every_loss_is_noticed() {
         }),
         ("/contacts", |_, raw| {
             change(raw, "DELETE FROM correspondents");
+        }),
+        ("/agents", |store, _| {
+            let id = store.agents().expect("reads")[0].id;
+            store
+                .set_agent_level(id, "a", AgentLevel::Read, false, NOW)
+                .expect("sets");
+        }),
+        ("/agentAccess/allowed", |store, _| {
+            store.allow_agents(false).expect("turns it off");
+        }),
+        ("/agentAccess/mark", |_, raw| {
+            change(raw, "UPDATE agent_access SET mark = randomblob(16)");
+        }),
+        ("/agentAccess/keys", |_, raw| {
+            change(raw, "UPDATE agents SET key_hash = randomblob(32)");
+        }),
+        ("/agentLog", |store, _| {
+            store.clear_agent_log().expect("clears");
+        }),
+        ("/agentLog/3", |_, raw| {
+            change(raw, "UPDATE agent_log SET times = 1");
+        }),
+        ("/agentLog/4/threads", |_, raw| {
+            change(raw, "DELETE FROM agent_log_threads");
+        }),
+        ("/agentCounts/0/searches", |_, raw| {
+            change(raw, "DELETE FROM agent_counts WHERE kind = 'search'");
+        }),
+        ("/agentCounts/0/changesSinceReview", |store, _| {
+            store.agents_reviewed().expect("notes");
         }),
     ];
     for (part, lose) in losses {

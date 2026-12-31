@@ -121,7 +121,7 @@ const visit = (url: string) => void useBackend().openExternal(url).catch(ui.repo
 <template>
   <Section
     title="Your keys"
-    note="AI is off until you add a key. Requests go straight from this computer to the provider, on your own account. Sortwren never trains on your mail."
+    note="Sortwren’s own AI is off until you add a key. Its requests go straight from this computer to the provider, on your own account. Sortwren never trains on your mail. An agent you add does not use these keys, and what it reads goes to its own company: see Agents."
   >
     <ul class="border-t border-line">
       <li v-for="p in ai.providers" :key="p.settings.provider" class="border-b border-line">

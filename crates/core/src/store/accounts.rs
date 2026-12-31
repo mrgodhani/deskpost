@@ -6,7 +6,9 @@ use rusqlite::{Connection, Row, Transaction, params};
 
 use super::ingest::thread_of;
 use super::placement::update_missing;
+use super::removal::delete_messages;
 use super::threads::refresh_thread;
+use super::wipe::clear_unused;
 use super::{
     SYNCED, Store, WEEK, collect, enum_from, enum_text, exists, first, role_bit, role_from_bit, run,
 };
@@ -37,7 +39,7 @@ fn read_account(row: &Row<'_>) -> Result<Account> {
     })
 }
 
-fn load(connection: &Connection, id: &str) -> Result<Account> {
+pub(super) fn load(connection: &Connection, id: &str) -> Result<Account> {
     first(
         connection,
         &format!("SELECT {COLUMNS} FROM accounts WHERE id = ?1"),
@@ -158,11 +160,19 @@ impl Store {
     /// Nothing changes on the server.
     pub fn remove_account(&self, id: &str) -> Result<()> {
         self.write(|tx| {
+            let messages: Vec<i64> = collect(
+                tx,
+                "SELECT id FROM messages WHERE account_id = ?1",
+                [id],
+                |row| Ok(row.get(0)?),
+            )?;
+            delete_messages(tx, &messages)?;
             if run(tx, "DELETE FROM accounts WHERE id = ?1", [id])? == 0 {
                 return Err(not_found("account"));
             }
             // Written before the log kept accounts apart. It may be this one's.
-            run(tx, "DELETE FROM ai_log WHERE account_id IS NULL", []).map(drop)
+            run(tx, "DELETE FROM ai_log WHERE account_id IS NULL", [])?;
+            clear_unused(tx, None)
         })
     }
 

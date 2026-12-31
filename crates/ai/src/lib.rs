@@ -31,6 +31,19 @@ use redact::Redactor;
 const PREVIEW_LIFETIME: Millis = 10 * 60 * 1_000;
 const MAX_REASON: usize = 160;
 
+/// The number of the rules by which mail is looked at for agents: what
+/// `lets_someone_in` tells, and what `for_agent` and `hides_more_than_a_link`
+/// recognise. What was found is noted in the mailbox with this number, and a
+/// mailbox with another number has all its mail looked at again.
+///
+/// RAISE THIS BY ONE with every change to what those three find: a rule in
+/// `sensitive.rs`, what it borrows from `redact.rs`, `prompt::visible`, and
+/// in the app `agents/marking.rs`. Otherwise mail that was looked at before
+/// keeps what the old rules said of it, and an agent's search goes by that.
+/// A test in `tests/agent.rs` fails when `sensitive.rs` or `redact.rs`
+/// changes, and asks for this.
+pub const RECOGNISERS: u32 = 1;
+
 /// What the user asked for, and the conversation it is about.
 #[derive(Debug, Clone)]
 pub struct AskContext {
@@ -48,12 +61,94 @@ pub struct AskContext {
 /// Whether any message lets someone in: with a sign-in code or link, a
 /// password reset, a password or a key. Such mail is never sorted
 /// automatically, as nobody would see the request first.
+///
+/// A subject and its text are also read as one, as "Your code" may be all the
+/// subject says and "481 516" all the text.
 pub fn lets_someone_in(thread: &ThreadDetail) -> bool {
+    /// A name in the subject has its value at the start of the text.
+    const START: usize = 200;
     thread.messages.iter().any(|message| {
-        [&message.subject, &message.text]
-            .into_iter()
-            .any(|text| sensitive::lets_someone_in(&prompt::visible(text)))
+        let subject = prompt::visible(&message.subject);
+        let text = prompt::visible(&message.text);
+        if sensitive::lets_someone_in(&subject) || sensitive::lets_someone_in(&text) {
+            return true;
+        }
+        let whole = format!("{subject}\n{text}");
+        let start = whole
+            .char_indices()
+            .nth(subject.chars().count() + 1 + START)
+            .map_or(whole.len(), |(at, _)| at);
+        sensitive::says_it_lets_someone_in(&whole)
+            || sensitive::holds_what_lets_someone_in(&whole[..start])
     })
+}
+
+/// Text of a mail as an agent may have it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AgentText {
+    pub text: String,
+    /// In how many places a detail was replaced.
+    pub replaced: u32,
+}
+
+/// How long an agent's snippet is, in characters. The same as a stored one.
+const AGENT_SNIPPET: usize = 200;
+
+impl AgentText {
+    /// The first readable line or two, without quoted text. It is cut from
+    /// the replaced text, so a detail that lies across its end is not in it.
+    pub fn snippet(&self) -> String {
+        let words = self
+            .text
+            .lines()
+            .filter(|line| !line.trim_start().starts_with('>'))
+            .flat_map(str::split_whitespace);
+        let mut snippet = String::new();
+        for word in words {
+            if !snippet.is_empty() {
+                snippet.push(' ');
+            }
+            snippet.push_str(word);
+            // A character has at most four bytes.
+            if snippet.len() > 4 * AGENT_SNIPPET {
+                break;
+            }
+        }
+        prompt::shorten(&snippet, AGENT_SNIPPET)
+    }
+}
+
+/// Prepares a body, a subject, a name or an attachment's name for an agent:
+/// removes characters a person cannot see, then replaces card numbers,
+/// passwords and the like with placeholders that have no number. Nothing is
+/// kept, so nothing can be put back.
+///
+/// Give it the whole text and cut the result, never the other way round: a
+/// detail that lies across a cut would otherwise not be recognised.
+pub fn for_agent(text: &str) -> AgentText {
+    let (text, replaced) = redact::for_agent(&prompt::visible(text));
+    AgentText { text, replaced }
+}
+
+/// Whether `for_agent` replaces more in this text than the tails of links: a
+/// card number, a date of birth, a password and the like. An agent's words
+/// find a message only where this is false of all it gets of it. The index
+/// of words holds the mail as it came, so a match would tell such a detail
+/// piece by piece.
+///
+/// The tail of a link does not count. Nearly all mail has one, and it is one
+/// word of the index, which a search confirms only when it is guessed whole.
+/// What another rule recognises inside a tail does count.
+pub fn hides_more_than_a_link(text: &str) -> bool {
+    sensitive::holds_more_than_link_details(&prompt::visible(text))
+}
+
+/// A text without the characters a person cannot see, and with every line
+/// ending as a line feed: the first step of `for_agent`, alone. A text that
+/// an agent wrote is compared with it, so that a draft holds nothing the
+/// person would not find when reading it.
+pub fn visible(text: &str) -> String {
+    prompt::visible(text)
 }
 
 /// A request that is ready to send. The bytes cannot be changed after the

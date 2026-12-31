@@ -33,5 +33,6 @@ const name = computed(() => props.label ?? info.value?.label ?? '')
   >
     <component :is="icon" class="size-4 shrink-0" :stroke-width="1.75" aria-hidden="true" />
     <span v-if="text" class="toolbar-text" :class="textClass">{{ text }}</span>
+    <slot />
   </button>
 </template>

@@ -14,6 +14,8 @@ const props = defineProps<{
   checked: boolean
   selecting: boolean
   compact: boolean
+  /** One line instead of three, or of two in compact density. */
+  wide: boolean
   /** Only one row is reached with Tab. Arrows move between them. */
   tabStop: boolean
   /** A menu is open for it. */
@@ -60,7 +62,7 @@ const spoken = computed(() =>
     class="group relative h-full border-b border-line pr-3 pl-9 transition-colors"
     :class="[
       violet ? 'bg-selected' : open ? 'bg-active' : 'hover:bg-hover',
-      compact ? 'py-1.5' : 'py-2.5',
+      !wide && (compact ? 'py-1.5' : 'py-2.5'),
       menu && 'outline-2 -outline-offset-2 outline-ink-3',
     ]"
   >
@@ -74,7 +76,10 @@ const spoken = computed(() =>
     />
 
     <!-- The dot turns into a checkbox on hover, when the checkbox has keyboard focus, or while selecting. -->
-    <span class="absolute top-0 left-0 flex w-9 justify-center" :class="compact ? 'pt-3' : 'pt-4'">
+    <span
+      class="absolute top-0 left-0 flex w-9 justify-center"
+      :class="wide ? 'h-full items-center' : compact ? 'pt-3' : 'pt-4'"
+    >
       <Dot
         :color="category?.color ?? null"
         :class="
@@ -91,48 +96,91 @@ const spoken = computed(() =>
       :aria-checked="checked"
       :aria-label="`Select ${subject}`"
       class="absolute left-1.75 grid size-6 place-items-center rounded opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-      :class="[compact ? 'top-1.25' : 'top-2.25', selecting && 'opacity-100']"
+      :class="[
+        wide ? 'inset-y-0 my-auto' : compact ? 'top-1.25' : 'top-2.25',
+        selecting && 'opacity-100',
+      ]"
       @click="click($event, true)"
     >
       <Tick :state="checked" />
     </button>
 
-    <div class="pointer-events-none relative flex items-baseline gap-2" aria-hidden="true">
-      <span
-        class="min-w-0 truncate"
-        :class="thread.unread ? 'font-semibold text-ink' : 'text-ink'"
-        >{{ who }}</span
+    <!-- Every part has its place, also when a row has none of it, so that the columns line up. -->
+    <div
+      v-if="wide"
+      class="pointer-events-none relative flex h-full items-center gap-3"
+      aria-hidden="true"
+    >
+      <span class="flex w-(--sender-width) shrink-0 items-baseline gap-2">
+        <span
+          class="min-w-0 truncate"
+          :class="thread.unread ? 'font-semibold text-ink' : 'text-ink'"
+          >{{ who }}</span
+        >
+        <span v-if="thread.messageCount > 1" class="tabular text-sm text-ink-3">{{
+          thread.messageCount
+        }}</span>
+      </span>
+      <span class="min-w-0 flex-1 truncate"
+        ><span :class="thread.unread ? 'font-medium text-ink' : 'text-ink-2'">{{ subject }}</span
+        ><span v-if="!compact" class="ml-2 text-ink-3">{{ thread.snippet }}</span></span
       >
-      <span v-if="thread.messageCount > 1" class="tabular text-sm text-ink-3">{{
-        thread.messageCount
+      <span class="w-[12%] max-w-36 shrink-0 truncate text-sm text-ink-3">{{
+        category?.name
       }}</span>
-      <span class="ml-auto flex shrink-0 items-center gap-1.5 self-center text-sm text-ink-3">
-        <Paperclip v-if="thread.hasAttachments" class="size-3.5" :stroke-width="1.75" />
+      <span class="flex shrink-0 items-center gap-2 text-sm text-ink-3">
+        <span class="size-3.5"
+          ><Paperclip v-if="thread.hasAttachments" class="size-3.5" :stroke-width="1.75"
+        /></span>
+        <span class="size-3.5"
+          ><Star v-if="thread.favourite" class="size-3.5 fill-star text-star"
+        /></span>
         <time
+          class="min-w-22 text-right whitespace-nowrap"
           :datetime="new Date(thread.lastDate).toISOString()"
           :class="thread.unread && 'font-medium text-ink'"
           >{{ listDate(thread.lastDate) }}</time
         >
       </span>
     </div>
-    <div class="pointer-events-none relative flex items-center gap-2" aria-hidden="true">
-      <span
-        class="min-w-0 flex-1 truncate"
-        :class="thread.unread ? 'font-medium text-ink' : 'text-ink-2'"
-        >{{ subject }}</span
+    <template v-else>
+      <div class="pointer-events-none relative flex items-baseline gap-2" aria-hidden="true">
+        <span
+          class="min-w-0 truncate"
+          :class="thread.unread ? 'font-semibold text-ink' : 'text-ink'"
+          >{{ who }}</span
+        >
+        <span v-if="thread.messageCount > 1" class="tabular text-sm text-ink-3">{{
+          thread.messageCount
+        }}</span>
+        <span class="ml-auto flex shrink-0 items-center gap-1.5 self-center text-sm text-ink-3">
+          <Paperclip v-if="thread.hasAttachments" class="size-3.5" :stroke-width="1.75" />
+          <time
+            :datetime="new Date(thread.lastDate).toISOString()"
+            :class="thread.unread && 'font-medium text-ink'"
+            >{{ listDate(thread.lastDate) }}</time
+          >
+        </span>
+      </div>
+      <div class="pointer-events-none relative flex items-center gap-2" aria-hidden="true">
+        <span
+          class="min-w-0 flex-1 truncate"
+          :class="thread.unread ? 'font-medium text-ink' : 'text-ink-2'"
+          >{{ subject }}</span
+        >
+        <span v-if="compact && category" class="shrink-0 text-sm text-ink-3">{{
+          category.name
+        }}</span>
+        <Star v-if="thread.favourite" class="size-3.5 shrink-0 fill-star text-star" />
+      </div>
+      <div
+        v-if="!compact"
+        class="pointer-events-none relative flex items-center gap-3 text-sm text-ink-3"
+        aria-hidden="true"
       >
-      <span v-if="compact && category" class="shrink-0 text-sm text-ink-3">{{
-        category.name
-      }}</span>
-      <Star v-if="thread.favourite" class="size-3.5 shrink-0 fill-star text-star" />
-    </div>
-    <div
-      v-if="!compact"
-      class="pointer-events-none relative flex items-center gap-3 text-sm text-ink-3"
-      aria-hidden="true"
-    >
-      <span class="min-w-0 flex-1 truncate">{{ thread.snippet }}</span>
-      <span v-if="category" class="shrink-0">{{ category.name }}</span>
-    </div>
+        <span class="min-w-0 flex-1 truncate">{{ thread.snippet }}</span>
+        <span v-if="category" class="shrink-0">{{ category.name }}</span>
+      </div>
+    </template>
   </div>
 </template>

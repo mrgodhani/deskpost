@@ -1,4 +1,4 @@
-// Packs the compiled program into the app and the disk image. With the Apple
+// Packs the compiled programs into the app and the disk image. With the Apple
 // credentials, Tauri notarises the app and this script the image. Without them,
 // the image is named "-unsigned". Run with: node .github/scripts/macos-bundle.mjs
 // Only a rehearsal adds --config <file>, which Tauri puts over tauri.conf.json.
@@ -15,7 +15,17 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
-import { LATER, RELEASE, fileNames, main, releaseVersion, run, said } from './macos-shared.mjs'
+import {
+  LATER,
+  PROGRAMS,
+  RELEASE,
+  fileNames,
+  main,
+  releaseVersion,
+  run,
+  said,
+  unlessBusy,
+} from './macos-shared.mjs'
 
 const TAURI_MINUTES = 120
 const CERTIFICATE = ['APPLE_CERTIFICATE', 'APPLE_CERTIFICATE_PASSWORD']
@@ -98,12 +108,14 @@ export async function bundle(given = process.env, options = []) {
     env.APPLE_SIGNING_IDENTITY = '-'
   }
 
-  const program = `${RELEASE}/sortwren`
-  if (!existsSync(program)) {
-    return [`There is no ${program}. Compile it first, see "Build by hand" in docs/release.md.`]
+  const programs = PROGRAMS.map((name) => `${RELEASE}/${name}`)
+  const missing = programs.filter((program) => !existsSync(program))
+  if (missing.length > 0) {
+    const advice = 'Compile it first, see "Build by hand" in docs/release.md.'
+    return missing.map((program) => `There is no ${program}. ${advice}`)
   }
   // GitHub's artifacts lose this permission, and Tauri packs an app that cannot start.
-  chmodSync(program, 0o755)
+  for (const program of programs) chmodSync(program, 0o755)
   // A file from an earlier run must not pass for one of this run.
   for (const name of Object.values(names)) rmSync(join('out', name), { force: true })
 
@@ -115,10 +127,12 @@ export async function bundle(given = process.env, options = []) {
     // Never with --verbose, which logs the certificate's password.
     const args = ['bundle', '--target', 'universal-apple-darwin', '--bundles', 'app,dmg']
     if (config !== undefined) args.push('--config', config)
-    const tauri = await run('node_modules/.bin/tauri', args, {
-      env,
-      show: true,
-      minutes: TAURI_MINUTES,
+    // Trying again also signs and notarises the app again. The time is for all of it.
+    const start = performance.now()
+    const tauri = await unlessBusy(() => {
+      const spent = Math.floor((performance.now() - start) / 60_000)
+      const minutes = Math.max(TAURI_MINUTES - spent, 1)
+      return run('node_modules/.bin/tauri', args, { env, show: true, minutes })
     })
     if (tauri.status !== 0) return [`Tauri failed with ${tauri.status}. Its messages are above.`]
     if (!existsSync(image)) return [`Tauri made no ${names.image}. Is this the right version?`]

@@ -24,6 +24,31 @@ const USER_AGENT: &str = "Mozilla/5.0";
 /// Decides which addresses may be contacted. Tests also allow loopback.
 type AddressRule = fn(IpAddr) -> bool;
 
+/// Every address a request was asked for, as it was given. Kept for tests
+/// only, and noted before the rule for addresses, which refuses most of what
+/// a test can name without a connection that a server could hear.
+#[cfg(any(test, feature = "testing"))]
+static ASKED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+#[cfg(any(test, feature = "testing"))]
+fn note(url: &str) {
+    let mut asked = ASKED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    asked.push(url.to_owned());
+}
+
+/// How often an unsubscribe or a picture was asked for at an address that
+/// holds this text, since the program started, whether or not anything was
+/// then contacted. For tests that show that some code asks for none.
+#[cfg(any(test, feature = "testing"))]
+pub fn asked_for(part: &str) -> usize {
+    let asked = ASKED
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    asked.iter().filter(|url| url.contains(part)).count()
+}
+
 /// Unsubscribes with the one-click request of RFC 8058. Call it only when the
 /// user asked and `list_unsubscribe_post` is set. Any redirect is a failure.
 pub async fn unsubscribe_one_click(url: &str) -> Result<(), AppError> {
@@ -35,6 +60,8 @@ async fn unsubscribe_with(
     rule: AddressRule,
     builder: ClientBuilder,
 ) -> Result<(), AppError> {
+    #[cfg(any(test, feature = "testing"))]
+    note(url);
     let failed = |advice: &str, retryable| AppError {
         code: "unsubscribe_failed".into(),
         message: format!(
@@ -89,6 +116,8 @@ async fn fetch_image_with(url: &str, rule: AddressRule) -> Result<(String, Vec<u
 }
 
 async fn follow_to_image(url: &str, rule: AddressRule) -> Result<(String, Vec<u8>), AppError> {
+    #[cfg(any(test, feature = "testing"))]
+    note(url);
     let unsafe_address = || {
         AppError::new(
             "image_blocked",
@@ -326,6 +355,22 @@ mod tests {
 
     fn public_or_loopback(address: IpAddr) -> bool {
         address.is_loopback() || is_public(address)
+    }
+
+    /// What the app's tests count: a request that the rule for addresses
+    /// refuses, before any connection, was still asked for.
+    #[tokio::test]
+    async fn a_request_that_is_refused_before_any_connection_is_still_counted() {
+        let picture = "http://127.0.0.1:9/counted-picture.gif";
+        let leave = "http://127.0.0.1:9/counted-unsubscribe";
+        assert_eq!(asked_for("/counted-"), 0);
+        let refused = fetch_remote_image(picture).await.unwrap_err();
+        assert_eq!(refused.code, "image_blocked");
+        assert_eq!(asked_for("/counted-"), 1);
+        let refused = unsubscribe_one_click(leave).await.unwrap_err();
+        assert_eq!(refused.code, "unsubscribe_unsafe");
+        assert_eq!(asked_for("/counted-"), 2);
+        assert_eq!(asked_for(leave), 1);
     }
 
     async fn answer<S: AsyncRead + AsyncWrite + Unpin>(stream: &mut S, reply: &[u8]) -> String {

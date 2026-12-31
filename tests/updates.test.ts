@@ -415,7 +415,7 @@ describe('the line in the sidebar', () => {
     narrow(800)
     await start({ restartToUpdate: () => new Promise(() => {}) }, { update: 'ready' })
     expect(line).toThrow()
-    await click('Mailboxes')
+    await click('Mailboxes, update ready')
     await click(RESTART, line())
     expect(line()).toBeTruthy()
     // Above the foot, so that Undo and "Do not restart" can both be reached.

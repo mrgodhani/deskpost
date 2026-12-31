@@ -79,8 +79,8 @@ function show(id: number, at: { x: number; y: number }) {
   const { binned } = actions
   const act = (action: ThreadAction) => () => mail.apply(action, { ids })
   const answer = (kind: 'reply' | 'replyAll' | 'forward') => () => compose.answer(id, kind)
-  // In one column, the list keeps the screen while selecting.
-  const readable = !several && !(panes.layout === 'one' && mail.checked.size)
+  // Where they take turns, the list keeps the place while selecting.
+  const readable = !several && !(panes.reading === 'turns' && mail.checked.size)
 
   const groups: Item[][] = [
     readable

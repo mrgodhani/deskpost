@@ -1,22 +1,13 @@
 import { defineStore } from 'pinia'
-import { computed, onScopeDispose, ref } from 'vue'
+import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useBackend } from '@/lib/api'
 import type { Address, Draft, DraftKind, Message, OutboxItem } from '@/lib/types'
 import { useMail } from './mail'
 import { useUi } from './ui'
 
-const prefix = (subject: string, tag: 'Re' | 'Fwd') =>
-  new RegExp(`^\\s*${tag === 'Re' ? 're' : 'fwd?'}\\s*:`, 'i').test(subject)
-    ? subject
-    : `${tag}: ${subject}`
-
-const unique = (list: Address[], except: Set<string>) => {
-  const seen = new Set(except)
-  return list.filter((a) => {
-    const key = a.email.toLowerCase()
-    return seen.has(key) ? false : seen.add(key)
-  })
-}
+/** A subject that already starts with "Fwd:" or "Fw:" stays as it is. */
+const forwarding = (subject: string) =>
+  /^\s*fwd?\s*:/i.test(subject) ? subject : `Fwd: ${subject}`
 
 export const useCompose = defineStore('compose', () => {
   const ui = useUi()
@@ -65,20 +56,10 @@ export const useCompose = defineStore('compose', () => {
     updatedAt: Date.now(),
   })
 
+  /** Under a new message and a forward. A reply gets its signature with its other fields. */
   const signature = (accountId: string) => {
     const text = mail.accounts.find((a) => a.id === accountId)?.signature.trim()
     return text ? `\n\n${text}` : ''
-  }
-
-  /** AI drafts sign off with the person's name. The signature replaces that, not repeats it. */
-  const withSignature = (body: string, accountId: string) => {
-    const sign = signature(accountId)
-    if (!sign || !body) return body + sign
-    const lines = body.trimEnd().split('\n')
-    const last = lines.at(-1)!.trim().toLowerCase()
-    const name = sign.trim().split('\n')[0]!.trim().toLowerCase()
-    if (last && (last === name || last === name.split(/\s+/)[0])) lines.pop()
-    return lines.join('\n').trimEnd() + sign
   }
 
   /**
@@ -96,6 +77,24 @@ export const useCompose = defineStore('compose', () => {
     return true
   }
 
+  /**
+   * Opens a draft from the list. One that an agent wrote is asked for again, because the agent
+   * may have changed it since the list was read. From then on it is the person's, and the agent
+   * can no longer change it. False when it is not in the composer afterwards.
+   */
+  async function open(listed: Draft): Promise<boolean> {
+    if (!listed.writtenBy || listed.id === draft.value?.id) return start({ ...listed })
+    // First, so that a draft is not taken from its agent and then not shown.
+    if (draft.value && !(await close())) return false
+    try {
+      return await start(await useBackend().openDraft(listed.id))
+    } catch (error) {
+      ui.reportError(error)
+      await load()
+      return false
+    }
+  }
+
   async function create() {
     const accountId = mail.accountId ?? mail.accounts[0]?.id
     if (!accountId) return ui.openSettings('accounts')
@@ -108,41 +107,50 @@ export const useCompose = defineStore('compose', () => {
     return !!accountId && start({ ...blank(accountId), to, subject, body })
   }
 
-  const isMe = (address: Address) => {
-    const mine = mail.accounts.find((a) => a.id === mail.detail?.summary.accountId)
-    return mine?.email.toLowerCase() === address.email.toLowerCase()
-  }
-  const isMine = (message: Message) => isMe(message.from)
+  /** Set while Rust works out a reply. The keys wait for it, so that they act on what follows. */
+  const pending = ref(false)
+  /** Counts what was asked for, so that only the last answer opens a message. */
+  let asked = 0
+  // Leaving the conversation gives the reply up, also when the answer never comes.
+  watch(
+    () => mail.openId,
+    () => {
+      asked++
+      pending.value = false
+    },
+    { flush: 'sync' },
+  )
 
   /**
-   * Who a reply goes to. Answering your own message writes to the same people
-   * again. A form on your website also writes from your address, but only to
-   * you, and names the visitor as the one to answer.
+   * Answers or forwards a message, the last of the open conversation unless one is given. Who a
+   * reply goes to, its Cc, its subject and its signature come from Rust, which has the one rule
+   * for them. `body` is the text of a reply so far. False when the reply could not be worked out,
+   * when the message being written could not make room for it, or when something else was asked
+   * for before Rust answered: another reply, another conversation or another message to write.
    */
-  const replyTo = (message: Message) => {
-    const form = message.to.every(isMe) && message.replyTo.some((a) => !isMe(a))
-    if (isMine(message) && !form) return message.to
-    return message.replyTo.length ? message.replyTo : [message.from]
-  }
-
-  /** False when the message being written could not make room for it. */
   async function respond(kind: Exclude<DraftKind, 'new'>, message?: Message, body = '') {
     const source = message ?? mail.detail?.messages.at(-1)
     const accountId = mail.detail?.summary.accountId
     if (!source || !accountId) return false
-    const mine = new Set([mail.accounts.find((a) => a.id === accountId)?.email.toLowerCase() ?? ''])
-    const own = isMine(source)
-    const to = kind === 'forward' ? [] : replyTo(source)
-    const taken = new Set([...mine, ...to.map((a) => a.email.toLowerCase())])
-    return start({
-      ...blank(accountId),
-      kind,
-      to: unique(to, new Set()),
-      cc: kind === 'replyAll' ? unique([...(own ? [] : source.to), ...source.cc], taken) : [],
-      subject: prefix(source.subject, kind === 'forward' ? 'Fwd' : 'Re'),
-      body: withSignature(body, accountId),
-      sourceMessageId: source.id,
-    })
+    const mine = ++asked
+    const from = mail.detail?.summary.id
+    const before = draft.value
+    const next = { ...blank(accountId), kind, sourceMessageId: source.id }
+    if (kind === 'forward') {
+      pending.value = false
+      return start({ ...next, subject: forwarding(source.subject), body: signature(accountId) })
+    }
+    pending.value = true
+    try {
+      const reply = await useBackend().reply(source, kind, body)
+      if (mine !== asked || mail.detail?.summary.id !== from || draft.value !== before) return false
+      return await start({ ...next, ...reply })
+    } catch (error) {
+      if (mine === asked) ui.reportError(error)
+      return false
+    } finally {
+      if (mine === asked) pending.value = false
+    }
   }
 
   /** Opens a conversation and answers it, unless another one was opened meanwhile. */
@@ -203,7 +211,8 @@ export const useCompose = defineStore('compose', () => {
   /** Offered again when the message now open cannot make room for it. */
   function offerBack(discarded: Draft) {
     const run = async () => {
-      if (!(await start({ ...discarded, id: 0 }))) offerBack(discarded)
+      // What comes back is a new draft, and the person's own.
+      if (!(await start({ ...discarded, id: 0, writtenBy: null }))) offerBack(discarded)
     }
     ui.offerUndo(run)
     ui.toast('Draft discarded', { action: { label: 'Undo', run, undoes: true } })
@@ -304,9 +313,10 @@ export const useCompose = defineStore('compose', () => {
     typed,
     fresh,
     recalled,
+    pending,
     create,
     write,
-    replyTo,
+    open,
     respond,
     answer,
     start,
