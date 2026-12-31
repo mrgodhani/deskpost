@@ -1,3 +1,4 @@
+import { flushPromises } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 import type { Backend } from '@/lib/api'
 import { FACTS } from '@/lib/sample/mail'
@@ -36,6 +37,13 @@ const addKey = async (name: string, key?: string) => {
   await enterKey(name, key)
   await confirm()
 }
+/** Opens the question in the account's row. */
+const askToRemove = async (email = /sam@okafor\.example/) => {
+  await show('accounts')
+  await click(email)
+  await click('Remove account')
+}
+const remove = () => click('Remove account', document.querySelector('dialog')!)
 const panel = () => document.querySelector('section[aria-label="Ask AI"]')!
 const askAi = async () => {
   useUi().screen = 'mail'
@@ -673,6 +681,200 @@ describe('accounts', () => {
     expect(document.querySelector('dialog')).toBeNull()
     expect(mail.accounts).toHaveLength(1)
     expect(text()).toContain('sam@okafor.example removed')
+  })
+  it('writes from an account that is there while it loads again after a removal', async () => {
+    const { api } = await start()
+    useMail().go('inbox', { account: 'work' })
+    await askToRemove()
+    vi.spyOn(api, 'accounts').mockReturnValue(new Promise(() => {}))
+    await remove()
+    await useCompose().create()
+    expect(useCompose().draft?.accountId).toBe('home')
+  })
+  it('keeps the focus in Settings, as the button that asked goes with its account', async () => {
+    await start()
+    await show('accounts')
+    await click(/sam@okafor\.example/)
+    ;(control('Remove account').element as HTMLElement).focus()
+    await click('Remove account')
+    await remove()
+    expect(document.activeElement).toBe(control('Add account').element)
+  })
+  it('says that a message that is open is erased too', async () => {
+    await start()
+    await askToRemove()
+    expect(document.querySelector('dialog')!.textContent).toMatch(/including one\s+you have open/)
+  })
+  it('can remove a second account while it loads again after the first', async () => {
+    const { api } = await start()
+    await askToRemove()
+    vi.spyOn(api, 'accounts').mockReturnValue(new Promise(() => {}))
+    await remove()
+    await askToRemove(/sam\.okafor@postbox\.example/)
+    await remove()
+    expect(useMail().accounts).toEqual([])
+    expect(document.querySelector('dialog')).toBeNull()
+  })
+})
+
+describe('a message that is open when an account is removed', () => {
+  /** Opens the draft from the sample mailbox, which is in the account `work`. */
+  const opened = async (replace: Partial<Backend> = {}) => {
+    const { api } = await start(replace)
+    const compose = useCompose()
+    await compose.open((await api.drafts()).find((d) => d.id === 900)!)
+    await settle()
+    const report = vi.spyOn(useUi(), 'reportError')
+    return { api, compose, report }
+  }
+  const composer = () => document.querySelector('[role=dialog][aria-label="New message"]')
+
+  it('closes with the account, unsaved and without Undo or an error', async () => {
+    const { api, compose, report } = await opened()
+    const save = vi.spyOn(api, 'saveDraft')
+    await askToRemove()
+    await fill('Subject', 'Not saved yet')
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      compose.touch()
+      await control('Remove account', document.querySelector('dialog')!).trigger('click')
+      await flushPromises()
+      expect(composer()).toBeNull()
+      await vi.advanceTimersByTimeAsync(2000)
+    } finally {
+      vi.useRealTimers()
+    }
+    await settle()
+    expect(compose.draft).toBeNull()
+    expect(save).not.toHaveBeenCalled()
+    expect(report).not.toHaveBeenCalled()
+    expect(useUi().lastUndo).toBeNull()
+    expect(compose.drafts).toEqual([])
+    expect(document.querySelector('main')!.contains(document.activeElement)).toBe(true)
+    // Another one can be opened.
+    await compose.create()
+    expect(compose.draft).toMatchObject({ accountId: 'home', id: 0 })
+  })
+  it('lets a save that is under way end first', async () => {
+    const { api, compose, report } = await opened()
+    const { saveDraft } = api
+    let go = () => {}
+    api.saveDraft = async (draft) => {
+      await new Promise<void>((ok) => (go = ok))
+      return saveDraft(draft)
+    }
+    await fill('Subject', 'On its way')
+    const first = compose.save()
+    await settle()
+    await askToRemove()
+    await remove()
+    // Asked for while the removal waits. It has nothing to save afterwards.
+    const second = compose.save()
+    go()
+    await settle()
+    expect(await first).toBe(true)
+    expect(await second).toBe(true)
+    expect(compose.draft).toBeNull()
+    expect(compose.drafts).toEqual([])
+    expect(await api.drafts()).toEqual([])
+    expect(report).not.toHaveBeenCalled()
+  })
+  it('lets a message that is being sent leave first', async () => {
+    const { api, compose, report } = await opened()
+    const { send } = api
+    let go = () => {}
+    api.send = async (draft, at) => {
+      await new Promise<void>((ok) => (go = ok))
+      return send(draft, at)
+    }
+    const sent = compose.send()
+    await settle()
+    await askToRemove()
+    await remove()
+    go()
+    await settle()
+    expect(await sent).toBe(true)
+    expect(useMail().accounts.map((a) => a.id)).toEqual(['home'])
+    expect(report).not.toHaveBeenCalled()
+  })
+  it('makes room for another and is not sent, when asked while the account goes', async () => {
+    const { api, compose, report } = await opened()
+    const { removeAccount } = api
+    let go = () => {}
+    api.removeAccount = async (id) => {
+      await new Promise<void>((ok) => (go = ok))
+      return removeAccount(id)
+    }
+    const send = vi.spyOn(api, 'send')
+    await askToRemove()
+    await remove()
+    const sent = compose.send()
+    const written = compose.write([], 'Another', '', 'home')
+    go()
+    await settle()
+    expect(await sent).toBe(false)
+    expect(await written).toBe(true)
+    expect(send).not.toHaveBeenCalled()
+    expect(compose.draft).toMatchObject({ accountId: 'home', subject: 'Another' })
+    expect(report).not.toHaveBeenCalled()
+  })
+  it('stays when it is from another account, and is still saved', async () => {
+    const { api, compose, report } = await opened()
+    await compose.create()
+    compose.draft!.accountId = 'home'
+    await fill('Subject', 'From home')
+    await askToRemove()
+    await remove()
+    expect(composer()).not.toBeNull()
+    expect(await compose.close()).toBe(true)
+    expect(await api.drafts()).toMatchObject([{ subject: 'From home', accountId: 'home' }])
+    expect(report).not.toHaveBeenCalled()
+  })
+  it('stays when its sender was changed to another account, though its copy goes', async () => {
+    const { api, compose, report } = await opened()
+    await askToRemove()
+    // Not saved yet, so the copy on this computer is still in the account that goes.
+    await fill('From', 'home')
+    await remove()
+    expect(compose.draft).toMatchObject({ accountId: 'home', subject: 'Phase two, a rough range' })
+    expect(await compose.close()).toBe(true)
+    expect(await api.drafts()).toMatchObject([
+      { accountId: 'home', subject: 'Phase two, a rough range' },
+    ])
+    expect(report).not.toHaveBeenCalled()
+  })
+  it('closes when its sender was changed to the account that goes', async () => {
+    const { api, compose, report } = await opened()
+    const kept = await api.saveDraft({ ...compose.draft!, id: 0, accountId: 'home' })
+    await compose.open(kept)
+    await compose.load()
+    await askToRemove()
+    await fill('From', 'work')
+    await remove()
+    expect(compose.draft).toBeNull()
+    // As it was last saved, in the account that stays.
+    expect(await api.drafts()).toMatchObject([{ id: kept.id, accountId: 'home' }])
+    expect(report).not.toHaveBeenCalled()
+  })
+  it('stays when the removal fails, and is still saved', async () => {
+    const { api, compose, report } = await opened({ removeAccount: () => Promise.reject(refused) })
+    await fill('Subject', 'Still here')
+    await askToRemove()
+    await remove()
+    expect(report).toHaveBeenCalledExactlyOnceWith(refused)
+    expect(composer()).not.toBeNull()
+    expect(await compose.close()).toBe(true)
+    expect((await api.drafts()).map((d) => d.subject)).toContain('Still here')
+  })
+  it('stays when the accounts are loaded again, also when none is known yet', async () => {
+    const { compose } = await opened()
+    const mail = useMail()
+    mail.accounts = []
+    await settle()
+    expect(compose.draft?.id).toBe(900)
+    await mail.loadBasics()
+    await settle()
+    expect(compose.draft?.id).toBe(900)
   })
 })
 

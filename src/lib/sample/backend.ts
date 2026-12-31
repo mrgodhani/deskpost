@@ -440,7 +440,13 @@ export function createSampleBackend(now = Date.now(), options: SampleOptions = {
       log = log.filter((l) => l.accountId !== id)
       agents.accountRemoved(id)
       for (const [key, s] of threads) if (s.detail.summary.accountId === id) threads.delete(key)
+      drafts = drafts.filter((d) => d.accountId !== id)
+      for (const o of outbox) if (o.draft.accountId === id) clearTimeout(timers.get(o.id))
+      outbox = outbox.filter((o) => o.draft.accountId !== id)
+      // To a restart that waits, a message that is gone from the outbox has left.
+      updates.messageLeft()
       emit('mail-changed', null)
+      emit('outbox-changed', null)
     },
     syncNow: async () => {
       // An account that is still being read says so itself when it is done.

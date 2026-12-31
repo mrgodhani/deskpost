@@ -190,6 +190,16 @@ describe('restarting the sample mailbox with a message on its way', () => {
     expect(kinds()).toEqual(['waiting', 'ready', 'waiting', 'ready'])
   })
 
+  it('waits no longer for a message that is erased with its account', async () => {
+    const { api, answer } = await sending()
+    await api.removeAccount('home')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(answer).not.toHaveBeenCalled()
+    await api.removeAccount('work')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(answer).toHaveBeenCalledExactlyOnceWith('save')
+  })
+
   it('starts over for a message that comes late, and not for one for tomorrow', async () => {
     const { api, told } = await sample('ready')
     const [draft] = await api.drafts()
