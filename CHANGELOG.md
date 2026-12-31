@@ -16,7 +16,7 @@ The first release of Sortwren, a free and open-source mail app that sorts your m
 ### Which file to download
 
 - **Mac:** the file that ends in `.dmg`, for macOS 13.3 or later, on Apple silicon and Intel. So far, updating has been tried only on Apple silicon with macOS 27. If it does not work on your Mac, please report it.
-- **Debian and Ubuntu:** the file that ends in `.deb`, for Ubuntu 22.04 or later on a 64-bit Intel or AMD computer. It needs GNOME Keyring or KWallet.
+- **Debian and Ubuntu:** the file that ends in `.deb`, for Ubuntu 22.04 or later on a 64-bit Intel or AMD computer. It needs GNOME Keyring or KWallet. On Ubuntu 22.04 it has to be GNOME Keyring, because KWallet there is too old.
 - **Windows:** there is no version for Windows yet.
 
 You do not need the other files. `SHA256SUMS` lets you check a download.
