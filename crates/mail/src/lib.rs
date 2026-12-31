@@ -24,7 +24,7 @@ pub use compose::{
 };
 pub use errors::Consequence;
 pub use folders::{RemoteFolder, server_saves_sent_copy, vanished_uid_means_deleted};
-pub use imap::{FolderStatus, ImapSession, RENUMBERED};
+pub use imap::{FolderStatus, ImapSession, Numbered, RENUMBERED};
 pub use parse::{ParsedMessage, parse_message};
 pub use presets::{
     preset_for, presets, provider_for_email, refuse_microsoft_address, refuse_microsoft_server,

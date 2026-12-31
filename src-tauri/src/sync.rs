@@ -8,9 +8,9 @@ use sortwren_core::model::{
     Account, AppError, FolderRole, IncomingMessage, MailProvider, RemoteChange, RemoteOp,
     SyncPhase, ThreadId,
 };
-use sortwren_core::{Part, Reading};
+use sortwren_core::{FOLDER_CHANGED, Part, Reading};
 use sortwren_mail::{
-    Consequence, ImapSession, RENUMBERED, RemoteFolder, vanished_uid_means_deleted,
+    Consequence, ImapSession, Numbered, RENUMBERED, RemoteFolder, vanished_uid_means_deleted,
 };
 use tauri::async_runtime::JoinHandle;
 use tokio::sync::Notify;
@@ -357,31 +357,60 @@ async fn store_batch(
     Ok(report.new_inbox_threads)
 }
 
-/// Reads what arrived after `after_uid`, whatever its age: mail that was moved
-/// here keeps its old date.
+/// Conversations with new mail, until the user is told about them. Whoever starts
+/// a reading keeps this, so that one which is cut off does not lose them: stored
+/// mail is not found to be new again.
+#[derive(Default)]
+struct News {
+    found: Vec<ThreadId>,
+    told: Vec<ThreadId>,
+    /// Announced before the folder had to be read again, so not once more.
+    known: Vec<ThreadId>,
+}
+
+impl News {
+    fn add(&mut self, threads: Vec<ThreadId>) {
+        for thread in threads {
+            if !self.found.contains(&thread) && !self.known.contains(&thread) {
+                self.found.push(thread);
+            }
+        }
+    }
+
+    async fn announce(&mut self, core: &Core, account: &Account) {
+        let threads = std::mem::take(&mut self.found);
+        self.told.extend(&threads);
+        announce(core, account, threads).await;
+    }
+}
+
+/// Reads what arrived after `reading.new_after`, whatever its age: mail that was
+/// moved here keeps its old date. Nothing until the first reading has begun.
 async fn read_new(
     core: &Core,
     account: &Account,
     session: &mut ImapSession,
-    folder: &str,
+    folder: Numbered<'_>,
     folders: &mut Vec<RemoteFolder>,
-    reading: &Reading,
-    after_uid: &mut u32,
-) -> Result<Vec<ThreadId>, AppError> {
-    let mut found = Vec::new();
-    loop {
+    reading: &mut Reading,
+    news: &mut News,
+) -> Result<(), AppError> {
+    while let Some(after_uid) = reading.new_after {
         let batch = session
-            .new_messages(&account.id, folder, *after_uid, 0, BATCH)
+            .new_messages(&account.id, folder, after_uid, 0, BATCH)
             .await?;
         let Some(last_uid) = batch.iter().map(|message| message.uid).max() else {
-            return Ok(found);
+            break;
         };
-        found.extend(store_batch(core, reading, Part::New, batch).await?);
-        *after_uid = last_uid;
+        news.add(store_batch(core, reading, Part::New, batch).await?);
+        reading.new_after = Some(last_uid);
         send_changes(core, account, session, folders).await?;
     }
+    Ok(())
 }
 
+/// Brings one folder up to date. If the server renumbers it meanwhile, it is
+/// read afresh at once, but only once: after that it is an error.
 pub(crate) async fn sync_folder(
     core: &Core,
     account: &Account,
@@ -389,31 +418,76 @@ pub(crate) async fn sync_folder(
     folder: &RemoteFolder,
     folders: &mut Vec<RemoteFolder>,
 ) -> Result<(), AppError> {
+    let mut news = News::default();
+    let read = read_folder(core, account, session, folder, folders, &mut news).await;
+    news.announce(core, account).await;
+    match read {
+        Err(error) if [RENUMBERED, FOLDER_CHANGED].contains(&error.code.as_str()) => {
+            let mut news = News {
+                known: news.told,
+                ..News::default()
+            };
+            let read = read_folder(core, account, session, folder, folders, &mut news).await;
+            news.announce(core, account).await;
+            read
+        }
+        read => read,
+    }
+}
+
+/// Reads one folder. What is left in `news` is for the caller to announce, also
+/// after an error.
+async fn read_folder(
+    core: &Core,
+    account: &Account,
+    session: &mut ImapSession,
+    folder: &RemoteFolder,
+    folders: &mut Vec<RemoteFolder>,
+    news: &mut News,
+) -> Result<(), AppError> {
     let days = core.store.settings()?.sync_days;
     let name = &folder.name;
     let status = session.select(name).await?;
+    let numbered = Numbered {
+        name,
+        uid_validity: status.uid_validity,
+    };
     let open = || {
         core.store
             .open_folder(&account.id, name, folder.role, status.uid_validity, days)
     };
-    let reading = open()?;
+    let mut reading = open()?;
 
-    let mut found = Vec::new();
-    let mut new_after = reading.new_after;
-    if let Some(after) = &mut new_after {
-        found = read_new(core, account, session, name, folders, &reading, after).await?;
-    }
+    read_new(
+        core,
+        account,
+        session,
+        numbered,
+        folders,
+        &mut reading,
+        news,
+    )
+    .await?;
     if let Some(before) = reading.days_before {
-        announce(core, account, std::mem::take(&mut found)).await;
+        news.announce(core, account).await;
         // Listed once and read from the newest down, so today's mail comes first.
-        let mut left = session.find_uids(name, 0, reading.days()).await?;
+        let mut left = session.find_uids(numbered, 0, reading.days()).await?;
         left.retain(|uid| *uid < before);
-        if let Some(after) = &mut new_after {
+        if let Some(after) = reading.new_after {
             // What came since is news, and not part of the days.
             let listed = left.len();
-            left.retain(|uid| *uid <= *after);
+            left.retain(|uid| *uid <= after);
             if left.is_empty() && listed > 0 {
-                found = read_new(core, account, session, name, folders, &reading, after).await?;
+                read_new(
+                    core,
+                    account,
+                    session,
+                    numbered,
+                    folders,
+                    &mut reading,
+                    news,
+                )
+                .await?;
             }
         }
         left.reverse();
@@ -421,33 +495,45 @@ pub(crate) async fn sync_folder(
         let uid_next = status.uid_next;
         while !left.is_empty() {
             let batch = session
-                .download(&account.id, name, &mut left, BATCH)
+                .download(&account.id, numbered, &mut left, BATCH)
                 .await?;
             store_batch(core, &reading, Part::Days { uid_next }, batch).await?;
             // This can take long. What the user does meanwhile goes out, and
             // new mail does not wait for the end.
             send_changes(core, account, session, folders).await?;
-            if let Some(after) = &mut new_after {
-                let new = read_new(core, account, session, name, folders, &reading, after).await?;
-                announce(core, account, new).await;
-            }
+            read_new(
+                core,
+                account,
+                session,
+                numbered,
+                folders,
+                &mut reading,
+                news,
+            )
+            .await?;
+            news.announce(core, account).await;
         }
         core.store.finish_days(&reading, uid_next)?;
         // A first reading looks only now for what came while it went on.
-        if new_after.is_none() && any {
-            let read = open()?;
-            if let Some(mut after) = read.new_after {
-                found =
-                    read_new(core, account, session, name, folders, &reading, &mut after).await?;
-            }
+        if reading.new_after.is_none() && any {
+            reading = open()?;
+            read_new(
+                core,
+                account,
+                session,
+                numbered,
+                folders,
+                &mut reading,
+                news,
+            )
+            .await?;
         }
     }
-    find_waiting(core, account, session, name).await?;
+    find_waiting(core, account, session, numbered).await?;
 
     if let Some(first_uid) = core.store.followed_from(&reading)? {
-        follow_changes(core, account, session, folder, first_uid).await?;
+        follow_changes(core, account, session, folder.role, numbered, first_uid).await?;
     }
-    announce(core, account, found).await;
     Ok(())
 }
 
@@ -456,22 +542,22 @@ async fn find_waiting(
     core: &Core,
     account: &Account,
     session: &mut ImapSession,
-    folder: &str,
+    folder: Numbered<'_>,
 ) -> Result<(), AppError> {
     let mut gave_up = false;
-    for id in core.store.waiting_for_uid(&account.id, folder)? {
+    for id in core.store.waiting_for_uid(&account.id, folder.name)? {
         match session.find_message(folder, &id).await? {
-            Some(uid) => core.store.found_uid(&account.id, folder, &id, uid)?,
+            Some(uid) => core.store.found_uid(&account.id, folder.name, &id, uid)?,
             None => {
-                gave_up |= core
-                    .store
-                    .give_up_waiting(&account.id, folder, Some(&id), now())?;
+                gave_up |=
+                    core.store
+                        .give_up_waiting(&account.id, folder.name, Some(&id), now())?;
             }
         }
     }
     gave_up |= core
         .store
-        .give_up_waiting(&account.id, folder, None, now())?;
+        .give_up_waiting(&account.id, folder.name, None, now())?;
     if gave_up {
         core.emit(Event::Notice(GAVE_UP.to_owned()));
     }
@@ -497,21 +583,22 @@ async fn follow_changes(
     core: &Core,
     account: &Account,
     session: &mut ImapSession,
-    folder: &RemoteFolder,
+    role: FolderRole,
+    folder: Numbered<'_>,
     first_uid: u32,
 ) -> Result<(), AppError> {
-    let flags = session.flags(&folder.name, first_uid).await?;
+    let flags = session.flags(folder, first_uid).await?;
     let before = core.store.counts(Some(&account.id), now())?;
-    core.store.apply_flags(&account.id, &folder.name, &flags)?;
+    core.store.apply_flags(&account.id, folder.name, &flags)?;
     if vanished_uid_means_deleted(account.provider) {
         let uids: Vec<u32> = flags.iter().map(|flag| flag.uid).collect();
         core.store
-            .retain_uids(&account.id, &folder.name, &uids, first_uid)?;
+            .retain_uids(&account.id, folder.name, &uids, first_uid)?;
     }
     let after = core.store.counts(Some(&account.id), now())?;
     if before.inbox_unread != after.inbox_unread
         || before.favourites != after.favourites
-        || folder.role == FolderRole::Inbox
+        || role == FolderRole::Inbox
     {
         core.emit(Event::MailChanged);
     }

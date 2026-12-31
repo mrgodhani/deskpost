@@ -1,7 +1,7 @@
 //! Reading folders and sending changes, against a scripted mail server.
 
-use sortwren_core::Store;
 use sortwren_core::model::*;
+use sortwren_core::{Part, Store};
 use sortwren_mail::testing::{Script, Step, TestCert, serve, signed_in, step};
 use sortwren_mail::{Endpoint, ImapSession, RemoteFolder};
 
@@ -252,6 +252,241 @@ async fn a_renumbered_folder_is_read_again_before_anything_changes_in_it() {
     drop(session);
     script.finish().await;
     assert!(app.notices().is_empty());
+}
+
+const DAY: i64 = 24 * 60 * 60 * 1000;
+
+fn incoming(uid: u32, id: &str, subject: &str, date: i64) -> IncomingMessage {
+    IncomingMessage {
+        account_id: "a".into(),
+        folder: "INBOX".into(),
+        uid,
+        message_id: Some(format!("<{id}@them.example>")),
+        in_reply_to: None,
+        references: Vec::new(),
+        from: super::address("them@them.example"),
+        reply_to: Vec::new(),
+        to: vec![super::address("a@me.example")],
+        cc: Vec::new(),
+        subject: subject.into(),
+        date,
+        text: "Hi".into(),
+        html: None,
+        seen: false,
+        flagged: false,
+        list_id: None,
+        list_unsubscribe: None,
+        list_unsubscribe_post: false,
+        attachments: Vec::new(),
+    }
+}
+
+fn store_mail(app: &App, validity: u32, mail: IncomingMessage, at: i64) -> Vec<ThreadId> {
+    let store = &app.core.store;
+    let read = store
+        .open_folder("a", "INBOX", FolderRole::Inbox, validity, 90)
+        .unwrap();
+    let report = store.store_read(&read, Part::New, vec![mail], at).unwrap();
+    report.new_inbox_threads
+}
+
+/// An inbox that was read to the end. "Old" is UID 4, from before the days
+/// that are read, and "Mail 9" is UID 9. Returns the conversation of "Old".
+fn inbox_read_before(app: &App) -> ThreadId {
+    let old = incoming(4, "4", "Old", now() - 200 * DAY);
+    let old = store_mail(app, 1, old, now())[0];
+    receive(&app.core, 9, "Mail 9", None);
+    let read = open_inbox(&app.core);
+    app.core.store.finish_days(&read, 10).unwrap();
+    old
+}
+
+/// One message as the server gives it: `uid` there, with the ID of `mail`.
+fn fetch_as(uid: u32, mail: u32) -> [Step; 2] {
+    fetch_message(uid, mail, "")
+}
+
+fn fetch_message(uid: u32, mail: u32, headers: &str) -> [Step; 2] {
+    let message = format!(
+        "Message-ID: <{mail}@them.example>\r\nFrom: them@them.example\r\n{headers}Subject: Mail {mail}\r\n\r\nHi\r\n"
+    );
+    [
+        step(
+            &format!("UID FETCH {uid} (UID RFC822.SIZE)"),
+            format!("* 2 FETCH (UID {uid} RFC822.SIZE 90)\r\n{{tag}} OK done\r\n"),
+        ),
+        step(
+            &format!("UID FETCH {uid} (UID FLAGS BODY.PEEK[])"),
+            format!(
+                "* 2 FETCH (UID {uid} FLAGS () BODY[] {{{}}}\r\n{message})\r\n{{tag}} OK done\r\n",
+                message.len()
+            ),
+        ),
+    ]
+}
+
+/// A check that sees the new numbering from the start. "Mail 9" is UID 2 now.
+/// "Old" is UID 1, and too old to be found. So is UID 4, which was the number
+/// of "Old" and is now other mail that has been read.
+fn read_afresh() -> Vec<Step> {
+    let mut steps = vec![select(2, 5), select(2, 5), search(0, "2")];
+    steps.extend(fetch_as(2, 9));
+    steps.extend([select(2, 5), search(4, ""), select(2, 5)]);
+    steps.push(step(
+        "UID FETCH 2:* (UID FLAGS)",
+        "* 1 FETCH (UID 2 FLAGS ())\r\n* 2 FETCH (UID 4 FLAGS (\\Seen))\r\n{tag} OK done\r\n",
+    ));
+    steps
+}
+
+/// Subjects in the inbox now, and whether "Old" is still stored a week after.
+fn and_a_week_later(app: &App, old: ThreadId) -> (usize, bool) {
+    let inbox = stored(app).len();
+    let later = incoming(5, "later", "Later", now());
+    store_mail(app, 2, later, now() + 8 * DAY);
+    (inbox, app.core.store.thread(old).is_ok())
+}
+
+#[tokio::test]
+async fn renumbering_seen_at_once_loses_nothing() {
+    let app = app();
+    let old = inbox_read_before(&app);
+    let (mut session, script) = connect(read_afresh()).await;
+    read_inbox(&app, &mut session).await.unwrap();
+    drop(session);
+    script.finish().await;
+    assert_eq!(and_a_week_later(&app, old), (2, true));
+}
+
+#[tokio::test]
+async fn renumbering_before_the_flags_are_listed_loses_nothing() {
+    let app = app();
+    let old = inbox_read_before(&app);
+    let mut steps = vec![select(1, 10), select(1, 10), search(9, ""), select(2, 5)];
+    steps.extend(read_afresh());
+    let (mut session, script) = connect(steps).await;
+    read_inbox(&app, &mut session).await.unwrap();
+    drop(session);
+    script.finish().await;
+    let counts = app.core.store.counts(Some("a"), now()).unwrap();
+    assert_eq!(counts.inbox_unread, 2, "nobody read these");
+    assert_eq!(and_a_week_later(&app, old), (2, true));
+}
+
+#[tokio::test]
+async fn renumbering_before_older_mail_is_listed_loses_nothing() {
+    let app = app();
+    let old = inbox_read_before(&app);
+    set_days(&app, 120);
+    let mut steps = vec![select(1, 10), select(1, 10), search(9, ""), select(2, 6)];
+    // UID 4 is another message by now.
+    steps.extend([select(2, 6), select(2, 6), search(0, "4")]);
+    steps.extend(fetch_as(4, 50));
+    steps.extend([select(2, 6), search(5, ""), select(2, 6), flags(4, &[4])]);
+    let (mut session, script) = connect(steps).await;
+    read_inbox(&app, &mut session).await.unwrap();
+    drop(session);
+    script.finish().await;
+    assert_eq!(and_a_week_later(&app, old), (3, true));
+}
+
+#[tokio::test]
+async fn a_server_that_keeps_renumbering_is_an_error_and_loses_nothing() {
+    let app = app();
+    let old = inbox_read_before(&app);
+    let steps = (2..=5).map(|validity| select(validity, 3)).collect();
+    let (mut session, script) = connect(steps).await;
+    let error = read_inbox(&app, &mut session).await.unwrap_err();
+    assert!(error.retryable, "{error:?}");
+    assert_eq!(error.code, sortwren_mail::RENUMBERED);
+    drop(session);
+    script.finish().await;
+    assert_eq!(and_a_week_later(&app, old), (2, true));
+}
+
+/// A check that downloads "Mail 10". The next step opens the folder again.
+fn mail_10_arrives() -> Vec<Step> {
+    let mut steps = vec![select(1, 11), select(1, 11)];
+    steps.extend(download(9, 10));
+    steps
+}
+
+#[tokio::test]
+async fn new_mail_is_announced_although_the_check_is_cut_off_afterwards() {
+    let app = app();
+    inbox_read_before(&app);
+    let mut steps = mail_10_arrives();
+    steps.extend([select(1, 11), search(10, "")]);
+    steps.push(step("SELECT", "").then_close());
+    let (mut session, script) = connect(steps).await;
+    read_inbox(&app, &mut session).await.unwrap_err();
+    script.finish().await;
+    assert_eq!(new_mail(&app), 1);
+}
+
+/// The conversations that were announced, in order.
+fn announced(app: &App) -> Vec<ThreadId> {
+    let events = lock(&app.events);
+    let news = events.iter().filter_map(|event| match event {
+        Event::NewMail(threads) => Some(threads.clone()),
+        _ => None,
+    });
+    news.flatten().collect()
+}
+
+#[tokio::test]
+async fn new_mail_is_announced_although_the_connection_ends_while_more_is_looked_for() {
+    let app = app();
+    inbox_read_before(&app);
+    let mut steps = mail_10_arrives();
+    steps.push(step("SELECT", "").then_close());
+    let (mut session, script) = connect(steps).await;
+    let error = read_inbox(&app, &mut session).await.unwrap_err();
+    assert_eq!(error.code, "connection_lost");
+    script.finish().await;
+    assert!(stored(&app).contains(&"Mail 10".to_owned()));
+    assert_eq!(announced(&app).len(), 1);
+}
+
+#[tokio::test]
+async fn new_mail_is_announced_once_when_the_folder_is_renumbered_after_it() {
+    let app = app();
+    inbox_read_before(&app);
+    let mut steps = mail_10_arrives();
+    // Read afresh, "Mail 10" is UID 3.
+    steps.extend([select(2, 4), select(2, 4), select(2, 4), search(0, "3")]);
+    steps.extend(fetch_as(3, 10));
+    steps.extend([select(2, 4), search(3, ""), select(2, 4), flags(3, &[3])]);
+    let (mut session, script) = connect(steps).await;
+    read_inbox(&app, &mut session).await.unwrap();
+    drop(session);
+    script.finish().await;
+    assert_eq!(stored(&app).len(), 3);
+    assert_eq!(announced(&app).len(), 1);
+}
+
+#[tokio::test]
+async fn a_conversation_is_not_announced_again_when_its_folder_is_read_again() {
+    let app = app();
+    inbox_read_before(&app);
+    let mut steps = mail_10_arrives();
+    steps.extend([select(2, 4), select(2, 4), select(2, 4), search(0, "3")]);
+    steps.extend(fetch_as(3, 10));
+    // An answer to "Mail 10" has come by then.
+    let answer = "In-Reply-To: <10@them.example>\r\n";
+    steps.extend([select(2, 5), search(3, "4")]);
+    steps.extend(fetch_message(4, 11, answer));
+    steps.extend([select(2, 5), search(4, ""), select(2, 5), flags(3, &[3, 4])]);
+    let (mut session, script) = connect(steps).await;
+    read_inbox(&app, &mut session).await.unwrap();
+    drop(session);
+    script.finish().await;
+    assert_eq!(
+        stored(&app).len(),
+        3,
+        "the answer is in the same conversation"
+    );
+    assert_eq!(announced(&app).len(), 1);
 }
 
 fn set_days(app: &App, sync_days: u32) {

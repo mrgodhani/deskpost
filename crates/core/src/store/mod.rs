@@ -36,7 +36,7 @@ pub use agents::{AGENT_LIMITS, AgentLimits, LookedAt, SNIPPET_FROM};
 pub use content::UnsubscribeTarget;
 pub use encryption::{DatabaseFile, FileId, FileKey, Remains};
 pub use ingest::IngestReport;
-pub use reading::{Part, Reading};
+pub use reading::{FOLDER_CHANGED, FOLDER_CHANGED_TEXT, Part, Reading};
 pub use writing::ReplyContext;
 
 /// Each entry moves the database one version forward. Released entries are
