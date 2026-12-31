@@ -24,9 +24,8 @@ const sidebar = [
   [false, 'Shown'],
   [true, 'Hidden'],
 ] as const
-const DRAG = 'You can also drag the line beside a column. Double-click it for the standard width.'
-const DRAG_DOWN =
-  'You can also drag the line under the list. Double-click it for the standard height.'
+const DRAG = 'Or drag the line beside a column.'
+const DRAG_DOWN = 'Or drag the line under the list.'
 /** The same choice as dragging a line, for anyone who cannot drag. Only sizes the layout uses. */
 const sizes = computed(() => {
   const { readingPane, sidebarHidden } = s.values
@@ -122,17 +121,14 @@ const seg =
         </button>
       </div>
     </Row>
-  </Section>
-  <Section title="Zoom">
-    <Row
-      label="Text and controls size"
-      :note="`Press ${isMac ? '⌘' : 'Ctrl'} with + or − to make everything larger or smaller.`"
-    />
+    <Row label="Zoom"
+      ><span class="text-ink-2">Press {{ isMac ? '⌘' : 'Ctrl' }} with + or −</span></Row
+    >
   </Section>
   <Section title="Keyboard">
     <Row
       label="Single-key shortcuts"
-      note="Keys such as R, E and J act on their own. Turn this off if you use voice input or press keys by accident. Shortcuts with Ctrl or ⌘ keep working."
+      note="Keys such as R, E and J act on their own. Turn this off if you use voice input or press keys by accident."
     >
       <Switch
         label="Single-key shortcuts"
@@ -171,7 +167,7 @@ const seg =
     </Row>
     <Row
       label="Notify me about new mail"
-      note="Shows the sender and subject, using your system's notifications."
+      note="Shows the sender and subject, or only how many when there are several."
     >
       <Switch
         label="Notify me about new mail"

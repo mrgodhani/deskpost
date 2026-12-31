@@ -335,7 +335,7 @@ describe('Settings, Agents', () => {
         'Sortwren is not waiting for agents right now, so none can connect. The folder for agents could not be made.',
       )
       expect(said.className).toContain('text-warn')
-      expect(pageText()).not.toContain('it waits for agents on this computer')
+      expect(pageText()).not.toContain('Agents can connect while Sortwren is open')
       // The words follow the switch, before the list of what no agent can do.
       expect(
         said.compareDocumentPosition(master().element) & Node.DOCUMENT_POSITION_PRECEDING,
@@ -351,7 +351,7 @@ describe('Settings, Agents', () => {
     it('says nothing of that while it waits for agents, or while the switch is off', async () => {
       await agentsPage('inUse')
       expect(pageText()).not.toContain('Sortwren is not waiting for agents')
-      expect(pageText()).toContain('While Sortwren is open, it waits for agents on this computer.')
+      expect(pageText()).toContain('Agents can connect while Sortwren is open.')
     })
 
     it('is off at first, and says what it is and what no agent can do', async () => {
@@ -361,7 +361,7 @@ describe('Settings, Agents', () => {
         'Mail that an agent reads goes to the company behind the agent, under that company’s terms. Sortwren cannot see where it goes.',
       )
       const never = [...page().querySelectorAll('h3')].find(
-        (h) => h.textContent === 'What no agent can do',
+        (h) => h.textContent!.trim() === 'What no agent can do',
       )!
       const lines = [...never.nextElementSibling!.querySelectorAll('li')]
       expect(lines.length).toBeGreaterThanOrEqual(8)
@@ -369,9 +369,6 @@ describe('Settings, Agents', () => {
       expect(lines.map((li) => li.textContent!.trim())).toContain('Send mail, or schedule it')
       expect(pageText()).toContain(
         'Sortwren also holds back sign-in mail and replaces card numbers and the like where it recognises them. It can miss some, and there is no preview.',
-      )
-      expect(pageText()).toContain(
-        'What Sortwren cannot control: what an agent’s company does with the mail it reads.',
       )
       // Nothing can be added while nothing listens.
       expect(() => control('Add an agent')).toThrow()
@@ -406,6 +403,24 @@ describe('Settings, Agents', () => {
       expect(control('Add an agent')).toBeTruthy()
     })
 
+    it('folds what no agent can do once access is on, and still says that it can miss some', async () => {
+      await agentsPage('inUse')
+      const fold = control('What no agent can do')
+      expect(fold.attributes('aria-expanded')).toBe('false')
+      expect(pageText()).not.toContain('Send mail, or schedule it')
+      expect(pageText()).toContain('It can miss some, and there is no preview.')
+      await fold.trigger('click')
+      expect(fold.attributes('aria-expanded')).toBe('true')
+      expect(document.getElementById(fold.attributes('aria-controls')!)!.textContent).toContain(
+        'Send mail, or schedule it',
+      )
+      // Turned off, it is open again: it helps to decide.
+      await fold.trigger('click')
+      await master().trigger('click')
+      await settle()
+      expect(control('What no agent can do').attributes('aria-expanded')).toBe('true')
+    })
+
     it('is turned off at once, and the agents keep what they had', async () => {
       const { calls } = await agentsPage('inUse')
       expect(rowText('Claude Code')).toContain('In use now')
@@ -416,7 +431,7 @@ describe('Settings, Agents', () => {
       expect(master().attributes('aria-checked')).toBe('false')
       expect(rowText('Claude Code')).not.toContain('In use now')
       expect(rowText('Claude Code')).toContain('Reads 2 accounts, organises 1')
-      expect(pageText()).toContain('Agent access is off, so none of these can connect.')
+      expect(pageText()).toContain('Their access is kept while agent access is off.')
       expect(() => control('Add an agent')).toThrow()
     })
 
@@ -490,8 +505,7 @@ describe('Settings, Agents', () => {
       )
       expect(pageText()).toContain('Sortwren shows it only once')
       expect(pageText()).toContain('in the terminal’s history')
-      expect(pageText()).toContain('Copy puts it on the clipboard')
-      expect(pageText()).toContain('stops working if Sortwren is moved')
+      expect(pageText()).toContain('If you move Sortwren, make a new key.')
       // The sample agent answers at once.
       expect(page().querySelector('[role=status]')!.textContent).toContain(
         'The agent reached Sortwren',
@@ -611,7 +625,9 @@ describe('Settings, Agents', () => {
       // Closed while it waits, the agent is in the list and says how to finish.
       await click('Close')
       expect(rowText('Claude Code')).toContain('Never used')
-      expect(pageText()).toContain('Run the command in a terminal to finish')
+      expect(pageText()).toContain(
+        'To finish, run its command in a terminal, or put its settings block in the agent’s settings file',
+      )
     })
 
     it('hears of the first contact from the app', async () => {
@@ -640,7 +656,7 @@ describe('Settings, Agents', () => {
       expect(rowText('Claude Code')).toContain('Never used')
       await click(/^Claude Code/, page())
       expect(pageText()).toContain(
-        'Run the command in a terminal to finish. If you no longer have it, make a new key to get the command again.',
+        'To finish, run its command in a terminal, or put its settings block in the agent’s settings file. If you no longer have it, make a new key.',
       )
     })
   })
@@ -674,7 +690,7 @@ describe('Settings, Agents', () => {
       const { changes, minutes } = AGENT.limits
       expect(pageText()).toMatch(
         new RegExp(
-          `Changes limited until \\d\\d?:\\d\\d( [AP]M)?\\. It changed more than ${changes - 50} conversations in ${minutes} minutes\\. Sortwren allows ${changes} and refuses a change that would pass that\\. It can still read\\. Review what it did below\\.`,
+          `Changes limited until \\d\\d?:\\d\\d( [AP]M)?\\. It changed more than ${changes - 50} conversations in ${minutes} minutes, close to the limit of ${changes}\\. It can still read\\. Review what it did below\\.`,
         ),
       )
     })
@@ -698,7 +714,7 @@ describe('Settings, Agents', () => {
       await click(/^Claude Code/, page())
       const most = AGENT.limits.changesBeforeReview
       expect(pageText()).toContain(
-        `Changes limited until you review. It changed more than ${(most - 50).toLocaleString()} conversations since you last opened the list of what agents did. Sortwren allows ${most.toLocaleString()} and refuses a change that would pass that. It can still read. Review what it did below.`,
+        `Changes limited until you review. It changed more than ${(most - 50).toLocaleString()} conversations since you last opened the list below, close to the limit of ${most.toLocaleString()}. It can still read.`,
       )
     })
 
@@ -716,7 +732,7 @@ describe('Settings, Agents', () => {
       )
       await click(/^Claude Code/, page())
       expect(pageText()).toContain(
-        `Stopped until you review. The list below has more than ${AGENT.limits.listed.toLocaleString()} entries that are new since you last opened it, the most Sortwren keeps. Until you open it again, Sortwren refuses the searches, reads, changes and drafts of every agent.`,
+        `Stopped until you review. More than ${AGENT.limits.listed.toLocaleString()} entries are new since you last opened the list below. Until you open it, no agent can search, read, change or draft.`,
       )
       expect(pageText()).not.toContain('It can still read')
     })
@@ -886,6 +902,9 @@ describe('Settings, Agents', () => {
         'goes to the company behind the agent, under that company’s terms',
       )
       expect(dialogText()).toContain('Sortwren cannot see where it goes and shows no preview.')
+      expect(dialogText()).toContain(
+        'Sortwren holds back sign-in mail it recognises, and can miss some.',
+      )
       expect(dialogText()).toContain('It may include other people’s information.')
       expect(dialogText()).toContain('Read and organise')
       expect(buttonsOf(dialog()!)).toEqual(['Keep it off', 'Allow in this account'])
@@ -954,7 +973,7 @@ describe('Settings, Agents', () => {
       await click('Make a new key')
       expect(dialog()!.querySelector('h2')!.textContent).toBe('Make a new key for Claude Code?')
       expect(dialogText()).toContain(
-        'Claude Code stops working until you run the new command. Its access stays as it is.',
+        'Claude Code stops working until you run the new command in a terminal, or put the new settings block in its settings file. Its access stays as it is.',
       )
       expect(buttonsOf(dialog()!)).toEqual(['Keep the key', 'Make a new key'])
       await click('Keep the key')
@@ -1178,7 +1197,13 @@ describe('Settings, Agents, what agents did', () => {
     expect(UNDO_HOURS).toBe(AGENT.limits.undoHours)
     expect(LISTED).toBe(AGENT.limits.listed)
     expect(logText()).toContain(
-      'Every search, read, change and draft of an agent, and most calls that Sortwren refused it, until you clear this list or remove the account. Some refused calls leave no entry: one from a paused agent, one with a wrong key, and one that asks for its accounts or categories. The list is stored only on this computer and keeps about 10,000 entries. A change can be undone here for 24 hours, as far as the mail has not changed again since.',
+      'Every search, read, change and draft of an agent, and most calls that Sortwren refused it. The list is stored only on this computer. A change can be undone for 24 hours, as far as the mail has not changed since.',
+    )
+    // What few people need waits behind a line that names it.
+    expect(logText()).not.toContain('Some refused calls leave no entry')
+    await click('About this list', log())
+    expect(logText()).toContain(
+      'Some refused calls leave no entry: one from a paused agent, one with a wrong key, and one that asks for its accounts or categories. The list keeps about 10,000 entries, and older ones drop out.',
     )
   })
 
@@ -1256,9 +1281,7 @@ describe('Settings, Agents, what agents did', () => {
     ])
     expect(lines(entries()[1]!)[0]).toBe('Asked to search for ‘invoice’')
     const read = await openEntry(/^Asked to read/)
-    expect(read.textContent).toContain(
-      'Sortwren listed this before it answered, and the answer never left. Nothing was handed over.',
-    )
+    expect(read.textContent).toContain('The answer never left Sortwren. Nothing was handed over.')
     expect(read.textContent).not.toContain('Show what was handed over')
     // Nothing was handed over, so no subject leads anywhere either.
     expect(read.querySelectorAll('button')).toHaveLength(1)
@@ -1342,7 +1365,7 @@ describe('Settings, Agents, what agents did', () => {
     expect(shown.textContent).toContain(handed.messages[0]!.from.email)
     expect(shown.textContent).toMatch(/\d+ details? replaced/)
     expect(read.textContent).toContain(
-      `The agent was given ${handed.messages.length === 1 ? '1 message' : `${handed.messages.length} messages`} in this call. This is the whole conversation as it is now, built again with the details that Sortwren recognises replaced, as they were for the agent. A message that came since is in it too.`,
+      `The agent was given ${handed.messages.length === 1 ? '1 message' : `${handed.messages.length} messages`} in this call. This is the whole conversation as it is now, with recognised details replaced. It can include messages the agent did not get.`,
     )
     // The button stays and puts it away again, so the focus keeps its place.
     const hide = control('Hide what was handed over', read)
@@ -1377,7 +1400,7 @@ describe('Settings, Agents, what agents did', () => {
     const read = await openEntry(/^Read/)
     await click('Show what was handed over', read)
     expect(read.textContent).toContain(
-      'The agent was given 3 of 12 messages in this call. This is the whole conversation as it is now, built again',
+      'The agent was given 3 of 12 messages in this call. This is the whole conversation as it is now, with recognised details replaced.',
     )
     // A message has gone since: "of" would be wrong.
     said = answer(3, 2)
@@ -1468,7 +1491,7 @@ describe('Settings, Agents, what agents did', () => {
     const refused = await openEntry(/^Refused 4 times/)
     expect(refused.textContent).toContain(`Codex was told: “${AGENT.refusals.write_draft.access}”`)
     expect(refused.textContent).toContain(
-      'Refusals of one kind within 10 minutes are listed together, and so are all of one kind while agents are stopped until you review. The time is that of the first.',
+      'Refusals of one kind are counted together. The time is that of the first.',
     )
     expect(undoOf(refused)).toBeUndefined()
   })
@@ -1708,9 +1731,7 @@ describe('Settings, Agents, what agents did', () => {
       await click('Clear list', dialog()!)
       expect(dialog()).toBeNull()
       expect(entries()).toHaveLength(0)
-      expect(logText()).toContain(
-        'Nothing is listed. What agents search for, read and change appears here.',
-      )
+      expect(logText()).toContain('Nothing is listed.')
       expect(() => control('Clear list', log())).toThrow()
       const heading = log().querySelector('h2')!
       expect(heading.id).toBe('what-agents-did')
@@ -1791,9 +1812,7 @@ describe('Settings, Agents, what agents did', () => {
 
   it('says that nothing is listed, and offers no Clear list', async () => {
     await listPage('neverUsed')
-    expect(logText()).toContain(
-      'Nothing is listed. What agents search for, read and change appears here.',
-    )
+    expect(logText()).toContain('Nothing is listed.')
     expect(() => control('Clear list', log())).toThrow()
   })
 

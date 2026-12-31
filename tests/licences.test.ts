@@ -55,7 +55,7 @@ describe('About', () => {
   it('says whose it is and under which licence, and shows the text', async () => {
     await about()
     expect(text()).toContain(
-      'Sortwren is free and open-source software under the MIT licence. Copyright (c) 2026 Meet Godhani.',
+      'Free and open source under the MIT licence. Copyright (c) 2026 Meet Godhani.',
     )
     await click('Read the licence')
     expect(dialog().textContent).toContain('Permission is hereby granted, free of charge')

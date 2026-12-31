@@ -299,11 +299,18 @@ describe('AI consent', () => {
     await start()
     await show('ai')
     expect(text()).toContain(
-      'Email addresses and phone numbers are replaced on this computer before a request is sent. Card numbers, bank accounts, identity numbers, dates of birth, passwords, keys and sign-in codes are always replaced when Sortwren recognises them. Names and everything else in the message stay.',
+      'Replaces email addresses and phone numbers. Card numbers, passwords, sign-in codes and the like are always replaced where Sortwren recognises them. It can miss some. Names and everything else are sent.',
     )
-    expect(text()).toContain(
-      'Mail that Sortwren recognises as being about sign-in codes or passwords is left out.',
-    )
+  })
+  it('says how long a provider may keep mail, and folds the rest of what depends on it', async () => {
+    const { api } = await start()
+    await show('ai')
+    await click(/^OpenAI/)
+    const openai = (await api.aiProviders()).find((p) => p.settings.provider === 'openai')!
+    expect(text()).toContain(openai.retention)
+    for (const line of [...openai.enforced, ...openai.limits]) expect(text()).not.toContain(line)
+    await click('Privacy details')
+    for (const line of [...openai.enforced, ...openai.limits]) expect(text()).toContain(line)
   })
   it('sorts automatically only with the provider that was agreed to', async () => {
     const { api } = await start()
@@ -312,6 +319,9 @@ describe('AI consent', () => {
     const dialog = document.querySelector('[role="dialog"], dialog')!.textContent!
     expect(dialog).toContain('Sortwren sends it to OpenAI without showing you the request first')
     expect(dialog).toContain('Earlier messages in the same conversation can go with it')
+    expect(dialog.replace(/\s+/g, ' ')).toContain(
+      'Mail about sign-in codes or passwords is left out where Sortwren recognises it. It can miss some.',
+    )
     expect(dialog).toContain('only if you are allowed to share that with OpenAI')
     expect((await api.accounts())[0]!.aiAutoSort).toBe(false)
     await click('Turn on for this account')
@@ -394,9 +404,8 @@ describe('AI consent', () => {
     await start()
     await show('ai')
     expect(text()).toContain(
-      'Off by default. When on, mail that arrives and that your rules leave unsorted is sent',
+      'Off by default. When on, new mail that is still unsorted is sent to the provider you agree to, without asking each time.',
     )
-    expect(text()).toContain('Earlier messages in the same conversation can go with it.')
     await show('sorting')
     await click('New category')
     expect(text()).toContain('AI reads it too when it sorts mail or suggests a category.')
@@ -417,7 +426,7 @@ describe('AI consent', () => {
     expect(await api.aiLog(null)).toHaveLength(0)
     // Something was sent, so an empty list must not deny it.
     expect(text()).not.toContain('Nothing has been sent')
-    expect(text()).toContain('Nothing is listed. Requests that send mail to AI appear here.')
+    expect(text()).toContain('Nothing is listed.')
     expect(text()).toContain('until you clear this list or remove the account')
   })
 })
@@ -670,7 +679,7 @@ describe('accounts', () => {
     await start()
     await show('accounts')
     await click(/sam@okafor\.example/)
-    expect(text()).toContain('Password protected by your credential store')
+    expect(text()).toContain('Password saved on this computer, protected by your system')
   })
   it('promises only what can be connected when there is no account yet', async () => {
     await start()
@@ -1072,7 +1081,9 @@ describe('general and privacy', () => {
   it('says that mail is encrypted, and what that does not cover', async () => {
     await start()
     await show('privacy')
-    expect(text()).toContain('Mail is stored in one encrypted file.')
+    expect(text()).toContain(
+      'Mail is stored in one encrypted file, so a copy of it alone cannot be read.',
+    )
     expect(text()).toContain('Anyone who can use this computer as you can still open Sortwren.')
     expect(text()).toContain('Attachments you save are ordinary files.')
   })

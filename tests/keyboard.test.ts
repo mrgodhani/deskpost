@@ -101,7 +101,7 @@ describe('single-key shortcuts', () => {
     await click('Single-key shortcuts')
     expect(useSettings().values.singleKeyShortcuts).toBe(false)
     await click('Shortcuts')
-    expect(text()).toContain('Single-key shortcuts are turned off')
+    expect(text()).toMatch(/Single-key shortcuts are turned off\. Those with (⌘|Ctrl) still work\./)
   })
 })
 

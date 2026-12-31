@@ -478,11 +478,11 @@ describe('the other texts that must stay true with agents', () => {
     expect(text()).not.toContain('Off until you add your own key')
   })
 
-  it('keeps what “Your keys” promises to Sortwren’s own requests, and points to Agents', async () => {
+  it('keeps what “Your keys” promises to Sortwren’s own requests', async () => {
     await start()
     await show('ai')
     expect(text()).toContain(
-      'Sortwren’s own AI is off until you add a key. Its requests go straight from this computer to the provider, on your own account. Sortwren never trains on your mail. An agent you add does not use these keys, and what it reads goes to its own company: see Agents.',
+      'Sortwren’s own AI is off until you add a key. Its requests go straight from this computer to the provider, on your own account. Agents do not use these keys.',
     )
   })
 
@@ -490,7 +490,7 @@ describe('the other texts that must stay true with agents', () => {
     await start()
     await show('privacy')
     expect(text()).toContain(
-      'Every request of Sortwren’s own AI that carried mail, with its full text, until you clear this list or remove the account. The list is stored only on this computer. What agents read is listed under Agents.',
+      'Every request of Sortwren’s own AI that carried mail, with its full text. Stored only on this computer, until you clear this list or remove the account. What agents read is listed under Agents.',
     )
   })
 

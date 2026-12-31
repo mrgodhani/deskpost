@@ -167,8 +167,8 @@ async function make() {
                   ? 'Check that the block is in the file and the file is saved,'
                   : 'Check that the command ran without an error,'
               }}
-              then start {{ made.agent.name }} again and ask it about your mail. Sortwren keeps
-              listening. If the command is lost, make a new key in the agent’s row.
+              then start {{ made.agent.name }} again and ask it about your mail. If the command is
+              lost, make a new key in the agent’s row.
             </p>
           </template>
         </div>

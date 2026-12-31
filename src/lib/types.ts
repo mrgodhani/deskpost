@@ -293,6 +293,8 @@ export interface AiProviderState {
   blockedReason: string | null
   conditions: string[]
   conditionsUrl: string
+  /** How long the provider may keep a request, in words. */
+  retention: string
   enforced: string[]
   limits: string[]
   policyUrl: string

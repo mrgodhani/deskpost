@@ -201,22 +201,17 @@ async function read(threadId: number) {
             <span class="selectable">“{{ first.refusal }}”</span>
           </p>
           <p v-if="first.times > 1" class="text-ink-3">
-            Refusals of one kind within 10 minutes are listed together, and so are all of one kind
-            while agents are stopped until you review. The time is that of the first.
+            Refusals of one kind are counted together. The time is that of the first.
           </p>
         </template>
-        <p v-else-if="unanswered">
-          Sortwren listed this before it answered, and the answer never left. Nothing was handed
-          over.
-        </p>
+        <p v-else-if="unanswered">The answer never left Sortwren. Nothing was handed over.</p>
         <template v-else>
           <p v-if="first.tool === 'search' && filters">Only mail that is: {{ filters }}.</p>
           <p v-if="first.tool === 'search' && !row.threads.length">
             It was given nothing: no mail that it may see matched.
           </p>
           <p v-if="first.tool === 'write_draft' || first.tool === 'change_draft'">
-            The draft is in Drafts with the name of the agent, until you send or discard it. Only
-            you can send it.
+            In Drafts with the agent’s name, until you send or discard it. Only you can send it.
           </p>
           <p v-for="line in notes" :key="line">{{ line }}</p>
         </template>
@@ -245,8 +240,7 @@ async function read(threadId: number) {
           <template v-if="handed">
             <p class="pt-1 text-ink-3">
               The agent was given {{ share }} in this call. This is the whole conversation as it is
-              now, built again with the details that Sortwren recognises replaced, as they were for
-              the agent. A message that came since is in it too.
+              now, with recognised details replaced. It can include messages the agent did not get.
             </p>
             <div
               tabindex="0"

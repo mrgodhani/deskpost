@@ -134,7 +134,7 @@ fn custom_preset() -> ProviderPreset {
         name: "Other (IMAP and SMTP)".into(),
         imap: None,
         smtp: None,
-        instructions: "Enter the IMAP and SMTP server names and ports from your mail provider. Many providers list them under a heading such as mail app or email client setup.".into(),
+        instructions: "Enter the server names and ports from your mail provider. Look for a heading such as mail app or email client setup.".into(),
         password_page: None,
         help_url: None,
     }

@@ -158,7 +158,7 @@ const STANDS: Record<string, string[]> = {
   ],
   'src/components/settings/AiProviders.vue': [
     "Sortwren's own AI is off until you add a key.",
-    'An agent you add does not use these keys, and what it reads goes to its own company: see Agents.',
+    'Agents do not use these keys.',
   ],
   'src/components/settings/Privacy.vue': [
     "Every request of Sortwren's own AI that carried mail",
@@ -167,10 +167,9 @@ const STANDS: Record<string, string[]> = {
   ],
   'src/components/settings/Agents.vue': [
     "Mail that an agent reads goes to the company behind the agent, under that company's terms. Sortwren cannot see where it goes.",
-    'Off. Nothing waits for agents, and none can connect.',
+    'Off. No agent can connect.',
     'What no agent can do',
     'Sortwren also holds back sign-in mail and replaces card numbers and the like where it recognises them. It can miss some, and there is no preview.',
-    "What Sortwren cannot control: what an agent's company does with the mail it reads.",
     'Let AI agents on this computer connect to Sortwren?',
     'No agent can read anything until you add it and give it access to an account.',
     'Agent access is not available in this version of Sortwren yet. The Mac app and the .deb package for Linux have it.',
@@ -185,6 +184,7 @@ const STANDS: Record<string, string[]> = {
   ],
   'src/components/settings/agents/AgentRow.vue': [
     "under that company's terms. Sortwren cannot see where it goes and shows no preview.",
+    'Sortwren holds back sign-in mail it recognises, and can miss some.',
     "It may include other people's information.",
     'Nothing it did is undone, and its drafts stay. The key in its own settings stays behind and opens nothing.',
     'The key it has now ends at once.',

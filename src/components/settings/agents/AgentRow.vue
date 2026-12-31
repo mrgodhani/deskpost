@@ -205,9 +205,8 @@ async function remove() {
     <div v-if="open" :id="`${id}-panel`" class="px-1 pb-5">
       <p v-if="agent.workStopped" class="mb-3 max-w-[68ch] text-ink-2">
         <span class="text-warn">Stopped until you review.</span>
-        The list below has more than {{ MOST.listed.toLocaleString() }} entries that are new since
-        you last opened it, the most Sortwren keeps. Until you open it again, Sortwren refuses the
-        searches, reads, changes and drafts of every agent.
+        More than {{ MOST.listed.toLocaleString() }} entries are new since you last opened the list
+        below. Until you open it, no agent can search, read, change or draft.
       </p>
       <p v-else-if="until" class="mb-3 max-w-[68ch] text-ink-2">
         <span class="text-warn"
@@ -215,24 +214,22 @@ async function remove() {
           <time class="tabular" :datetime="until.iso">{{ until.text }}</time>.</span
         >
         It changed more than {{ (MOST.changes - MOST.call).toLocaleString() }} conversations in
-        {{ MOST.minutes }} minutes. Sortwren allows {{ MOST.changes.toLocaleString() }} and refuses
-        a change that would pass that. It can still read. Review what it did below.
+        {{ MOST.minutes }} minutes, close to the limit of {{ MOST.changes.toLocaleString() }}. It
+        can still read. Review what it did below.
       </p>
       <p v-else-if="stop" class="mb-3 max-w-[68ch] text-ink-2">
         <span class="text-warn">Changes limited until you review.</span>
         It changed more than {{ (MOST.beforeReview - MOST.call).toLocaleString() }} conversations
-        since you last opened the list of what agents did. Sortwren allows
-        {{ MOST.beforeReview.toLocaleString() }} and refuses a change that would pass that. It can
-        still read. Review what it did below.
+        since you last opened the list below, close to the limit of
+        {{ MOST.beforeReview.toLocaleString() }}. It can still read.
       </p>
       <p
         v-if="agent.lastUsedAt === null && !agent.inUse && !fresh"
         class="mb-3 max-w-[68ch] text-ink-2"
       >
-        Never used. Run the command in a terminal to finish.
-        <template v-if="helper"
-          >If you no longer have it, make a new key to get the command again.</template
-        >
+        Never used. To finish, run its command in a terminal, or put its settings block in the
+        agent’s settings file.
+        <template v-if="helper">If you no longer have it, make a new key.</template>
       </p>
 
       <div v-if="fresh && helper" class="mb-4 border-y border-line py-4">
@@ -250,11 +247,7 @@ async function remove() {
       <div>
         <Row
           :label="`Allow ${agent.name}`"
-          :note="
-            agent.paused
-              ? 'Off. It cannot connect, and every call is refused. Its access is kept.'
-              : undefined
-          "
+          :note="agent.paused ? 'Off. It cannot connect. Its access is kept.' : undefined"
         >
           <Switch
             :label="`Allow ${agent.name}`"
@@ -301,6 +294,7 @@ async function remove() {
         <p>
           Mail that {{ agent.name }} reads in this account goes to the company behind the agent,
           under that company’s terms. Sortwren cannot see where it goes and shows no preview.
+          Sortwren holds back sign-in mail it recognises, and can miss some.
         </p>
         <p>
           It may include other people’s information. The access you chose is “{{
@@ -321,7 +315,8 @@ async function remove() {
     >
       <p class="px-5 pt-2 text-ink-2">
         The key it has now ends at once. {{ agent.name }} stops working until you run the new
-        command. Its access stays as it is.
+        command in a terminal, or put the new settings block in its settings file. Its access stays
+        as it is.
       </p>
       <div class="flex flex-wrap justify-end gap-2 p-5">
         <Btn :disabled="busy" @click="renewing = false">Keep the key</Btn
