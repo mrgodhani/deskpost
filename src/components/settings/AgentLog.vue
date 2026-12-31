@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { AGENT_LOG_PAGE, toAppError, useBackend } from '@/lib/api'
 import type { AgentLogEntry } from '@/lib/types'
+import { useAgents } from '@/stores/agents'
 import { useUi } from '@/stores/ui'
 import Btn from '../ui/Btn.vue'
 import Modal from '../ui/Modal.vue'
@@ -29,6 +30,7 @@ const emit = defineEmits<{
 
 const ANCHOR = 'what-agents-did'
 const ui = useUi()
+const known = useAgents()
 const section = ref<InstanceType<typeof Section>>()
 const list = ref<HTMLElement>()
 const start = ref<InstanceType<typeof Btn>>()
@@ -69,6 +71,15 @@ const rows = computed<Listed[]>(() => {
 /** Whether any row is a change: then room for Undo is kept beside all of them. */
 const aligned = computed(() => rows.value.some(({ first }) => first.tool === 'change'))
 
+/**
+ * The app has counted a look at the list. The page asks again what holds. When the person has left
+ * it meanwhile, nothing hears this, and the line in the sidebar still has to go.
+ */
+function looked() {
+  if (gone) void known.load().catch(() => {})
+  else emit('looked')
+}
+
 /** Reads the list from the top, as far as it was shown. The first page is a look at the list. */
 async function read(count: number) {
   const mine = ++asked
@@ -77,8 +88,8 @@ async function read(count: number) {
   let full = true
   while (full && all.length < Math.max(count, 1)) {
     const page = await api.agentLog(all.at(-1)?.id ?? null)
+    if (!all.length) looked()
     if (gone || mine !== asked) return false
-    if (!all.length) emit('looked')
     all.push(...page)
     full = page.length === AGENT_LOG_PAGE
   }
@@ -181,7 +192,7 @@ async function clear() {
     await useBackend().clearAgentLog()
     asked++
     // An empty list ends the wait for a review, so the page asks again what holds.
-    emit('looked')
+    looked()
     entries.value = []
     more.value = false
     stale.value = false
