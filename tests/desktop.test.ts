@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import { desktopBackend } from '@/lib/desktop'
 import type { Message } from '@/lib/types'
@@ -12,6 +12,35 @@ const { invoke, listen } = vi.hoisted(() => ({
 vi.mock('@tauri-apps/api/core', () => ({ invoke }))
 vi.mock('@tauri-apps/api/event', () => ({ listen }))
 
+// The Rust side, read as text. The patterns fit what rustfmt writes. Each test also counts what it
+// found in another way, so that a pattern which no longer fits fails and does not pass on nothing.
+const read = (path: string) => readFileSync(path, 'utf8').replaceAll('\r\n', '\n')
+const all = (text: string, pattern: RegExp) => [...text.matchAll(pattern)].map((m) => m[1]!)
+const sorted = (list: string[]) => [...list].sort()
+const camel = (name: string) => name.replace(/_(\w)/g, (_, letter: string) => letter.toUpperCase())
+
+/** What the interface has to send for each command: its arguments without those Tauri adds. */
+function rustArguments(): Record<string, string[]> {
+  const command =
+    /^#\[tauri::command(?:\(async\))?\]\n(?:\/\/\/.*\n)*pub (?:async )?fn (\w+)\(([^)]*)\) (?:->|\{)/gm
+  const found = [...read('src-tauri/src/commands.rs').matchAll(command)]
+  return Object.fromEntries(
+    found.map(([, name, list]) => [
+      name!,
+      sorted(all(list!, /(\w+): (?!AppHandle\b|Shared<|State<)/g).map(camel)),
+    ]),
+  )
+}
+
+/** The names in an interface, or in a type made with `Pick`. */
+function typeKeys(path: string, name: string): string[] {
+  const body = read(path).match(
+    new RegExp(`^export (?:interface|type) ${name} [^]*?^[}>]$`, 'm'),
+  )![0]
+  const picked = body.startsWith('export type')
+  return sorted(all(body, picked ? /'(\w+)'/g : /^ {2}'?([\w-]+)'?\??: /gm))
+}
+
 describe('desktop backend', () => {
   it('sends every call to its own Rust command', async () => {
     const skip = new Set(['sample', 'on'])
@@ -22,15 +51,49 @@ describe('desktop backend', () => {
     expect(new Set(names).size).toBe(calls.length)
 
     // A command missing from any of these would fail only when it is used.
-    const read = (path: string) => readFileSync(`src-tauri/${path}`, 'utf8')
-    const all = (text: string, pattern: RegExp) => [...text.matchAll(pattern)].map((m) => m[1]!)
-    const { permissions } = JSON.parse(read('capabilities/main.json')) as { permissions: string[] }
+    const { permissions } = JSON.parse(read('src-tauri/capabilities/main.json')) as {
+      permissions: string[]
+    }
     const allowed = permissions.filter((p) => p.startsWith('allow-'))
-    const sorted = (list: string[]) => [...list].sort()
-    expect(sorted(all(read('src/lib.rs'), /commands::(\w+),/g))).toEqual(sorted(names))
-    expect(sorted(all(read('build.rs'), /^ {4}"([a-z_]+)",$/gm))).toEqual(sorted(names))
+    expect(sorted(all(read('src-tauri/src/lib.rs'), /commands::(\w+),/g))).toEqual(sorted(names))
+    expect(sorted(all(read('src-tauri/build.rs'), /^ {4}"([a-z_]+)",$/gm))).toEqual(sorted(names))
     expect(sorted(allowed.map((p) => p.slice(6).replaceAll('-', '_')))).toEqual(sorted(names))
+
+    // Rust takes a missing `Option` for `None` and says nothing, so a wrong name goes unnoticed.
+    const sent = invoke.mock.calls.map(([name, args]) => [name, sorted(Object.keys(args ?? {}))])
+    expect(rustArguments()).toEqual(Object.fromEntries(sent))
   })
+
+  it('knows every event Rust sends, and no other', () => {
+    const sources = readdirSync('src-tauri/src', { recursive: true, encoding: 'utf8' })
+      .map((path) => path.replaceAll('\\', '/'))
+      .filter((path) => path.endsWith('.rs') && !/^(tests|bin)\//.test(path))
+      .map((path) => ({ path, text: read(`src-tauri/src/${path}`) }))
+    // `tell` is the one way to the window, and is always given the name itself.
+    expect(sources.filter((s) => /\bEmitter\b/.test(s.text)).map((s) => s.path)).toEqual([
+      'commands.rs',
+    ])
+    const code = sources.map((s) => s.text).join('\n')
+    const events = all(code, /\btell\(\s*&?\w+,\s*"([\w-]+)"/g)
+    expect(events).toHaveLength(code.match(/\btell\(/g)!.length)
+    expect(sorted([...new Set(events)])).toEqual(typeKeys('src/lib/api.ts', 'BackendEvents'))
+  })
+
+  it('names every field that Rust would otherwise fill in without a word', () => {
+    const model = read('crates/core/src/model.rs')
+    // A struct with `default` as a whole, wherever the word stands in its attribute.
+    const filled =
+      /^#\[serde\((?:[^)]*, )?default(?:, [^)]*)?\)\]\n(?:#.*\n)*pub struct (\w+) \{\n([^]*?)^\}/gm
+    const structs = [...model.matchAll(filled)].map(([, name, body]) => {
+      // A field with a JSON name of its own would need to be read here too.
+      expect(body, name).not.toMatch(/serde\([^)]*rename/)
+      return [name!, sorted(all(body!, /^ {4}pub (\w+): /gm).map(camel))] as const
+    })
+    expect(structs.map(([name]) => name)).toEqual(['AccountPatch', 'Settings'])
+    for (const [name, fields] of structs)
+      expect(fields, name).toEqual(typeKeys('src/lib/types.ts', name))
+  })
+
   it('passes arguments by the names Rust expects', async () => {
     invoke.mockClear()
     await desktopBackend.messageFrame(7, false)
