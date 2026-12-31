@@ -22,8 +22,9 @@ const custom = ref('')
 function pickCustom() {
   const at = new Date(custom.value).getTime()
   if (!(at > Date.now())) return
-  open.value = false
+  // First, as with a choice in the list: once it is closed, what it was for is forgotten.
   emit('pick', at)
+  open.value = false
 }
 </script>
 

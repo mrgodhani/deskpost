@@ -13,8 +13,11 @@ export const COMMANDS = {
   replyAll: { label: 'Reply all', keys: 'A', group: 'Message' },
   forward: { label: 'Forward', keys: 'F', group: 'Message' },
   archive: { label: 'Archive', keys: 'E', group: 'Message' },
+  moveToInbox: { label: 'Move to Inbox', group: 'Message' },
   delete: { label: 'Delete', keys: '#', group: 'Message' },
+  deleteForGood: { label: 'Delete for good', group: 'Message' },
   junk: { label: 'Mark as junk', keys: '!', group: 'Message' },
+  bringBack: { label: 'Bring back now', group: 'Message' },
   snooze: { label: 'Snooze', keys: 'H', group: 'Message' },
   favourite: { label: 'Favourite', keys: 'S', group: 'Message' },
   unread: { label: 'Mark as unread', keys: 'U', group: 'Message' },
@@ -47,6 +50,28 @@ export const COMMANDS = {
 } as const satisfies Record<string, CommandInfo>
 
 export type CommandId = keyof typeof COMMANDS
+
+/**
+ * What is done with whole conversations, in the order in which it is offered. When each applies,
+ * and what it does, is in `src/stores/actions.ts`.
+ */
+export const CONVERSATION_COMMANDS = [
+  'archive',
+  'moveToInbox',
+  'delete',
+  'deleteForGood',
+  'junk',
+  'bringBack',
+  'snooze',
+  'favourite',
+  'unread',
+  'categorize',
+] as const satisfies readonly CommandId[]
+
+export type ConversationCommand = (typeof CONVERSATION_COMMANDS)[number]
+
+export const isConversationCommand = (id: CommandId): id is ConversationCommand =>
+  (CONVERSATION_COMMANDS as readonly CommandId[]).includes(id)
 
 export const isMac = /mac/i.test(globalThis.navigator?.platform ?? '')
 

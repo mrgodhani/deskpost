@@ -19,6 +19,8 @@ const list = ref<HTMLElement>()
 interface Entry {
   id: string
   label: string
+  /** The name in the list of commands, by which it is found as well: "Mark as unread". */
+  other?: string
   keys?: string
   group: string
   run: () => void
@@ -29,7 +31,8 @@ const entries = computed<Entry[]>(() => {
     .filter(([id]) => id !== 'palette' && actions.can(id))
     .map(([id, c]) => ({
       id,
-      label: c.label,
+      label: actions.offerOf(id)?.name ?? c.label,
+      other: c.label,
       keys: c.keys,
       group: c.group as string,
       run: () => emit('run', id),
@@ -41,8 +44,8 @@ const entries = computed<Entry[]>(() => {
     run: () => mail.go('inbox', { category: c.id }),
   }))
   const words = text.value.toLowerCase().split(/\s+/).filter(Boolean)
-  const hits = [...commands, ...categories].filter((e) =>
-    words.every((w) => `${e.label} ${e.group}`.toLowerCase().includes(w)),
+  const hits = ([...commands, ...categories] as Entry[]).filter((e) =>
+    words.every((w) => `${e.label} ${e.other ?? ''} ${e.group}`.toLowerCase().includes(w)),
   )
   const q = text.value.trim()
   if (q)

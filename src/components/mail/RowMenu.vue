@@ -1,35 +1,18 @@
 <script setup lang="ts">
-import {
-  Archive,
-  ArchiveRestore,
-  Clock,
-  Forward,
-  Inbox,
-  MailOpen,
-  MailWarning,
-  OctagonAlert,
-  Reply,
-  ReplyAll,
-  SquareCheck,
-  SquareX,
-  Star,
-  Tag,
-  Trash2,
-  Undo2,
-} from '@lucide/vue'
-import { computed, nextTick, ref, shallowRef, watch, type Component } from 'vue'
+import { SquareCheck, SquareX } from '@lucide/vue'
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch, type Component } from 'vue'
 import { COMMANDS, type CommandId, type CommandInfo } from '@/lib/commands'
 import type { MenuPoint } from '@/lib/focus'
 import { plural } from '@/lib/format'
-import type { ThreadAction } from '@/lib/types'
-import { useActions } from '@/stores/actions'
+import { ICONS } from '@/lib/icons'
+import { useActions, type Offer } from '@/stores/actions'
 import { useCompose } from '@/stores/compose'
 import { useMail } from '@/stores/mail'
 import { usePanes } from '@/stores/panes'
 import Menu from '../ui/Menu.vue'
 import MenuItem from '../ui/MenuItem.vue'
 import CategoryMenu from './CategoryMenu.vue'
-import TimeMenu from './TimeMenu.vue'
+import SnoozeMenu from './SnoozeMenu.vue'
 
 /**
  * Acts on a row without opening it, or on all that are selected with it. There
@@ -62,71 +45,38 @@ interface Opened {
 }
 const opened = shallowRef<Opened>()
 const choosing = ref(false)
-const snoozing = ref(false)
-const sorting = ref(false)
+/** The menu for a time or a category, which an item of this one opens. */
+const form = computed(() => actions.menuAt('row'))
+onBeforeUnmount(() => actions.shut('row'))
 
 const command = (id: CommandId, icon: Component, run: Item['run'], label?: string): Item => {
   const info: CommandInfo = COMMANDS[id]
   return { icon, label: label ?? info.label, keys: info.keys, run }
 }
+const fromOffer = ({ icon, name, keys, danger, run }: Offer): Item => ({
+  icon: ICONS[icon],
+  label: name,
+  keys,
+  danger,
+  run,
+})
 
 function show(id: number, at: { x: number; y: number }) {
+  actions.shut('row')
   const ticked = mail.checked.has(id)
   const several = ticked && mail.checked.size > 1
   const ids = several ? [...mail.checked] : [id]
   const place = mail.threads.findIndex((t) => ids.includes(t.id))
-  const offered = actions.offer(ids)
-  const { favourite, unread } = offered
-  const act = (action: ThreadAction) => () => mail.apply(action, { ids })
-  const answer = (kind: 'reply' | 'replyAll' | 'forward') => () => compose.answer(id, kind)
+  const offers = actions.offers(ids, 'row')
+  const answer = (kind: 'reply' | 'replyAll' | 'forward') =>
+    command(kind, ICONS[kind], () => compose.answer(id, kind))
   // Where they take turns, the list keeps the place while selecting.
   const readable = !several && !(panes.reading === 'turns' && mail.checked.size)
 
   const groups: Item[][] = [
-    readable
-      ? [
-          command('reply', Reply, answer('reply')),
-          command('replyAll', ReplyAll, answer('replyAll')),
-          command('forward', Forward, answer('forward')),
-        ]
-      : [],
-    [
-      offered.archive && command('archive', Archive, act({ type: 'archive' })),
-      offered.moveToInbox && {
-        icon: offered.deleteForGood ? Inbox : ArchiveRestore,
-        label: 'Move to Inbox',
-        run: act({ type: 'moveToInbox' }),
-      },
-      offered.delete && command('delete', Trash2, act({ type: 'delete' })),
-      offered.deleteForGood && {
-        icon: Trash2,
-        label: 'Delete for good',
-        danger: true,
-        run: () => mail.askForGood(ids),
-      },
-      offered.junk && command('junk', OctagonAlert, act({ type: 'junk' })),
-      offered.bringBack && {
-        icon: Undo2,
-        label: 'Bring back now',
-        run: act({ type: 'unsnooze' }),
-      },
-      offered.snooze && command('snooze', Clock, () => (snoozing.value = true)),
-    ].filter((item) => item !== false),
-    [
-      command(
-        'favourite',
-        Star,
-        act({ type: favourite ? 'unfavourite' : 'favourite' }),
-        favourite ? 'Remove from Favourites' : undefined,
-      ),
-      command(
-        'unread',
-        unread ? MailOpen : MailWarning,
-        act({ type: unread ? 'markRead' : 'markUnread' }),
-        unread ? 'Mark as read' : undefined,
-      ),
-      command('categorize', Tag, () => (sorting.value = true)),
-    ],
+    readable ? [answer('reply'), answer('replyAll'), answer('forward')] : [],
+    offers.filter((offer) => !offer.marks).map(fromOffer),
+    offers.filter((offer) => offer.marks).map(fromOffer),
     [
       ticked
         ? { icon: SquareX, label: 'Clear selection', run: () => (mail.checked = new Set()) }
@@ -144,7 +94,6 @@ function show(id: number, at: { x: number; y: number }) {
     current: several ? null : (mail.threads[place]?.categoryId ?? null),
     groups: groups.filter((g) => g.length),
   }
-  snoozing.value = sorting.value = false
   choosing.value = true
 }
 
@@ -157,15 +106,17 @@ function choose(item: Item) {
 /** Nothing is done to mail that cannot be seen, or once all of it has left the list. */
 watch(
   () => !!mail.listError || !mail.threads.some((t) => opened.value?.ids.includes(t.id)),
-  (gone) => gone && (choosing.value = snoozing.value = sorting.value = false),
+  (gone) => {
+    if (!gone) return
+    choosing.value = false
+    actions.shut('row')
+  },
 )
 
 defineExpose({
   show,
   /** The conversations that a menu is open for. */
-  ids: computed(() =>
-    choosing.value || snoozing.value || sorting.value ? (opened.value?.ids ?? []) : [],
-  ),
+  ids: computed(() => (choosing.value || form.value ? (opened.value?.ids ?? []) : [])),
 })
 </script>
 
@@ -194,20 +145,19 @@ defineExpose({
         >
       </template>
     </Menu>
-    <TimeMenu
-      v-model:open="snoozing"
+    <SnoozeMenu
+      :open="form?.id === 'snooze'"
       :from="opened.from"
-      label="Snooze until"
-      action="Snooze"
-      note="Returns while Sortwren is open, or the next time you open it."
-      @pick="mail.apply({ type: 'snooze', until: $event }, { ids: opened.ids })"
+      :of="opened.ids"
+      @update:open="actions.shut('row')"
     />
     <CategoryMenu
-      v-model:open="sorting"
+      :open="form?.id === 'categorize'"
       :from="opened.from"
       :of="opened.ids"
       :current="opened.current"
       :bulk="opened.ids.length > 1"
+      @update:open="actions.shut('row')"
     />
   </template>
 </template>

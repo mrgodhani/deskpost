@@ -33,7 +33,6 @@ const ai = useAi()
 const panes = usePanes()
 const ui = useUi()
 const settings = useSettings()
-const toolbar = ref<InstanceType<typeof Toolbar>>()
 const expanded = ref<Set<number>>(new Set())
 const confirming = ref(false)
 const pane = ref<HTMLElement>()
@@ -134,11 +133,6 @@ onFocusLost(
   () => !!pane.value?.contains(document.activeElement),
   () => void nextTick(() => restoreFocus()),
 )
-
-defineExpose({
-  snooze: () => toolbar.value?.snooze(),
-  categorize: () => toolbar.value?.categorize(),
-})
 </script>
 
 <template>
@@ -168,7 +162,6 @@ defineExpose({
     </div>
     <Toolbar
       v-if="mail.openId !== null"
-      ref="toolbar"
       data-clear="first"
       :class="compose.docked && 'short:hidden'"
       @unsubscribe="confirming = true"
@@ -196,7 +189,9 @@ defineExpose({
             <Dot :color="category?.color ?? null" class="translate-y-px" />
             <span
               >{{ category ? 'In' : 'Not sorted yet.' }}
+              <!-- Its menu must not go over to another conversation. -->
               <CategoryMenu
+                :key="detail.summary.id"
                 v-slot="{ toggle: choose, attrs }"
                 :current="category?.id ?? null"
                 :of="[detail.summary.id]"

@@ -55,14 +55,18 @@ describe('what is offered follows from where the mail is', () => {
     await api.apply([inbox, sent], { type: 'favourite' })
     mail.go('favourites')
     await settle()
-    const { offer } = useActions()
-    expect(offer([sent])).toMatchObject({ archive: false, moveToInbox: false, junk: false })
-    expect(offer([sent, inbox])).toMatchObject({ archive: true, junk: true, snooze: true })
+    const offered = (ids: number[]) =>
+      useActions()
+        .offers(ids, 'row')
+        .map((offer) => offer.id)
+    const marks = ['favourite', 'unread', 'categorize']
+    expect(offered([sent])).toEqual(['delete', ...marks])
+    expect(offered([sent, inbox])).toEqual(['archive', 'delete', 'junk', 'snooze', ...marks])
     await mail.apply({ type: 'archive' }, { ids: [sent, inbox] })
     // One of the two, and it is still a favourite.
     expect(text()).toContain('Conversation archived')
     expect(mail.threads.map((t) => t.id)).toEqual(expect.arrayContaining([sent, inbox]))
-    expect(offer([sent, inbox])).toMatchObject({ archive: false, moveToInbox: true })
+    expect(offered([sent, inbox])).toEqual(['moveToInbox', 'delete', 'junk', ...marks])
   })
   it('brings archived mail back from a search, where it stays', async () => {
     const { mail, id } = await folder('archive')
@@ -88,8 +92,8 @@ describe('what is offered follows from where the mail is', () => {
     }
     mail.go('archive')
     await settle()
-    const { offer } = useActions()
-    expect(offer([mail.threads[0]!.id])).toMatchObject({ archive: false, moveToInbox: true })
+    const offered = useActions().offers([mail.threads[0]!.id], 'row')
+    expect(offered.map((offer) => offer.id).slice(0, 2)).toEqual(['moveToInbox', 'delete'])
   })
 })
 

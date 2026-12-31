@@ -475,8 +475,6 @@ defineExpose({
   /** Whether a row or the bar has it, and not a field in the header. */
   hasFocus: () => focusedId() !== null || !!bar.value?.hasFocus(),
   move,
-  snooze: () => bar.value?.snooze(),
-  categorize: () => bar.value?.categorize(),
 })
 </script>
 

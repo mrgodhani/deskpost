@@ -437,7 +437,7 @@ The toolbar is the signature of the reading pane: 48px tall, always present whil
 - **Shape:** 32px tall and at least 32px wide, 6px corners, 16px icon. The common actions also carry a word.
 - **Touch:** where the pointer is a finger, as in the sample mailbox on a phone, the buttons of the narrow toolbar are 40px. Previous and next then move into More.
 - **States:** second ink at rest; hover adds a fill and full ink; an open menu holds the `active` fill. Ask AI turns Violet Wash while its panel is open. Disabled is 40% opacity.
-- **Names:** a button tied to a command takes its key, and by default its name and tooltip, from `src/lib/commands.ts`, the same list that feeds the command palette and the shortcut sheet. Toggles change the name to match their state ("Mark as read"). Buttons that depend on where the mail is, such as Move to Inbox, bring their own.
+- **Names:** a button tied to a command takes its key, and by default its name and tooltip, from `src/lib/commands.ts`, the same list that feeds the command palette and the shortcut sheet. Toggles change the name to match their state ("Mark as read"), in the palette too. Move to Inbox, Delete for good and Bring back now depend on where the mail is. They are commands like the others, but have no key.
 - **What is offered:** only what changes something for the mail it is for, or for at least one of the selected. So mail in Sent alone has no Archive, Mark as junk or Snooze, and only mail in the inbox can be snoozed. What can be archived shows Archive, other mail that can go back shows Move to Inbox. In Archive it is always Move to Inbox, and Trash and Junk have Move to Inbox and Delete for good.
 
 ### Selection bar
@@ -555,6 +555,8 @@ Lifted paper with 12px corners over a 35% black backdrop, 448px wide unless the 
 
 A 576px dialog with no visible title. A 48px search row with 15px text and no box sits on a hairline, above results in 36px rows with 6px corners and 13px group names in third ink. One Violet Wash highlight follows both the pointer and the arrow keys, and each command that has a key shows it on the right.
 
+What can be done with the open or the selected conversations has the name it has in the toolbar, so an unread one shows "Mark as read". "Mark as unread" finds it as well.
+
 ### Toasts
 
 A toast waits while the pointer or focus is on it, except Sending, which ends when the message leaves. One stays until it is closed: after an update that failed, where the old Sortwren is and that it has to be moved back before quitting. Of the others, the oldest goes when a fourth comes. Z takes back the newest of these offers. Clicking a button on a toast leaves the focus where it was; after a key, the focus goes back to the open conversation or its pane.
@@ -606,7 +608,7 @@ The panel shown before every AI request the user starts. (Automatic AI sorting, 
 - **Do** pair colour with words: a category dot with its name, an error border with its reason.
 - **Do** give boxed inputs and other custom form controls the `field-line` border, which keeps 3:1 contrast in both themes.
 - **Do** keep text at `ink-3` or stronger, and at 4.5:1 or better on its background.
-- **Do** add new actions to `src/lib/commands.ts` first, so the toolbar, palette and shortcut sheet agree.
+- **Do** add new actions to `src/lib/commands.ts` first, so the toolbar, palette and shortcut sheet agree. For one that is done with conversations, `src/stores/actions.ts` says when it is offered and what it does.
 - **Do** keep controls at 32px and corners at 6px unless this file names another size.
 - **Do** design the empty, loading, failed and disabled states along with the main one. Failures say what happened and offer the next step.
 

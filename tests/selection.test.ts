@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
+import { localInput } from '@/lib/snooze'
 import { useActions } from '@/stores/actions'
 import { useAi } from '@/stores/ai'
 import { useCompose } from '@/stores/compose'
@@ -548,22 +549,6 @@ describe('an action on the open conversation', () => {
   })
 })
 
-describe('what is offered', () => {
-  it('depends on the conversations asked about, not on the selection', async () => {
-    const { mail } = await select(1)
-    const { offer } = useActions()
-    const plain = mail.threads.find((t) => !t.favourite && !t.unread)!
-    const star = mail.threads.find((t) => t.favourite)!
-    const nothing = {
-      ...{ favourite: false, unread: false, archive: false, moveToInbox: false, junk: false },
-      ...{ snooze: false, bringBack: false, delete: true, deleteForGood: false },
-    }
-    expect(offer([plain.id])).toEqual({ ...nothing, archive: true, junk: true, snooze: true })
-    expect(offer([star.id]).favourite).toBe(true)
-    expect(offer([99_999])).toEqual(nothing)
-  })
-})
-
 describe('a menu', () => {
   const menus = [
     ['h', () => click(/^Tomorrow morning/), 'snooze'],
@@ -581,6 +566,22 @@ describe('a menu', () => {
     const apply = vi.spyOn(api, 'apply')
     await pick()
     expect(apply.mock.calls.map(([which, a]) => [which, a.type])).toEqual([[ids, type]])
+  })
+  it.each(['toolbar', 'bar'])("snoozes until a time of one's own (from the %s)", async (where) => {
+    const { api, mail, ids } = await select(where === 'bar' ? 2 : 0)
+    const open = mail.threads[0]!.id
+    if (where === 'toolbar') await mail.open(open)
+    await settle()
+    await press('h')
+    const until = new Date(Date.now() + 2 * DAY).setSeconds(0, 0)
+    await control('Choose a date and time').setValue(localInput(until))
+    const apply = vi.spyOn(api, 'apply')
+    region('Snooze until').querySelector('form')!.dispatchEvent(new Event('submit'))
+    await settle()
+    const wanted = where === 'bar' ? ids : [open]
+    // With one open, the next one is opened and read.
+    expect(apply.mock.calls[0]).toEqual([wanted, { type: 'snooze', until }])
+    expect(shown()).toBeNull()
   })
   it.each([
     ['h', true],
