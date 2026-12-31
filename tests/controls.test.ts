@@ -6,6 +6,7 @@ import CategoryMenu from '@/components/mail/CategoryMenu.vue'
 import TimeMenu from '@/components/mail/TimeMenu.vue'
 import Menu from '@/components/ui/Menu.vue'
 import MenuItem from '@/components/ui/MenuItem.vue'
+import Modal from '@/components/ui/Modal.vue'
 import { useCompose } from '@/stores/compose'
 import { useMail } from '@/stores/mail'
 import { useSettings } from '@/stores/settings'
@@ -255,6 +256,52 @@ describe('menus and hints', () => {
     field.element.closest('form')!.dispatchEvent(new Event('submit', { cancelable: true }))
     await settle()
     expect(mail.threads.some((t) => t.id === id)).toBe(false)
+  })
+})
+
+describe('a dialog', () => {
+  const ways = async (app: ReturnType<typeof mount>) => {
+    await app.get('dialog').trigger('cancel')
+    await app.get('dialog').trigger('click')
+    await app.get('[aria-label=Close]').trigger('click')
+    return app.emitted('close')?.length ?? 0
+  }
+  const open = (busy: boolean) =>
+    mount(Modal, {
+      props: { title: 'Remove?', busy },
+      slots: { default: () => h('button', 'Remove') },
+      global: { plugins: [createPinia()] },
+      attachTo: document.body,
+    })
+
+  it('stays while its work goes on, and can be closed again after that', async () => {
+    const app = open(true)
+    // Chromium can close a dialog although `cancel` was prevented. This keeps it from that.
+    expect(app.get('dialog').attributes('closedby')).toBe('none')
+    expect(app.get('[aria-label=Close]').attributes('disabled')).toBeDefined()
+    expect(await ways(app)).toBe(0)
+    await app.setProps({ busy: false })
+    expect(app.get('dialog').attributes('closedby')).toBeUndefined()
+    expect(await ways(app)).toBe(3)
+  })
+  it('takes the focus back when its work ends and it is still there', async () => {
+    const app = open(false)
+    const button = app.get<HTMLButtonElement>('dialog > div > button').element
+    button.focus()
+    await app.setProps({ busy: true })
+    // As a browser does with a button that takes no input any more.
+    button.blur()
+    await app.setProps({ busy: false })
+    expect(document.activeElement).toBe(button)
+  })
+  it('leaves the focus where the person has put it meanwhile', async () => {
+    const app = open(false)
+    app.get<HTMLButtonElement>('dialog > div > button').element.focus()
+    await app.setProps({ busy: true })
+    const field = document.body.appendChild(document.createElement('input'))
+    field.focus()
+    await app.setProps({ busy: false })
+    expect(document.activeElement).toBe(field)
   })
 })
 

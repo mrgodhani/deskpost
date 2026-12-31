@@ -7,7 +7,7 @@ import { useCompose } from '@/stores/compose'
 import { useMail } from '@/stores/mail'
 import { useSettings } from '@/stores/settings'
 import { useUi, type SettingsSection } from '@/stores/ui'
-import { click, control, fill, press, settle, start, text } from './helpers'
+import { click, control, dialog, fill, held, leave, press, settle, start, text } from './helpers'
 
 vi.mock('@/lib/support', async (original) => ({
   ...(await original<object>()),
@@ -322,6 +322,39 @@ describe('AI consent', () => {
     await click('Remove')
     expect(useMail().accounts[0]).toMatchObject({ aiAutoSort: false, aiAutoSortProvider: null })
     expect(useSettings().values.defaultAiProvider).toBe('openrouter')
+  })
+  it('cannot be kept off once it is being turned on', async () => {
+    const { api } = await start()
+    await addKey('OpenAI')
+    const update = held(api.updateAccount)
+    api.updateAccount = update.call
+    await click('Automatic AI sorting for sam@okafor.example')
+    await click('Turn on for this account')
+    await click('Keep it off')
+    await leave(dialog()!)
+    expect(dialog()).not.toBeNull()
+    await update.go()
+    expect(dialog()).toBeNull()
+    expect(update.call).toHaveBeenCalledTimes(1)
+    expect(useMail().accounts[0]!.aiAutoSort).toBe(true)
+  })
+  it('keeps the question about one account when another is turned off meanwhile', async () => {
+    const { api } = await start()
+    await addKey('OpenAI')
+    await click('Automatic AI sorting for sam@okafor.example')
+    await click('Turn on for this account')
+    const other = useMail().accounts[1]!.email
+    const update = held(api.updateAccount)
+    api.updateAccount = update.call
+    await click('Automatic AI sorting for sam@okafor.example')
+    await click(`Automatic AI sorting for ${other}`)
+    await update.go()
+    expect(useMail().accounts[0]!.aiAutoSort).toBe(false)
+    expect(dialog()?.textContent ?? 'closed').toContain(`When mail arrives in ${other}`)
+    // Turning one off holds no question about another.
+    await click('Automatic AI sorting for sam@okafor.example')
+    await click('Keep it off')
+    expect(dialog()).toBeNull()
   })
   it('stops using a provider when the confirmation is taken back', async () => {
     await start()
@@ -667,6 +700,7 @@ describe('accounts', () => {
     await click('Remove account', dialog)
     await click('Close', dialog)
     expect(document.querySelector('dialog')).not.toBeNull()
+    expect(dialog.getAttribute('closedby')).toBe('none')
     expect(mail.accounts).toHaveLength(2)
     done()
     await settle()
@@ -714,6 +748,94 @@ describe('sorting', () => {
     await click('Sort the inbox again')
     // The deleted one came back as a new rule, which is a new reason for the two it sorts.
     expect(text()).toContain('2 conversations moved')
+  })
+  const edit = (n: number) =>
+    click(
+      'Edit',
+      [...document.querySelectorAll('li')].filter((li) => /Edit$/.test(li.textContent!))[n],
+    )
+
+  it('stays with a category until it is saved, so that no other form is lost', async () => {
+    const { api } = await start()
+    const save = held(api.saveCategory)
+    api.saveCategory = save.call
+    await show('sorting')
+    await edit(0)
+    await fill('Name', 'Customers')
+    await control('Name').element.closest('form')!.requestSubmit()
+    await settle()
+    await click('Cancel')
+    await click('Delete')
+    await leave(dialog()!)
+    expect(dialog()?.textContent ?? 'closed').toContain('Edit category')
+
+    // The list is loaded again behind the next form, which can be used and closed meanwhile.
+    const categories = held(api.categories)
+    api.categories = categories.call
+    await save.go()
+    expect(dialog()).toBeNull()
+    await edit(1)
+    await fill('Name', 'Second')
+    expect(control('Save category').attributes('disabled')).toBeUndefined()
+    await categories.go()
+    expect(useMail().categories[0]!.name).toBe('Customers')
+    expect((control('Name').element as HTMLInputElement).value).toBe('Second')
+    await click('Cancel')
+    expect(dialog()).toBeNull()
+  })
+  it('stays with a category until it is deleted, and then no longer lists it', async () => {
+    const { api } = await start()
+    const remove = held(api.deleteCategory)
+    api.deleteCategory = remove.call
+    const report = vi.spyOn(useUi(), 'reportError')
+    const { id } = useMail().categories[0]!
+    await show('sorting')
+    await edit(0)
+    await click('Delete')
+    await click('Delete category')
+    await click('Keep')
+    await leave(dialog()!)
+    await remove.go()
+    expect(report).not.toHaveBeenCalled()
+    expect(useMail().categories.some((c) => c.id === id)).toBe(false)
+    expect(dialog()).toBeNull()
+  })
+  it('stays with a rule until it is saved', async () => {
+    const { api } = await start()
+    const save = held(api.saveRule)
+    api.saveRule = save.call
+    await show('sorting')
+    await click('New rule')
+    await fill('Text to match', 'school.example')
+    await control('Text to match').element.closest('form')!.requestSubmit()
+    await settle()
+    await click('Cancel')
+    await leave(dialog()!)
+    expect(dialog()).not.toBeNull()
+    await save.go()
+    expect(dialog()).toBeNull()
+  })
+  it('can be used, and closed, while the inbox is being sorted', async () => {
+    const { api } = await start()
+    const resort = held(api.resort)
+    api.resort = resort.call
+    await show('sorting')
+    await click('Sort the inbox again')
+    await click('New rule')
+    await click('Cancel')
+    expect(dialog()).toBeNull()
+    await click('New rule')
+    await leave(dialog()!)
+    expect(dialog()).toBeNull()
+    await click('New rule')
+    await fill('Text to match', 'school.example')
+    await control('Text to match').element.closest('form')!.requestSubmit()
+    await settle()
+    expect(dialog()).toBeNull()
+    // It still sorts, whatever was saved meanwhile.
+    expect(control('Sort the inbox again').attributes('aria-busy')).toBe('true')
+    await resort.go()
+    expect(control('Sort the inbox again').attributes('aria-busy')).toBeUndefined()
   })
   it('keeps the form open when saving fails', async () => {
     await start({ saveCategory: () => Promise.reject({ ...refused, message: 'Name is taken.' }) })
@@ -797,6 +919,7 @@ describe('general and privacy', () => {
     dialog.dispatchEvent(new Event('cancel', { cancelable: true }))
     await settle()
     expect(document.querySelector('dialog')).toBe(dialog)
+    expect(dialog.getAttribute('closedby')).toBe('none')
 
     const message = 'Your mail and settings were erased, but a saved password or key was not.'
     fail({ code: 'erase_incomplete', message, retryable: false })

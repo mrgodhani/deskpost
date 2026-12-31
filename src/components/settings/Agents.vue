@@ -128,9 +128,6 @@ async function allow(on: boolean) {
     await refresh()
   }
 }
-const keepOff = () => {
-  if (!busy.value) turningOn.value = false
-}
 
 const focusAdd = () => (addButton.value?.$el ?? document.querySelector('main'))?.focus()
 
@@ -280,7 +277,8 @@ async function removed() {
     <Modal
       v-if="turningOn"
       title="Let AI agents on this computer connect to Sortwren?"
-      @close="keepOff"
+      :busy="busy"
+      @close="turningOn = false"
     >
       <div class="space-y-3 px-5 pt-2 text-ink-2">
         <p>
@@ -290,7 +288,7 @@ async function removed() {
         <p>You can turn this off here at any time. That ends every connection at once.</p>
       </div>
       <div class="flex flex-wrap justify-end gap-2 p-5">
-        <Btn :disabled="busy" @click="keepOff">Keep it off</Btn
+        <Btn :disabled="busy" @click="turningOn = false">Keep it off</Btn
         ><Btn variant="primary" :loading="busy" @click="allow(true)">Allow agents</Btn>
       </div>
     </Modal>

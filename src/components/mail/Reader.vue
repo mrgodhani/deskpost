@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ArrowLeft, Forward, Reply, ReplyAll } from '@lucide/vue'
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { useBackend } from '@/lib/api'
 import { restoreFocus, onFocusLost } from '@/lib/focus'
 import { participants } from '@/lib/format'
@@ -10,7 +10,7 @@ import { useCompose } from '@/stores/compose'
 import { useMail } from '@/stores/mail'
 import { usePanes } from '@/stores/panes'
 import { useSettings } from '@/stores/settings'
-import { useUi } from '@/stores/ui'
+import { useUnsubscribe } from '@/stores/unsubscribe'
 import Btn from '../ui/Btn.vue'
 import Dot from '../ui/Dot.vue'
 import Keys from '../ui/Keys.vue'
@@ -31,12 +31,11 @@ const mail = useMail()
 const compose = useCompose()
 const ai = useAi()
 const panes = usePanes()
-const ui = useUi()
+const leaving = useUnsubscribe()
 const settings = useSettings()
 const expanded = ref<Set<number>>(new Set())
-const confirming = ref(false)
 const pane = ref<HTMLElement>()
-const busy = ref(false)
+const closing = ref<InstanceType<typeof Btn>>()
 
 const detail = computed(() => mail.detail)
 const category = computed(() => mail.categoryById.get(detail.value?.summary.categoryId ?? ''))
@@ -96,26 +95,13 @@ function toggle(id: number) {
   expanded.value = next
 }
 
-async function unsubscribe() {
-  const message = detail.value?.messages.findLast((m) => m.canUnsubscribe)
-  if (!message) return
-  busy.value = true
-  try {
-    const outcome = await useBackend().unsubscribe(message.id)
-    ui.toast(
-      {
-        done: 'The sender accepted your request to unsubscribe',
-        opened: 'Finish unsubscribing in the page that opened',
-        draft: 'Send this message to unsubscribe',
-      }[outcome],
-    )
-  } catch (error) {
-    ui.reportError(error)
-  } finally {
-    busy.value = false
-    confirming.value = false
-  }
+async function unsubscribe(message: number) {
+  void leaving.send(message)
+  // The button takes no input while it waits, and a browser then takes the focus from it.
+  await nextTick()
+  closing.value?.$el.focus()
 }
+onUnmounted(() => (leaving.about = null))
 
 /** A reply that takes the whole pane also takes the focus from what it hides. */
 watch(
@@ -164,7 +150,7 @@ onFocusLost(
       v-if="mail.openId !== null"
       data-clear="first"
       :class="compose.docked && 'short:hidden'"
-      @unsubscribe="confirming = true"
+      @unsubscribe="leaving.ask"
     />
     <div v-else class="h-12 shrink-0" data-tauri-drag-region />
 
@@ -264,14 +250,21 @@ onFocusLost(
       </div>
     </div>
 
-    <Modal v-if="confirming" title="Unsubscribe from this list?" @close="confirming = false">
+    <Modal v-if="leaving.about" title="Unsubscribe from this list?" @close="leaving.about = null">
       <p class="px-5 pt-2 text-ink-2">
-        Sortwren will ask {{ detail?.summary.participants[0]?.email }} to stop. This tells the
-        sender your address is in use, so only do it for lists you recognise.
+        Sortwren will ask {{ leaving.about.sender }} to stop. This tells the sender your address is
+        in use, so only do it for lists you recognise.
       </p>
       <div class="flex justify-end gap-2 p-5">
-        <Btn @click="confirming = false">Cancel</Btn
-        ><Btn variant="primary" :loading="busy" @click="unsubscribe">Unsubscribe</Btn>
+        <!-- Closing it stops nothing once the request has gone out. -->
+        <Btn ref="closing" @click="leaving.about = null">{{
+          leaving.asked.has(leaving.about.message) ? 'Close' : 'Cancel'
+        }}</Btn><Btn
+          variant="primary"
+          :loading="leaving.asked.has(leaving.about.message)"
+          @click="unsubscribe(leaving.about.message)"
+          >Unsubscribe</Btn
+        >
       </div>
     </Modal>
   </main>

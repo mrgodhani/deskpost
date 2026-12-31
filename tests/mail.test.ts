@@ -5,12 +5,15 @@ import type { AccountInput, Draft, ThreadSummary } from '@/lib/types'
 import { useCompose } from '@/stores/compose'
 import { useMail } from '@/stores/mail'
 import { useSettings } from '@/stores/settings'
+import { useUi } from '@/stores/ui'
 import {
   body,
   click,
   control,
+  dialog,
   elsewhere,
   fill,
+  held,
   press,
   region,
   settle,
@@ -382,6 +385,119 @@ describe('deleting for good', () => {
     await settle()
     expect(dialog()).toBeNull()
     expect(document.activeElement).toBe(region('Reading pane'))
+  })
+})
+
+describe('unsubscribing', () => {
+  /** Two conversations with a list, and how to ask about each. */
+  async function lists() {
+    const { api } = await start()
+    const found: { id: number; sender: string }[] = []
+    for (const { id } of useMail().threads) {
+      const message = (await api.thread(id)).messages.findLast((m) => m.canUnsubscribe)
+      if (message) found.push({ id, sender: message.from.email })
+    }
+    const ask = async ({ id }: { id: number }) => {
+      await useMail().open(id)
+      await settle()
+      await click('More actions')
+      await click(/^Unsubscribe from this list/)
+    }
+    return { api, ask, first: found[0]!, second: found[1]! }
+  }
+  const words = () => (dialog()?.textContent ?? 'closed').replace(/\s+/g, ' ')
+  const buttons = () =>
+    [...dialog()!.querySelectorAll('button')].slice(-2).map((b) => b.textContent!.trim())
+
+  it('names who sent the message, not who began the conversation', async () => {
+    const { api, ask, first } = await lists()
+    const thread = api.thread
+    api.thread = async (id) => {
+      const found = await thread(id)
+      const participants = [{ name: 'Sam', email: 'began@okafor.example' }]
+      return { ...found, summary: { ...found.summary, participants } }
+    }
+    await ask(first)
+    expect(words()).toContain(`Sortwren will ask ${first.sender} to stop.`)
+  })
+  it('leaves the question about another conversation alone when the first is answered', async () => {
+    const { api, ask, first, second } = await lists()
+    const request = held(async () => 'done' as const)
+    api.unsubscribe = request.call
+    await ask(first)
+    await click('Unsubscribe', dialog()!)
+    await click('Close', dialog()!)
+    await ask(second)
+    await request.go()
+    expect(request.call).toHaveBeenCalledTimes(1)
+    expect(words()).toContain('Unsubscribe from this list?')
+  })
+  it('can be closed while the sender is asked, and leaves other dialogs alone', async () => {
+    const { api, ask, first, second } = await lists()
+    const request = held(async () => 'done' as const)
+    api.unsubscribe = request.call
+    await ask(first)
+    expect(buttons()).toEqual(['Cancel', 'Unsubscribe'])
+    await click('Unsubscribe', dialog()!)
+    expect(buttons()).toEqual(['Close', 'Unsubscribe'])
+    expect(document.activeElement?.textContent?.trim()).toBe('Close')
+    ;(document.activeElement as HTMLElement).click()
+    await settle()
+    expect(dialog()).toBeNull()
+
+    await ask(second)
+    expect(buttons()).toEqual(['Cancel', 'Unsubscribe'])
+    await request.go()
+    expect(text()).toContain('The sender accepted your request to unsubscribe')
+    expect(words()).toContain(`Sortwren will ask ${second.sender} to stop.`)
+    expect(request.call).toHaveBeenCalledTimes(1)
+  })
+  it('asks a sender once, also when the person comes back from Settings meanwhile', async () => {
+    const { api, ask, first } = await lists()
+    const request = held(async () => 'done' as const)
+    api.unsubscribe = request.call
+    await ask(first)
+    await click('Unsubscribe', dialog()!)
+    await click('Close', dialog()!)
+    useUi().openSettings('general')
+    await settle()
+    useUi().screen = 'mail'
+    await settle()
+    await ask(first)
+    expect(buttons()).toEqual(['Close', 'Unsubscribe'])
+    await click('Unsubscribe', dialog()!)
+    expect(request.call).toHaveBeenCalledTimes(1)
+    await request.go()
+    expect(dialog()).toBeNull()
+  })
+  it('stops asking when the message is gone, and says why', async () => {
+    const { api, ask, first } = await lists()
+    const unsubscribe = vi.spyOn(api, 'unsubscribe')
+    await ask(first)
+    await elsewhere(api, [first.id], { type: 'delete' })
+    await settle()
+    // In Trash it is still there.
+    expect(words()).toContain(`Sortwren will ask ${first.sender} to stop.`)
+    await new Promise((done) => setTimeout(done, 300))
+    await elsewhere(api, [first.id], { type: 'deleteForever' })
+    await vi.waitFor(() => expect(dialog()).toBeNull())
+    expect(useUi().toasts.map((toast) => toast.text)).toEqual([
+      'That conversation no longer exists. Refresh the list and try again.',
+    ])
+    expect(unsubscribe).not.toHaveBeenCalled()
+  })
+  it('stops asking when only that message has left the conversation', async () => {
+    const { api, ask, first } = await lists()
+    await ask(first)
+    const thread = api.thread
+    api.thread = async (id) => {
+      const found = await thread(id)
+      return { ...found, messages: found.messages.map((m) => ({ ...m, id: m.id + 5000 })) }
+    }
+    await useMail().refresh()
+    await settle()
+    expect(dialog()).toBeNull()
+    expect(text()).toContain('That message no longer exists')
   })
 })
 

@@ -1,7 +1,7 @@
 import { flushPromises, mount, type DOMWrapper, type VueWrapper } from '@vue/test-utils'
 import { createPinia, disposePinia, setActivePinia } from 'pinia'
 import { DOMWrapper as Wrapper } from '@vue/test-utils'
-import { onTestFinished } from 'vitest'
+import { onTestFinished, vi } from 'vitest'
 import App from '@/App.vue'
 // Loaded here already, as the app loads them only when they are needed.
 import '@/components/CannotOpen.vue'
@@ -51,6 +51,30 @@ export async function settle() {
   await flushPromises()
   await new Promise((done) => setTimeout(done, 0))
   await flushPromises()
+}
+
+/** Holds the calls back until the test lets them go, and then really makes them. */
+export function held<A extends unknown[], R>(real: (...args: A) => Promise<R>) {
+  const waiting: (() => void)[] = []
+  const call = vi.fn(async (...args: A) => {
+    await new Promise<void>((go) => waiting.push(go))
+    return real(...args)
+  })
+  const go = async () => {
+    waiting.splice(0).forEach((next) => next())
+    await settle()
+  }
+  return { call, go }
+}
+
+export const dialog = () => document.querySelector('dialog')
+
+/** Every way to leave a dialog but its own buttons: Close, a click beside it, and Escape. */
+export async function leave(at: HTMLDialogElement) {
+  await click('Close', at)
+  at.click()
+  at.dispatchEvent(new Event('cancel', { cancelable: true }))
+  await settle()
 }
 
 export const body = () => new Wrapper(document.body)
