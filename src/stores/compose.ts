@@ -178,11 +178,14 @@ export const useCompose = defineStore('compose', () => {
     saved.value = 'saving'
     const job = chain.then(async () => {
       try {
+        const isNew = !current.id
         const result = await useBackend().saveDraft({ ...current, id: current.id })
         current.id = result.id
         // So that the list never opens an older copy than the one just saved.
         drafts.value = drafts.value.map((d) => (d.id === result.id ? result : d))
         saved.value = 'saved'
+        // Nothing else says that there is one more, for the list and the count in the sidebar.
+        if (isNew) await load()
         return true
       } catch (error) {
         saved.value = 'failed'

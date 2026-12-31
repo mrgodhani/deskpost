@@ -10,12 +10,24 @@ import '@/components/settings/About.vue'
 import '@/components/settings/AddAccount.vue'
 import '@/components/settings/Agents.vue'
 import '@/components/settings/AiProviders.vue'
-import { setBackend, type Backend } from '@/lib/api'
+import { setBackend, type Backend, type BackendEvents } from '@/lib/api'
 import { createSampleBackend, type SampleOptions } from '@/lib/sample/backend'
+import type { ThreadAction } from '@/lib/types'
+
+/** What the app does when it hears that a sync stored something. */
+let synced = () => {}
 
 /** Mounts the whole app on the sample mailbox. Single calls can be replaced. */
 export async function start(replace: Partial<Backend> = {}, options: SampleOptions = {}) {
   const api = { ...createSampleBackend(Date.now(), options), ...replace } as Backend
+  const { on } = api
+  api.on = async <K extends keyof BackendEvents>(
+    event: K,
+    handler: (payload: BackendEvents[K]) => void,
+  ) => {
+    if (event === 'mail-changed') synced = () => handler(null as BackendEvents[K])
+    return on(event, handler)
+  }
   setBackend(api)
   const pinia = createPinia()
   // A timer left over could make it the active one again in the middle of a later test.
@@ -24,6 +36,15 @@ export async function start(replace: Partial<Backend> = {}, options: SampleOptio
   const app = mount(App, { global: { plugins: [pinia] }, attachTo: document.body })
   await settle()
   return { app, api }
+}
+
+/**
+ * Changes mail as another device does. A sync brings that in and says so, unlike a command, which
+ * only answers.
+ */
+export async function elsewhere(api: Backend, ids: number[], action: ThreadAction) {
+  await api.apply(ids, action)
+  synced()
 }
 
 export async function settle() {

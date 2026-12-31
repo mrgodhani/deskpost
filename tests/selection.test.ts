@@ -6,7 +6,7 @@ import { useCompose } from '@/stores/compose'
 import { useMail } from '@/stores/mail'
 import { useSettings } from '@/stores/settings'
 import { useUi } from '@/stores/ui'
-import { click, control, press, region, settle, start, text } from './helpers'
+import { click, control, elsewhere, press, region, settle, start, text } from './helpers'
 
 const DAY = 86_400_000
 
@@ -379,7 +379,7 @@ describe('the command palette', () => {
     await mail.open(mail.threads[0]!.id)
     await settle()
     await press('k', { ctrlKey: true, metaKey: true })
-    await api.apply(ids, { type: 'archive' })
+    await elsewhere(api, ids, { type: 'archive' })
     await vi.waitFor(() => expect(mail.checked.size).toBe(0))
     await settle()
     expect(useUi().palette).toBe(false)
@@ -575,7 +575,7 @@ describe('a menu', () => {
     const { api, mail, ids } = await select(2, 1)
     await press(key)
     // One of them is moved on another device while the menu is open.
-    await api.apply([ids[0]!], { type: 'archive' })
+    await elsewhere(api, [ids[0]!], { type: 'archive' })
     await vi.waitFor(() => expect([...mail.checked]).toEqual([ids[1]]))
     await settle()
     const apply = vi.spyOn(api, 'apply')
@@ -593,7 +593,7 @@ describe('a menu', () => {
     await settle()
     await press(key)
     expect(shown()!.contains(document.activeElement)).toBe(true)
-    await api.apply(ids, { type: 'archive' })
+    await elsewhere(api, ids, { type: 'archive' })
     await vi.waitFor(() => expect(mail.checked.size).toBe(0))
     await settle()
     expect(shown()).toBeNull()
@@ -613,7 +613,7 @@ describe('a menu', () => {
     ;[a, b].forEach(mail.toggle)
     await settle()
     await press('h')
-    await api.apply([b], { type: 'delete' })
+    await elsewhere(api, [b], { type: 'delete' })
     await vi.waitFor(() => expect([...mail.checked]).toEqual([a]))
     await settle()
     expect(shown()).not.toBeNull()
@@ -1041,7 +1041,7 @@ describe('a range', () => {
   })
   it('covers what a refresh brought in between', async () => {
     const { api, mail, ids } = await picked(1)
-    await api.apply([ids[3]!], { type: 'archive' })
+    await elsewhere(api, [ids[3]!], { type: 'archive' })
     await vi.waitFor(() => expect(mail.threads.some((t) => t.id === ids[3])).toBe(false))
     await settle()
     await shiftClick(row(ids[5]!))

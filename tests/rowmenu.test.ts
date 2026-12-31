@@ -4,7 +4,7 @@ import { localInput } from '@/lib/snooze'
 import { useCompose } from '@/stores/compose'
 import { useMail } from '@/stores/mail'
 import { useSettings } from '@/stores/settings'
-import { click, control, region, press, settle, start } from './helpers'
+import { click, control, elsewhere, region, press, settle, start } from './helpers'
 
 /** Which system it is, so that one file can test both. */
 const system = vi.hoisted(() => ({ mac: false }))
@@ -109,7 +109,7 @@ async function placed() {
 }
 /** Moves mail on another device, and waits until the list has heard of it. */
 async function moveElsewhere(api: Backend, id: number) {
-  await api.apply([id], { type: 'archive' })
+  await elsewhere(api, [id], { type: 'archive' })
   await vi.waitFor(() => expect(useMail().threads.some((t) => t.id === id)).toBe(false))
   await settle()
 }

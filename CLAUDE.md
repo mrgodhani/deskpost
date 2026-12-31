@@ -36,6 +36,7 @@ node --test --experimental-test-coverage --test-coverage-lines=80 .github/script
 - Tauri embeds `dist/` at compile time. If it is missing, run `pnpm build` or add a placeholder `dist/index.html` before building Rust.
 - After an intended change to an AI request body, record the snapshots again with `SORTWREN_WRITE_SNAPSHOTS=1 cargo test -p sortwren-ai` and read the diff.
 - The sample mailbox shows what the app really does. After changing `src/lib/sample/mail.json`, the sorter, the AI instructions or the provider facts, record `src/lib/sample/facts.json` again with the same command.
+- It also does what the store does. After changing `mail.json`, `src/lib/sample/steps.json`, or what the store answers about lists, actions, undo, categories, rules or drafts, record `src/lib/sample/played.json` again with `SORTWREN_WRITE_SNAPSHOTS=1 cargo test -p sortwren-core --test sample`, then `pnpm format`. Read the diff, and make `tests/samplestore.test.ts` pass by changing the sample.
 - It also plays agents (`/#agent=changed`; the scenarios are in `src/lib/sample/agent.ts`). After changing an agent tool, its description, a refusal text, a limit or `mail.json`, record `src/lib/sample/agent.json` and `src-tauri/src/agents/helper.json` again with `SORTWREN_WRITE_SNAPSHOTS=1 cargo test -p sortwren agents`, then `pnpm format`.
 - It also shows the app's own mail providers and sign-in errors. After changing `presets.rs` or `errors.rs` in `crates/mail/src`, record them again with `SORTWREN_WRITE_SNAPSHOTS=1 cargo test -p sortwren-mail`.
 

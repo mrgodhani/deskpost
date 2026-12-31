@@ -2,6 +2,8 @@ import { AGENT_LOG_PAGE, type Backend, type BackendEvents } from '../api'
 import type * as T from '../types'
 import recorded from './agent.json'
 import { clone, fail, type Stored } from './shared'
+import type { Sorting } from './sorting'
+import { kept, PROPERTY, type Property, restore } from './undo'
 
 /** What the app says and what it allows, as `agent.json` holds it. */
 export interface AgentFacts {
@@ -113,6 +115,7 @@ export interface Desk {
   pace: number
   accounts: () => T.Account[]
   categories: () => T.Category[]
+  file: Sorting['file']
   /** The mail itself, not a copy. */
   threads: Map<number, Stored>
   act: (stored: Stored, action: T.ThreadAction) => void
@@ -152,35 +155,6 @@ const told = (at: number) => new Date(at).toISOString().replace(/\.\d+Z$/, 'Z')
 /** What a search was narrowed by, as the app keeps it. */
 const filters = (set: { place?: string; unread?: boolean } = {}) =>
   JSON.stringify({ place: null, categoryId: null, unread: null, after: null, before: null, ...set })
-
-/** What of a conversation a change sets, and an undo puts back unless it was set again. */
-type Property = 'read' | 'favourite' | 'place' | 'category'
-
-const PROPERTY: Record<T.ThreadAction['type'], Property | null> = {
-  markRead: 'read',
-  markUnread: 'read',
-  favourite: 'favourite',
-  unfavourite: 'favourite',
-  archive: 'place',
-  delete: 'place',
-  moveToInbox: 'place',
-  snooze: 'place',
-  unsnooze: 'place',
-  categorize: 'category',
-  // No agent can ask for these.
-  junk: null,
-  deleteForever: null,
-}
-
-const kept = ({ view, detail: { summary } }: Stored, property: Property): string =>
-  JSON.stringify(
-    {
-      read: summary.unread,
-      favourite: summary.favourite,
-      place: [view, summary.snoozedUntil],
-      category: [summary.categoryId, summary.reason],
-    }[property],
-  )
 
 /** One conversation of a change that can still be put back. */
 interface Left {
@@ -322,13 +296,7 @@ export function createAgents(
     for (const { threadId, accountId, before, after } of change.left) {
       const stored = desk.threads.get(threadId)
       if (!stored || kept(stored, change.property) !== after) continue
-      const { summary } = stored.detail
-      const was: unknown = JSON.parse(before)
-      if (change.property === 'read') desk.act(stored, { type: was ? 'markUnread' : 'markRead' })
-      else if (change.property === 'favourite') summary.favourite = was as boolean
-      else if (change.property === 'place')
-        [stored.view, summary.snoozedUntil] = was as [T.View, number | null]
-      else [summary.categoryId, summary.reason] = was as [string | null, T.SortReason | null]
+      restore(stored, change.property, before, desk.file)
       back.set(accountId, [...(back.get(accountId) ?? []), threadId])
     }
     change.left = []

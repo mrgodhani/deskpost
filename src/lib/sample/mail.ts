@@ -67,6 +67,8 @@ export interface SampleRequest {
 export interface SampleFacts {
   /** One for each thread, in the same order. */
   sorted: ({ categoryId: string; reason: SortReason } | null)[]
+  /** The same without the owner's rules and choices. */
+  builtin: ({ categoryId: string; reason: SortReason } | null)[]
   providers: ProviderFacts[]
   /** The fixed instructions. */
   instructions: Record<AiTask, string>

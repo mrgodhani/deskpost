@@ -21,7 +21,7 @@ use crate::{AskContext, describe, prepare, price};
 
 const OWNER: &str = "Sam Okafor";
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Mailbox {
     /// Messages the owner had already sent to an address.
@@ -31,7 +31,7 @@ struct Mailbox {
     threads: Vec<Thread>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Thread {
     from: Address,
@@ -52,7 +52,7 @@ struct Thread {
     view: Option<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct File {
     filename: String,
@@ -390,8 +390,15 @@ fn facts(mailbox: &Mailbox) -> Value {
             (name(task), instructions)
         })
         .collect();
+    // Without the owner's rules and choices, the built-in checks decide alone.
+    let mut untaught = mailbox.clone();
+    untaught.rules.clear();
+    for thread in &mut untaught.threads {
+        thread.moved = None;
+    }
     json!({
         "sorted": sorted(mailbox),
+        "builtin": sorted(&untaught),
         "providers": PROVIDERS.map(|p| provider(mailbox, p)),
         "instructions": instructions,
         "requests": [

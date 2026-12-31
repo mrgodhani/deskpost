@@ -1,0 +1,834 @@
+{
+  "about": [
+    "What a person can do in the mailbox, played on the mail of mail.json by the real store (crates/core/tests/sample.rs) and by the sample mailbox (tests/samplestore.test.ts).",
+    "Written by hand. What the store answers is recorded in played.json. See docs/architecture.md, \"The sample mailbox\".",
+    "Each part starts with a fresh mailbox. A step is the name of a call in src/lib/api.ts and what it is given. A list and a draft have the fields below unless the step says otherwise.",
+    "Five steps are not calls: \"rows\" is a list with all it says of each conversation, \"summary\" is that for one conversation, \"places\" says in which lists each of these conversations is, \"wait\" lets hours pass, and \"now+3h\" is a time.",
+    "Ids and tokens that are made up on the way are named in the order the answers give them: \"draft-1\" is the first new draft. What is new has 0."
+  ],
+  "leftOut": [
+    "The words of a search as FTS5 finds them. The sample looks for a part of a word anywhere in a conversation, so the script has whole words of one message, the last of them perhaps unfinished, and neither \"to:\" nor \"subject:\".",
+    "Folders of single messages. In the sample a conversation is in one place as a whole. In the app your own reply is in Sent, and stays there when the rest goes to Junk, so conversation 1 never goes to Junk here, and all of Sent is listed once it is in Trash.",
+    "The order of the rules when several senders are learned at once.",
+    "New mail, the queue for the server and custom folders.",
+    "The end of an undo after 24 hours, and the moment a snoozed conversation is announced as back.",
+    "What the built-in checks say next when the category of their first answer is gone.",
+    "Adding and removing accounts, suggestions for addresses, unsubscribing and attachments that are sent. A reply has its own record in replies.json, and agents theirs in agent.json."
+  ],
+  "now": 1790000000000,
+  "list": {
+    "view": "inbox",
+    "accountId": null,
+    "categoryId": null,
+    "search": null,
+    "unreadOnly": false,
+    "cursor": null,
+    "limit": 200
+  },
+  "draft": {
+    "id": 0,
+    "accountId": "work",
+    "to": [],
+    "cc": [],
+    "bcc": [],
+    "subject": "",
+    "body": "",
+    "sourceMessageId": null,
+    "kind": "new",
+    "attachments": [],
+    "updatedAt": 0
+  },
+  "parts": [
+    {
+      "what": "every list",
+      "steps": [
+        ["rows", { "view": "inbox" }],
+        ["rows", { "view": "archive" }],
+        ["rows", { "view": "junk" }],
+        ["threads", { "view": "favourites" }],
+        ["threads", { "view": "snoozed" }],
+        ["threads", { "view": "trash" }],
+        ["threads", { "view": "inbox", "accountId": "work" }],
+        ["threads", { "view": "inbox", "accountId": "home" }],
+        ["threads", { "view": "inbox", "accountId": "nowhere" }],
+        ["threads", { "view": "favourites", "accountId": "home" }],
+        ["threads", { "view": "archive", "accountId": "home" }],
+        ["threads", { "view": "sent", "accountId": "home" }],
+        ["threads", { "view": "inbox", "categoryId": "clients" }],
+        ["threads", { "view": "inbox", "categoryId": "personal", "accountId": "home" }],
+        ["threads", { "view": "archive", "categoryId": "clients" }],
+        ["threads", { "view": "inbox", "categoryId": "nothing" }],
+        ["threads", { "view": "inbox", "unreadOnly": true }],
+        ["threads", { "view": "inbox", "unreadOnly": true, "categoryId": "clients" }],
+        ["threads", { "view": "favourites", "unreadOnly": true }],
+        ["threads", { "view": "junk", "unreadOnly": true }],
+        ["threads", { "view": "inbox", "limit": 6 }],
+        ["threads", { "view": "inbox", "limit": 6, "cursor": "cursor-1" }],
+        ["apply", [4, 8], { "type": "delete" }],
+        ["threads", { "view": "inbox", "limit": 6, "cursor": "cursor-2" }],
+        ["threads", { "view": "inbox", "limit": 13 }],
+        ["threads", { "view": "inbox", "limit": 14 }],
+        ["apply", [1], { "type": "delete" }],
+        ["rows", { "view": "sent" }],
+        ["threads", { "view": "trash" }],
+        ["threads", { "view": "trash", "unreadOnly": true }],
+        ["threads", { "view": "trash", "accountId": "home" }]
+      ]
+    },
+    {
+      "what": "one conversation",
+      "steps": [
+        ["thread", 1],
+        ["thread", 5],
+        ["thread", 6],
+        ["thread", 18],
+        ["thread", 9999]
+      ]
+    },
+    {
+      "what": "searching",
+      "steps": [
+        ["threads", { "view": "inbox", "search": "from:priya" }],
+        ["threads", { "view": "archive", "search": "from:priya" }],
+        ["threads", { "view": "trash", "search": "from:priya" }],
+        ["threads", { "view": "favourites", "search": "from:priya" }],
+        ["threads", { "view": "snoozed", "search": "from:priya" }],
+        ["threads", { "view": "inbox", "search": "invoice 2041" }],
+        ["threads", { "view": "inbox", "search": "STATEMENT novem" }],
+        ["threads", { "view": "inbox", "search": "monday" }],
+        ["threads", { "view": "sent", "search": "monday" }],
+        ["threads", { "view": "archive", "search": "monday" }],
+        ["threads", { "view": "inbox", "search": "reward" }],
+        ["threads", { "view": "junk", "search": "reward" }],
+        ["threads", { "view": "inbox", "search": "zebra" }],
+        ["threads", { "view": "inbox", "search": "is:unread" }],
+        ["threads", { "view": "inbox", "search": "is:favourite" }],
+        ["threads", { "view": "inbox", "search": "has:attachment" }],
+        ["threads", { "view": "archive", "search": "has:attachment" }],
+        ["threads", { "view": "inbox", "search": "from:northlight is:unread" }],
+        ["threads", { "view": "inbox", "search": "booking", "accountId": "home" }],
+        ["threads", { "view": "inbox", "search": "booking", "accountId": "work" }],
+        ["threads", { "view": "inbox", "search": "booking", "categoryId": "travel" }],
+        ["threads", { "view": "inbox", "search": "from:priya", "unreadOnly": true }],
+        ["apply", [1], { "type": "delete" }],
+        ["apply", [12], { "type": "archive" }],
+        ["apply", [4], { "type": "snooze", "until": "now+24h" }],
+        ["threads", { "view": "inbox", "search": "from:priya" }],
+        ["threads", { "view": "trash", "search": "from:priya" }],
+        ["threads", { "view": "trash", "search": "booking" }],
+        ["threads", { "view": "trash", "search": "is:unread" }],
+        ["threads", { "view": "inbox", "search": "booking" }],
+        ["threads", { "view": "archive", "search": "booking" }],
+        ["threads", { "view": "snoozed", "search": "booking" }],
+        ["threads", { "view": "snoozed", "search": "invoice" }],
+        ["listed", { "view": "inbox", "search": "booking" }, [1, 4, 12, 13]],
+        ["listed", { "view": "archive", "search": "booking" }, [1, 4, 12, 17]]
+      ]
+    },
+    {
+      "what": "counting",
+      "steps": [
+        ["counts", null],
+        ["counts", "work"],
+        ["counts", "home"],
+        ["counts", "nowhere"],
+        ["saveDraft", { "accountId": "home", "subject": "Scarf" }],
+        ["saveDraft", { "subject": "Quote" }],
+        ["saveDraft", { "subject": "Range" }],
+        ["apply", [2, 3], { "type": "snooze", "until": "now+3h" }],
+        ["apply", [10], { "type": "archive" }],
+        ["apply", [1], { "type": "delete" }],
+        ["apply", [15], { "type": "favourite" }],
+        ["apply", [9], { "type": "markUnread" }],
+        ["apply", [8], { "type": "categorize", "categoryId": null, "learn": false }],
+        ["counts", null],
+        ["counts", "work"],
+        ["counts", "home"]
+      ]
+    },
+    {
+      "what": "marks",
+      "steps": [
+        ["apply", [1, 2, 4], { "type": "markRead" }],
+        ["apply", [4], { "type": "markRead" }],
+        ["apply", [4, 2], { "type": "markUnread" }],
+        ["apply", [4], { "type": "markUnread" }],
+        ["apply", [18], { "type": "markUnread" }],
+        ["rows", { "view": "inbox", "unreadOnly": true, "accountId": "work" }],
+        ["apply", [1, 3], { "type": "favourite" }],
+        ["apply", [3], { "type": "favourite" }],
+        ["apply", [18, 17], { "type": "favourite" }],
+        ["threads", { "view": "favourites" }],
+        ["apply", [1, 5, 6], { "type": "unfavourite" }],
+        ["apply", [6], { "type": "unfavourite" }],
+        ["threads", { "view": "favourites" }],
+        ["listed", { "view": "inbox", "unreadOnly": true }, [1, 2, 3, 4, 9999]],
+        ["listed", { "view": "favourites" }, [1, 3, 5, 17, 18]]
+      ]
+    },
+    {
+      "what": "moving mail",
+      "steps": [
+        ["places", [2, 3, 17, 18, 19]],
+        ["apply", [17, 18], { "type": "archive" }],
+        ["apply", [2, 18], { "type": "archive" }],
+        ["summary", 2],
+        ["summary", 18],
+        ["apply", [3, 18], { "type": "moveToInbox" }],
+        ["apply", [2, 17], { "type": "moveToInbox" }],
+        ["summary", 17],
+        ["apply", [18, 3], { "type": "junk" }],
+        ["apply", [3], { "type": "junk" }],
+        ["summary", 3],
+        ["apply", [3], { "type": "archive" }],
+        ["apply", [3], { "type": "moveToInbox" }],
+        ["apply", [19], { "type": "moveToInbox" }],
+        ["summary", 19],
+        ["places", [2, 3, 17, 18, 19]],
+        ["apply", [2, 17, 18, 19], { "type": "delete" }],
+        ["apply", [18], { "type": "delete" }],
+        ["summary", 18],
+        ["places", [2, 3, 17, 18, 19]],
+        ["apply", [18, 2], { "type": "archive" }],
+        ["apply", [19], { "type": "moveToInbox" }],
+        ["places", [2, 3, 17, 18, 19]],
+        ["apply", [18], { "type": "delete" }],
+        ["apply", [18], { "type": "moveToInbox" }],
+        ["places", [18]],
+        ["apply", [3, 9999, 3], { "type": "archive" }],
+        ["apply", [9999], { "type": "archive" }],
+        ["apply", [], { "type": "archive" }],
+        ["listed", { "view": "archive" }, [2, 3, 17]],
+        ["listed", { "view": "archive", "accountId": "home" }, [2, 3, 17]],
+        ["listed", { "view": "trash", "categoryId": "clients" }, [17]]
+      ]
+    },
+    {
+      "what": "deleting for good",
+      "steps": [
+        ["apply", [2], { "type": "deleteForever" }],
+        ["apply", [19, 2], { "type": "deleteForever" }],
+        ["places", [2, 19]],
+        ["apply", [2, 14], { "type": "delete" }],
+        ["apply", [2, 19], { "type": "deleteForever" }],
+        ["places", [2, 14, 19]],
+        ["thread", 2],
+        ["apply", [2], { "type": "deleteForever" }],
+        ["undo", "undo-1"],
+        ["places", [2, 14]],
+        ["apply", [14], { "type": "delete" }],
+        ["apply", [14], { "type": "deleteForever" }],
+        ["undo", "undo-2"]
+      ]
+    },
+    {
+      "what": "snoozing",
+      "steps": [
+        ["apply", [3, 17], { "type": "snooze", "until": "now+3h" }],
+        ["apply", [3], { "type": "snooze", "until": "now+3h" }],
+        ["apply", [3], { "type": "snooze", "until": "now+5h" }],
+        ["summary", 3],
+        ["apply", [3], { "type": "snooze", "until": "now+0h" }],
+        ["apply", [17], { "type": "snooze", "until": "now+3h" }],
+        ["apply", [17, 18, 19], { "type": "snooze", "until": "now+3h" }],
+        ["apply", [3], { "type": "markRead" }],
+        ["apply", [4, 3], { "type": "unsnooze" }],
+        ["apply", [3], { "type": "unsnooze" }],
+        ["undo", "undo-4"],
+        ["places", [3]],
+        ["apply", [4], { "type": "snooze", "until": "now+3h" }],
+        ["apply", [4], { "type": "archive" }],
+        ["summary", 4],
+        ["undo", "undo-6"],
+        ["summary", 4],
+        ["apply", [4], { "type": "moveToInbox" }],
+        ["summary", 4],
+        ["apply", [4, 9], { "type": "snooze", "until": "now+2h" }],
+        ["apply", [4], { "type": "delete" }],
+        ["summary", 4],
+        ["places", [3, 4, 9]],
+        ["wait", 4],
+        ["places", [3, 4, 9]],
+        ["counts", null],
+        ["wait", 2],
+        ["places", [3, 4, 9]]
+      ]
+    },
+    {
+      "what": "undoing",
+      "steps": [
+        ["apply", [2, 3, 17], { "type": "archive" }],
+        ["undo", "undo-1"],
+        ["undo", "undo-1"],
+        ["undo", "never given"],
+        ["places", [2, 3, 17]],
+        ["apply", [2, 3], { "type": "archive" }],
+        ["apply", [2, 3], { "type": "favourite" }],
+        ["apply", [2], { "type": "markRead" }],
+        ["undo", "undo-2"],
+        ["summary", 2],
+        ["undo", "undo-3"],
+        ["undo", "undo-4"],
+        ["summary", 2],
+        ["apply", [2, 3], { "type": "archive" }],
+        ["apply", [3], { "type": "delete" }],
+        ["undo", "undo-5"],
+        ["places", [2, 3]],
+        ["undo", "undo-6"],
+        ["places", [2, 3]],
+        ["apply", [3], { "type": "moveToInbox" }],
+        ["apply", [3], { "type": "archive" }],
+        ["undo", "undo-7"],
+        ["undo", "undo-8"],
+        ["apply", [1, 2, 4], { "type": "markRead" }],
+        ["undo", "undo-9"],
+        ["listed", { "view": "inbox", "unreadOnly": true }, [1, 2, 4]],
+        ["apply", [18], { "type": "delete" }],
+        ["undo", "undo-10"],
+        ["places", [18]]
+      ]
+    },
+    {
+      "what": "choosing a category",
+      "steps": [
+        ["apply", [2, 10], { "type": "categorize", "categoryId": "personal", "learn": false }],
+        ["summary", 2],
+        ["summary", 10],
+        ["apply", [10], { "type": "categorize", "categoryId": "personal", "learn": false }],
+        ["apply", [10], { "type": "categorize", "categoryId": null, "learn": false }],
+        ["summary", 10],
+        ["apply", [10], { "type": "categorize", "categoryId": "nothing", "learn": false }],
+        ["resort"],
+        ["summary", 10],
+        ["undo", "undo-3"],
+        ["summary", 10],
+        ["undo", "undo-1"],
+        ["summary", 2],
+        ["undo", "undo-2"],
+        ["rules"]
+      ]
+    },
+    {
+      "what": "learning a rule",
+      "steps": [
+        ["apply", [3], { "type": "categorize", "categoryId": "personal", "learn": true }],
+        ["rules"],
+        ["resort"],
+        ["summary", 11],
+        ["apply", [1], { "type": "categorize", "categoryId": "money", "learn": true }],
+        ["rules"],
+        ["apply", [1], { "type": "categorize", "categoryId": "travel", "learn": true }],
+        ["rules"],
+        ["apply", [15], { "type": "categorize", "categoryId": "updates", "learn": true }],
+        ["rules"],
+        ["apply", [18], { "type": "categorize", "categoryId": "money", "learn": true }],
+        ["rules"],
+        ["undo", "undo-4"],
+        ["rules"],
+        ["apply", [15], { "type": "categorize", "categoryId": null, "learn": true }],
+        ["rules"],
+        ["apply", [15], { "type": "categorize", "categoryId": null, "learn": true }],
+        ["undo", "undo-6"],
+        ["rules"],
+        ["undo", "undo-7"],
+        ["rules"],
+        ["apply", [14], { "type": "categorize", "categoryId": "personal", "learn": false }],
+        ["apply", [14, 18], { "type": "categorize", "categoryId": "clients", "learn": true }],
+        ["rules"],
+        ["undo", "undo-9"],
+        ["rules"]
+      ]
+    },
+    {
+      "what": "what a learned rule sorts",
+      "steps": [
+        ["apply", [11], { "type": "categorize", "categoryId": "updates", "learn": false }],
+        ["undo", "undo-1"],
+        ["deleteRule", 1],
+        ["summary", 11],
+        ["resort"],
+        ["summary", 11],
+        ["summary", 3],
+        ["apply", [3], { "type": "categorize", "categoryId": "travel", "learn": true }],
+        ["rules"],
+        [
+          "saveRule",
+          {
+            "id": 0,
+            "field": "senderDomain",
+            "op": "is",
+            "value": " Northlight.example ",
+            "categoryId": "money",
+            "enabled": true,
+            "position": 0
+          }
+        ],
+        ["resort"],
+        ["summary", 11],
+        ["summary", 3],
+        ["resort"],
+        [
+          "saveRule",
+          {
+            "id": 0,
+            "field": "subject",
+            "op": "contains",
+            "value": "SECOND phase",
+            "categoryId": "personal",
+            "enabled": true,
+            "position": 0
+          }
+        ],
+        [
+          "saveRule",
+          {
+            "id": 0,
+            "field": "recipient",
+            "op": "is",
+            "value": "sam.okafor@postbox.example",
+            "categoryId": "updates",
+            "enabled": false,
+            "position": 0
+          }
+        ],
+        [
+          "saveRule",
+          {
+            "id": 0,
+            "field": "body",
+            "op": "startsWith",
+            "value": "thanks for your",
+            "categoryId": "travel",
+            "enabled": true,
+            "position": 0
+          }
+        ],
+        [
+          "saveRule",
+          {
+            "id": 0,
+            "field": "listId",
+            "op": "contains",
+            "value": "fieldnotes",
+            "categoryId": "updates",
+            "enabled": true,
+            "position": 0
+          }
+        ],
+        [
+          "saveRule",
+          {
+            "id": 0,
+            "field": "sender",
+            "op": "endsWith",
+            "value": "@cloudyard.example",
+            "categoryId": "clients",
+            "enabled": true,
+            "position": 0
+          }
+        ],
+        [
+          "saveRule",
+          {
+            "id": 0,
+            "field": "body",
+            "op": "contains",
+            "value": "Check-in is from 15:00 on 14 January. Breakfast is included. Free cancellation until 11 January.",
+            "categoryId": "personal",
+            "enabled": true,
+            "position": 0
+          }
+        ],
+        ["resort"],
+        ["rows", { "view": "inbox" }]
+      ]
+    },
+    {
+      "what": "undoing what was learned",
+      "steps": [
+        ["apply", [14], { "type": "categorize", "categoryId": "personal", "learn": true }],
+        ["rules"],
+        [
+          "saveRule",
+          {
+            "id": "rule-1",
+            "field": "sender",
+            "op": "is",
+            "value": "letters@slowkitchen.example",
+            "categoryId": "travel",
+            "enabled": true,
+            "position": 0
+          }
+        ],
+        ["undo", "undo-1"],
+        ["rules"],
+        ["summary", 14],
+        ["apply", [15], { "type": "categorize", "categoryId": "money", "learn": true }],
+        ["undo", "undo-2"],
+        ["rules"],
+        ["apply", [8], { "type": "categorize", "categoryId": "money", "learn": true }],
+        ["rules"],
+        ["deleteRule", "rule-2"],
+        ["undo", "undo-3"],
+        ["rules"],
+        ["summary", 8]
+      ]
+    },
+    {
+      "what": "categories",
+      "steps": [
+        ["categories"],
+        [
+          "saveCategory",
+          {
+            "id": "",
+            "name": "  Studio  ",
+            "color": "blue",
+            "description": " Work on the rooms. ",
+            "position": 0
+          }
+        ],
+        ["categories"],
+        [
+          "saveCategory",
+          { "id": "", "name": "", "color": "blue", "description": "", "position": 0 }
+        ],
+        [
+          "saveCategory",
+          { "id": "", "name": "   ", "color": "blue", "description": "", "position": 0 }
+        ],
+        [
+          "saveCategory",
+          {
+            "id": "",
+            "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "color": "blue",
+            "description": "",
+            "position": 0
+          }
+        ],
+        [
+          "saveCategory",
+          {
+            "id": "",
+            "name": "éééééééééééééééééééééééééééééééééééééééé",
+            "color": "blue",
+            "description": "",
+            "position": 0
+          }
+        ],
+        [
+          "saveCategory",
+          { "id": "", "name": "Pink", "color": "pink", "description": "", "position": 0 }
+        ],
+        [
+          "saveCategory",
+          {
+            "id": "",
+            "name": "Long",
+            "color": "blue",
+            "description": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "position": 0
+          }
+        ],
+        [
+          "saveCategory",
+          { "id": "", "name": "CLIENTS", "color": "blue", "description": "", "position": 0 }
+        ],
+        [
+          "saveCategory",
+          { "id": "", "name": "studio", "color": "blue", "description": "", "position": 0 }
+        ],
+        [
+          "saveCategory",
+          {
+            "id": "category-1",
+            "name": "Workshop",
+            "color": "rose",
+            "description": "",
+            "position": 6
+          }
+        ],
+        [
+          "saveCategory",
+          { "id": "money", "name": "money", "color": "green", "description": "", "position": 1 }
+        ],
+        ["categories"],
+        ["apply", [10], { "type": "categorize", "categoryId": "category-1", "learn": false }],
+        [
+          "saveRule",
+          {
+            "id": 0,
+            "field": "subject",
+            "op": "contains",
+            "value": "quote",
+            "categoryId": "category-1",
+            "enabled": true,
+            "position": 0
+          }
+        ],
+        ["counts", null],
+        ["rows", { "view": "inbox", "categoryId": "category-1" }],
+        ["apply", [14], { "type": "categorize", "categoryId": "category-1", "learn": false }],
+        ["apply", [14], { "type": "categorize", "categoryId": "money", "learn": false }],
+        ["deleteCategory", "category-1"],
+        ["deleteCategory", "category-1"],
+        ["categories"],
+        ["rules"],
+        ["summary", 10],
+        ["undo", "undo-3"],
+        ["summary", 14],
+        ["undo", "undo-1"],
+        ["deleteCategory", "clients"],
+        ["rules"],
+        ["summary", 3],
+        ["summary", 17],
+        ["apply", [3], { "type": "categorize", "categoryId": "clients", "learn": false }],
+        [
+          "saveRule",
+          {
+            "id": 0,
+            "field": "sender",
+            "op": "is",
+            "value": "letters@slowkitchen.example",
+            "categoryId": "clients",
+            "enabled": true,
+            "position": 0
+          }
+        ],
+        ["resort"]
+      ]
+    },
+    {
+      "what": "rules",
+      "steps": [
+        ["rules"],
+        [
+          "saveRule",
+          {
+            "id": 0,
+            "field": "sender",
+            "op": "is",
+            "value": "  letters@slowkitchen.example ",
+            "categoryId": "personal",
+            "enabled": true,
+            "position": 0
+          }
+        ],
+        ["rules"],
+        [
+          "saveRule",
+          {
+            "id": 0,
+            "field": "sender",
+            "op": "is",
+            "value": "",
+            "categoryId": "personal",
+            "enabled": true,
+            "position": 0
+          }
+        ],
+        [
+          "saveRule",
+          {
+            "id": 0,
+            "field": "sender",
+            "op": "is",
+            "value": "  ",
+            "categoryId": "personal",
+            "enabled": true,
+            "position": 0
+          }
+        ],
+        [
+          "saveRule",
+          {
+            "id": 0,
+            "field": "sender",
+            "op": "is",
+            "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+            "categoryId": "personal",
+            "enabled": true,
+            "position": 0
+          }
+        ],
+        [
+          "saveRule",
+          {
+            "id": 0,
+            "field": "sender",
+            "op": "is",
+            "value": "letters@slowkitchen.example",
+            "categoryId": "nothing",
+            "enabled": true,
+            "position": 0
+          }
+        ],
+        [
+          "saveRule",
+          {
+            "id": 9999,
+            "field": "sender",
+            "op": "is",
+            "value": "letters@slowkitchen.example",
+            "categoryId": "personal",
+            "enabled": true,
+            "position": 0
+          }
+        ],
+        [
+          "saveRule",
+          {
+            "id": "rule-1",
+            "field": "sender",
+            "op": "is",
+            "value": "letters@slowkitchen.example",
+            "categoryId": "personal",
+            "enabled": false,
+            "position": 2
+          }
+        ],
+        [
+          "saveRule",
+          {
+            "id": 2,
+            "field": "sender",
+            "op": "startsWith",
+            "value": "leo",
+            "categoryId": "personal",
+            "enabled": true,
+            "position": 1
+          }
+        ],
+        ["rules"],
+        ["summary", 15],
+        ["resort"],
+        ["summary", 15],
+        ["summary", 14],
+        ["deleteRule", 2],
+        ["deleteRule", 2],
+        ["summary", 15],
+        [
+          "saveRule",
+          {
+            "id": 0,
+            "field": "sender",
+            "op": "startsWith",
+            "value": "leo",
+            "categoryId": "personal",
+            "enabled": true,
+            "position": 0
+          }
+        ],
+        ["rules"],
+        ["resort"]
+      ]
+    },
+    {
+      "what": "drafts",
+      "steps": [
+        ["drafts"],
+        [
+          "saveDraft",
+          {
+            "to": [{ "name": "Tomas Lind", "email": "tomas@northlight.example" }],
+            "subject": "Thursday"
+          }
+        ],
+        ["saveDraft", { "subject": "Agenda", "kind": "reply", "sourceMessageId": 4 }],
+        ["saveDraft", { "subject": "Lost", "kind": "reply", "sourceMessageId": 9999 }],
+        ["drafts"],
+        ["wait", 1],
+        [
+          "saveDraft",
+          {
+            "id": "draft-1",
+            "to": [{ "name": "Tomas Lind", "email": "tomas@northlight.example" }],
+            "subject": "Thursday, 15:30",
+            "writtenBy": "Someone"
+          }
+        ],
+        ["drafts"],
+        ["openDraft", "draft-2"],
+        ["openDraft", 9999],
+        ["deleteDraft", "draft-2"],
+        ["deleteDraft", "draft-2"],
+        ["openDraft", "draft-2"],
+        ["saveDraft", { "id": "draft-2", "subject": "Too late" }],
+        ["saveDraft", { "accountId": "nowhere" }],
+        ["drafts"],
+        ["counts", "work"]
+      ]
+    },
+    {
+      "what": "sending",
+      "steps": [
+        [
+          "saveDraft",
+          {
+            "to": [{ "name": "Tomas Lind", "email": "tomas@northlight.example" }],
+            "subject": "Thursday"
+          }
+        ],
+        [
+          "send",
+          {
+            "id": "draft-1",
+            "to": [{ "name": "Tomas Lind", "email": "tomas@northlight.example" }],
+            "subject": "Thursday"
+          },
+          null
+        ],
+        ["drafts"],
+        ["outbox"],
+        [
+          "send",
+          {
+            "id": "draft-1",
+            "to": [{ "name": "Tomas Lind", "email": "tomas@northlight.example" }]
+          },
+          null
+        ],
+        ["cancelSend", "outbox-1"],
+        ["outbox"],
+        ["drafts"],
+        ["cancelSend", "outbox-1"],
+        ["send", { "subject": "Nobody" }, null],
+        ["send", { "to": [{ "name": null, "email": "tomas" }] }, null],
+        [
+          "send",
+          {
+            "to": [{ "name": "Tomas Lind", "email": "tomas@northlight.example" }],
+            "bcc": [{ "name": null, "email": "@northlight.example" }]
+          },
+          null
+        ],
+        [
+          "send",
+          {
+            "to": [{ "name": "Tomas Lind", "email": "tomas@northlight.example" }],
+            "accountId": "nowhere"
+          },
+          null
+        ],
+        [
+          "send",
+          { "cc": [{ "name": null, "email": "amara@fernhouse.example" }], "subject": "Later" },
+          "now+5h"
+        ],
+        [
+          "send",
+          { "bcc": [{ "name": null, "email": "amara@fernhouse.example" }], "subject": "Sooner" },
+          "now+2h"
+        ],
+        ["outbox"],
+        ["wait", 3],
+        ["outbox"],
+        ["cancelSend", "outbox-3"],
+        ["cancelSend", "outbox-2"],
+        ["drafts"],
+        ["outbox"]
+      ]
+    }
+  ]
+}
