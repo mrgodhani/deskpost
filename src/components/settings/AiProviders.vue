@@ -96,6 +96,7 @@ async function change(p: AiProviderState, patch: Partial<AiProviderSettings>) {
   }
 }
 
+const agreeing = ref(false)
 function ask(account: { id: string; email: string }) {
   if (!ai.active) return
   const { settings: chosen, name } = ai.active
@@ -110,10 +111,18 @@ async function autoSort(id: string, provider: AiProvider | null) {
       aiAutoSortProvider: provider,
     })
     mail.accounts = mail.accounts.map((a) => (a.id === id ? next : a))
-    optIn.value = null
+    return true
   } catch (error) {
     ui.reportError(error)
+    return false
   }
+}
+async function agree() {
+  const asked = optIn.value
+  if (!asked) return
+  agreeing.value = true
+  if ((await autoSort(asked.id, asked.provider)) && optIn.value?.id === asked.id) optIn.value = null
+  agreeing.value = false
 }
 const visit = (url: string) => void useBackend().openExternal(url).catch(ui.reportError)
 </script>
@@ -340,7 +349,12 @@ const visit = (url: string) => void useBackend().openExternal(url).catch(ui.repo
     </p>
   </Section>
 
-  <Modal v-if="optIn" title="Send new mail to AI automatically?" @close="optIn = null">
+  <Modal
+    v-if="optIn"
+    title="Send new mail to AI automatically?"
+    :busy="agreeing"
+    @close="optIn = null"
+  >
     <div class="space-y-3 px-5 pt-2 text-ink-2">
       <p>
         When mail arrives in {{ optIn.email }} and your rules do not sort it, Sortwren sends it to
@@ -353,10 +367,8 @@ const visit = (url: string) => void useBackend().openExternal(url).catch(ui.repo
       </p>
     </div>
     <div class="flex justify-end gap-2 p-5">
-      <Btn @click="optIn = null">Keep it off</Btn
-      ><Btn variant="primary" @click="autoSort(optIn.id, optIn.provider)"
-        >Turn on for this account</Btn
-      >
+      <Btn :disabled="agreeing" @click="optIn = null">Keep it off</Btn
+      ><Btn variant="primary" :loading="agreeing" @click="agree">Turn on for this account</Btn>
     </div>
   </Modal>
 </template>

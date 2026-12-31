@@ -60,6 +60,7 @@ const id = useId()
 const asking = ref<{ account: Account; level: AgentLevel } | null>(null)
 const renewing = ref(false)
 const removing = ref(false)
+/** Only the work of the open dialog. Nothing else holds a dialog. */
 const busy = ref(false)
 /** A key that was just made. It is gone when the row closes. */
 const fresh = ref<string | null>(null)
@@ -115,8 +116,8 @@ const use = computed(() => {
   return `Last used ${plural(Math.round(hours / 24), 'day')} ago`
 })
 
-async function run(work: () => Promise<unknown>) {
-  busy.value = true
+async function run(work: () => Promise<unknown>, dialog = false) {
+  if (dialog) busy.value = true
   try {
     await work()
     return true
@@ -124,10 +125,11 @@ async function run(work: () => Promise<unknown>) {
     ui.reportError(error)
     return false
   } finally {
-    busy.value = false
+    if (dialog) busy.value = false
     emit('changed')
   }
 }
+const fromDialog = (work: () => Promise<unknown>) => run(work, true)
 
 const allow = (on: boolean) => run(() => useBackend().pauseAgent(props.agent.id, !on))
 
@@ -139,20 +141,21 @@ function choose(account: Account, event: Event) {
   field.value = was
   if (level === was) return
   if (level !== 'none' && !agreed(account.id)) asking.value = { account, level }
-  else void set(account, level, false)
+  else void run(() => set(account, level, false))
 }
 
 const set = (account: Account, level: AgentLevel, consent: boolean) =>
-  run(() => useBackend().setAgentLevel(props.agent.id, account.id, level, consent))
+  useBackend().setAgentLevel(props.agent.id, account.id, level, consent)
 
 async function agree() {
   const asked = asking.value
-  if (asked && (await set(asked.account, asked.level, true))) asking.value = null
+  if (asked && (await fromDialog(() => set(asked.account, asked.level, true)))) asking.value = null
 }
 
 async function renew() {
   let key = ''
-  if (!(await run(async () => (key = await useBackend().renewAgentKey(props.agent.id))))) return
+  if (!(await fromDialog(async () => (key = await useBackend().renewAgentKey(props.agent.id)))))
+    return
   kind.value = kindOf(props.agent.name)
   fresh.value = key
   renewing.value = false
@@ -163,13 +166,10 @@ async function renew() {
 }
 
 async function remove() {
-  if (!(await run(() => useBackend().removeAgent(props.agent.id)))) return
+  if (!(await fromDialog(() => useBackend().removeAgent(props.agent.id)))) return
   removing.value = false
   emit('removed')
 }
-
-/** A dialog stays while its work goes on. */
-const unlessBusy = (close: () => void) => () => busy.value || close()
 </script>
 
 <template>
@@ -294,7 +294,8 @@ const unlessBusy = (close: () => void) => () => busy.value || close()
     <Modal
       v-if="asking"
       :title="`Let ${agent.name} read mail in ${asking.account.email}?`"
-      @close="unlessBusy(() => (asking = null))()"
+      :busy="busy"
+      @close="asking = null"
     >
       <div class="space-y-3 px-5 pt-2 text-ink-2">
         <p>
@@ -315,7 +316,8 @@ const unlessBusy = (close: () => void) => () => busy.value || close()
     <Modal
       v-else-if="renewing"
       :title="`Make a new key for ${agent.name}?`"
-      @close="unlessBusy(() => (renewing = false))()"
+      :busy="busy"
+      @close="renewing = false"
     >
       <p class="px-5 pt-2 text-ink-2">
         The key it has now ends at once. {{ agent.name }} stops working until you run the new
@@ -326,11 +328,7 @@ const unlessBusy = (close: () => void) => () => busy.value || close()
         ><Btn variant="primary" :loading="busy" @click="renew">Make a new key</Btn>
       </div>
     </Modal>
-    <Modal
-      v-else-if="removing"
-      title="Remove this agent?"
-      @close="unlessBusy(() => (removing = false))()"
-    >
+    <Modal v-else-if="removing" title="Remove this agent?" :busy="busy" @close="removing = false">
       <p class="px-5 pt-2 text-ink-2">
         {{ agent.name }} can no longer connect, and its access to your accounts ends. Nothing it did
         is undone, and its drafts stay. The key in its own settings stays behind and opens nothing.

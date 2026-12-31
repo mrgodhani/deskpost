@@ -81,10 +81,6 @@ async function remove() {
     busy.value = false
   }
 }
-/** Removing cannot be stopped once it has begun. */
-const keep = () => {
-  if (!busy.value) removing.value = null
-}
 </script>
 
 <template>
@@ -163,13 +159,13 @@ const keep = () => {
       </div>
     </Section>
   </template>
-  <Modal v-if="removing" title="Remove this account?" @close="keep">
+  <Modal v-if="removing" title="Remove this account?" :busy="busy" @close="removing = null">
     <p class="px-5 pt-2 text-ink-2">
       Mail from {{ removing.email }} and its saved sign-in will be erased from this computer. Drafts
       and messages waiting to send are erased too. Nothing changes at your provider.
     </p>
     <div class="flex justify-end gap-2 p-5">
-      <Btn :disabled="busy" @click="keep">Keep account</Btn
+      <Btn :disabled="busy" @click="removing = null">Keep account</Btn
       ><Btn variant="danger" :loading="busy" @click="remove">Remove account</Btn>
     </div>
   </Modal>

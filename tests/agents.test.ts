@@ -16,7 +16,19 @@ import { useMail } from '@/stores/mail'
 import { useCompose } from '@/stores/compose'
 import { useSettings } from '@/stores/settings'
 import { useUi } from '@/stores/ui'
-import { announcer, click, control, fill, region, settle, start, text } from './helpers'
+import {
+  announcer,
+  click,
+  control,
+  dialog,
+  fill,
+  held,
+  leave,
+  region,
+  settle,
+  start,
+  text,
+} from './helpers'
 
 /** The app on the sample mailbox, and a way to say what Rust says in the background. */
 async function listening(replace: Partial<Backend> = {}) {
@@ -247,7 +259,6 @@ async function agentsPage(
 
 const page = () => document.querySelector('main')!
 const pageText = () => page().textContent!.replace(/\s+/g, ' ')
-const dialog = () => document.querySelector('dialog')
 const dialogText = () => dialog()!.textContent!.replace(/\s+/g, ' ')
 const buttonsOf = (el: Element) =>
   [...el.querySelectorAll('button')]
@@ -990,6 +1001,38 @@ describe('Settings, Agents', () => {
       expect(document.activeElement).toBe(control('Add an agent').element)
     })
 
+    it('stays with its removal until it is done', async () => {
+      let remove = held<[number], void>(async () => {})
+      await agentsPage('changed', (sample) => {
+        remove = held(sample.removeAgent)
+        return { removeAgent: remove.call }
+      })
+      await click(/^Codex/, page())
+      await click('Remove agent')
+      await click('Remove agent', dialog()!)
+      await click('Keep agent')
+      await leave(dialog()!)
+      expect(dialog()!.getAttribute('closedby')).toBe('none')
+      await remove.go()
+      expect(dialog()).toBeNull()
+      expect(() => row('Codex')).toThrow()
+    })
+
+    it('can be kept while a change to its access still runs', async () => {
+      let pause = held<[number, boolean], void>(async () => {})
+      await agentsPage('changed', (sample) => {
+        pause = held(sample.pauseAgent)
+        return { pauseAgent: pause.call }
+      })
+      await click(/^Codex/, page())
+      await click('Allow Codex')
+      expect(pause.call).toHaveBeenCalledTimes(1)
+      await click('Remove agent')
+      await leave(dialog()!)
+      expect(dialog()).toBeNull()
+      await pause.go()
+    })
+
     it('shows the name of an agent as the text it is', async () => {
       const name = '<img src=x onerror=alert(1)> <b>bot</b>'
       await agentsPage('noContact')
@@ -1673,6 +1716,22 @@ describe('Settings, Agents, what agents did', () => {
       expect(heading.id).toBe('what-agents-did')
       expect(document.activeElement).toBe(heading)
       expect(log().querySelector('[role=status]')!.textContent).toBe('The list is cleared.')
+    })
+
+    it('stays with it until the list is cleared', async () => {
+      let clear = held(async () => {})
+      await listPage('changed', (sample) => {
+        clear = held(sample.clearAgentLog)
+        return { clearAgentLog: clear.call }
+      })
+      await click('Clear list', log())
+      await click('Clear list', dialog()!)
+      await click('Keep the list')
+      await leave(dialog()!)
+      expect(dialog()!.getAttribute('closedby')).toBe('none')
+      await clear.go()
+      expect(dialog()).toBeNull()
+      expect(entries()).toHaveLength(0)
     })
 
     it('keeps the list and says so when it could not be cleared', async () => {

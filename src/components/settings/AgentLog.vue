@@ -208,9 +208,6 @@ async function clear() {
     busy.value = false
   }
 }
-const keep = () => {
-  if (!busy.value) clearing.value = false
-}
 
 const heading = () => (section.value?.$el as HTMLElement | undefined)?.querySelector('h2')
 /** Coming into view, or the Tab key passing by. Neither is a look while an agent waits for one. */
@@ -329,7 +326,12 @@ onBeforeUnmount(() => {
       >
     </template>
 
-    <Modal v-if="clearing" title="Clear the list of what agents did?" @close="keep">
+    <Modal
+      v-if="clearing"
+      title="Clear the list of what agents did?"
+      :busy="busy"
+      @close="clearing = false"
+    >
       <div class="space-y-3 px-5 pt-2 text-ink-2">
         <p>
           This removes every entry, for all agents. It undoes nothing, and no change in the list can
@@ -338,7 +340,7 @@ onBeforeUnmount(() => {
         <p>Your mail stays as it is, and so does what each agent may do.</p>
       </div>
       <div class="flex flex-wrap justify-end gap-2 p-5">
-        <Btn :disabled="busy" @click="keep">Keep the list</Btn
+        <Btn :disabled="busy" @click="clearing = false">Keep the list</Btn
         ><Btn variant="danger" :loading="busy" @click="clear">Clear list</Btn>
       </div>
     </Modal>
