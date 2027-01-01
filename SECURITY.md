@@ -2,7 +2,9 @@
 
 ## Supported versions
 
-Deskpost has not been released yet, so only the newest code on `main` gets security fixes. After the first release, only the newest release will. A fix is always a new version, never a patch for an older one.
+Only the newest release of Deskpost gets security fixes. A fix is always a new version, never a patch for an older one.
+
+Up to version 0.1.1 the app was called Sortwren. Those versions get no fixes and do not update to Deskpost, so please install Deskpost instead.
 
 ## Report a vulnerability
 

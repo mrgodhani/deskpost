@@ -49,6 +49,7 @@ it('says the old name only where it is about the old app', () => {
     'CLAUDE.md',
     'PRODUCT.md',
     'README.md',
+    'SECURITY.md',
     'brand/README.md',
     'docs/architecture.md',
     'docs/privacy.md',

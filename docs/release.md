@@ -12,7 +12,7 @@ For a normal release, once GitHub is set up. Each step is explained under "Make 
 4. **Approve twice** under Actions: `release` signs the Mac app, `update-key` signs the update. The result is a draft that only you can see.
 5. **Test the draft.** Read the AI providers' training terms again, check the files and do the smoke test.
 6. **Publish** the draft as the latest release, then run `pnpm release:published v1.2.0`.
-7. **Try the update** on a Mac that has the previous release.
+7. **Try the update** on a Mac that has the previous release. Not for the first release as Deskpost, see "The first release as Deskpost".
 
 What ends up in the notes depends on the title of each pull request:
 
@@ -66,7 +66,8 @@ macOS 13.3 is the minimum because it is the first version whose built-in WebKit 
 - [ ] **Legal reading of the Gemini terms.** They allow only paid services for users in the EEA, Switzerland and the UK, describe the API as "not for consumer use", and bar apps likely to be used by under-18s. Whether that covers an app where each user brings a key is not stated. The app asks each user to confirm billing, their age and use for work, and treats private mail as consumer use. Ask whether that reading is right.
 - [ ] **The providers' training terms.** Read them again before each release, as they change: the pages linked in `crates/ai/src/describe.rs`. If a condition changes, a migration has to ask everyone again.
 - [ ] **Microsoft's runtime.** The Windows program contains Microsoft's C runtime. The Visual Studio 2026 terms for it ask for no notice. They do ask that users agree to terms that protect it as much as Microsoft's own, and that you cover claims against Microsoft over your app. Ask the lawyer whether the Store's standard terms for users are enough.
-- [x] **Public repository.** <https://github.com/mrgodhani/deskpost> is public since 28 December 2026, with a new history. About links to it. The approval gate below needs it to be public.
+- [x] **Public repository.** It is public since 28 December 2026, with a new history, until now under the name `sortwren`. About links to it. The approval gate below needs it to be public.
+- [ ] **New name of the repository.** Before the first release as Deskpost, rename it on GitHub from `sortwren` to `deskpost`, and check that <https://github.com/mrgodhani/deskpost> opens. Set the variable `SUPPORT_EMAIL` to support@deskpost.email. Then run `git remote set-url origin` with the new address on your computer. Never make a new repository with the old name: GitHub would stop leading the old links to the new one.
 - [ ] **Updates.** Before `v0.1.0`: make the update key, do the rehearsal, and put the changed privacy pages on the website. In that order, see "The update key" and "Rehearsal of an update".
 - [ ] **Download site.** Still undecided in `PRODUCT.md`. The app is free and under the MIT licence (`LICENSE`).
 
@@ -85,7 +86,7 @@ With it, no signing secret is used before you approve the run, and a version tag
 3. Put secrets only into these environments, never into the repository. `release` gets the Apple secrets, and `update-key` gets the update key. Both are described below.
 4. Under Settings > Rules > Rulesets, add a **tag** ruleset for `v*` that restricts updates and deletions, with no bypass. It must not restrict creations: the job `release` in CI makes the tag after a merge, and GitHub's own token cannot bypass a ruleset here. So whoever can merge to `main` can start a release, and so could a workflow that may write. Neither can sign without your approval.
 
-The job `check` stops a stable tag if the repository is private, or if an environment that the workflow uses is missing, has no reviewer or allows more than `v*` tags. For a pre-release it only warns. It also warns if administrators can bypass the approval. It does not look at the ruleset. It catches a forgotten setting, not an attacker: the reviewer and the ruleset are the real protection.
+The job `check` stops a stable tag if the repository is private or is not the one where the app looks for updates, or if an environment that the workflow uses is missing, has no reviewer or allows more than `v*` tags. For a pre-release it only warns. It also warns if administrators can bypass the approval. It does not look at the ruleset. It catches a forgotten setting, not an attacker: the reviewer and the ruleset are the real protection.
 
 ### Secrets
 
@@ -173,6 +174,8 @@ Under Settings > General > Pull Requests, allow only squash merging, with "Pull 
 A tag such as `v1.2.0` is a stable release. A tag with a suffix, such as `v1.2.0-rc.1`, is a pre-release, to try everything except updates. The app never learns of a pre-release.
 
 The first release is `v0.1.0`, without a pre-release before it. Do the rehearsal first, as a copy that cannot update itself cannot be repaired.
+
+**The first release as Deskpost** counts as a first release too. The releases up to 0.1.1 are Sortwren, another app for the system: it does not update to Deskpost, and Deskpost does not open its mail. So leave out what needs a previous release: the installation over it in step 5, step 9 and point 10 of the smoke test. The rehearsal takes their place. Once it is published, mark 0.1.0 and 0.1.1 as pre-releases, so that no address for the latest release can lead to Sortwren.
 
 1. On `main` with CI green, run one command. `gh` has to be signed in.
 
@@ -551,7 +554,7 @@ Use the downloaded release file on a clean machine, with a test account that hol
 7. Go offline. Synced mail still opens and search still works. Reconnect. Queued changes reach the server.
 8. Add an AI key. Nothing can be sent until its conditions are confirmed. Ask for a summary. The preview names the provider and shows the text, and nothing is sent before you confirm. The AI log lists the request.
 9. Receive mail in the background. A notification appears.
-10. Install over the previous version. Accounts, mail and settings are kept.
+10. Install over the previous version, if there is one as Deskpost. Accounts, mail and settings are kept.
 11. Remove the account. Its password is gone from the system's credential store.
 12. Quit, and open `mail.db` in a text editor or an SQLite viewer. No word of the test mail is in it, and the viewer cannot open it.
 13. Copy `mail.db` into the data folder of another computer and open the app there. It says that the key is missing. Start over. The mailbox is empty, and the copy is still in the folder with the date in its name.
@@ -601,7 +604,7 @@ Also, for the two store packages, once per release: Settings › Agents shows th
 
 Installed copies cannot be recalled, so the fix is always a newer version.
 
-1. **Stop new installs.** On GitHub, edit the release and mark it as a pre-release. <https://github.com/mrgodhani/deskpost/releases/latest> then leads to the release before it. Check that. Installed copies are then no longer offered the bad version either. The first release has none before it: the address then leads to the list of releases, where people can still download the bad one. In that case delete the release, or put a warning at the top of its notes until the fix is out. Its version number stays used either way. Do not go on in the stores. If they have the version already, submit the previous package again in Partner Center, or make the product unavailable. For the snap, see "Snap Store". None of this changes what people already have.
+1. **Stop new installs.** On GitHub, edit the release and mark it as a pre-release. <https://github.com/mrgodhani/deskpost/releases/latest> then leads to the release before it. Check that. Installed copies are then no longer offered the bad version either. The first release, and the first as Deskpost once those of Sortwren are marked as pre-releases, has none before it: the address then leads to the list of releases, where people can still download the bad one. In that case delete the release, or put a warning at the top of its notes until the fix is out. Its version number stays used either way. Do not go on in the stores. If they have the version already, submit the previous package again in Partner Center, or make the product unavailable. For the snap, see "Snap Store". None of this changes what people already have.
 2. **Do not tell people to reinstall an older version** if the bad release changed the database. An older app may not open a newer one. Check the number of `MIGRATIONS` in both versions first. A build from before the database was encrypted cannot open it at all.
 3. **Release a fix.** Revert the change on `main` and make a release with a higher version. The Store only updates to a higher version. Never move a tag or use its number again.
 4. **Do not tell people to delete Deskpost's entries** from their credential store. One of them is the key to their mail, and nobody can restore it.

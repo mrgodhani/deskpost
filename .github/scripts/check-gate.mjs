@@ -3,6 +3,7 @@
 // Run with: node .github/scripts/check-gate.mjs v1.2.0
 import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
+import { REPOSITORY } from './check-published.mjs'
 import { hasFeed } from './check-release.mjs'
 import { gh } from './draft-release.mjs'
 import { versionOf } from './release-notes.mjs'
@@ -18,8 +19,19 @@ function ask(path) {
 }
 
 function repositoryProblems() {
-  if (ask('')?.private === false) return []
-  return ['The repository is private, so GitHub asks nobody for approval. Make it public first.']
+  const repository = ask('')
+  const found = []
+  if (repository?.private !== false) {
+    found.push(
+      'The repository is private, so GitHub asks nobody for approval. Make it public first.',
+    )
+  }
+  // The app looks for updates only at that address, and the notes lead there.
+  const address = `https://github.com/${repository?.full_name}`
+  if (repository && address !== REPOSITORY) {
+    found.push(`The app expects its releases at ${REPOSITORY}, and this is ${address}.`)
+  }
+  return found
 }
 
 function environmentProblems(name, warnings) {

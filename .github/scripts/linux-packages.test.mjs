@@ -167,6 +167,8 @@ test('the snap takes only the app from the .deb, so it has no helper', () => {
 
   const check = read('packaging/linux/check-snap.sh')
   const [, reviewed] = /^files='([^']+)'$/m.exec(check)
+  // It is compared as one text with a sorted list, so a new name can need a new place.
+  assert.deepEqual(reviewed.split('\n'), reviewed.split('\n').toSorted())
   assert.deepEqual(
     reviewed.split('\n').filter((path) => path.startsWith('usr/bin/')),
     ['usr/bin/deskpost'],

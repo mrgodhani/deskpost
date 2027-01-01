@@ -12,9 +12,10 @@ stop() {
   exit 1
 }
 
+# In the order of `LC_ALL=C sort`, as the list is compared as one text.
 files='bin/start.sh
-meta/gui/icon.png
 meta/gui/deskpost.desktop
+meta/gui/icon.png
 meta/snap.yaml
 meta/snapshots.yaml
 usr/bin/deskpost

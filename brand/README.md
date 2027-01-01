@@ -50,4 +50,4 @@ Plain, exact and calm. Say what happened and what to do next.
 | AI is off until you add a key                                     | Privacy guaranteed                |
 | Sent straight from this computer to the provider you chose        | Military-grade secure AI          |
 
-Do not claim to be the only local-first mail app, or the only one that takes your own AI key: others do each. Having both, with every AI request shown before it leaves, is what sets Deskpost apart. Do not promise what a provider does with data after receiving it. Say what Deskpost asks for, and link to the provider's policy.
+Do not claim to be the only local-first mail app, or the only one that takes your own AI key: others do each. Sorting with a reason is what sets Deskpost apart. Do not write that every AI request is shown first: automatic sorting, if a person turns it on for an account, sends without a preview. Do not promise what a provider does with data after receiving it. Say what Deskpost asks for, and link to the provider's policy.

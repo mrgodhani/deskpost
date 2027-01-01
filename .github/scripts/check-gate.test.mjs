@@ -51,7 +51,7 @@ function setUp(t, answers = {}) {
   process.env.PATH = `${root}${delimiter}${path}`
   process.env.GH_ANSWERS = join(root, 'answers.json')
   const good = {
-    '': { private: false },
+    '': { private: false, full_name: 'mrgodhani/deskpost' },
     '/environments/*': environment(),
     [LIMITS]: policies(tags),
   }
@@ -121,7 +121,14 @@ test('a gap in the gate stops a stable tag and only warns for a pre-release', as
   const branch = { name: 'v*', type: 'branch' }
   const noReviewers = { type: 'required_reviewers', reviewers: [] }
   const cases = {
-    'private repository': [{ '': { private: true } }, /repository is private/],
+    'private repository': [
+      { '': { private: true, full_name: 'mrgodhani/deskpost' } },
+      /repository is private/,
+    ],
+    'a repository with another name': [
+      { '': { private: false, full_name: 'mrgodhani/other' } },
+      /expects its releases at \S+\/deskpost, and this is \S+\/other\./,
+    ],
     'missing environment': [{ '/environments/*': null }, /"release" does not exist/],
     'no reviewer': [
       { '/environments/*': environment({ protection_rules: [{ type: 'branch_policy' }] }) },

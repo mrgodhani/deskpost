@@ -310,6 +310,40 @@
           "#eeeeee"
         ]
       },
+      "mark": {
+        "role": "primary",
+        "displayName": "Logo",
+        "canonical": "#5b5fc7",
+        "cssVariable": "--mark",
+        "theme": "light",
+        "tonalRamp": [
+          "#080032",
+          "#1e0570",
+          "#373297",
+          "#5457be",
+          "#757ce7",
+          "#9ca5fe",
+          "#c6ceff",
+          "#eaedff"
+        ]
+      },
+      "mark-fold": {
+        "role": "primary",
+        "displayName": "Logo, the side that folds in",
+        "canonical": "#a7abf0",
+        "cssVariable": "--mark-fold",
+        "theme": "light",
+        "tonalRamp": [
+          "#0a0031",
+          "#201c54",
+          "#3d3d78",
+          "#5d5e9d",
+          "#7f82c4",
+          "#a3a7ec",
+          "#c9cdff",
+          "#ebedff"
+        ]
+      },
       "danger": {
         "role": "status",
         "displayName": "Danger",
@@ -869,6 +903,40 @@
           "#aeaeae",
           "#d1d1d1",
           "#eeeeee"
+        ]
+      },
+      "mark-dark": {
+        "role": "primary",
+        "displayName": "Logo (dark)",
+        "canonical": "#f1f2ff",
+        "cssVariable": "--mark",
+        "theme": "dark",
+        "tonalRamp": [
+          "#0a0a12",
+          "#25252f",
+          "#43444e",
+          "#646570",
+          "#878894",
+          "#acadb9",
+          "#cfd0dd",
+          "#ecedfa"
+        ]
+      },
+      "mark-fold-dark": {
+        "role": "primary",
+        "displayName": "Logo, the side that folds in (dark)",
+        "canonical": "#8d92ea",
+        "cssVariable": "--mark-fold",
+        "theme": "dark",
+        "tonalRamp": [
+          "#090032",
+          "#1f1462",
+          "#3a3887",
+          "#595bad",
+          "#7b7fd5",
+          "#9fa4fe",
+          "#c8cdfe",
+          "#eaedff"
         ]
       },
       "danger-dark": {
