@@ -575,6 +575,11 @@ fn obstacle_on(image: &[&str], attach: &[&str]) -> Option<UpdateOffer> {
             }
             std::thread::sleep(Duration::from_secs(seconds));
             done = command.output().unwrap();
+            // It can say that it is busy and detach the image all the same.
+            let gone = "detach failed - No such file or directory";
+            if String::from_utf8_lossy(&done.stderr).contains(gone) {
+                return;
+            }
         }
         assert!(done.status.success(), "{done:?}");
     };
