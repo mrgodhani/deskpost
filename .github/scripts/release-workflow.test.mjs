@@ -197,3 +197,9 @@ test('docs/release.md names everything that has to be set up on GitHub', () => {
   const missing = [...settings, ...environments].filter((name) => !guide.includes(`\`${name}\``))
   assert.deepEqual([...new Set(missing)], [])
 })
+
+test('release.yml starts for a tag only: pushed by a person, or named by ci.yml', () => {
+  const [, triggers] = /^on:\n([^]*?)^permissions:/m.exec(workflow)
+  const lines = triggers.split('\n').filter((line) => line.trim() && !line.includes('#'))
+  assert.deepEqual(lines, ['  push:', "    tags: ['v*']", '  workflow_dispatch:'])
+})

@@ -1,7 +1,7 @@
 // Run with: node --test .github/scripts/version.test.mjs
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { clean, compare, isStable, nextVersion, parse, readCommit } from './version.mjs'
+import { clean, compare, isStable, nextVersion, parse, readCommit, withoutReverted } from './version.mjs'
 
 const commits = (...messages) => messages.map((message) => readCommit(`abc1234\n${message}`))
 const next = (overrides) => nextVersion({ tags: ['v0.4.2'], commits: [], ...overrides })
@@ -133,4 +133,17 @@ test('removes control characters', () => {
   const hostile = 'a\u001b[31m\u0007b\u009b\u202ec\u2028::error::\td\r\n'
   assert.equal(clean(hostile), 'a[31mbc ::error:: d')
   assert.equal(readCommit('abc1234\nfix: a\u001b]0;x\u0007\r\n').text, 'a]0;x')
+})
+
+test('a commit and the one that took it back cancel each other, newest first', () => {
+  const left = (...subjects) =>
+    withoutReverted(subjects.map((subject) => ({ subject }))).map(({ subject }) => subject)
+  assert.deepEqual(left('revert: feat: a (#5)', 'fix: b', 'feat: a (#4)'), ['fix: b'])
+  assert.deepEqual(left('Revert "feat: a (#4)" (#5)', 'feat: a (#4)'), [])
+  // Taken back, and then put in again.
+  const again = 'Revert "Revert "feat: a (#4)" (#5)" (#6)'
+  assert.deepEqual(left(again, 'Revert "feat: a (#4)" (#5)', 'feat: a (#4)'), ['feat: a (#4)'])
+  // What was released already stays in the list, and so does a later commit of the same name.
+  assert.deepEqual(left('revert: feat: old'), ['revert: feat: old'])
+  assert.deepEqual(left('feat: a', 'revert: feat: a', 'feat: a'), ['feat: a'])
 })

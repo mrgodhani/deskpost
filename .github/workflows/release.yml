@@ -1,10 +1,15 @@
-# Builds a draft release from a version tag. Nothing is public until the owner
+# Builds a draft release from a version tag. Merging a release makes the tag and starts this,
+# see the job "release" in ci.yml. Nothing is public until the owner
 # reviews and publishes the draft. See docs/release.md.
 name: Release
+run-name: Release ${{ github.ref_name }}
 
 on:
+  # A tag that a person pushed, such as the one of a pre-release.
   push:
     tags: ['v*']
+  # A tag that ci.yml made. GitHub starts nothing by itself for such a tag.
+  workflow_dispatch:
 
 permissions:
   contents: read
