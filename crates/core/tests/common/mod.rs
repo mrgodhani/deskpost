@@ -3,8 +3,8 @@
 
 use std::path::Path;
 
-use sortwren_core::model::*;
-use sortwren_core::{FileKey, Reading, Store};
+use deskpost_core::model::*;
+use deskpost_core::{FileKey, Reading, Store};
 
 pub const NOW: Millis = 1_790_000_000_000;
 pub const MINUTE: Millis = 60_000;

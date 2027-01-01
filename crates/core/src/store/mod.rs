@@ -236,7 +236,7 @@ fn known_version(connection: &Connection) -> Result<usize> {
     if done > MIGRATIONS.len() {
         return Err(AppError::new(
             "database_newer",
-            "This mail database was made by a newer version of Sortwren. Update Sortwren to open it. Nothing has been changed.",
+            "This mail database was made by a newer version of Deskpost. Update Deskpost to open it. Nothing has been changed.",
         ));
     }
     Ok(done)
@@ -276,7 +276,7 @@ fn erase(connection: &mut Connection, secrets: &[String]) -> Result<()> {
 fn cannot_open() -> AppError {
     AppError::new(
         "database_access",
-        "Sortwren cannot create its mail database. Check that you have permission to use its folder, then restart Sortwren.",
+        "Deskpost cannot create its mail database. Check that you have permission to use its folder, then restart Deskpost.",
     )
 }
 
@@ -401,7 +401,7 @@ mod tests {
         let error = Store::open(&path, &key).expect_err("refuses");
         assert_eq!(error.code, "database_corrupt");
         // Nobody has to look for the file. The next start says what can be done.
-        assert!(error.message.contains("Restart Sortwren"));
+        assert!(error.message.contains("Restart Deskpost"));
     }
 
     #[test]

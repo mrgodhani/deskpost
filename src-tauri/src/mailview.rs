@@ -3,8 +3,8 @@
 
 use std::sync::Arc;
 
-use sortwren_core::MAIL_CSP;
-use sortwren_core::model::{AppError, MessageFrame, MessageId};
+use deskpost_core::MAIL_CSP;
+use deskpost_core::model::{AppError, MessageFrame, MessageId};
 use tauri::Url;
 use tauri::http::{Request, Response, StatusCode, header};
 
@@ -101,7 +101,7 @@ async fn remote_image(core: &Core, id: &str, index: &str) -> Found {
         .get(&id)
         .and_then(|images| images.get::<usize>(index).cloned());
     match url {
-        Some(url) => sortwren_mail::fetch_remote_image(&url).await.map(Some),
+        Some(url) => deskpost_mail::fetch_remote_image(&url).await.map(Some),
         None => Ok(None),
     }
 }
@@ -171,7 +171,7 @@ pub fn check_external(url: &str) -> Result<Url, AppError> {
         .ok_or_else(|| {
             AppError::new(
                 "link_refused",
-                "Sortwren only opens web pages and email addresses, so this link was not opened.",
+                "Deskpost only opens web pages and email addresses, so this link was not opened.",
             )
         })
 }

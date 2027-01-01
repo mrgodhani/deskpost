@@ -14,7 +14,7 @@ import Licences from './Licences.vue'
 import Row from './Row.vue'
 import Section from './Section.vue'
 
-const SOURCE = 'https://github.com/mrgodhani/sortwren'
+const SOURCE = 'https://github.com/mrgodhani/deskpost'
 
 const ui = useUi()
 const settings = useSettings()
@@ -42,13 +42,13 @@ const visit = () => void useBackend().openExternal(SOURCE).catch(ui.reportError)
     </Section>
     <div class="mt-9 max-w-[62ch] space-y-3 text-ink-2">
       <p>
-        There is no Sortwren account and no Sortwren server. Sortwren never trains on your mail.
+        There is no Deskpost account and no Deskpost server. Deskpost never trains on your mail.
       </p>
       <p>There is no calendar in this release.</p>
       <p>Free and open source under the MIT licence. Copyright (c) 2026 Meet Godhani.</p>
     </div>
     <div class="mt-7">
-      <Row label="Sortwren’s licence">
+      <Row label="Deskpost’s licence">
         <Btn @click="open = 'own'">Read the licence</Btn>
       </Row>
       <Row label="Source code" note="Opens github.com in your browser.">
@@ -58,7 +58,7 @@ const visit = () => void useBackend().openExternal(SOURCE).catch(ui.reportError)
         <Btn @click="open = 'others'">Licences of other software</Btn>
       </Row>
     </div>
-    <Modal v-if="open === 'own'" title="Sortwren’s licence" width="40rem" @close="open = null">
+    <Modal v-if="open === 'own'" title="Deskpost’s licence" width="40rem" @close="open = null">
       <div
         role="region"
         aria-label="Text of the licence"

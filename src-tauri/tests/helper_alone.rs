@@ -1,11 +1,11 @@
 //! The helper as an agent's settings start it: with the key in its
-//! environment and little else, so nothing tells it where Sortwren listens.
+//! environment and little else, so nothing tells it where Deskpost listens.
 //! It has to find the place the system has for the user.
 //!
 //! These tests listen for a moment in that real place, where every helper
 //! of this user looks. They are in a file of their own, which runs alone, so
 //! no helper of another test finds it, and they take turns. Where something
-//! is in that place already, as on a computer where Sortwren runs, they try
+//! is in that place already, as on a computer where Deskpost runs, they try
 //! nothing.
 
 #![cfg(unix)]
@@ -21,9 +21,9 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-const HELPER: &str = env!("CARGO_BIN_EXE_sortwren-mcp");
+const HELPER: &str = env!("CARGO_BIN_EXE_deskpost-mcp");
 const VERSION: &str = env!("CARGO_PKG_VERSION");
-const KEY: &str = "sortwren_agent_00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
+const KEY: &str = "deskpost_agent_00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
 
 const PATIENCE: Duration = Duration::from_secs(20);
 
@@ -46,11 +46,11 @@ fn me() -> u32 {
     made.as_file().metadata().unwrap().uid()
 }
 
-/// Where Sortwren listens for a user whose programs were told nothing about
+/// Where Deskpost listens for a user whose programs were told nothing about
 /// folders. `None` when something is there already.
 fn real() -> Option<PathBuf> {
     let me = me();
-    let shared = |temporary: &str| Path::new(temporary).join(format!("sortwren-agents-{me}"));
+    let shared = |temporary: &str| Path::new(temporary).join(format!("deskpost-agents-{me}"));
     let runtime = PathBuf::from(format!("/run/user/{me}"));
     let own = fs::symlink_metadata(&runtime).is_ok_and(|found| found.uid() == me);
     let places = if cfg!(target_os = "macos") {
@@ -65,7 +65,7 @@ fn real() -> Option<PathBuf> {
         let temporary = String::from_utf8(asked.stdout).unwrap();
         vec![shared(temporary.trim_end()), shared("/tmp")]
     } else if cfg!(target_os = "linux") && own {
-        vec![runtime.join("sortwren-agents"), shared("/tmp")]
+        vec![runtime.join("deskpost-agents"), shared("/tmp")]
     } else {
         vec![shared("/tmp")]
     };
@@ -80,8 +80,8 @@ fn line(read: &mut impl BufRead) -> Value {
 }
 
 /// One call through a helper that was started with a home, the key and
-/// `more` in its environment, while Sortwren listens in the real place.
-fn finds_sortwren(more: &[(&str, &Path)]) {
+/// `more` in its environment, while Deskpost listens in the real place.
+fn finds_deskpost(more: &[(&str, &Path)]) {
     // Taken first, so it is given back last, when the place is free again.
     let _turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
     let Some(place) = real() else { return };
@@ -92,7 +92,7 @@ fn finds_sortwren(more: &[(&str, &Path)]) {
     let mut helper = Command::new(HELPER)
         .env_clear()
         .env("HOME", home.path())
-        .env("SORTWREN_AGENT_KEY", KEY)
+        .env("DESKPOST_AGENT_KEY", KEY)
         .envs(more.iter().copied())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -110,21 +110,21 @@ fn finds_sortwren(more: &[(&str, &Path)]) {
     writeln!(say, "{call}").unwrap();
     listener.set_nonblocking(true).unwrap();
     let started = Instant::now();
-    let mut sortwren = loop {
+    let mut deskpost = loop {
         if let Ok((stream, _)) = listener.accept() {
             break stream;
         }
         assert!(started.elapsed() < PATIENCE, "the helper connects");
         std::thread::sleep(Duration::from_millis(5));
     };
-    sortwren.set_nonblocking(false).unwrap();
-    sortwren.set_read_timeout(Some(PATIENCE)).unwrap();
-    let mut heard = BufReader::new(sortwren.try_clone().unwrap());
-    writeln!(sortwren, "{}", json!({ "sortwren": VERSION })).unwrap();
+    deskpost.set_nonblocking(false).unwrap();
+    deskpost.set_read_timeout(Some(PATIENCE)).unwrap();
+    let mut heard = BufReader::new(deskpost.try_clone().unwrap());
+    writeln!(deskpost, "{}", json!({ "deskpost": VERSION })).unwrap();
     assert_eq!(line(&mut heard), json!({ "key": KEY }));
-    writeln!(sortwren, "{}", json!({ "welcome": true })).unwrap();
+    writeln!(deskpost, "{}", json!({ "welcome": true })).unwrap();
     assert_eq!(line(&mut heard), call);
-    writeln!(sortwren, "{answer}").unwrap();
+    writeln!(deskpost, "{answer}").unwrap();
 
     assert_eq!(line(&mut hear), answer);
     drop(say);
@@ -134,19 +134,19 @@ fn finds_sortwren(more: &[(&str, &Path)]) {
 }
 
 #[test]
-fn with_only_a_home_and_the_key_it_finds_sortwren_where_the_system_has_it() {
-    finds_sortwren(&[]);
+fn with_only_a_home_and_the_key_it_finds_deskpost_where_the_system_has_it() {
+    finds_deskpost(&[]);
 }
 
 /// An agent on a Mac may have been told of a temporary folder that is not
-/// the one the system has for the user, where Sortwren listens. Nothing is
+/// the one the system has for the user, where Deskpost listens. Nothing is
 /// in that folder, so the helper has to ask the system, with `getconf`.
 #[cfg(target_os = "macos")]
 #[test]
 fn told_of_another_temporary_folder_it_asks_the_system_for_the_users_own() {
     let other = tempfile::tempdir().unwrap();
 
-    finds_sortwren(&[("TMPDIR", other.path())]);
+    finds_deskpost(&[("TMPDIR", other.path())]);
 
     // The helper made nothing where it found nothing.
     assert_eq!(fs::read_dir(other.path()).unwrap().count(), 0);

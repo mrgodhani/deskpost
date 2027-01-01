@@ -21,7 +21,7 @@ const found = computed(() => {
 })
 const summary = computed(() => {
   const all = list.value.entries.length
-  if (!search.value.trim()) return `${all} parts. Not every part is in every version of Sortwren.`
+  if (!search.value.trim()) return `${all} parts. Not every part is in every version of Deskpost.`
   return found.value.length ? `${found.value.length} of ${all} parts` : 'No part has this name.'
 })
 
@@ -64,7 +64,7 @@ async function back() {
       </template>
       <template v-else>
         <p class="font-medium">The list could not be loaded</p>
-        <p class="mt-1 text-ink-3">Restart Sortwren, then try again.</p>
+        <p class="mt-1 text-ink-3">Restart Deskpost, then try again.</p>
       </template>
     </div>
     <template v-else>
@@ -125,7 +125,7 @@ async function back() {
               {{ open.licence }}
               <span v-if="open.offered" class="text-ink-3">(chosen from {{ open.offered }})</span>
             </dd>
-            <dt class="text-ink-3">In Sortwren for</dt>
+            <dt class="text-ink-3">In Deskpost for</dt>
             <dd>{{ open.systems.join(', ') }}</dd>
             <dt class="text-ink-3">Source</dt>
             <dd class="wrap-anywhere">{{ open.source }}</dd>

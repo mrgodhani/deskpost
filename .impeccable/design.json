@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "generatedAt": "2026-12-28T05:18:40.000Z",
-  "title": "Design System: Sortwren",
+  "title": "Design System: Deskpost",
   "extensions": {
     "colorMeta": {
       "app": {
@@ -1350,7 +1350,7 @@
   ],
   "narrative": {
     "northStar": "The Sorting Desk",
-    "overview": "Picture a clear desk where the post has already been put in its place. Every pile has a label, the label says why the letter is there, and nothing on the desk asks for attention unless it needs an answer. Sortwren's interface works the same way: cool neutral greys by day and midnight blue by night, hairline rules between things, and a single violet that points to what is selected, what has focus and what to press.\n\nThe form is the familiar three-column mail app, and that is a deliberate choice. Convention does the explaining, so the effort goes into alignment, density, complete states and speed. The bar for finish is Linear and Notion.\n\nLight and dark are two designed themes with their own values, not one theme inverted. In light, the sidebar is slightly darker than the page and floating surfaces are lifted by shadow. Dark is midnight: a near-black blue ground on which surfaces get lighter as they come forward, and floating ones gain a faint light edge.",
+    "overview": "Picture a clear desk where the post has already been put in its place. Every pile has a label, the label says why the letter is there, and nothing on the desk asks for attention unless it needs an answer. Deskpost's interface works the same way: cool neutral greys by day and midnight blue by night, hairline rules between things, and a single violet that points to what is selected, what has focus and what to press.\n\nThe form is the familiar three-column mail app, and that is a deliberate choice. Convention does the explaining, so the effort goes into alignment, density, complete states and speed. The bar for finish is Linear and Notion.\n\nLight and dark are two designed themes with their own values, not one theme inverted. In light, the sidebar is slightly darker than the page and floating surfaces are lifted by shadow. Dark is midnight: a near-black blue ground on which surfaces get lighter as they come forward, and floating ones gain a faint light edge.",
     "keyCharacteristics": [
       "One accent on a neutral ground, used for meaning and never for mood.",
       "14px interface text on 32px controls: dense, with a small set of steady heights.",

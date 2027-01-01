@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 502" width="880" height="502" role="img">
-<title>Sortwren runs on your computer and connects straight to your mail provider, and to an AI provider only if you set one up. An AI agent connects to Sortwren only if you add it, and what it reads goes on to the agent’s company</title>
+<title>Deskpost runs on your computer and connects straight to your mail provider, and to an AI provider only if you set one up. An AI agent connects to Deskpost only if you add it, and what it reads goes on to the agent’s company</title>
 <style>text{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}.t{font-size:16px;font-weight:600;fill:#1c1d21}.s{font-size:13px;fill:#4b4d57}.h{font-size:13px;font-weight:600;fill:#4b4d57}.a{font-size:13px;font-weight:600;fill:#4a4eb8}</style>
 <defs><marker id="m" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 8 4 0 8z" fill="#5b5fc7"/></marker></defs>
 <rect x="1" y="1" width="508" height="500" rx="16" fill="#f7f7f8" stroke="#cfcfd7"/>
 <text x="24" y="33" class="h">Your computer</text>
 <rect x="289" y="52" width="196" height="252" rx="12" fill="#ececfa" stroke="#5b5fc7"/>
 <svg x="355" y="122" width="64" height="64" viewBox="0 0 64 64" fill="#5b5fc7"><path d="M2.500 29.800 11 25.200A13.500 13.500 0 0 1 37.200 28.500V31H60A23 23 0 0 1 37 54H31A22 22 0 0 1 9 32v-1.200z"/><rect x="40" y="20" width="5.600" height="8" rx="1.300"/><rect x="47.200" y="14" width="5.600" height="14" rx="1.300"/><rect x="54.400" y="8" width="5.600" height="20" rx="1.300"/></svg>
-<text x="387" y="216" text-anchor="middle" class="t">Sortwren</text>
+<text x="387" y="216" text-anchor="middle" class="t">Deskpost</text>
 <text x="387" y="238" text-anchor="middle" class="s">Sorts, reads, answers</text>
 <rect x="24" y="52" width="208" height="112" rx="10" fill="#ffffff" stroke="#cfcfd7" />
 <text x="44" y="103.0" class="t">Mail database</text><text x="44" y="125.0" class="s">Encrypted</text>

@@ -7,8 +7,8 @@ use std::collections::BTreeMap;
 use std::ops::Range;
 use std::sync::LazyLock;
 
+use deskpost_core::model::HiddenKind;
 use regex::Regex;
-use sortwren_core::model::HiddenKind;
 
 use crate::redact::{dates_and_amounts, find_phones, pattern};
 

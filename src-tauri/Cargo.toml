@@ -1,27 +1,27 @@
 [package]
-name = "sortwren"
+name = "deskpost"
 description = "Private sorting for all your email"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
-# The package has a second program, the helper in src/bin/sortwren-mcp.rs.
+# The package has a second program, the helper in src/bin/deskpost-mcp.rs.
 # This keeps `cargo run` and `tauri dev` on the app, and tells Tauri which one
 # is the app when it packs both.
-default-run = "sortwren"
+default-run = "deskpost"
 
 [lib]
-name = "sortwren_app"
+name = "deskpost_app"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2.8", features = [] }
 
 [dependencies]
-sortwren-core.workspace = true
-sortwren-mail.workspace = true
-sortwren-ai.workspace = true
+deskpost-core.workspace = true
+deskpost-mail.workspace = true
+deskpost-ai.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
@@ -56,8 +56,8 @@ xattr = "1.7"
 oo7 = "0.7.3"
 
 [dev-dependencies]
-sortwren-core = { workspace = true, features = ["testing"] }
-sortwren-mail = { workspace = true, features = ["testing"] }
+deskpost-core = { workspace = true, features = ["testing"] }
+deskpost-mail = { workspace = true, features = ["testing"] }
 tauri = { version = "2.13", features = ["test"] }
 tempfile = "3"
 tokio = { workspace = true, features = ["test-util"] }

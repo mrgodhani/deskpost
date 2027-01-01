@@ -1,4 +1,4 @@
-//! Downloads an update on a Mac, and replaces Sortwren with it. The plugin
+//! Downloads an update on a Mac, and replaces Deskpost with it. The plugin
 //! verifies and replaces. It makes no request of its own.
 
 use std::fs;
@@ -8,10 +8,10 @@ use std::sync::{Arc, mpsc};
 use std::thread;
 use std::time::Duration;
 
+use deskpost_core::model::{UpdateOffer, UpdateState, UpdateStatus};
 use objc2_foundation::{NSArray, NSFileManager, NSNumber, NSString, NSURL};
 use semver::Version;
 use serde_json::json;
-use sortwren_core::model::{UpdateOffer, UpdateState, UpdateStatus};
 use tauri::{AppHandle, Runtime};
 use tauri_plugin_updater::{Error, Result, Update, UpdaterExt};
 
@@ -30,14 +30,14 @@ pub(crate) const ARCHIVE: Limits = Limits {
 
 /// How long quitting waits for an install, which rarely takes a second. Not for
 /// ever: it holds the main thread. If the plugin asked for a password after all,
-/// it would need that thread, and Sortwren would hang. An install that is cut
+/// it would need that thread, and Deskpost would hang. An install that is cut
 /// off leaves the old or the new app, because the two are swapped in one step.
 /// Where the volume cannot do that, there is no install, see `obstacle`.
 pub(crate) const LAST_INSTALL: Duration = Duration::from_secs(30);
 
 /// What only the plugin and the system can do. Tests have a stand-in.
 pub(crate) trait Installer: Send + Sync {
-    /// Why Sortwren cannot or must not replace itself now, if that is so. The
+    /// Why Deskpost cannot or must not replace itself now, if that is so. The
     /// plugin would go on, or ask for the password of an administrator.
     fn obstacle(&self) -> Option<UpdateOffer>;
     /// An error unless our key signed this archive for this version.
@@ -83,7 +83,7 @@ impl<R: Runtime> Plugin<R> {
 
 impl<R: Runtime> Installer for Plugin<R> {
     fn obstacle(&self) -> Option<UpdateOffer> {
-        // From <folder>/Sortwren.app/Contents/MacOS/sortwren.
+        // From <folder>/Deskpost.app/Contents/MacOS/deskpost.
         let mut above = self.program.ancestors().skip(3);
         let (Some(app), Some(folder)) = (above.next(), above.next()) else {
             return Some(UpdateOffer::Location);
@@ -146,7 +146,7 @@ fn movable(app: &Path) -> bool {
 }
 
 impl Updates {
-    /// Starts the download, if Sortwren can replace itself.
+    /// Starts the download, if Deskpost can replace itself.
     pub(super) fn offer(self: &Arc<Self>, release: Release) {
         if self.offers_only_page(&release.version) {
             return;
@@ -156,7 +156,7 @@ impl Updates {
         tauri::async_runtime::spawn(async move { updates.download(release).await });
     }
 
-    /// True, and the state says why, if Sortwren cannot replace itself.
+    /// True, and the state says why, if Deskpost cannot replace itself.
     pub(super) fn offers_only_page(&self, version: &str) -> bool {
         let Some(offer) = self.installer.obstacle() else {
             return false;
@@ -275,7 +275,7 @@ impl Updates {
             let _ = done.send(());
         });
         if over.recv_timeout(limit).is_err() {
-            eprintln!("The update was not installed before Sortwren ended.");
+            eprintln!("The update was not installed before Deskpost ended.");
         }
     }
 

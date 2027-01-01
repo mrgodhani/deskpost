@@ -1,5 +1,5 @@
 ---
-name: Sortwren
+name: Deskpost
 description: A calm three-column mail app where everything arrives in its place and one violet marks what matters.
 colors:
   app: "#f7f7f8"
@@ -253,13 +253,13 @@ components:
     size: "9px"
 ---
 
-# Design System: Sortwren
+# Design System: Deskpost
 
 ## Overview
 
 **Creative North Star: "The Sorting Desk"**
 
-Picture a clear desk where the post has already been put in its place. Every pile has a label, the label says why the letter is there, and nothing on the desk asks for attention unless it needs an answer. Sortwren's interface works the same way: cool neutral greys by day and midnight blue by night, hairline rules between things, and a single violet that points to what is selected, what has focus and what to press.
+Picture a clear desk where the post has already been put in its place. Every pile has a label, the label says why the letter is there, and nothing on the desk asks for attention unless it needs an answer. Deskpost's interface works the same way: cool neutral greys by day and midnight blue by night, hairline rules between things, and a single violet that points to what is selected, what has focus and what to press.
 
 The form is the familiar three-column mail app, and that is a deliberate choice. Convention does the explaining, so the effort goes into alignment, density, complete states and speed. The bar for finish is Linear and Notion.
 
@@ -565,7 +565,7 @@ What can be done with the open or the selected conversations has the name it has
 
 ### Toasts
 
-A toast waits while the pointer or focus is on it, except Sending, which ends when the message leaves. One stays until it is closed: after an update that failed, where the old Sortwren is and that it has to be moved back before quitting. Of the others, the oldest goes when a fourth comes. Z takes back the newest of these offers. Clicking a button on a toast leaves the focus where it was; after a key, the focus goes back to the open conversation or its pane.
+A toast waits while the pointer or focus is on it, except Sending, which ends when the message leaves. One stays until it is closed: after an update that failed, where the old Deskpost is and that it has to be moved back before quitting. Of the others, the oldest goes when a fourth comes. Z takes back the newest of these offers. Clicking a button on a toast leaves the focus where it was; after a key, the focus goes back to the open conversation or its pane.
 
 At the left, over the list and at most 356px wide, so they stay clear of the reply and AI buttons in the reading pane.
 
@@ -595,7 +595,7 @@ Details that few people need fold in place, behind a line of weight 500 in secon
 
 A section can have one button to the right of its heading, such as "Clear list". A row has its name and note on the left and, on the right, one control or a plain value in second ink. A rule is different: its switch comes first, and its category and Delete are on the right. Accounts, AI providers, agents, and the requests listed under Privacy and data and under "What agents did" open in place, below their own row. A row of such a list may carry one ghost button beside the control that opens it, as Undo does in "What agents did": a sibling of that control, never inside it, in second ink and not violet, since a page of them would be a page of violet. Its name says what it acts on ("Undo: archived 12 conversations"), and when it can no longer run, words take its place.
 
-About starts with the logo and the version. The section Updates comes next, so that it is in view when a check opens the page: what is known in a few sentences, and up to two buttons under them. If Sortwren was replaced on the disk while it runs, the sentences say to quit it and open it again. There is no button then, and no line in the sidebar, as a download would not help. The switch for automatic checks is a row below. When a button goes because it was pressed, the focus stays with the sentences. A store that updates Sortwren is named there, without a button or a switch. A few lines in second ink and three rows follow, each with a secondary button: Sortwren's licence, the source code, and the licences of other software. A row that opens the browser says so in its note.
+About starts with the logo and the version. The section Updates comes next, so that it is in view when a check opens the page: what is known in a few sentences, and up to two buttons under them. If Deskpost was replaced on the disk while it runs, the sentences say to quit it and open it again. There is no button then, and no line in the sidebar, as a download would not help. The switch for automatic checks is a row below. When a button goes because it was pressed, the focus stays with the sentences. A store that updates Deskpost is named there, without a button or a switch. A few lines in second ink and three rows follow, each with a secondary button: Deskpost's licence, the source code, and the licences of other software. A row that opens the browser says so in its note.
 
 ### Empty, loading and failed states
 
@@ -607,7 +607,7 @@ If the mail cannot be opened, one screen fills the window. Its text is longer, s
 
 ### Request review
 
-The panel shown before every AI request the user starts. (Automatic AI sorting, which is off by default, asks once per account in a dialog and lists its requests under Privacy and data instead. An agent the person added sends no request of Sortwren's, so nothing is reviewed before it reads: what it searched for, read and changed is listed afterwards under Settings, Agents.) It rises from the bottom of the reading pane under a firm line, to at most 62% of its height. Unless the pane is beside the list, a request may take all of it below the toolbar, so that what is removed, the cost and how long it is kept show without scrolling where they fit. In a window narrower than 680px its sides are 16px. It lists, as a ruled table, where the request goes, the model, what it contains, what was removed, the estimated cost and what the provider keeps. The full text is one click away, from a button beside Send, and opens above that bar. A reminder that the request may contain other people's information stands directly above the Send button, in the bar that stays in view. It is ordinary text, because an alarm shown every time is soon ignored. It uses the same type, rules and buttons as the rest of the app.
+The panel shown before every AI request the user starts. (Automatic AI sorting, which is off by default, asks once per account in a dialog and lists its requests under Privacy and data instead. An agent the person added sends no request of Deskpost's, so nothing is reviewed before it reads: what it searched for, read and changed is listed afterwards under Settings, Agents.) It rises from the bottom of the reading pane under a firm line, to at most 62% of its height. Unless the pane is beside the list, a request may take all of it below the toolbar, so that what is removed, the cost and how long it is kept show without scrolling where they fit. In a window narrower than 680px its sides are 16px. It lists, as a ruled table, where the request goes, the model, what it contains, what was removed, the estimated cost and what the provider keeps. The full text is one click away, from a button beside Send, and opens above that bar. A reminder that the request may contain other people's information stands directly above the Send button, in the bar that stays in view. It is ordinary text, because an alarm shown every time is soon ignored. It uses the same type, rules and buttons as the rest of the app.
 
 ## Do's and Don'ts
 

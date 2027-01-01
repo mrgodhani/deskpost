@@ -13,7 +13,7 @@ impl From<rusqlite::Error> for AppError {
         let Some(code) = error.sqlite_error_code() else {
             return AppError::new(
                 "database",
-                "Sortwren could not read part of its mail database. Your mail on the server is safe. Restart Sortwren, and if this happens again remove and re-add the account.",
+                "Deskpost could not read part of its mail database. Your mail on the server is safe. Restart Deskpost, and if this happens again remove and re-add the account.",
             );
         };
         let extended = error
@@ -22,13 +22,13 @@ impl From<rusqlite::Error> for AppError {
         match code {
             ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked => AppError::retryable(
                 "database_busy",
-                "The mail database is in use by another process. Close other copies of Sortwren and try again.",
+                "The mail database is in use by another process. Close other copies of Deskpost and try again.",
             ),
             ErrorCode::DiskFull => disk_full(),
             ErrorCode::ReadOnly | ErrorCode::PermissionDenied | ErrorCode::CannotOpen => {
                 AppError::new(
                     "database_access",
-                    "Sortwren cannot open or write to its mail database. Check that you have permission to use its folder, then restart Sortwren.",
+                    "Deskpost cannot open or write to its mail database. Check that you have permission to use its folder, then restart Deskpost.",
                 )
             }
             ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase => damaged(),
@@ -48,7 +48,7 @@ fn refused(code: i32) -> AppError {
     AppError::new(
         "database",
         format!(
-            "The mail database refused the change, so nothing was saved (SQLite code {code}). Try again, and restart Sortwren if it keeps happening."
+            "The mail database refused the change, so nothing was saved (SQLite code {code}). Try again, and restart Deskpost if it keeps happening."
         ),
     )
 }
@@ -57,7 +57,7 @@ impl From<serde_json::Error> for AppError {
     fn from(_: serde_json::Error) -> Self {
         AppError::new(
             "stored_data",
-            "A saved record could not be read. It may come from a newer version of Sortwren. Update Sortwren and try again.",
+            "A saved record could not be read. It may come from a newer version of Deskpost. Update Deskpost and try again.",
         )
     }
 }
@@ -72,7 +72,7 @@ pub(crate) fn disk_full() -> AppError {
 pub(crate) fn damaged() -> AppError {
     AppError::new(
         "database_corrupt",
-        "The mail database is damaged. Your mail on the server is safe. Restart Sortwren to see what you can do.",
+        "The mail database is damaged. Your mail on the server is safe. Restart Deskpost to see what you can do.",
     )
 }
 

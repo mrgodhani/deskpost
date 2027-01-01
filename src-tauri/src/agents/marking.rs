@@ -2,7 +2,7 @@
 //! finds only those that are known not to, so all mail is looked at: what was
 //! there before this was noted, what arrives, and every conversation that
 //! shows other mail than when it was read. The store empties its note then.
-//! What is told of a conversation is `sortwren_ai::Verdict`'s to decide. This
+//! What is told of a conversation is `deskpost_ai::Verdict`'s to decide. This
 //! has only when to look, in what portions and when to stop.
 //!
 //! The same look notes for every message whether an agent gets it with a
@@ -19,9 +19,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use sortwren_ai::{RECOGNISERS, Verdict};
-use sortwren_core::LookedAt;
-use sortwren_core::model::{AppError, ThreadDetail};
+use deskpost_ai::{RECOGNISERS, Verdict};
+use deskpost_core::LookedAt;
+use deskpost_core::model::{AppError, ThreadDetail};
 use tauri::async_runtime::JoinHandle;
 
 use crate::state::Core;
@@ -75,7 +75,7 @@ async fn run(core: Arc<Core>, stopped: Arc<AtomicBool>) {
 /// it. Asked at the start, before agents are let in, and before every pass,
 /// since "Erase everything" forgets the number.
 ///
-/// The rules are all in `sortwren_ai`, behind `Verdict`, and have one number,
+/// The rules are all in `deskpost_ai`, behind `Verdict`, and have one number,
 /// `RECOGNISERS`. Nothing here decides about mail.
 pub(crate) fn keep_to_the_rules(core: &Core) -> Result<(), AppError> {
     core.store.note_rules(RECOGNISERS).map(drop)

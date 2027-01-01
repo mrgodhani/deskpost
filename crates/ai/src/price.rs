@@ -1,7 +1,7 @@
 //! Rough cost of a request, from list prices read on 26 December 2026.
 //! OpenRouter's fee for buying credit is not included.
 
-use sortwren_core::model::{AiProvider, AiTask};
+use deskpost_core::model::{AiProvider, AiTask};
 
 struct Price {
     provider: AiProvider,

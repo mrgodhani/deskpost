@@ -1,8 +1,8 @@
 mod common;
 
 use common::*;
-use sortwren_core::Store;
-use sortwren_core::model::*;
+use deskpost_core::Store;
+use deskpost_core::model::*;
 
 #[test]
 fn pages_are_complete_and_stable_while_mail_arrives() {

@@ -5,7 +5,7 @@ primary_target: "src/App.vue"
 related_targets: []
 ---
 
-# Sortwren desktop app
+# Deskpost desktop app
 
 - **Scope:** the whole app window: mail, composer, settings, first run.
 - **Mode:** Operate.

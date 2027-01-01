@@ -222,7 +222,7 @@ export function pack(entries, madeFrom) {
 }
 
 export const HEADING =
-  'Sortwren contains software by others. This is that software, with its licences. ' +
+  'Deskpost contains software by others. This is that software, with its licences. ' +
   'Not every part is in every version: each entry names the systems it is for.'
 
 export function asText(entries) {
@@ -243,5 +243,5 @@ export function asText(entries) {
       '',
     ].join('\n'),
   )
-  return `Licences of other software in Sortwren\n\n${HEADING}\n\n${parts.join('\n')}`
+  return `Licences of other software in Deskpost\n\n${HEADING}\n\n${parts.join('\n')}`
 }

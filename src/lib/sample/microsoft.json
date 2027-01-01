@@ -1,7 +1,7 @@
 {
   "address": {
     "code": "microsoft_unsupported",
-    "message": "Sortwren cannot connect Outlook.com, Hotmail, Live or MSN addresses. Microsoft does not let mail apps sign in with a password.",
+    "message": "Deskpost cannot connect Outlook.com, Hotmail, Live or MSN addresses. Microsoft does not let mail apps sign in with a password.",
     "retryable": false
   },
   "domains": [
@@ -15,7 +15,7 @@
   ],
   "server": {
     "code": "microsoft_unsupported",
-    "message": "Sortwren cannot connect mailboxes at Outlook.com or Microsoft 365. Microsoft does not let mail apps sign in with a password.",
+    "message": "Deskpost cannot connect mailboxes at Outlook.com or Microsoft 365. Microsoft does not let mail apps sign in with a password.",
     "retryable": false
   },
   "servers": [

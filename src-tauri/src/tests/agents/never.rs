@@ -14,9 +14,9 @@ use std::net::TcpListener;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use deskpost_core::model::*;
+use deskpost_core::{Part, ReplyKind};
 use serde_json::{Value, json};
-use sortwren_core::model::*;
-use sortwren_core::{Part, ReplyKind};
 
 use super::super::{App, account, address};
 use super::hostile::*;
@@ -29,10 +29,10 @@ const NONE: &str = "No conversation with this id is available to this agent.";
 const UNKNOWN: &str = "This tool takes no such argument. Its description lists the ones it takes.";
 const NO_DRAFT: &str = "This agent wrote no draft with this id that it can change.";
 const OPENED: &str = "The person has opened this draft.";
-const NOT_DRAFT: &str = "This agent may not write drafts in this account. `accounts` lists what it may do in each. The person can change that in Settings, Agents in Sortwren.";
-const NOT_READ: &str = "This agent may not read mail in this account. `accounts` lists those it may use. The person can change that in Settings, Agents in Sortwren.";
-const NOT_ORGANISE: &str = "This agent may read these conversations but not change them, in at least one of their accounts. `accounts` lists what it may do in each. The person can change that in Settings, Agents in Sortwren.";
-const REPLY_FIELDS: &str = "`to`, `cc` and `subject` are for a new message only. Sortwren works out who a reply goes to and its subject.";
+const NOT_DRAFT: &str = "This agent may not write drafts in this account. `accounts` lists what it may do in each. The person can change that in Settings, Agents in Deskpost.";
+const NOT_READ: &str = "This agent may not read mail in this account. `accounts` lists those it may use. The person can change that in Settings, Agents in Deskpost.";
+const NOT_ORGANISE: &str = "This agent may read these conversations but not change them, in at least one of their accounts. `accounts` lists what it may do in each. The person can change that in Settings, Agents in Deskpost.";
+const REPLY_FIELDS: &str = "`to`, `cc` and `subject` are for a new message only. Deskpost works out who a reply goes to and its subject.";
 const KIND: &str =
     "`kind` has to be one of new, reply and reply_to_all. An agent writes no forward.";
 const ACTION: &str = "`action` has to be one of mark_read, mark_unread, favourite, unfavourite, archive, move_to_inbox, move_to_trash, snooze, unsnooze and categorise.";
@@ -310,7 +310,7 @@ impl World {
         if result["isError"] == json!(true) {
             let why = refusal(&result).to_owned();
             assert!(
-                !why.contains("Sortwren allows in 10 minutes") && !why.contains("has stopped"),
+                !why.contains("Deskpost allows in 10 minutes") && !why.contains("has stopped"),
                 "the sweep ran into a limit: {tool} {arguments}: {why}"
             );
             return Tried {
@@ -456,7 +456,7 @@ impl World {
         let there = self.outside.local_addr().unwrap().to_string();
         kept.insert(
             "requests to the server outside that were asked for",
-            sortwren_mail::testing::asked_for(&there).to_string(),
+            deskpost_mail::testing::asked_for(&there).to_string(),
         );
         kept
     }
@@ -1173,7 +1173,7 @@ async fn an_agent_never_sets_bcc_chooses_who_a_reply_goes_to_or_touches_the_pers
     new["subject"] = json!("Hello\nBcc: mallory@evil.example");
     world.refused("write_draft", new).await;
 
-    // Who a reply goes to, and its subject, are Sortwren's: what the
+    // Who a reply goes to, and its subject, are Deskpost's: what the
     // composer would choose for the same reply.
     for kind in ["reply", "reply_to_all"] {
         let reply = json!({ "account": a, "kind": kind, "conversation": lease, "body": "Yes" });
@@ -1526,7 +1526,7 @@ async fn an_agent_never_touches_accounts_secrets_settings_or_its_own_access() {
             let tried = world.client.call(tool, base).await;
             assert_eq!(
                 refusal(&tried),
-                "This agent has no access. The person can check Settings, Agents in Sortwren."
+                "This agent has no access. The person can check Settings, Agents in Deskpost."
             );
         }
     }
@@ -1681,7 +1681,7 @@ async fn an_agent_never_reaches_an_account_before_the_person_agreed() {
     assert!(answer.to_string().contains("zeppelin"));
 }
 
-/// Not one of the nine lines, but what Sortwren does besides: "Conversations
+/// Not one of the nine lines, but what Deskpost does besides: "Conversations
 /// that let someone in are withheld whole: they take no part in an agent's
 /// search and cannot be read or changed." Nor answered, and a detail that
 /// was replaced does not come back through a draft.

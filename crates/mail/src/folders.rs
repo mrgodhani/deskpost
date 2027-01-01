@@ -1,6 +1,6 @@
 //! Works out which server folder is the archive, the sent folder and so on.
 
-use sortwren_core::model::{FolderRole, MailProvider};
+use deskpost_core::model::{FolderRole, MailProvider};
 
 /// A folder on the server. `name` is exactly what the server calls it, still
 /// in IMAP's modified UTF-7, because that is what later commands need.

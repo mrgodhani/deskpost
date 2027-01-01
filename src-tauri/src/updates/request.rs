@@ -5,11 +5,11 @@ use std::collections::HashMap;
 use std::error::Error;
 use std::time::Duration;
 
+use deskpost_core::model::{UpdateOffer, UpdatePlace, UpdateStatus};
 use reqwest::header::ACCEPT;
 use reqwest::{Client, ClientBuilder, redirect};
 use semver::Version;
 use serde::Deserialize;
-use sortwren_core::model::{UpdateOffer, UpdatePlace, UpdateStatus};
 
 use crate::state::now;
 
@@ -40,7 +40,7 @@ pub(crate) const FEED: Limits = Limits {
 /// the same computer has no TLS and is not behind a proxy.
 pub(crate) fn client(limits: &Limits, local: bool) -> ClientBuilder {
     let builder = Client::builder()
-        .user_agent("Sortwren")
+        .user_agent("Deskpost")
         .referer(false)
         .https_only(!local)
         .redirect(redirect::Policy::limited(MAX_REDIRECTS))

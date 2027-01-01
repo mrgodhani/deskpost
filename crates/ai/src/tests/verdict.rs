@@ -3,7 +3,7 @@
 //! replaced. The words and shapes have their tests in `lets_in.rs`, `agent.rs`
 //! and `sensitive.rs`.
 
-use sortwren_core::model::{Attachment, Message};
+use deskpost_core::model::{Attachment, Message};
 
 use super::{address, message, thread};
 use crate::{Verdict, lets_someone_in};

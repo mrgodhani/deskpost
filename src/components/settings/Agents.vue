@@ -160,14 +160,14 @@ async function removed() {
   </p>
   <Section v-else-if="!state.offered" title="Agent access">
     <p class="border-y border-line py-3 text-ink-3">
-      Agent access is not available in this version of Sortwren yet. The Mac app and the .deb
+      Agent access is not available in this version of Deskpost yet. The Mac app and the .deb
       package for Linux have it.
     </p>
   </Section>
   <template v-else>
     <Section
       title="Agent access"
-      note="With access, an AI agent on this computer, such as Claude Code or Codex, can search, read and organise your mail and write drafts. Mail that an agent reads goes to the company behind the agent, under that company’s terms. Sortwren cannot see where it goes."
+      note="With access, an AI agent on this computer, such as Claude Code or Codex, can search, read and organise your mail and write drafts. Mail that an agent reads goes to the company behind the agent, under that company’s terms. Deskpost cannot see where it goes."
     >
       <Row
         label="Allow agents to connect"
@@ -175,7 +175,7 @@ async function removed() {
           !state.allowed
             ? 'Off. No agent can connect.'
             : state.listening
-              ? 'Agents can connect while Sortwren is open.'
+              ? 'Agents can connect while Deskpost is open.'
               : undefined
         "
       >
@@ -187,7 +187,7 @@ async function removed() {
         />
       </Row>
       <p v-if="state.allowed && !state.listening" class="mt-3 max-w-[68ch] text-warn">
-        Sortwren is not waiting for agents right now, so none can connect.
+        Deskpost is not waiting for agents right now, so none can connect.
         {{ state.notListening }}
       </p>
       <!-- Open while it helps to decide. After that the person's own agents come first. -->
@@ -204,7 +204,7 @@ async function removed() {
         </ul>
       </Fold>
       <p class="mt-3 flex max-w-[68ch] gap-2 text-ink-2">
-        <Info class="mt-0.75 size-4 shrink-0 text-ink-3" aria-hidden="true" />Sortwren also holds
+        <Info class="mt-0.75 size-4 shrink-0 text-ink-3" aria-hidden="true" />Deskpost also holds
         back sign-in mail and replaces card numbers and the like where it recognises them. It can
         miss some, and there is no preview.
       </p>
@@ -214,7 +214,7 @@ async function removed() {
             ? '1 connection was'
             : `${state.refused.toLocaleString()} connections were`
         }}
-        refused since Sortwren started: no valid key.
+        refused since Deskpost started: no valid key.
       </p>
     </Section>
 
@@ -234,7 +234,7 @@ async function removed() {
         ></template
       >
       <p v-if="!state.helper" class="mb-3 max-w-[68ch] text-warn">
-        Sortwren cannot find its helper program, sortwren-mcp. Install Sortwren again to add an
+        Deskpost cannot find its helper program, deskpost-mcp. Install Deskpost again to add an
         agent or make a new key.
       </p>
       <NewAgent
@@ -278,13 +278,13 @@ async function removed() {
 
     <Modal
       v-if="turningOn"
-      title="Let AI agents on this computer connect to Sortwren?"
+      title="Let AI agents on this computer connect to Deskpost?"
       :busy="busy"
       @close="turningOn = false"
     >
       <div class="space-y-3 px-5 pt-2 text-ink-2">
         <p>
-          Sortwren then waits for agents on this computer. No agent can read anything until you add
+          Deskpost then waits for agents on this computer. No agent can read anything until you add
           it and give it access to an account.
         </p>
         <p>You can turn this off here at any time. That ends every connection at once.</p>

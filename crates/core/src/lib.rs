@@ -1,9 +1,9 @@
-//! Shared model, local store and local sorting rules for Sortwren.
+//! Shared model, local store and local sorting rules for Deskpost.
 //! This crate never touches the network.
 
 // Lets tests in here share the made-up mail of the tests outside.
 #[cfg(test)]
-extern crate self as sortwren_core;
+extern crate self as deskpost_core;
 
 mod error;
 pub mod model;

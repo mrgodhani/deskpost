@@ -26,7 +26,7 @@ use crate::model::{
 };
 
 /// How every key begins, so that one is recognised where it turns up.
-const KEY_PREFIX: &str = "sortwren_agent_";
+const KEY_PREFIX: &str = "deskpost_agent_";
 
 /// The random part of a key: 32 bytes as hexadecimal digits.
 const KEY_DIGITS: usize = 64;
@@ -69,7 +69,7 @@ fn new_key() -> Result<AgentKey> {
     getrandom::fill(&mut bytes).map_err(|_| {
         AppError::new(
             "no_randomness",
-            "This computer could not supply random numbers, which Sortwren needs for an agent's key. Nothing was changed. Restart the computer and try again.",
+            "This computer could not supply random numbers, which Deskpost needs for an agent's key. Nothing was changed. Restart the computer and try again.",
         )
     })?;
     let digits: String = bytes.iter().map(|b| format!("{b:02x}")).collect();

@@ -1,7 +1,7 @@
 //! Turns failures into messages a person can act on. Text from a server is
 //! only ever inspected here, never passed on.
 
-use sortwren_core::model::{AppError, MailProvider};
+use deskpost_core::model::{AppError, MailProvider};
 
 use crate::presets::provider_for_host;
 

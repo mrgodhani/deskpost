@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url'
  * how they were called. The folder goes away with the test.
  */
 export function project(t, { version = '1.2.0', programs = {} } = {}) {
-  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'sortwren-test-')))
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), 'deskpost-test-')))
   t.after(() => rmSync(folder, { recursive: true, force: true }))
   const calls = join(folder, 'calls.log')
 

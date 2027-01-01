@@ -1,15 +1,15 @@
 //! The limits on what an agent does in 10 minutes and before the person has
 //! looked, through the tools: the 61st search, the 201st read, the 51st
 //! draft, 480 changes and 21 more, and 2,000 changes. The mailbox is in a
-//! file, so that Sortwren can be closed and started again. Nothing gives an
+//! file, so that Deskpost can be closed and started again. Nothing gives an
 //! agent its room back but time and the person: not "Clear list", a pause,
 //! a new key, another connection or a restart.
 
 use std::path::PathBuf;
 
+use deskpost_core::model::*;
+use deskpost_core::{FileKey, Store};
 use serde_json::{Value, json};
-use sortwren_core::model::*;
-use sortwren_core::{FileKey, Store};
 
 use super::super::{App, account, app_with};
 use super::hostile::*;
@@ -19,10 +19,10 @@ use crate::state::now;
 
 const MINUTE: Millis = 60_000;
 const TEN_MINUTES: Millis = 10 * MINUTE;
-const REVIEW: &str = "Sortwren has stopped this agent until the person has opened the list of what agents did, in Settings, Agents.";
+const REVIEW: &str = "Deskpost has stopped this agent until the person has opened the list of what agents did, in Settings, Agents.";
 
 /// One mailbox with an agent that has the highest level in "a", from one
-/// run of Sortwren to the next.
+/// run of Deskpost to the next.
 struct Runs {
     folder: tempfile::TempDir,
     agent: AgentId,
@@ -60,7 +60,7 @@ impl Runs {
         FileKey::new([1; 16], [2; 32])
     }
 
-    /// Sortwren is closed and started again.
+    /// Deskpost is closed and started again.
     fn again(&self, app: App, client: Client) -> App {
         drop(client);
         app.core.store.close().unwrap();
@@ -125,19 +125,19 @@ fn word(app: &App, agent: AgentId, limit: usize) -> String {
     let at = |tool| next(app, agent, tool, 1);
     match limit {
         0 => format!(
-            "This agent has searched as much as Sortwren allows in 10 minutes. Searching is possible again at {}.",
+            "This agent has searched as much as Deskpost allows in 10 minutes. Searching is possible again at {}.",
             at(AgentTool::Search)
         ),
         1 => format!(
-            "This agent has read as much as Sortwren allows in 10 minutes. Reading is possible again at {}.",
+            "This agent has read as much as Deskpost allows in 10 minutes. Reading is possible again at {}.",
             at(AgentTool::Read)
         ),
         2 => format!(
-            "This agent has changed as much as Sortwren allows in 10 minutes. Changing is possible again at {}.",
+            "This agent has changed as much as Deskpost allows in 10 minutes. Changing is possible again at {}.",
             at(AgentTool::Change)
         ),
         _ => format!(
-            "This agent has written or changed as many drafts as Sortwren allows in 10 minutes. The next is possible at {}.",
+            "This agent has written or changed as many drafts as Deskpost allows in 10 minutes. The next is possible at {}.",
             at(AgentTool::WriteDraft)
         ),
     }
@@ -261,7 +261,7 @@ async fn the_limits_of_10_minutes_hold_whatever_is_tried_but_waiting() {
     assert_eq!(
         why,
         format!(
-            "This agent has changed as much as Sortwren allows in 10 minutes. Changing is possible again at {}.",
+            "This agent has changed as much as Deskpost allows in 10 minutes. Changing is possible again at {}.",
             next(&app, agent, AgentTool::Change, 21)
         )
     );
@@ -507,7 +507,7 @@ async fn more_new_entries_than_the_list_keeps_stop_all_work_until_the_list_is_op
         query: Some(String::new()),
         ..NewAgentLogEntry::default()
     }];
-    for _ in 0..sortwren_core::AGENT_LIMITS.listed {
+    for _ in 0..deskpost_core::AGENT_LIMITS.listed {
         let listed = store.log_agent_call(agent, AgentTool::Search, now(), &filler);
         listed.unwrap();
     }

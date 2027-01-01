@@ -5,10 +5,10 @@
 
 use std::path::Path;
 
+use deskpost_ai::Verdict;
+use deskpost_core::AGENT_LIMITS;
+use deskpost_core::model::*;
 use serde_json::{Map, Value, json};
-use sortwren_ai::Verdict;
-use sortwren_core::AGENT_LIMITS;
-use sortwren_core::model::*;
 
 use super::hostile::{arrive, mailbox, message, thread};
 use super::{Client, Era, desk};
@@ -179,7 +179,7 @@ fn errors() -> Value {
 }
 
 /// Why the switch cannot be turned on, and why nothing listens while it is
-/// on, when another Sortwren on the computer listens for agents already.
+/// on, when another Deskpost on the computer listens for agents already.
 #[cfg(unix)]
 fn not_listening() -> Value {
     use std::os::unix::net::UnixListener;
@@ -406,14 +406,14 @@ async fn told() -> Value {
     })
 }
 
-/// Set SORTWREN_WRITE_SNAPSHOTS=1 to record the file again after a change to
+/// Set DESKPOST_WRITE_SNAPSHOTS=1 to record the file again after a change to
 /// the tools, the limits, a refusal or one of these failures, then read the
 /// diff.
 #[tokio::test]
 async fn the_sample_agent_says_what_the_app_says() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../src/lib/sample/agent.json");
     let current = told().await;
-    if std::env::var_os("SORTWREN_WRITE_SNAPSHOTS").is_some() {
+    if std::env::var_os("DESKPOST_WRITE_SNAPSHOTS").is_some() {
         let text = serde_json::to_string_pretty(&current).unwrap() + "\n";
         std::fs::write(&path, text).unwrap();
     }
@@ -426,7 +426,7 @@ async fn the_sample_agent_says_what_the_app_says() {
 #[tokio::test]
 async fn the_recorded_file_holds_no_key() {
     let text = told().await.to_string();
-    let begins = "sortwren_agent_";
+    let begins = "deskpost_agent_";
     let after = text.split(begins).skip(1);
     for rest in after {
         assert!(

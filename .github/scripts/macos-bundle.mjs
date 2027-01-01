@@ -119,7 +119,7 @@ export async function bundle(given = process.env, options = []) {
   // A file from an earlier run must not pass for one of this run.
   for (const name of Object.values(names)) rmSync(join('out', name), { force: true })
 
-  const keyFolder = mkdtempSync(join(tmpdir(), 'sortwren-'))
+  const keyFolder = mkdtempSync(join(tmpdir(), 'deskpost-'))
   const image = `${RELEASE}/bundle/dmg/${names.image}`
   try {
     if (signed) env.APPLE_API_KEY_PATH ??= writeKey(keyFolder, env.APPLE_API_KEY_BASE64)

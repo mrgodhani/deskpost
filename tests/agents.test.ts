@@ -128,7 +128,7 @@ describe('a draft an agent wrote', () => {
     expect(bar.compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(bar.nextElementSibling).toBe(footer)
     expect(text()).toContain(
-      'The original message is quoted below this reply when you send, as it arrived. Sortwren adds it. Claude Code did not write it.',
+      'The original message is quoted below this reply when you send, as it arrived. Deskpost adds it. Claude Code did not write it.',
     )
   })
 
@@ -229,7 +229,7 @@ describe('a draft the person wrote', () => {
 
 const WORK = 'sam@okafor.example'
 const HOME = 'sam.okafor@postbox.example'
-const HELPER = '/Applications/Sortwren.app/Contents/MacOS/sortwren-mcp'
+const HELPER = '/Applications/Deskpost.app/Contents/MacOS/deskpost-mcp'
 
 /** Settings, Agents on the sample mailbox, with what agents did before. */
 async function agentsPage(
@@ -329,13 +329,13 @@ describe('Settings, Agents', () => {
       }))
       expect(master().attributes('aria-checked')).toBe('true')
       const said = [...page().querySelectorAll('p')].find((p) =>
-        p.textContent!.includes('Sortwren is not waiting for agents'),
+        p.textContent!.includes('Deskpost is not waiting for agents'),
       )!
       expect(said.textContent!.replace(/\s+/g, ' ').trim()).toBe(
-        'Sortwren is not waiting for agents right now, so none can connect. The folder for agents could not be made.',
+        'Deskpost is not waiting for agents right now, so none can connect. The folder for agents could not be made.',
       )
       expect(said.className).toContain('text-warn')
-      expect(pageText()).not.toContain('Agents can connect while Sortwren is open')
+      expect(pageText()).not.toContain('Agents can connect while Deskpost is open')
       // The words follow the switch, before the list of what no agent can do.
       expect(
         said.compareDocumentPosition(master().element) & Node.DOCUMENT_POSITION_PRECEDING,
@@ -344,21 +344,21 @@ describe('Settings, Agents', () => {
       reason = null
       await tell('agents-changed', null)
       expect(said.textContent!.trim()).toBe(
-        'Sortwren is not waiting for agents right now, so none can connect.',
+        'Deskpost is not waiting for agents right now, so none can connect.',
       )
     })
 
     it('says nothing of that while it waits for agents, or while the switch is off', async () => {
       await agentsPage('inUse')
-      expect(pageText()).not.toContain('Sortwren is not waiting for agents')
-      expect(pageText()).toContain('Agents can connect while Sortwren is open.')
+      expect(pageText()).not.toContain('Deskpost is not waiting for agents')
+      expect(pageText()).toContain('Agents can connect while Deskpost is open.')
     })
 
     it('is off at first, and says what it is and what no agent can do', async () => {
       await agentsPage()
       expect(master().attributes('aria-checked')).toBe('false')
       expect(pageText()).toContain(
-        'Mail that an agent reads goes to the company behind the agent, under that company’s terms. Sortwren cannot see where it goes.',
+        'Mail that an agent reads goes to the company behind the agent, under that company’s terms. Deskpost cannot see where it goes.',
       )
       const never = [...page().querySelectorAll('h3')].find(
         (h) => h.textContent!.trim() === 'What no agent can do',
@@ -368,7 +368,7 @@ describe('Settings, Agents', () => {
       expect(lines.length).toBeLessThanOrEqual(9)
       expect(lines.map((li) => li.textContent!.trim())).toContain('Send mail, or schedule it')
       expect(pageText()).toContain(
-        'Sortwren also holds back sign-in mail and replaces card numbers and the like where it recognises them. It can miss some, and there is no preview.',
+        'Deskpost also holds back sign-in mail and replaces card numbers and the like where it recognises them. It can miss some, and there is no preview.',
       )
       // Nothing can be added while nothing listens.
       expect(() => control('Add an agent')).toThrow()
@@ -380,9 +380,9 @@ describe('Settings, Agents', () => {
       await master().trigger('click')
       await settle()
       expect(dialog()!.querySelector('h2')!.textContent).toBe(
-        'Let AI agents on this computer connect to Sortwren?',
+        'Let AI agents on this computer connect to Deskpost?',
       )
-      expect(dialogText()).toContain('Sortwren then waits for agents on this computer.')
+      expect(dialogText()).toContain('Deskpost then waits for agents on this computer.')
       expect(dialogText()).toContain(
         'No agent can read anything until you add it and give it access to an account.',
       )
@@ -438,7 +438,7 @@ describe('Settings, Agents', () => {
     it('says how many connections were refused, only when some were', async () => {
       await agentsPage('changed')
       expect(pageText()).toContain(
-        '2 connections were refused since Sortwren started: no valid key.',
+        '2 connections were refused since Deskpost started: no valid key.',
       )
       document.body.innerHTML = ''
       const one = (sample: Backend) => ({
@@ -448,13 +448,13 @@ describe('Settings, Agents', () => {
         }),
       })
       await agentsPage('inUse', one)
-      expect(pageText()).toContain('1 connection was refused since Sortwren started: no valid key.')
+      expect(pageText()).toContain('1 connection was refused since Deskpost started: no valid key.')
     })
 
-    it('is one line where this package of Sortwren has none', async () => {
+    it('is one line where this package of Deskpost has none', async () => {
       await agentsPage('notOffered')
       expect(page().querySelector('section')!.textContent!.replace(/\s+/g, ' ').trim()).toBe(
-        'Agent access Agent access is not available in this version of Sortwren yet. The Mac app and the .deb package for Linux have it.',
+        'Agent access Agent access is not available in this version of Deskpost yet. The Mac app and the .deb package for Linux have it.',
       )
       expect(page().querySelectorAll('section')).toHaveLength(1)
       expect(page().querySelectorAll('button, select, input')).toHaveLength(0)
@@ -478,7 +478,7 @@ describe('Settings, Agents', () => {
       await agentsPage('inUse', (sample) => ({
         agentsState: async () => ({ ...(await sample.agentsState()), helper: null }),
       }))
-      expect(pageText()).toContain('Sortwren cannot find its helper program')
+      expect(pageText()).toContain('Deskpost cannot find its helper program')
       expect(() => control('Add an agent')).toThrow()
       await click(/^Claude Code/, page())
       expect(() => control('Make a new key')).toThrow()
@@ -500,15 +500,15 @@ describe('Settings, Agents', () => {
       expect(calls.addAgent.mock.calls).toEqual([['Codex']])
       expect(command()).toMatch(
         new RegExp(
-          `^codex mcp add sortwren --env SORTWREN_AGENT_KEY=${AGENT.keyBegins}[0-9a-f]{${AGENT.keyDigits}} -- ${HELPER}$`,
+          `^codex mcp add deskpost --env DESKPOST_AGENT_KEY=${AGENT.keyBegins}[0-9a-f]{${AGENT.keyDigits}} -- ${HELPER}$`,
         ),
       )
-      expect(pageText()).toContain('Sortwren shows it only once')
+      expect(pageText()).toContain('Deskpost shows it only once')
       expect(pageText()).toContain('in the terminal’s history')
-      expect(pageText()).toContain('If you move Sortwren, make a new key.')
+      expect(pageText()).toContain('If you move Deskpost, make a new key.')
       // The sample agent answers at once.
       expect(page().querySelector('[role=status]')!.textContent).toContain(
-        'The agent reached Sortwren',
+        'The agent reached Deskpost',
       )
       expect(rowText('Codex')).toContain('No access to any account')
 
@@ -526,7 +526,7 @@ describe('Settings, Agents', () => {
       await click('Make the command')
       expect(command()).toMatch(
         new RegExp(
-          `^claude mcp add --env SORTWREN_AGENT_KEY=${AGENT.keyBegins}[0-9a-f]+ --scope user sortwren -- ${HELPER}$`,
+          `^claude mcp add --env DESKPOST_AGENT_KEY=${AGENT.keyBegins}[0-9a-f]+ --scope user deskpost -- ${HELPER}$`,
         ),
       )
     })
@@ -544,10 +544,10 @@ describe('Settings, Agents', () => {
       }
       await click('Make the command')
       const block = JSON.parse(command()) as {
-        mcpServers: { sortwren: { command: string; env: Record<string, string> } }
+        mcpServers: { deskpost: { command: string; env: Record<string, string> } }
       }
-      expect(block.mcpServers.sortwren.command).toBe(HELPER)
-      expect(block.mcpServers.sortwren.env.SORTWREN_AGENT_KEY).toMatch(/^sortwren_agent_/)
+      expect(block.mcpServers.deskpost.command).toBe(HELPER)
+      expect(block.mcpServers.deskpost.env.DESKPOST_AGENT_KEY).toMatch(/^deskpost_agent_/)
       expect(pageText()).toContain(where)
       expect(rowText(name)).toContain('Never used')
     })
@@ -556,12 +556,12 @@ describe('Settings, Agents', () => {
       await agentsPage('noContact', (sample) => ({
         agentsState: async () => ({
           ...(await sample.agentsState()),
-          helper: "/Users/sam/My Apps/Sam's/sortwren-mcp",
+          helper: "/Users/sam/My Apps/Sam's/deskpost-mcp",
         }),
       }))
       await click('Add an agent')
       await click('Make the command')
-      expect(command()).toMatch(/ -- '\/Users\/sam\/My Apps\/Sam'\\''s\/sortwren-mcp'$/)
+      expect(command()).toMatch(/ -- '\/Users\/sam\/My Apps\/Sam'\\''s\/deskpost-mcp'$/)
     })
 
     it('copies the command, and says so', async () => {
@@ -638,7 +638,7 @@ describe('Settings, Agents', () => {
       const { id } = (await sample.agents())[0]!
       await tell('agent-contact', id)
       expect(page().querySelector('[role=status]')!.textContent).toContain(
-        'The agent reached Sortwren',
+        'The agent reached Deskpost',
       )
       expect(pageText()).toContain('It has no access to any account yet.')
     })
@@ -901,9 +901,9 @@ describe('Settings, Agents', () => {
       expect(dialogText()).toContain(
         'goes to the company behind the agent, under that company’s terms',
       )
-      expect(dialogText()).toContain('Sortwren cannot see where it goes and shows no preview.')
+      expect(dialogText()).toContain('Deskpost cannot see where it goes and shows no preview.')
       expect(dialogText()).toContain(
-        'Sortwren holds back sign-in mail it recognises, and can miss some.',
+        'Deskpost holds back sign-in mail it recognises, and can miss some.',
       )
       expect(dialogText()).toContain('It may include other people’s information.')
       expect(dialogText()).toContain('Read and organise')
@@ -984,13 +984,13 @@ describe('Settings, Agents', () => {
       const { id } = (await sample.agents())[0]!
       expect(calls.renewAgentKey.mock.calls).toEqual([[id]])
       expect(dialog()).toBeNull()
-      expect(command()).toMatch(/^claude mcp add --env SORTWREN_AGENT_KEY=sortwren_agent_/)
+      expect(command()).toMatch(/^claude mcp add --env DESKPOST_AGENT_KEY=deskpost_agent_/)
       // A screen reader reads the heading of what is new, as after adding an agent.
       expect(document.activeElement!.tagName).toBe('H3')
       expect(document.activeElement!.textContent!.trim()).toBe('The new command')
       // The name says which agent it is, and the person can say otherwise.
       await fill('Show the command for', 'codex')
-      expect(command()).toMatch(/^codex mcp add sortwren /)
+      expect(command()).toMatch(/^codex mcp add deskpost /)
 
       await click(/^Claude Code/, page())
       await click(/^Claude Code/, page())
@@ -1197,7 +1197,7 @@ describe('Settings, Agents, what agents did', () => {
     expect(UNDO_HOURS).toBe(AGENT.limits.undoHours)
     expect(LISTED).toBe(AGENT.limits.listed)
     expect(logText()).toContain(
-      'Every search, read, change and draft of an agent, and most calls that Sortwren refused it. The list is stored only on this computer. A change can be undone for 24 hours, as far as the mail has not changed since.',
+      'Every search, read, change and draft of an agent, and most calls that Deskpost refused it. The list is stored only on this computer. A change can be undone for 24 hours, as far as the mail has not changed since.',
     )
     // What few people need waits behind a line that names it.
     expect(logText()).not.toContain('Some refused calls leave no entry')
@@ -1281,7 +1281,7 @@ describe('Settings, Agents, what agents did', () => {
     ])
     expect(lines(entries()[1]!)[0]).toBe('Asked to search for ‘invoice’')
     const read = await openEntry(/^Asked to read/)
-    expect(read.textContent).toContain('The answer never left Sortwren. Nothing was handed over.')
+    expect(read.textContent).toContain('The answer never left Deskpost. Nothing was handed over.')
     expect(read.textContent).not.toContain('Show what was handed over')
     // Nothing was handed over, so no subject leads anywhere either.
     expect(read.querySelectorAll('button')).toHaveLength(1)
@@ -1903,7 +1903,7 @@ describe('Settings, Agents, what agents did', () => {
     expect(logText()).not.toContain('Agents have done more')
   })
 
-  it('is not there where this package of Sortwren has no agent access', async () => {
+  it('is not there where this package of Deskpost has no agent access', async () => {
     await agentsPage('notOffered')
     expect(pageText()).not.toContain('What agents did')
   })

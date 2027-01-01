@@ -20,7 +20,7 @@ function answer(automatic: boolean) {
   <Modal title="Check for updates automatically?" @close="answer(false)">
     <div class="space-y-2 overflow-y-auto px-5 pt-2 text-ink-2">
       <p>
-        Sortwren can ask GitHub for a newer version at each start and every 6 hours.
+        Deskpost can ask GitHub for a newer version at each start and every 6 hours.
         {{
           updates.state?.place === 'deb'
             ? 'It then shows a link to the new version.'

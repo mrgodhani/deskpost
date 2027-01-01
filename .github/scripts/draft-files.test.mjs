@@ -8,16 +8,16 @@ import { test } from 'node:test'
 import { checksums, fileProblems, isUnsigned } from './draft-files.mjs'
 
 const stable = [
-  'Sortwren_1.2.0_universal.dmg',
-  'Sortwren_1.2.0_universal.app.tar.gz',
-  'Sortwren_1.2.0_amd64.deb',
-  'Sortwren-licences.txt',
+  'Deskpost_1.2.0_universal.dmg',
+  'Deskpost_1.2.0_universal.app.tar.gz',
+  'Deskpost_1.2.0_amd64.deb',
+  'Deskpost-licences.txt',
   'latest.json',
 ]
-const image = 'Sortwren_1.2.0-rc.1_universal.dmg'
-const unsignedImage = 'Sortwren_1.2.0-rc.1_universal-unsigned.dmg'
-const archive = 'Sortwren_1.2.0-rc.1_universal.app.tar.gz'
-const linux = ['Sortwren_1.2.0-rc.1_amd64.deb', 'Sortwren-licences.txt']
+const image = 'Deskpost_1.2.0-rc.1_universal.dmg'
+const unsignedImage = 'Deskpost_1.2.0-rc.1_universal-unsigned.dmg'
+const archive = 'Deskpost_1.2.0-rc.1_universal.app.tar.gz'
+const linux = ['Deskpost_1.2.0-rc.1_amd64.deb', 'Deskpost-licences.txt']
 
 test('accepts exactly the files of a stable release', () => {
   assert.deepEqual(fileProblems('v1.2.0', stable), [])
@@ -36,14 +36,14 @@ test('names each missing file', () => {
 })
 
 test('names each file too many, also one of another version', () => {
-  const extra = ['Sortwren_1.1.0_amd64.deb', 'notes.md']
+  const extra = ['Deskpost_1.1.0_amd64.deb', 'notes.md']
   const found = fileProblems('v1.2.0', [...stable, ...extra])
   assert.equal(found.length, 2)
   extra.forEach((file, index) => assert.ok(found[index].startsWith(`${file} does not belong`)))
 })
 
 test('never accepts an unsigned disk image for a stable release', () => {
-  const unsigned = 'Sortwren_1.2.0_universal-unsigned.dmg'
+  const unsigned = 'Deskpost_1.2.0_universal-unsigned.dmg'
   const [, ...others] = stable
   assert.equal(fileProblems('v1.2.0', [unsigned, ...others]).length, 2)
   assert.equal(fileProblems('v1.2.0', [unsigned, ...stable]).length, 1)

@@ -100,7 +100,7 @@ const reload = () => location.reload()
 
   <Section
     title="What was sent to AI"
-    note="Every request of Sortwren’s own AI that carried mail or asked for a new message, with its full text. Stored only on this computer, until you clear this list or remove the account. What agents read is listed under Agents."
+    note="Every request of Deskpost’s own AI that carried mail or asked for a new message, with its full text. Stored only on this computer, until you clear this list or remove the account. What agents read is listed under Agents."
   >
     <template #action><Btn v-if="log.length" @click="clear">Clear list</Btn></template>
     <ul v-if="log.length" class="border-t border-line">
@@ -133,7 +133,7 @@ const reload = () => location.reload()
 
   <Section
     title="Your data"
-    note="Mail is stored in one encrypted file, so a copy of it alone cannot be read. Anyone who can use this computer as you can still open Sortwren. Attachments you save are ordinary files."
+    note="Mail is stored in one encrypted file, so a copy of it alone cannot be read. Anyone who can use this computer as you can still open Deskpost. Attachments you save are ordinary files."
   >
     <Row label="Location"
       ><span class="selectable max-w-96 text-right text-ink-2 [overflow-wrap:anywhere]">{{
@@ -143,7 +143,7 @@ const reload = () => location.reload()
     <Row label="Size"
       ><span class="text-ink-2">{{ info ? fileSize(info.bytes) : '' }}</span></Row
     >
-    <Row label="Usage data"><span class="text-ink-2">Sortwren collects none</span></Row>
+    <Row label="Usage data"><span class="text-ink-2">Deskpost collects none</span></Row>
     <Btn variant="danger" class="mt-4" @click="erasing = true"
       >Erase everything on this computer</Btn
     >

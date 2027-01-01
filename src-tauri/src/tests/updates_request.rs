@@ -4,10 +4,10 @@ use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use deskpost_core::model::{UpdateOffer, UpdatePlace, UpdateStatus};
+use deskpost_mail::testing::{TestCert, tls_accept};
 use reqwest::Certificate;
 use serde_json::Value;
-use sortwren_core::model::{UpdateOffer, UpdatePlace, UpdateStatus};
-use sortwren_mail::testing::{TestCert, tls_accept};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 use tokio::time::{Instant, sleep};
@@ -22,7 +22,7 @@ use crate::updates::{Event, Updates};
 /// Made and checked by `.github/scripts/feed.mjs`.
 pub const RECORDED: &str = include_str!("updates/latest.json");
 /// Where the files of the recorded feed are.
-pub const RELEASES: &str = "https://github.com/mrgodhani/sortwren/releases";
+pub const RELEASES: &str = "https://github.com/mrgodhani/deskpost/releases";
 
 /// The parts of an answer, each after a pause. The connection is closed after the last.
 pub type Reply = Vec<(Duration, Vec<u8>)>;
@@ -87,7 +87,7 @@ fn feed(version: &str) -> Value {
     serde_json::from_str(&RECORDED.replace("99.0.0", version)).unwrap()
 }
 
-/// Sortwren 1.2.0, installed from the `.deb`.
+/// Deskpost 1.2.0, installed from the `.deb`.
 fn deb(releases: &str) -> (Arc<Updates>, Arc<Mutex<Vec<UpdateStatus>>>) {
     updates(UpdatePlace::Deb, releases)
 }
@@ -276,7 +276,7 @@ async fn a_check_says_nothing_but_the_name_of_the_app() {
             "GET /a/b/releases/latest/download/latest.json HTTP/1.1",
             "accept: application/json",
             &format!("host: {host}"),
-            "user-agent: Sortwren",
+            "user-agent: Deskpost",
         ]
     );
 }
@@ -401,7 +401,7 @@ async fn at_most_256_kilobytes_are_read() {
 /// Runs itself once more, because a proxy is a matter of the whole program.
 #[tokio::test]
 async fn the_proxy_of_the_system_is_used() {
-    const BEHIND: &str = "SORTWREN_TEST_BEHIND_A_PROXY";
+    const BEHIND: &str = "DESKPOST_TEST_BEHIND_A_PROXY";
     if std::env::var_os(BEHIND).is_some() {
         // No such name exists. Without the proxy, this would reach nobody.
         let (updates, _) = deb("https://updates.invalid/a/b/releases");
@@ -547,17 +547,17 @@ fn a_mac_takes_the_archive_only_from_the_releases_with_the_feed() {
             &system,
         )
     };
-    let url = format!("{RELEASES}/download/v99.0.0/Sortwren_99.0.0_universal.app.tar.gz");
+    let url = format!("{RELEASES}/download/v99.0.0/Deskpost_99.0.0_universal.app.tar.gz");
     let release = Release {
         version: "99.0.0".into(),
         url: url.clone(),
-        signature: include_str!("updates/Sortwren_99.0.0_universal.app.tar.gz.sig")
+        signature: include_str!("updates/Deskpost_99.0.0_universal.app.tar.gz.sig")
             .trim()
             .into(),
     };
     assert_eq!(read(RECORDED, RELEASES).unwrap(), Found::Release(release));
 
-    // The feed of a rehearsal cannot name Sortwren's own files.
+    // The feed of a rehearsal cannot name Deskpost's own files.
     let rehearsal = "https://github.com/mrgodhani/rehearsal/releases";
     assert!(read(RECORDED, rehearsal).is_err());
     for other in [

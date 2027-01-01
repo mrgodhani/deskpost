@@ -1,7 +1,7 @@
 use std::time::{Duration, Instant};
 
+use deskpost_core::model::{AiProvider, AiResult, AiTask, AppError, Secret};
 use serde_json::{Value, json};
-use sortwren_core::model::{AiProvider, AiResult, AiTask, AppError, Secret};
 
 use super::server::{Answer, Server, answer};
 use super::*;

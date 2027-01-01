@@ -1,5 +1,5 @@
 {
-  "name": "sortwren-update-tools",
+  "name": "deskpost-update-tools",
   "private": true,
   "devDependencies": {
     "@tauri-apps/cli": "^2.13.1"

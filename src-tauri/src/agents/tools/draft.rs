@@ -14,11 +14,11 @@
 //! cannot see, and no agent's key, which is never kept anywhere. Such a draft
 //! is refused, not tidied: what is kept is what the agent wrote.
 
-use serde_json::{Map, Value, json};
-use sortwren_core::model::{
+use deskpost_core::model::{
     Address, AgentDraftChange, AgentDrafted, AgentNewDraft, AgentRefusal, AgentRefused, AgentTool,
     DraftKind,
 };
+use serde_json::{Map, Value, json};
 
 use super::{Arguments, Wrong, ends_line, failed, holds_key, refuse, seen};
 use crate::agents::gate::{Admitted, Kind, Refused};

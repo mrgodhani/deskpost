@@ -1,6 +1,6 @@
 use std::sync::atomic::Ordering;
 
-use sortwren_core::model::*;
+use deskpost_core::model::*;
 
 use super::{Memory, app};
 use crate::state::lock;

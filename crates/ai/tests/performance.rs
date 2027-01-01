@@ -4,15 +4,15 @@
 //! takes in the background, and checks that mail written to stall it does
 //! not. Synthetic mail.
 //! See the numbers with
-//! `cargo test --release -p sortwren-ai --test performance -- --nocapture`.
+//! `cargo test --release -p deskpost-ai --test performance -- --nocapture`.
 //!
 //! It prints and sets no limit yet: the budget for `CONSTRAINTS.md` is the
 //! owner's to choose from the first measurements.
 
 use std::time::{Duration, Instant};
 
-use sortwren_ai::{for_agent, lets_someone_in};
-use sortwren_core::model::{Address, Message, ThreadCan, ThreadDetail, ThreadSummary};
+use deskpost_ai::{for_agent, lets_someone_in};
+use deskpost_core::model::{Address, Message, ThreadCan, ThreadDetail, ThreadSummary};
 
 const PAGE: usize = 50;
 const CONVERSATION: usize = 40_000;

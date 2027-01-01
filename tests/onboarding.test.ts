@@ -65,7 +65,7 @@ describe('the address', () => {
     expect(heading()).toBe('All your email, sorted on your own computer')
     expect(focused()).toBe(control('Email address').element)
     expect(text()).toContain("Used on this computer to find your provider's settings.")
-    expect(text()).toContain('There is no Sortwren server.')
+    expect(text()).toContain('There is no Deskpost server.')
     none('Back')
   })
   it('comes with promises that also hold with automatic sorting on', async () => {

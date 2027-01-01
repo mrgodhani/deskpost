@@ -129,7 +129,7 @@ describe('a package without agent access', () => {
     })
     await expect(api.allowAgents(true)).rejects.toMatchObject({
       code: 'agents_not_offered',
-      message: 'This package of Sortwren does not offer agent access yet.',
+      message: 'This package of Deskpost does not offer agent access yet.',
     })
     await api.allowAgents(false)
     expect((await api.agentsState()).allowed).toBe(false)
@@ -140,7 +140,7 @@ describe('a package without agent access', () => {
 
 describe('agent access that is on while nothing listens', () => {
   const another =
-    'Another Sortwren on this computer already listens for agents. Quit it, then try again.'
+    'Another Deskpost on this computer already listens for agents. Quit it, then try again.'
 
   it('says that nothing listens, and why', async () => {
     const { api } = await playing('notListening')
@@ -234,7 +234,7 @@ describe('an agent that was never used', () => {
 })
 
 describe('an agent that is added', () => {
-  it('never reaches Sortwren where the sample says so', async () => {
+  it('never reaches Deskpost where the sample says so', async () => {
     vi.useFakeTimers()
     for (const scenario of ['noContact', undefined] as const) {
       const api = createSampleBackend(Date.now(), { agent: scenario, pace: 700 })
@@ -248,11 +248,11 @@ describe('an agent that is added', () => {
     expect((await createSampleBackend(0, { agent: 'noContact' }).agentsState()).allowed).toBe(true)
   })
 
-  it('reaches Sortwren after a moment in the others, and is in use', async () => {
+  it('reaches Deskpost after a moment in the others, and is in use', async () => {
     vi.useFakeTimers()
     const { api, heard } = await playing('neverUsed', 700)
     const { agent, key } = await api.addAgent('Codex')
-    expect(key).toMatch(/^sortwren_agent_[0-9a-f]{64}$/)
+    expect(key).toMatch(/^deskpost_agent_[0-9a-f]{64}$/)
     await vi.advanceTimersByTimeAsync(2000)
     expect(heard).toEqual([])
     await vi.advanceTimersByTimeAsync(1000)
@@ -266,7 +266,7 @@ describe('an agent that is added', () => {
     ])
   })
 
-  it('reaches Sortwren at once when nothing waits', async () => {
+  it('reaches Deskpost at once when nothing waits', async () => {
     const { api, heard } = await playing('inUse')
     const { agent } = await api.addAgent('Codex')
     await Promise.resolve()
@@ -305,7 +305,7 @@ describe('an agent that is added', () => {
     expect(heard).toHaveLength(1)
   })
 
-  it('does not reach Sortwren once it is removed, paused or shut out', async () => {
+  it('does not reach Deskpost once it is removed, paused or shut out', async () => {
     vi.useFakeTimers()
     const { api, heard } = await playing('neverUsed', 700)
     const removed = await api.addAgent('One')
@@ -324,7 +324,7 @@ describe('an agent that is added', () => {
     const [claude] = await api.agents()
     expect(claude).toMatchObject({ inUse: true })
     const key = await api.renewAgentKey(claude!.id)
-    expect(key).toMatch(/^sortwren_agent_[0-9a-f]{64}$/)
+    expect(key).toMatch(/^deskpost_agent_[0-9a-f]{64}$/)
     await Promise.resolve()
     // It was used before, so this is no first contact.
     expect(heard).toEqual([
@@ -626,7 +626,7 @@ describe('an agent whose changes a limit holds back', () => {
     expect(all[0]).toMatchObject({
       tool: 'change',
       times: 3,
-      refusal: `This agent has changed as much as Sortwren allows in 10 minutes. Changing is possible again at ${time}.`,
+      refusal: `This agent has changed as much as Deskpost allows in 10 minutes. Changing is possible again at ${time}.`,
     })
     // Looking at the list does not end this wait.
     expect((await api.agents())[0]!.changesStopped).toMatchObject({ type: 'until' })

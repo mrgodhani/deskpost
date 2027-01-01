@@ -12,7 +12,7 @@ withDefaults(defineProps<{ word?: boolean; size?: number }>(), { word: true, siz
       viewBox="0 0 275 64"
       fill="currentColor"
       role="img"
-      aria-label="Sortwren"
+      aria-label="Deskpost"
     >
       <path
         d="M2.5 29.8 11 25.2A13.5 13.5 0 0 1 37.2 28.5V31H60A23 23 0 0 1 37 54H31A22 22 0 0 1 9 32v-1.2z"

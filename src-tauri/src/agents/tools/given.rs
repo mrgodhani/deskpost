@@ -1,12 +1,12 @@
 //! What an agent is given of mail, and how. Every text that other people
-//! wrote passes `sortwren_ai::for_agent` here before it is cut: a body, a
+//! wrote passes `deskpost_ai::for_agent` here before it is cut: a body, a
 //! subject, a name, an address, the name of a file. So no detail that
-//! Sortwren recognises and no character a person cannot see is handed over,
+//! Deskpost recognises and no character a person cannot see is handed over,
 //! and nothing of a detail that lies across a cut.
 
+use deskpost_ai::{AgentText, for_agent};
+use deskpost_core::model::{Address, AgentFound, Millis};
 use serde_json::{Value, json};
-use sortwren_ai::{AgentText, for_agent};
-use sortwren_core::model::{Address, AgentFound, Millis};
 
 /// In every answer that holds mail: the field that says who wrote it.
 pub(crate) const WRITTEN_BY: &str = "written_by";

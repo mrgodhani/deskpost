@@ -52,9 +52,9 @@ test('the job that compiles has no environment and no secret', () => {
 test('joins the helper for both kinds of Mac, which Tauri does only for the app', () => {
   const join = step('macos-build', 'name: Join the helper')
   for (const kind of ['aarch64', 'x86_64']) {
-    assert.match(join, new RegExp(`^ +target/${kind}-apple-darwin/release/sortwren-mcp$`, 'm'))
+    assert.match(join, new RegExp(`^ +target/${kind}-apple-darwin/release/deskpost-mcp$`, 'm'))
   }
-  assert.match(join, /^ +-output target\/universal-apple-darwin\/release\/sortwren-mcp$/m)
+  assert.match(join, /^ +-output target\/universal-apple-darwin\/release\/deskpost-mcp$/m)
 })
 
 test('no secret is for the whole workflow or for a whole job', () => {
@@ -69,7 +69,7 @@ test('hands over the program under a name that the draft does not collect', () =
   assert.match(upload, /^ +name: macos-program$/m)
   // Both from one folder, so that each arrives under its bare name.
   const [, paths] = /^ +path: \|\n((?: +\S+\n)+)/m.exec(upload)
-  assert.deepEqual(paths.trim().split(/\s+/), [`${folder}/sortwren`, `${folder}/sortwren-mcp`])
+  assert.deepEqual(paths.trim().split(/\s+/), [`${folder}/deskpost`, `${folder}/deskpost-mcp`])
   assert.match(upload, /^ +if-no-files-found: error$/m)
   assert.match(upload, /^ +retention-days: \d+$/m)
   assert.match(download, /^ +name: macos-program$/m)

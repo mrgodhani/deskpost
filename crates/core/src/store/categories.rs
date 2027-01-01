@@ -21,7 +21,7 @@ pub(super) enum Unmatched {
     Clear,
 }
 
-/// One rule before and after the user taught Sortwren a sender.
+/// One rule before and after the user taught Deskpost a sender.
 #[derive(Debug, Serialize, Deserialize)]
 pub(super) struct RuleChange {
     before: Option<Rule>,

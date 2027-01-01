@@ -6,10 +6,10 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
 
+use deskpost_core::model::AppError;
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
 use reqwest::header::{ACCEPT, CONTENT_LENGTH, CONTENT_TYPE, LOCATION};
 use reqwest::{Client, ClientBuilder, Response, StatusCode, redirect};
-use sortwren_core::model::AppError;
 use tokio::time::timeout;
 use url::{Host, Url};
 
@@ -255,7 +255,7 @@ fn anonymous(builder: ClientBuilder, rule: AddressRule) -> Result<Client, AppErr
         .map_err(|_| {
             AppError::new(
                 "tls_unavailable",
-                "Could not set up a secure connection on this computer. Restart Sortwren and try again.",
+                "Could not set up a secure connection on this computer. Restart Deskpost and try again.",
             )
         })
 }
@@ -484,7 +484,7 @@ mod tests {
         for request in requests {
             let request = request.to_lowercase();
             assert!(!request.contains("cookie") && !request.contains("referer"));
-            assert!(!request.contains("sortwren"));
+            assert!(!request.contains("deskpost"));
         }
     }
 

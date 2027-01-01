@@ -32,10 +32,10 @@ pub use presets::{
 pub use smtp::send;
 pub use web::{fetch_remote_image, unsubscribe_one_click};
 
-use log as _;
-use sortwren_core::model::{
+use deskpost_core::model::{
     Account, CheckResult, ConnectionReport, MailProvider, Secret, ServerConfig,
 };
+use log as _;
 
 /// Where and as whom to connect.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -92,7 +92,7 @@ async fn test_connection_with(
     }
 }
 
-fn check_result(result: Result<String, sortwren_core::model::AppError>) -> CheckResult {
+fn check_result(result: Result<String, deskpost_core::model::AppError>) -> CheckResult {
     match result {
         Ok(message) => CheckResult { ok: true, message },
         Err(error) => CheckResult {

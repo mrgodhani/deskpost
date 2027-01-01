@@ -7,8 +7,8 @@
 //! message was fetched from. RFC 8601, section 5, has providers remove copies
 //! that arrive bearing their own name. Unknown servers are never believed.
 
+use deskpost_core::model::{MailProvider, ServerConfig, TlsMode};
 use mail_parser::Headers;
-use sortwren_core::model::{MailProvider, ServerConfig, TlsMode};
 
 use crate::presets::provider_for_host;
 

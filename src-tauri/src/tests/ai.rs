@@ -1,7 +1,7 @@
 //! Nothing may reach an AI provider without a key and the user's agreement.
 //! No test here gets as far as a request: each one is refused before that.
 
-use sortwren_core::model::*;
+use deskpost_core::model::*;
 
 use super::{App, app, receive};
 use crate::state::lock;
@@ -298,7 +298,7 @@ async fn mail_that_lets_someone_in_is_never_sorted_automatically() {
     let sent = std::sync::Mutex::new(Vec::new());
     let answer = app.core.auto_sort_with("a", &threads, async |prepared, _| {
         lock(&sent).push(prepared.preview.payload.clone());
-        Ok(sortwren_ai::AiOutcome {
+        Ok(deskpost_ai::AiOutcome {
             result: AiResult::Category {
                 category_id: None,
                 reason: String::new(),
@@ -351,7 +351,7 @@ async fn settings_changed_during_a_round_count_for_the_rest() {
                 app.core.store.patch_account("a", &off).unwrap();
             }
         }
-        Ok(sortwren_ai::AiOutcome {
+        Ok(deskpost_ai::AiOutcome {
             result: AiResult::Category {
                 category_id: None,
                 reason: String::new(),

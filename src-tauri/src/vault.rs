@@ -4,10 +4,10 @@
 use std::ffi::OsStr;
 use std::sync::Arc;
 
-use sortwren_core::FileId;
-use sortwren_core::model::{AiProvider, AppError, Secret};
+use deskpost_core::FileId;
+use deskpost_core::model::{AiProvider, AppError, Secret};
 
-const SERVICE: &str = "app.sortwren.desktop";
+const SERVICE: &str = "app.deskpost.desktop";
 /// Windows refuses secrets over 2,560 bytes, so longer ones are split. A piece
 /// shorter than this is the last.
 const PIECE: usize = 2_400;
@@ -147,13 +147,13 @@ fn delete_from(store: &dyn Backend, name: &str, first: usize) -> Result<(), AppE
         .try_for_each(|index| store.delete(&piece_name(name, index)))
 }
 
-/// Another snap's name does not count: Sortwren can be started from one.
+/// Another snap's name does not count: Deskpost can be started from one.
 pub fn in_snap() -> bool {
     cfg!(target_os = "linux") && is_ours(std::env::var_os("SNAP_NAME").as_deref())
 }
 
 fn is_ours(snap: Option<&OsStr>) -> bool {
-    snap.is_some_and(|name| name == "sortwren")
+    snap.is_some_and(|name| name == "deskpost")
 }
 
 /// What the user can do when the credential store does not answer.
@@ -161,12 +161,12 @@ pub fn advice() -> &'static str {
     if in_snap() {
         "Unlock your system's keyring if it asks, then try again. If it does not ask, install GNOME Keyring or KWallet, and xdg-desktop-portal 1.5 or later. Then log out and in again."
     } else if cfg!(target_os = "macos") {
-        "Unlock your login keychain and allow Sortwren to use it, then try again."
+        "Unlock your login keychain and allow Deskpost to use it, then try again."
     } else if cfg!(windows) {
         "Check that Windows Credential Manager works, then try again."
     } else {
         // The library looks for a store once, the first time it is used.
-        "Unlock GNOME Keyring or KWallet, then try again. If none of them was running, start one, then quit Sortwren and open it again."
+        "Unlock GNOME Keyring or KWallet, then try again. If none of them was running, start one, then quit Deskpost and open it again."
     }
 }
 
@@ -174,7 +174,7 @@ pub fn unavailable() -> AppError {
     AppError::retryable(
         "credential_store",
         format!(
-            "Sortwren could not reach your system's credential store, so nothing was saved. {}",
+            "Deskpost could not reach your system's credential store, so nothing was saved. {}",
             advice()
         ),
     )
@@ -230,7 +230,7 @@ mod tests {
 
     #[test]
     fn only_our_own_snap_keeps_secrets_in_a_file() {
-        assert!(is_ours(Some("sortwren".as_ref())));
+        assert!(is_ours(Some("deskpost".as_ref())));
         assert!(!is_ours(Some("code".as_ref())));
         assert!(!is_ours(None));
     }

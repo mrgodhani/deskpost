@@ -63,7 +63,7 @@ const status = computed(() => {
   const last = Math.max(0, ...mail.syncStates.map((s) => s.lastSuccess ?? 0))
   return last ? `Checked ${relative(last)}` : 'Not checked yet'
 })
-/** Said after the status while agents may connect and Sortwren waits for them. */
+/** Said after the status while agents may connect and Deskpost waits for them. */
 const agentsAllowed = computed(() => !!agents.state?.allowed && agents.state.listening)
 const syncing = computed(() => mail.syncStates.some((s) => s.phase === 'syncing'))
 

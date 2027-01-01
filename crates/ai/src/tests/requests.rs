@@ -1,5 +1,5 @@
+use deskpost_core::model::{AiPreview, AiProvider, AiTask, AppError, HiddenKind};
 use serde_json::Value;
-use sortwren_core::model::{AiPreview, AiProvider, AiTask, AppError, HiddenKind};
 
 use super::*;
 use crate::describe;
@@ -52,7 +52,7 @@ fn strings<'a>(value: &'a Value, found: &mut Vec<&'a str>) {
     }
 }
 
-/// Set SORTWREN_WRITE_SNAPSHOTS=1 to record new bodies, then read the diff.
+/// Set DESKPOST_WRITE_SNAPSHOTS=1 to record new bodies, then read the diff.
 #[test]
 fn request_bodies_match_their_snapshots() {
     let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/snapshots");
@@ -60,7 +60,7 @@ fn request_bodies_match_their_snapshots() {
         for task in TASKS {
             let path = folder.join(format!("{provider:?}-{task:?}.json").to_lowercase());
             let body = body(&prepared(provider, task, true));
-            if std::env::var_os("SORTWREN_WRITE_SNAPSHOTS").is_some() {
+            if std::env::var_os("DESKPOST_WRITE_SNAPSHOTS").is_some() {
                 let text = serde_json::to_string_pretty(&body).unwrap() + "\n";
                 std::fs::write(&path, text).unwrap();
             }

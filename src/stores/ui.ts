@@ -30,7 +30,7 @@ export const useUi = defineStore('ui', () => {
   const palette = ref(false)
   const shortcuts = ref(false)
   const pendingLink = ref<string | null>(null)
-  /** Nothing takes input, not even an open dialog, as Sortwren is about to restart. */
+  /** Nothing takes input, not even an open dialog, as Deskpost is about to restart. */
   const blocked = ref(false)
   const toasts = ref<Toast[]>([])
   interface Timer {

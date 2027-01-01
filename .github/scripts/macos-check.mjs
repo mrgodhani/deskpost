@@ -25,7 +25,7 @@ import {
   unlessBusy,
 } from './macos-shared.mjs'
 
-const IDENTIFIER = 'app.sortwren.desktop'
+const IDENTIFIER = 'app.deskpost.desktop'
 const ARCHITECTURES = ['arm64', 'x86_64']
 
 const readIfThere = (path) => (existsSync(path) ? readFileSync(path, 'utf8') : '')
@@ -124,7 +124,7 @@ function strangerProblems(app) {
 
 /** The checks that need no certificate. */
 async function programProblems(app, version) {
-  const program = join(app, 'Contents/MacOS/sortwren')
+  const program = join(app, 'Contents/MacOS/deskpost')
   const found = []
   if (!existsSync(program) || !executable(program)) {
     found.push('The program is not executable.')
@@ -193,7 +193,7 @@ async function check(files) {
   if (signed && !/^[A-Z0-9]{10}$/.test(team)) {
     problems.push('Set APPLE_TEAM_ID to the Team ID of the certificate, ten letters and digits.')
   }
-  const folder = mkdtempSync(join(tmpdir(), 'sortwren-'))
+  const folder = mkdtempSync(join(tmpdir(), 'deskpost-'))
   const mount = join(folder, 'image')
   const apps = []
   let mounted = false

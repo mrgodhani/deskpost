@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use sortwren_core::model::AppError;
+use deskpost_core::model::AppError;
 use tauri::menu::MenuItem;
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::{App, AppHandle, LogicalSize, Manager, RunEvent, Runtime, Url, WebviewWindowBuilder};
@@ -134,7 +134,7 @@ pub fn run() {
         Ok(app) => app.run(on_run),
         // There is no window to show this in, so it goes to the terminal.
         Err(error) => {
-            eprintln!("Sortwren could not start: {error}");
+            eprintln!("Deskpost could not start: {error}");
             std::process::exit(1);
         }
     }
@@ -242,7 +242,7 @@ fn core<R: Runtime>(app: &AppHandle<R>) -> Option<Arc<Core>> {
 fn data_folder(app: &App) -> Result<PathBuf, tauri::Error> {
     // Lets a developer run against throwaway data. Not in released builds.
     #[cfg(debug_assertions)]
-    if let Some(folder) = std::env::var_os("SORTWREN_DATA_DIR") {
+    if let Some(folder) = std::env::var_os("DESKPOST_DATA_DIR") {
         return Ok(folder.into());
     }
     app.path().app_local_data_dir()
@@ -390,10 +390,10 @@ fn menu(app: &App) -> tauri::Result<()> {
         // Until it is known whether this is the first run.
         .enabled(false)
         .build(app)?;
-    let quit_item = MenuItemBuilder::with_id("quit", "Quit Sortwren")
+    let quit_item = MenuItemBuilder::with_id("quit", "Quit Deskpost")
         .accelerator("Cmd+Q")
         .build(app)?;
-    let mut name = SubmenuBuilder::new(app, "Sortwren").about(Some(AboutMetadata::default()));
+    let mut name = SubmenuBuilder::new(app, "Deskpost").about(Some(AboutMetadata::default()));
     // Not in a build that nobody updates.
     if app.state::<Arc<Updates>>().state().place.updates_here() {
         name = name.item(&ask_item);

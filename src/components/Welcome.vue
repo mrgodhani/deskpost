@@ -6,7 +6,7 @@ const emit = defineEmits<{ done: [] }>()
 const facts = [
   [
     'Kept on your computer',
-    'Your mail is copied from your provider to this computer. There is no Sortwren server.',
+    'Your mail is copied from your provider to this computer. There is no Deskpost server.',
   ],
   [
     'Sorted with a reason',

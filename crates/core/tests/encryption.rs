@@ -3,9 +3,9 @@
 mod common;
 
 use common::*;
+use deskpost_core::model::*;
+use deskpost_core::{DatabaseFile, FileKey, Store};
 use rusqlite::Connection;
-use sortwren_core::model::*;
-use sortwren_core::{DatabaseFile, FileKey, Store};
 
 /// Words of the message that `filled` stores.
 /// Long ones, as a short one can be in an encrypted file by chance.

@@ -1,8 +1,8 @@
 mod common;
 
 use common::*;
-use sortwren_core::Store;
-use sortwren_core::model::*;
+use deskpost_core::Store;
+use deskpost_core::model::*;
 
 #[test]
 fn the_same_message_is_stored_once() {

@@ -7,7 +7,7 @@ import Step from '../add/Step.vue'
 import Command from './Command.vue'
 import { isBlock, KINDS, type AgentKind } from './command'
 
-/** Adding an agent, in place: name it, run its command, and see it reach Sortwren. */
+/** Adding an agent, in place: name it, run its command, and see it reach Deskpost. */
 const props = defineProps<{
   helper: string
   agents: AgentStatus[]
@@ -117,7 +117,7 @@ async function make() {
             {{ problem }}
           </p>
           <p v-else :id="`${id}-hint`" class="mt-2 max-w-[62ch] text-ink-3">
-            The name is how Sortwren lists what this agent did. A new agent has no access to any
+            The name is how Deskpost lists what this agent did. A new agent has no access to any
             account.
           </p>
           <div class="mt-3 flex flex-wrap gap-2">
@@ -153,7 +153,7 @@ async function make() {
         <!-- There from the start, so that what comes into it is read out. -->
         <div role="status" class="max-w-[68ch]" :class="made && 'mt-1'">
           <template v-if="reached">
-            <p class="font-medium">The agent reached Sortwren</p>
+            <p class="font-medium">The agent reached Deskpost</p>
             <p class="text-ink-2">
               It has no access to any account yet. Choose what it may do in its row below.
             </p>

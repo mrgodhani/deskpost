@@ -65,12 +65,12 @@ describe('mail that cannot be opened', () => {
   const title = () => document.querySelector('h1')?.textContent?.trim()
 
   it.each([
-    ['database_newer', 'Sortwren could not open your mail', ['Try again']],
-    ['database_locked', 'Sortwren could not unlock your mail', ['Try again']],
+    ['database_newer', 'Deskpost could not open your mail', ['Try again']],
+    ['database_locked', 'Deskpost could not unlock your mail', ['Try again']],
     ['database_key_missing', 'The key to your mail is missing', ['Try again', 'Start over']],
     ['database_corrupt', 'Your mail file is damaged', ['Try again', 'Start over']],
-    ['disk_full', 'Sortwren could not open your mail', ['Try again']],
-    ['unexpected', 'Sortwren could not open your mail', ['Try again']],
+    ['disk_full', 'Deskpost could not open your mail', ['Try again']],
+    ['unexpected', 'Deskpost could not open your mail', ['Try again']],
   ])('says what happened for %s', async (code, heading, choices) => {
     await start({ openMail: failing(code, 'What the app found.') })
     expect(title()).toBe(heading)
@@ -94,7 +94,7 @@ describe('mail that cannot be opened', () => {
       .mockResolvedValue(undefined)
     await start({ openMail })
     await click('Try again')
-    expect(title()).toBe('Sortwren could not open your mail')
+    expect(title()).toBe('Deskpost could not open your mail')
     expect(text()).not.toContain('Locked.')
     await click('Try again')
     expect(document.querySelector('h1')?.textContent).not.toContain('could not')
@@ -112,7 +112,7 @@ describe('mail that cannot be opened', () => {
     const screen = document.querySelector('main')!
     expect(document.activeElement).toBe(screen)
     const named = document.getElementById(screen.getAttribute('aria-labelledby')!)
-    expect(named?.textContent?.trim()).toBe('Sortwren could not unlock your mail')
+    expect(named?.textContent?.trim()).toBe('Deskpost could not unlock your mail')
     ;(control('Try again').element as HTMLElement).focus()
     await click('Try again')
     expect(text()).toContain('Still locked.')
@@ -124,7 +124,7 @@ describe('mail that cannot be opened', () => {
       throw { code: 'stored_data', message: 'A saved record could not be read.', retryable: false }
     }
     await start({ settings })
-    expect(title()).toBe('Sortwren could not open your mail')
+    expect(title()).toBe('Deskpost could not open your mail')
     expect(text()).toContain('A saved record could not be read.')
   })
 
@@ -160,7 +160,7 @@ describe('mail that cannot be opened', () => {
     await start({ openMail: failing('database_corrupt', 'Broken.'), startOver })
     await click('Start over')
     await click('Start over', document.querySelector('dialog')!)
-    expect(title()).toBe('Sortwren could not open your mail')
+    expect(title()).toBe('Deskpost could not open your mail')
     expect(text()).toContain('There is no disk space left.')
     expect(buttons()).toEqual(['Try again', 'Check for updates'])
   })

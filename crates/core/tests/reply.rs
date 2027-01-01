@@ -9,9 +9,9 @@ mod common;
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use deskpost_core::model::{Address, MailProvider, Message};
+use deskpost_core::{Reply, ReplyKind, reply};
 use serde::Deserialize;
-use sortwren_core::model::{Address, MailProvider, Message};
-use sortwren_core::{Reply, ReplyKind, reply};
 
 #[derive(Deserialize)]
 struct Recorded {

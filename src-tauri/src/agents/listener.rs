@@ -11,7 +11,7 @@
 use std::path::PathBuf;
 use std::sync::Weak;
 
-use sortwren_core::model::{AppError, UpdatePlace};
+use deskpost_core::model::{AppError, UpdatePlace};
 
 use crate::state::Core;
 
@@ -61,26 +61,26 @@ pub(crate) fn listen(
 const NOT_OFFERED: &str = "agents_not_offered";
 
 /// Why nothing listens while the door is held shut.
-const HELD: &str = "No agent can connect while Sortwren starts, restarts or closes.";
+const HELD: &str = "No agent can connect while Deskpost starts, restarts or closes.";
 
 /// Why nothing listens when no reason is known: the listening ended, and
 /// nothing has started it again.
 const NOT_STARTED: &str =
-    "Sortwren is not listening for agents now. Turn agent access off and on again.";
+    "Deskpost is not listening for agents now. Turn agent access off and on again.";
 
 pub(crate) fn not_offered() -> AppError {
     AppError::new(
         NOT_OFFERED,
-        "This package of Sortwren does not offer agent access yet.",
+        "This package of Deskpost does not offer agent access yet.",
     )
 }
 
-/// Something answers where this Sortwren would listen.
+/// Something answers where this Deskpost would listen.
 #[cfg(any(unix, test))]
 pub(crate) fn already_running() -> AppError {
     AppError::retryable(
         "agents_running",
-        "Another Sortwren on this computer already listens for agents. Quit it, then try again.",
+        "Another Deskpost on this computer already listens for agents. Quit it, then try again.",
     )
 }
 
@@ -91,7 +91,7 @@ pub(crate) struct Door {
     at: Option<(UpdatePlace, Place)>,
     listener: Option<Listener>,
     /// Held shut: before the background work starts, after it ended, and
-    /// while Sortwren installs an update or closes. The switch is stored all
+    /// while Deskpost installs an update or closes. The switch is stored all
     /// the same, and nothing listens until `admit` lets go.
     held: bool,
     /// Why the last try to listen failed, in words for the user.
@@ -153,7 +153,7 @@ impl Door {
         )
     }
 
-    /// Whether agents can connect to this copy of Sortwren at all: it knows
+    /// Whether agents can connect to this copy of Deskpost at all: it knows
     /// where, it is no store package, and the system is one that something
     /// listens on. Everywhere else the settings say that agent access is not
     /// available, and the switch is refused.
@@ -224,7 +224,7 @@ impl Listener {
 impl Place {
     /// Where a pipe's name will come from. Nothing is made there.
     pub(crate) fn here() -> Self {
-        Self::new(std::env::temp_dir().join("sortwren-agents"))
+        Self::new(std::env::temp_dir().join("deskpost-agents"))
     }
 }
 
@@ -243,7 +243,7 @@ mod sockets {
     use std::sync::{Arc, Mutex, Weak};
     use std::time::Duration;
 
-    use sortwren_core::model::AppError;
+    use deskpost_core::model::AppError;
     use tauri::async_runtime::JoinHandle;
     use tokio::net::{UnixListener, UnixStream};
     use tokio::sync::{OwnedSemaphorePermit, Semaphore};
@@ -288,7 +288,7 @@ mod sockets {
     pub(crate) const WITH_KEY: usize = 64;
 
     impl Place {
-        /// Where this user's Sortwren listens, and where the helper looks.
+        /// Where this user's Deskpost listens, and where the helper looks.
         pub(crate) fn here() -> Self {
             // Without the user's id nothing listens, whatever the folder.
             Self::new(wire::folder(own().unwrap_or(u32::MAX)))
@@ -585,7 +585,7 @@ mod sockets {
         }
     }
 
-    /// The id of the user that runs Sortwren: who is at the other end of a
+    /// The id of the user that runs Deskpost: who is at the other end of a
     /// socket of our own.
     pub(crate) fn own() -> Result<u32, AppError> {
         let runtime = tauri::async_runtime::handle();
@@ -607,7 +607,7 @@ mod sockets {
         AppError::retryable(
             "agents_socket",
             format!(
-                "Sortwren could not open the place where agents connect ({}).",
+                "Deskpost could not open the place where agents connect ({}).",
                 error.kind()
             ),
         )
@@ -616,7 +616,7 @@ mod sockets {
     fn not_ours() -> AppError {
         AppError::new(
             "agents_place",
-            "The place where agents connect belongs to someone else or is not what Sortwren made, so no agent can connect. Restarting the computer clears it.",
+            "The place where agents connect belongs to someone else or is not what Deskpost made, so no agent can connect. Restarting the computer clears it.",
         )
     }
 }

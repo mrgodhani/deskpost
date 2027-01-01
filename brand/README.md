@@ -1,6 +1,6 @@
-# Sortwren brand
+# Deskpost brand
 
-**Sortwren** is one word with one capital. A wren is a small bird that keeps to itself and keeps its territory in order. The app does the same for mail, on your own computer.
+**Deskpost** is one word with one capital. A wren is a small bird that keeps to itself and keeps its territory in order. The app does the same for mail, on your own computer.
 
 In one sentence: _Mail that sorts itself, on your computer._
 
@@ -43,4 +43,4 @@ Plain, exact and calm. Say what happened and what to do next.
 | AI is off until you add a key                                     | Privacy guaranteed                |
 | Sent straight from this computer to the provider you chose        | Military-grade secure AI          |
 
-Do not claim to be the only local-first mail app, or the only one that takes your own AI key: others do each. Having both, with every AI request shown before it leaves, is what sets Sortwren apart. Do not promise what a provider does with data after receiving it. Say what Sortwren asks for, and link to the provider's policy.
+Do not claim to be the only local-first mail app, or the only one that takes your own AI key: others do each. Having both, with every AI request shown before it leaves, is what sets Deskpost apart. Do not promise what a provider does with data after receiving it. Say what Deskpost asks for, and link to the provider's policy.

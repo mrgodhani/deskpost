@@ -12,7 +12,7 @@ import { click, control, dialog, fill, held, leave, press, settle, start, text }
 
 vi.mock('@/lib/support', async (original) => ({
   ...(await original<object>()),
-  SUPPORT_EMAIL: 'help@sortwren.example',
+  SUPPORT_EMAIL: 'help@deskpost.example',
 }))
 
 const refused = { code: 'auth', message: 'The server refused the password.', retryable: false }
@@ -72,7 +72,7 @@ describe('AI consent', () => {
     await press('i')
     await click('Summarise')
     expect(text()).toContain('What goes to OpenAI')
-    expect(text()).toContain('2 email addresses, 1 phone number. Sortwren can miss some.')
+    expect(text()).toContain('2 email addresses, 1 phone number. Deskpost can miss some.')
     // The way to the text stays in view beside Send, and the text opens above that bar.
     const read = control('Read the full text')
     expect(read.element.closest('.sticky')).toBe(
@@ -155,20 +155,20 @@ describe('AI consent', () => {
     expect(reminder.parentElement!.contains(control(send).element)).toBe(true)
   })
   it.each<[AiPreview['hidden'], string]>([
-    [[], 'Nothing recognised. Sortwren can miss some.'],
+    [[], 'Nothing recognised. Deskpost can miss some.'],
     [
       [
         { kind: 'email', count: 2 },
         { kind: 'card', count: 1 },
         { kind: 'link', count: 3 },
       ],
-      '2 email addresses, 1 card number, details in 3 links. Sortwren can miss some.',
+      '2 email addresses, 1 card number, details in 3 links. Deskpost can miss some.',
     ],
     [
       (
         ['bankAccount', 'identityNumber', 'birthDate', 'password', 'key', 'signInCode'] as const
       ).map((kind) => ({ kind, count: 2 })),
-      '2 bank accounts, 2 identity numbers, 2 dates of birth, 2 passwords, 2 keys, 2 sign-in codes. Sortwren can miss some.',
+      '2 bank accounts, 2 identity numbers, 2 dates of birth, 2 passwords, 2 keys, 2 sign-in codes. Deskpost can miss some.',
     ],
   ])('names what was hidden: %j', async (hidden, expected) => {
     const { api } = await start()
@@ -278,7 +278,7 @@ describe('AI consent', () => {
     await click('Send and summarise')
     await click('Report this answer')
     const { draft } = useCompose()
-    expect(draft!.to[0]!.email).toBe('help@sortwren.example')
+    expect(draft!.to[0]!.email).toBe('help@deskpost.example')
     expect(draft!.body).toContain('Provider: OpenAI')
     expect(draft!.body).not.toMatch(/clause|sample answer/i)
     expect(draft!.sourceMessageId).toBeNull()
@@ -299,7 +299,7 @@ describe('AI consent', () => {
     await start()
     await show('ai')
     expect(text()).toContain(
-      'Replaces email addresses and phone numbers. Card numbers, passwords, sign-in codes and the like are always replaced where Sortwren recognises them. It can miss some. Names and everything else are sent.',
+      'Replaces email addresses and phone numbers. Card numbers, passwords, sign-in codes and the like are always replaced where Deskpost recognises them. It can miss some. Names and everything else are sent.',
     )
   })
   it('says how long a provider may keep mail, and folds the rest of what depends on it', async () => {
@@ -317,10 +317,10 @@ describe('AI consent', () => {
     await addKey('OpenAI')
     await click('Automatic AI sorting for sam@okafor.example')
     const dialog = document.querySelector('[role="dialog"], dialog')!.textContent!
-    expect(dialog).toContain('Sortwren sends it to OpenAI without showing you the request first')
+    expect(dialog).toContain('Deskpost sends it to OpenAI without showing you the request first')
     expect(dialog).toContain('Earlier messages in the same conversation can go with it')
     expect(dialog.replace(/\s+/g, ' ')).toContain(
-      'Mail about sign-in codes or passwords is left out where Sortwren recognises it. It can miss some.',
+      'Mail about sign-in codes or passwords is left out where Deskpost recognises it. It can miss some.',
     )
     expect(dialog).toContain('only if you are allowed to share that with OpenAI')
     expect((await api.accounts())[0]!.aiAutoSort).toBe(false)
@@ -1084,7 +1084,7 @@ describe('general and privacy', () => {
     expect(text()).toContain(
       'Mail is stored in one encrypted file, so a copy of it alone cannot be read.',
     )
-    expect(text()).toContain('Anyone who can use this computer as you can still open Sortwren.')
+    expect(text()).toContain('Anyone who can use this computer as you can still open Deskpost.')
     expect(text()).toContain('Attachments you save are ordinary files.')
   })
   it('erases only after the word is typed', async () => {
@@ -1154,7 +1154,7 @@ describe('general and privacy', () => {
     await show('shortcuts')
     expect(text()).toContain('Next conversation')
     await show('about')
-    expect(text()).toContain('no Sortwren server')
+    expect(text()).toContain('no Deskpost server')
     await press('Escape')
     expect(useUi().screen).toBe('mail')
   })

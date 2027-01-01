@@ -29,11 +29,11 @@ const HEADINGS = [
 // Ends the notes of every stable release, for people who come to the release page to download.
 const DOWNLOADS = `### Which file to download
 
-- **Mac:** the file that ends in \`.dmg\`, for macOS 13.3 or later, on Apple silicon and Intel. If you have Sortwren already, you can also update in Settings, under About.
-- **Debian and Ubuntu:** the file that ends in \`.deb\`, for Ubuntu 22.04 or later on a 64-bit Intel or AMD computer. It needs GNOME Keyring or KWallet. On Ubuntu 22.04 it has to be GNOME Keyring, because KWallet there is too old. If you have Sortwren already, install it over that.
+- **Mac:** the file that ends in \`.dmg\`, for macOS 13.3 or later, on Apple silicon and Intel. If you have Deskpost already, you can also update in Settings, under About.
+- **Debian and Ubuntu:** the file that ends in \`.deb\`, for Ubuntu 22.04 or later on a 64-bit Intel or AMD computer. It needs GNOME Keyring or KWallet. On Ubuntu 22.04 it has to be GNOME Keyring, because KWallet there is too old. If you have Deskpost already, install it over that.
 - **Windows:** there is no version for Windows yet.
 
-Please report problems at https://github.com/mrgodhani/sortwren/issues, without private mail in them.`
+Please report problems at https://github.com/mrgodhani/deskpost/issues, without private mail in them.`
 
 const DATABASES = 'crates/core/tests/released'
 
@@ -155,13 +155,13 @@ function recordDatabase(root, git, tag) {
   const files = ['db', 'json'].map((kind) => `${DATABASES}/${tag.slice(1)}.${kind}`)
   if (!existsSync(join(root, DATABASES)) || existsSync(join(root, files[0]))) return []
   console.log(`Recording the database of ${tag}. This can take a few minutes.`)
-  const folder = mkdtempSync(join(tmpdir(), 'sortwren-release-'))
+  const folder = mkdtempSync(join(tmpdir(), 'deskpost-release-'))
   const code = join(folder, 'code')
   try {
     git('worktree', 'add', '--detach', code, `refs/tags/${tag}`)
     const test = [
       '-p',
-      'sortwren-core',
+      'deskpost-core',
       '--test',
       'released',
       'record',

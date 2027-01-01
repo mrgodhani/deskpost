@@ -403,7 +403,7 @@ export interface AddedAgent {
 
 /** What the settings are told about agent access as a whole. */
 export interface AgentsState {
-  /** Whether this package of Sortwren offers agent access. Where it does not, the switch is refused. */
+  /** Whether this package of Deskpost offers agent access. Where it does not, the switch is refused. */
   offered: boolean
   /** The switch "Allow agents to connect". */
   allowed: boolean
@@ -412,11 +412,11 @@ export interface AgentsState {
    * where agent access is not offered, and where the helper is not beside the app.
    */
   helper: string | null
-  /** How many connections were refused for want of a valid key since Sortwren started. */
+  /** How many connections were refused for want of a valid key since Deskpost started. */
   refused: number
   /**
    * Whether an agent can connect now. The switch can be on while nothing listens: after a start
-   * at which the listening failed, with a damaged mail file, or while Sortwren restarts or closes.
+   * at which the listening failed, with a damaged mail file, or while Deskpost restarts or closes.
    */
   listening: boolean
   /** Why nothing listens although the switch is on, in words for the person. `null` otherwise. */
@@ -593,7 +593,7 @@ export interface Settings {
   automaticUpdateChecks: boolean | null
 }
 
-/** Who keeps this copy of Sortwren up to date. `none` is a development build, for example. */
+/** Who keeps this copy of Deskpost up to date. `none` is a development build, for example. */
 export type UpdatePlace = 'microsoftStore' | 'snapStore' | 'deb' | 'mac' | 'none'
 
 export interface UpdateState {
@@ -602,7 +602,7 @@ export interface UpdateState {
   version: string
   status: UpdateStatus
   /**
-   * The version Sortwren was just updated to, to say so once. Only in one `update-state` after
+   * The version Deskpost was just updated to, to say so once. Only in one `update-state` after
    * the mail opened, never in the answer of `updateState`.
    */
   updatedTo: string | null
@@ -625,7 +625,7 @@ export type UpdateStatus =
   /** Until a message has left. Stays until `installing`, or `ready` if the restart ends. */
   | { type: 'waiting'; version: string }
   | { type: 'installing'; version: string }
-  /** `offer` says why Sortwren does not install it. The `.deb` stays here during a new check. */
+  /** `offer` says why Deskpost does not install it. The `.deb` stays here during a new check. */
   | { type: 'available'; version: string; offer: UpdateOffer }
   /** `needs` is a version of macOS, such as "15" or "15.4". */
   | { type: 'macTooOld'; version: string; needs: string }
@@ -641,7 +641,7 @@ export type UpdateStatus =
   | { type: 'notInstalled'; version: string; ready: boolean; oldApp: string | null }
 
 /**
- * Why Sortwren does not install it itself: a `.deb` is installed by hand, Sortwren runs from where
+ * Why Deskpost does not install it itself: a `.deb` is installed by hand, Deskpost runs from where
  * it cannot be replaced, another app was put in its place while it runs, this user may not replace
  * it, or the feed has no signature for it. A download helps in each case but `changed`.
  */

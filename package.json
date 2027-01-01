@@ -1,5 +1,5 @@
 {
-  "name": "sortwren",
+  "name": "deskpost",
   "private": true,
   "license": "MIT",
   "version": "0.1.1",
@@ -20,7 +20,7 @@
     "format": "prettier --write .",
     "typecheck": "vue-tsc --noEmit",
     "check:size": "size-limit",
-    "check:speed": "cargo test --release --locked -p sortwren-core --test performance -- --nocapture",
+    "check:speed": "cargo test --release --locked -p deskpost-core --test performance -- --nocapture",
     "check:fast": "pnpm typecheck && pnpm lint",
     "check:task": "pnpm check:fast && pnpm test:coverage",
     "check:full": "pnpm check:task && pnpm build && pnpm check:size && pnpm check:speed",

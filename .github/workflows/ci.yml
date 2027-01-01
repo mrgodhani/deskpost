@@ -126,8 +126,8 @@ jobs:
         # test asks here. Windows has no socket for agents yet.
         if: runner.os != 'Windows'
         run: |
-          cargo build -p sortwren --bin sortwren-mcp --locked
-          echo "SORTWREN_HELPER=$PWD/target/debug/sortwren-mcp" >> "$GITHUB_ENV"
+          cargo build -p deskpost --bin deskpost-mcp --locked
+          echo "DESKPOST_HELPER=$PWD/target/debug/deskpost-mcp" >> "$GITHUB_ENV"
       - run: cargo test --workspace --locked
       - name: Test the MSIX script
         if: runner.os == 'Windows'
@@ -137,14 +137,14 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          cargo build -p sortwren --locked
+          cargo build -p deskpost --locked
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./packaging/windows/pack-msix.ps1 `
-            -IdentityName 12345Example.Sortwren `
+            -IdentityName 12345Example.Deskpost `
             -Publisher 'CN=00000000-0000-0000-0000-000000000000' `
             -PublisherDisplayName 'Example Ltd' `
             -Version 1.0.0 `
-            -Executable target/debug/sortwren.exe
+            -Executable target/debug/deskpost.exe
 
   speed:
     # The budgets of CONSTRAINTS.md hold for a release build. The Rust jobs test a
@@ -161,7 +161,7 @@ jobs:
           toolchain: ${{ env.RUST_VERSION }}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       # The same as `pnpm check:speed`, without setting up Node.
-      - run: cargo test --release --locked -p sortwren-core --test performance -- --nocapture
+      - run: cargo test --release --locked -p deskpost-core --test performance -- --nocapture
         env:
           # In memory. GitHub's disks are shared, and waiting for one took from 40 to
           # 200 ms with the same code.

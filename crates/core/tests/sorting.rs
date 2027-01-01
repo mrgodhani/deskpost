@@ -1,10 +1,10 @@
 mod common;
 
 use common::*;
-use sortwren_core::model::*;
+use deskpost_core::model::*;
 
 fn reason(
-    store: &sortwren_core::Store,
+    store: &deskpost_core::Store,
     id: ThreadId,
 ) -> (Option<String>, Option<(SortSource, String)>) {
     let summary = summary(store, id);

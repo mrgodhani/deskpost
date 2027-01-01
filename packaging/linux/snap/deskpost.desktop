@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=Sortwren
+Name=Deskpost
 Comment=Private sorting for all your email
-Exec=sortwren
+Exec=deskpost
 Icon=${SNAP}/meta/gui/icon.png
 Terminal=false
 Categories=Network;Email;
-StartupWMClass=sortwren
+StartupWMClass=deskpost

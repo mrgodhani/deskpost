@@ -7,8 +7,8 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use common::*;
-use sortwren_core::Store;
-use sortwren_core::model::*;
+use deskpost_core::Store;
+use deskpost_core::model::*;
 
 /// The pages that have something between their list of cells and their first cell.
 fn leftovers(path: &Path) -> Vec<usize> {

@@ -1,5 +1,5 @@
 # Snapd keeps a snapshot of a removed snap for about a month. Without this file
 # in it, the mail in an old snapshot cannot be opened with it.
 exclude:
-  - $SNAP_USER_COMMON/data/app.sortwren.desktop/passwords.keyring*
-  - $SNAP_USER_COMMON/data/app.sortwren.desktop/.tmpkeyring*
+  - $SNAP_USER_COMMON/data/app.deskpost.desktop/passwords.keyring*
+  - $SNAP_USER_COMMON/data/app.deskpost.desktop/.tmpkeyring*

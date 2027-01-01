@@ -399,7 +399,7 @@ impl Store {
         })
     }
 
-    /// Call once at start-up. A message that was being sent when Sortwren
+    /// Call once at start-up. A message that was being sent when Deskpost
     /// stopped may have gone out, so it is never sent again by itself. Returns
     /// how many there were.
     pub fn recover_outbox(&self) -> Result<u32> {
@@ -407,7 +407,7 @@ impl Store {
             let stopped = run(
                 tx,
                 "UPDATE outbox SET status = 'failed', error = ?1 WHERE status = 'sending'",
-                ["Sortwren closed while this message was being sent, so it may have been delivered. Check your Sent folder before you send it again."],
+                ["Deskpost closed while this message was being sent, so it may have been delivered. Check your Sent folder before you send it again."],
             )?;
             Ok(u32::try_from(stopped).unwrap_or(u32::MAX))
         })

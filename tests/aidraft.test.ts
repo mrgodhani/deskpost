@@ -8,7 +8,7 @@ import { click, control, fill, held, press, region, settle, start, text } from '
 
 vi.mock('@/lib/support', async (real) => ({
   ...(await real<typeof import('@/lib/support')>()),
-  SUPPORT_EMAIL: 'support@sortwren.example',
+  SUPPORT_EMAIL: 'support@deskpost.example',
 }))
 
 const SIGNATURE = '\n\nSam Okafor\nOkafor Design'

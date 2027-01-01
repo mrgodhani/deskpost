@@ -457,7 +457,7 @@ const empty = computed(() => {
     },
     snoozed: {
       title: 'Nothing snoozed',
-      body: `${keys ? 'Press H on' : 'Snooze'} a conversation to bring it back later. Sortwren must be open for it to return on time.`,
+      body: `${keys ? 'Press H on' : 'Snooze'} a conversation to bring it back later. Deskpost must be open for it to return on time.`,
     },
     sent: { title: 'No sent mail', body: 'Messages you send will appear here.' },
   }

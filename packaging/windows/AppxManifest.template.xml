@@ -12,7 +12,7 @@
     Version="{{Version}}"
     ProcessorArchitecture="{{Architecture}}" />
   <Properties>
-    <DisplayName>Sortwren</DisplayName>
+    <DisplayName>Deskpost</DisplayName>
     <PublisherDisplayName>{{PublisherDisplayName}}</PublisherDisplayName>
     <Description>Private sorting for all your email</Description>
     <Logo>Assets\StoreLogo.png</Logo>
@@ -29,12 +29,12 @@
   </Capabilities>
   <Applications>
     <Application
-      Id="Sortwren"
-      Executable="sortwren.exe"
+      Id="Deskpost"
+      Executable="deskpost.exe"
       uap10:RuntimeBehavior="packagedClassicApp"
       uap10:TrustLevel="mediumIL">
       <uap:VisualElements
-        DisplayName="Sortwren"
+        DisplayName="Deskpost"
         Description="Private sorting for all your email"
         BackgroundColor="transparent"
         Square150x150Logo="Assets\Square150x150Logo.png"

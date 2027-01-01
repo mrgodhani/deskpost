@@ -8,7 +8,7 @@ import { project, running, until } from './testing/stand-ins.mjs'
 
 const ID = '2efe2717-52ef-43a5-96dc-0797e4ca1041'
 const KEY = '-----BEGIN PRIVATE KEY-----\nsynthetic\n-----END PRIVATE KEY-----\n'
-const PROGRAM = 'target/universal-apple-darwin/release/sortwren'
+const PROGRAM = 'target/universal-apple-darwin/release/deskpost'
 const HELPER = `${PROGRAM}-mcp`
 const answer = (status) => JSON.stringify({ id: ID, status, message: 'Processing complete' })
 const secrets = {
@@ -28,7 +28,7 @@ env > "$project/tauri.env"
 [ -x ${PROGRAM} ] || { echo 'not executable' >&2; exit 1; }
 [ -x ${HELPER} ] || { echo 'helper not executable' >&2; exit 1; }
 mkdir -p target/universal-apple-darwin/release/bundle/dmg
-echo image > target/universal-apple-darwin/release/bundle/dmg/Sortwren_1.2.0_universal.dmg`
+echo image > target/universal-apple-darwin/release/bundle/dmg/Deskpost_1.2.0_universal.dmg`
 
 /** A folder with the compiled programs, as they come out of GitHub's artifact. */
 function compiled(t, { submit = `echo '${answer('Accepted')}'`, log = 'echo "{}"', ...more } = {}) {
@@ -53,9 +53,9 @@ test('notarises and staples the image, and staples last', (t) => {
   const { status, stdout, stderr } = run('macos-bundle.mjs', { env: secrets })
   assert.equal(stderr, '')
   assert.equal(status, 0)
-  assert.deepEqual(out(), ['Sortwren_1.2.0_universal.dmg'])
+  assert.deepEqual(out(), ['Deskpost_1.2.0_universal.dmg'])
 
-  const image = 'target/universal-apple-darwin/release/bundle/dmg/Sortwren_1.2.0_universal.dmg'
+  const image = 'target/universal-apple-darwin/release/bundle/dmg/Deskpost_1.2.0_universal.dmg'
   const [tauri, submit, staple, ...rest] = calls()
   assert.equal(tauri, 'tauri bundle --target universal-apple-darwin --bundles app,dmg')
   assert.match(
@@ -89,15 +89,15 @@ test('packs a rehearsal with its own configuration, under the version in it', (t
     calls()[0],
     'tauri bundle --target universal-apple-darwin --bundles app,dmg --config rehearsal.json',
   )
-  assert.match(calls()[1], /^notarytool submit \S+\/Sortwren_99\.0\.1_universal\.dmg /)
-  assert.deepEqual(out(), ['Sortwren_99.0.1_universal.dmg'])
+  assert.match(calls()[1], /^notarytool submit \S+\/Deskpost_99\.0\.1_universal\.dmg /)
+  assert.deepEqual(out(), ['Deskpost_99.0.1_universal.dmg'])
 })
 
 test('a configuration without a version changes no name', (t) => {
   const { run, out, write } = compiled(t)
   write('rehearsal.json', '{}')
   assert.equal(run('macos-bundle.mjs', { args: ['--config', 'rehearsal.json'] }).status, 0)
-  assert.deepEqual(out(), ['Sortwren_1.2.0_universal-unsigned.dmg'])
+  assert.deepEqual(out(), ['Deskpost_1.2.0_universal-unsigned.dmg'])
 })
 
 test('stops before Tauri for any other argument, and for a file that it cannot read', (t) => {
@@ -135,18 +135,18 @@ test('makes the helper executable too, and Tauri gets both that way', (t) => {
   assert.equal(stderr, '')
   assert.equal(status, 0)
   assert.equal(statSync(join(folder, HELPER)).mode & 0o777, 0o755)
-  assert.deepEqual(out(), ['Sortwren_1.2.0_universal-unsigned.dmg'])
+  assert.deepEqual(out(), ['Deskpost_1.2.0_universal-unsigned.dmg'])
 })
 
 test('without secrets, signs ad hoc and names the image unsigned', (t) => {
   const { run, calls, out, folder, write } = compiled(t)
-  write('out/Sortwren_1.2.0_universal.dmg', 'from an earlier run')
-  write('out/Sortwren_1.2.0_universal.app.tar.gz', 'from an earlier run')
+  write('out/Deskpost_1.2.0_universal.dmg', 'from an earlier run')
+  write('out/Deskpost_1.2.0_universal.app.tar.gz', 'from an earlier run')
   const empty = Object.fromEntries(Object.keys(secrets).map((name) => [name, '']))
   const { status, stderr } = run('macos-bundle.mjs', { env: empty })
   assert.equal(stderr, '')
   assert.equal(status, 0)
-  assert.deepEqual(out(), ['Sortwren_1.2.0_universal-unsigned.dmg'])
+  assert.deepEqual(out(), ['Deskpost_1.2.0_universal-unsigned.dmg'])
   assert.equal(calls().length, 1)
   const seen = readFileSync(join(folder, 'tauri.env'), 'utf8')
   assert.deepEqual(seen.match(/^APPLE_.*$/gm), ['APPLE_SIGNING_IDENTITY=-'])
@@ -196,7 +196,7 @@ test('says what is missing without a compiled program', (t) => {
   const { run } = project(t)
   const { status, stderr } = run('macos-bundle.mjs')
   assert.equal(status, 1)
-  assert.match(stderr, /There is no target\/universal-apple-darwin\/release\/sortwren\. Compile/)
+  assert.match(stderr, /There is no target\/universal-apple-darwin\/release\/deskpost\. Compile/)
   assert.match(stderr, new RegExp(`There is no ${HELPER}\\. Compile`))
 })
 
@@ -240,7 +240,7 @@ test('runs Tauri again when the image was busy, and shows what each run said', (
   const names = made.calls().map((call) => call.split(' ', 2).join(' '))
   const run = 'tauri bundle'
   assert.deepEqual(names, [run, 'sleep 5', run, 'notarytool submit', 'stapler staple'])
-  assert.deepEqual(made.out(), ['Sortwren_1.2.0_universal.dmg'])
+  assert.deepEqual(made.out(), ['Deskpost_1.2.0_universal.dmg'])
 
   const always = compiled(t, { tauri: busy })
   always.program('bin/sleep', '')
@@ -257,7 +257,7 @@ test('stops when Tauri made an image for another version', (t) => {
   const env = { GITHUB_REF_TYPE: 'tag', GITHUB_REF_NAME: 'v1.3.0' }
   const { status, stderr } = run('macos-bundle.mjs', { env })
   assert.equal(status, 1)
-  assert.match(stderr, /Tauri made no Sortwren_1\.3\.0_universal\.dmg/)
+  assert.match(stderr, /Tauri made no Deskpost_1\.3\.0_universal\.dmg/)
   assert.deepEqual(out(), [])
 })
 

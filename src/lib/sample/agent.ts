@@ -67,7 +67,7 @@ export const AGENT = recorded as unknown as AgentFacts
 const SCENARIOS = [
   /** An agent was added and has not run its command yet. */
   'neverUsed',
-  /** Agent access is on. An agent that is added never reaches Sortwren. */
+  /** Agent access is on. An agent that is added never reaches Deskpost. */
   'noContact',
   /** An agent is connected and has read a little. */
   'inUse',
@@ -79,7 +79,7 @@ const SCENARIOS = [
   'review',
   /** A package that has no agent access, as from a store. */
   'notOffered',
-  /** Agent access is on, and nothing listens: another Sortwren on the computer does already. */
+  /** Agent access is on, and nothing listens: another Deskpost on the computer does already. */
   'notListening',
 ] as const
 
@@ -128,7 +128,7 @@ const DAY = 24 * HOUR
 const WINDOW = AGENT.limits.minutes * MINUTE
 
 /** Where the helper is in the Mac app. The sample mailbox starts nothing. */
-const HELPER = '/Applications/Sortwren.app/Contents/MacOS/sortwren-mcp'
+const HELPER = '/Applications/Deskpost.app/Contents/MacOS/deskpost-mcp'
 
 /** Made up, and shaped like a real one. Nothing listens, so it opens nothing. */
 const sampleKey = (count: number) =>
@@ -190,7 +190,7 @@ export function createAgents(
   const offered = scenario !== 'notOffered'
   /** Why nothing listens while the switch is on, where the sample plays that. */
   const inTheWay = scenario === 'notListening' ? AGENT.errors.notListening : null
-  /** Whether an agent that is added reaches Sortwren, as after its command was run. */
+  /** Whether an agent that is added reaches Deskpost, as after its command was run. */
   const answers = !!scenario && offered && scenario !== 'noContact' && !inTheWay
   let allowed = !!scenario && offered
   let agents: Known[] = []
@@ -428,7 +428,7 @@ export function createAgents(
       const claude = play.add('Claude Code', 2, { work: 'read' })
       play.search(claude, desk.now - 20 * HOUR, 'from:priya contract', [1])
       play.read(claude, desk.now - 20 * HOUR + 5000, 1)
-      // Sortwren was quit while it answered this one.
+      // Deskpost was quit while it answered this one.
       play.read(claude, desk.now - 20 * HOUR + 9000, 3, false)
     },
     neverUsed() {
@@ -522,7 +522,7 @@ export function createAgents(
   // A mailbox without the sample's two accounts has nothing an agent could have worked on.
   if (scenario && hasAccount('work') && hasAccount('home')) scripts[scenario]()
 
-  /** The agent's command was run: it has reached Sortwren, and stays connected. */
+  /** The agent's command was run: it has reached Deskpost, and stays connected. */
   const reach = (id: number) => {
     const agent = agents.find((known) => known.id === id)
     if (!agent || !allowed || agent.paused || agent.inUse) return

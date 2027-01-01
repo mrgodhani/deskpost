@@ -9,7 +9,7 @@ export const TARGETS = {
   'x86_64-unknown-linux-gnu': 'Linux',
 }
 export const SYSTEMS = ['macOS', 'Windows', 'Linux']
-const APP = 'sortwren'
+const APP = 'deskpost'
 // Rust picks its version by folder, too.
 const cwd = resolve(import.meta.dirname, '../..')
 

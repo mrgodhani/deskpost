@@ -7,8 +7,8 @@ mod common;
 use std::time::{Duration, Instant};
 
 use common::*;
-use sortwren_core::model::*;
-use sortwren_core::{LookedAt, Store};
+use deskpost_core::model::*;
+use deskpost_core::{LookedAt, Store};
 
 const MESSAGES: u32 = 20_000;
 const WORDS: [&str; 24] = [

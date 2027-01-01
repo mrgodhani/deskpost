@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use sortwren_core::model::{AppError, ThreadQuery, UpdatePlace, View};
-use sortwren_core::{DatabaseFile, FileKey, Store};
+use deskpost_core::model::{AppError, ThreadQuery, UpdatePlace, View};
+use deskpost_core::{DatabaseFile, FileKey, Store};
 use tokio::sync::Mutex;
 
 use crate::agents::listener::Place;
@@ -163,7 +163,7 @@ pub async fn open(path: &Path, vault: &Vault) -> Result<Store, AppError> {
     let database = path.to_owned();
     let found = on_disk(move || DatabaseFile::at(&database))
         .await
-        .map_err(|error| damaged(error, "Sortwren cannot read the file."))?;
+        .map_err(|error| damaged(error, "Deskpost cannot read the file."))?;
     clear_leftovers(path, found, vault).await;
     let store = match found {
         DatabaseFile::Encrypted(id) => {
@@ -183,7 +183,7 @@ pub async fn open(path: &Path, vault: &Vault) -> Result<Store, AppError> {
             .map_err(|error| {
                 damaged(
                     error,
-                    "Sortwren cannot read the file. It is from an earlier version and not encrypted, so others may be able to read it until you delete it.",
+                    "Deskpost cannot read the file. It is from an earlier version and not encrypted, so others may be able to read it until you delete it.",
                 )
             })?,
         DatabaseFile::Missing => with_new_key(path, vault, Store::create).await?,
@@ -202,7 +202,7 @@ pub async fn open(path: &Path, vault: &Vault) -> Result<Store, AppError> {
         if store.path().is_none() {
             return Err(AppError::retryable(
                 "database_access",
-                "Sortwren could not open its mail database again after giving it a new key. Try again.",
+                "Deskpost could not open its mail database again after giving it a new key. Try again.",
             ));
         }
     }
@@ -267,7 +267,7 @@ async fn new_key(vault: &Vault) -> Result<FileKey, AppError> {
         return Err(match error.code.as_str() {
             "credential_damaged" => AppError::retryable(
                 "database_key_missing",
-                "Sortwren saves its passwords and keys in an encrypted file, and your system's keyring no longer gives the secret that opens it. This can happen after a login password was reset.",
+                "Deskpost saves its passwords and keys in an encrypted file, and your system's keyring no longer gives the secret that opens it. This can happen after a login password was reset.",
             ),
             _ => refused(error),
         });
@@ -282,7 +282,7 @@ async fn new_key(vault: &Vault) -> Result<FileKey, AppError> {
         // It could be opened a moment ago.
         Err(error) if error.code == "credential_damaged" => Err(AppError::retryable(
             "database_locked",
-            "Your system's keyring gave Sortwren a different secret each time, so your mail could not be opened again later. Nothing was encrypted with it. Restart the computer and try again. If this comes back, your desktop's keyring does not work with snaps. The .deb package of Sortwren does not need this.",
+            "Your system's keyring gave Deskpost a different secret each time, so your mail could not be opened again later. Nothing was encrypted with it. Restart the computer and try again. If this comes back, your desktop's keyring does not work with snaps. The .deb package of Deskpost does not need this.",
         )),
         Err(error) => Err(refused(error)),
     }
@@ -336,7 +336,7 @@ const KEY_IS_THERE: &str =
     "Your mail is encrypted, and its key is protected by your system's credential store";
 /// For the first start, and for mail that is not encrypted yet.
 const KEY_IS_NEW: &str =
-    "Sortwren encrypts your mail with a key that your system's credential store protects";
+    "Deskpost encrypts your mail with a key that your system's credential store protects";
 
 /// What the credential store reports is about saving a password. Here nothing
 /// was saved, and the mail is what cannot be reached.
@@ -370,7 +370,7 @@ fn key_missing() -> AppError {
 }
 
 fn unreadable(error: AppError) -> AppError {
-    damaged(error, "Sortwren has the key but cannot read the file.")
+    damaged(error, "Deskpost has the key but cannot read the file.")
 }
 
 /// Other errors have their own advice.
@@ -381,7 +381,7 @@ fn damaged(error: AppError, what: &str) -> AppError {
     AppError::retryable(
         "database_corrupt",
         format!(
-            "{what} If you have a backup of it, quit Sortwren and put the backup in its place."
+            "{what} If you have a backup of it, quit Deskpost and put the backup in its place."
         ),
     )
 }

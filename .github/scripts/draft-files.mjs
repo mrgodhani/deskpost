@@ -11,13 +11,13 @@ export function fileProblems(tag, names) {
   const prerelease = version.includes('-')
   // Only a trial may go on without a certificate. A stable release never does.
   const unsigned = prerelease && isUnsigned(names)
-  const mac = `Sortwren_${version}_universal`
+  const mac = `Deskpost_${version}_universal`
   const archive = `${mac}.app.tar.gz`
 
   const needed = [
     unsigned ? `${mac}-unsigned.dmg` : `${mac}.dmg`,
-    `Sortwren_${version}_amd64.deb`,
-    'Sortwren-licences.txt',
+    `Deskpost_${version}_amd64.deb`,
+    'Deskpost-licences.txt',
   ]
   if (!unsigned) needed.push(archive)
   if (!prerelease) needed.push('latest.json')

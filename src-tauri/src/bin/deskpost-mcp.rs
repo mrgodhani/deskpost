@@ -1,11 +1,11 @@
-//! The helper that an agent starts to reach Sortwren. The agent speaks the
+//! The helper that an agent starts to reach Deskpost. The agent speaks the
 //! Model Context Protocol on the helper's standard input and output, a line
 //! of JSON for each message, and nothing else is ever written to standard
 //! output.
 //!
-//! The helper has no mail, no database and no secret of Sortwren's. It
+//! The helper has no mail, no database and no secret of Deskpost's. It
 //! answers the handshake and the list of tools from what was recorded of the
-//! app (`../agents/helper.json`), so an agent can start it while Sortwren is
+//! app (`../agents/helper.json`), so an agent can start it while Deskpost is
 //! closed. The call of a tool is relayed to the app, on the connection that
 //! `../agents/protocol.rs` describes: not the line as it came, but what the
 //! helper read in it, written again, so the app reads the same call. The
@@ -16,11 +16,11 @@
 //! The agent's key comes from the environment, never from an argument, where
 //! every user of the computer could read it. It is sent only to a socket of
 //! the user's own, in a folder of the user's own that nobody else can open,
-//! and only after Sortwren has said the helper's own version. The helper
-//! never starts Sortwren and never listens anywhere.
+//! and only after Deskpost has said the helper's own version. The helper
+//! never starts Deskpost and never listens anywhere.
 //!
-//! The agent's environment need not be the one Sortwren was started in, so
-//! the helper looks in every folder where this user's Sortwren can listen,
+//! The agent's environment need not be the one Deskpost was started in, so
+//! the helper looks in every folder where this user's Deskpost can listen,
 //! and holds each to the same rule.
 //!
 //! It uses nothing of the app but `../agents/wire.rs`, which says where the
@@ -38,7 +38,7 @@ mod wire;
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Where the agent's settings put its key.
-const KEY: &str = "SORTWREN_AGENT_KEY";
+const KEY: &str = "DESKPOST_AGENT_KEY";
 
 /// A key is shorter. The app reads at most 256 bytes for the line with it.
 const LONGEST_KEY: usize = 128;
@@ -62,23 +62,23 @@ const SAYS_VERSION: &str = "io.modelcontextprotocol/protocolVersion";
 const ABOUT_SERVER: &str = "io.modelcontextprotocol/serverInfo";
 
 #[cfg(unix)]
-const NOT_OPEN: &str = "Sortwren is not open, or agent access is off in Settings, Agents. Open Sortwren, check the setting, then ask again.";
+const NOT_OPEN: &str = "Deskpost is not open, or agent access is off in Settings, Agents. Open Deskpost, check the setting, then ask again.";
 #[cfg(unix)]
 const UPDATED: &str =
-    "Sortwren was updated. Quit Sortwren and open it again, then restart the agent.";
+    "Deskpost was updated. Quit Deskpost and open it again, then restart the agent.";
 /// The app did not take the handshake that the helper took.
 #[cfg(unix)]
 const NO_HANDSHAKE: &str =
-    "Sortwren could not read what this agent said when it started, so it takes no call from it.";
+    "Deskpost could not read what this agent said when it started, so it takes no call from it.";
 const NO_ACCESS: &str =
-    "This agent has no access. The person can check Settings, Agents in Sortwren.";
+    "This agent has no access. The person can check Settings, Agents in Deskpost.";
 #[cfg(not(unix))]
-const NOT_OFFERED: &str = "This package of Sortwren does not offer agent access yet.";
+const NOT_OFFERED: &str = "This package of Deskpost does not offer agent access yet.";
 
-const TOO_LONG: &str = "This line is too long for Sortwren's helper.";
+const TOO_LONG: &str = "This line is too long for Deskpost's helper.";
 
 /// Without the name of the method, as the app answers.
-const NO_METHOD: &str = "Sortwren has no such method.";
+const NO_METHOD: &str = "Deskpost has no such method.";
 
 const PARSE_ERROR: i64 = -32700;
 const INVALID_REQUEST: i64 = -32600;
@@ -90,13 +90,13 @@ fn main() -> ExitCode {
     match (arguments.next(), arguments.next()) {
         (None, _) => {}
         (Some(one), None) if one == "--version" => {
-            println!("sortwren-mcp {VERSION}");
+            println!("deskpost-mcp {VERSION}");
             return ExitCode::SUCCESS;
         }
         // Not repeated: it may be a key.
         _ => {
             eprintln!(
-                "sortwren-mcp takes no arguments. An agent starts it with its key in {KEY}, in the environment."
+                "deskpost-mcp takes no arguments. An agent starts it with its key in {KEY}, in the environment."
             );
             return ExitCode::from(2);
         }
@@ -120,7 +120,7 @@ fn main() -> ExitCode {
             }
             // The end in the middle of a line, or nothing more to read.
             Ok(_) | Err(_) => {
-                eprintln!("sortwren-mcp: the agent's input ended in the middle of a line.");
+                eprintln!("deskpost-mcp: the agent's input ended in the middle of a line.");
                 return ExitCode::FAILURE;
             }
         }
@@ -146,9 +146,9 @@ fn names(id: &Value) -> bool {
     id.is_string() || id.as_i64().is_some()
 }
 
-/// Whether Sortwren can read it as a request. One it cannot read gets no
+/// Whether Deskpost can read it as a request. One it cannot read gets no
 /// answer there that says which call it was for, so it is not sent on. What
-/// is wrong further inside, such as a tool without a name, Sortwren answers
+/// is wrong further inside, such as a tool without a name, Deskpost answers
 /// with the call's id.
 fn sound(said: &Value, id: &Value) -> bool {
     let answers = said.get("result").is_some() || said.get("error").is_some();
@@ -158,7 +158,7 @@ fn sound(said: &Value, id: &Value) -> bool {
     said["jsonrpc"] == json!("2.0") && names(id) && !answers && object(params) && object(about)
 }
 
-/// Whether Sortwren takes it as what an agent says with `initialize`.
+/// Whether Deskpost takes it as what an agent says with `initialize`.
 fn greets(hello: &Value) -> bool {
     hello["protocolVersion"].is_string()
         && hello["capabilities"].is_object()
@@ -232,13 +232,13 @@ impl Helper {
             return;
         }
         let Ok(said) = serde_json::from_str::<Value>(line) else {
-            let unread = "Sortwren's helper could not read this line.";
+            let unread = "Deskpost's helper could not read this line.";
             return tell(&error(&Value::Null, PARSE_ERROR, unread));
         };
         let Some(method) = said.get("method").and_then(Value::as_str) else {
             // An answer, to nothing the helper asked.
             if said.get("result").is_none() && said.get("error").is_none() {
-                let none = "Sortwren's helper takes one request in a line.";
+                let none = "Deskpost's helper takes one request in a line.";
                 tell(&error(&Value::Null, INVALID_REQUEST, none));
             }
             return;
@@ -246,7 +246,7 @@ impl Helper {
         let params = said.get("params");
         let now = params.is_some_and(|params| params["_meta"].get(SAYS_VERSION).is_some());
         let Some(id) = said.get("id").filter(|id| !id.is_null()) else {
-            // Sortwren has to hear that a call was taken back. Nothing else
+            // Deskpost has to hear that a call was taken back. Nothing else
             // that needs no answer is for it.
             if method == "notifications/cancelled" {
                 let again = said.to_string();
@@ -258,8 +258,8 @@ impl Helper {
             "initialize" => {
                 let hello = params.cloned().unwrap_or_else(|| json!({}));
                 if !greets(&hello) {
-                    // Sortwren would refuse it too, and then every call.
-                    let unread = "Sortwren's helper could not read this handshake.";
+                    // Deskpost would refuse it too, and then every call.
+                    let unread = "Deskpost's helper could not read this handshake.";
                     return tell(&error(id, INVALID_PARAMS, unread));
                 }
                 let mut welcome = self.fixed["initialize"].clone();
@@ -279,16 +279,16 @@ impl Helper {
             "ping" if !now => tell(&answer(id, &json!({}))),
             "tools/call" if !sound(&said, id) => {
                 let id = if names(id) { id } else { &Value::Null };
-                let unread = "This is not a request that Sortwren can read.";
+                let unread = "This is not a request that Deskpost can read.";
                 tell(&error(id, INVALID_REQUEST, unread));
             }
             "tools/call" => {
                 // Written again from what was read. Of a member that the
-                // line has twice the helper read the last, and Sortwren
+                // line has twice the helper read the last, and Deskpost
                 // would not read the line at all.
                 let again = said.to_string();
                 if !u64::try_from(again.len()).is_ok_and(|length| length < LONGEST_LINE) {
-                    // A number can take more room written again. Sortwren
+                    // A number can take more room written again. Deskpost
                     // passes over a line this long.
                     return tell(&error(id, INVALID_REQUEST, TOO_LONG));
                 }
@@ -300,11 +300,11 @@ impl Helper {
         }
     }
 
-    /// Hands a call to Sortwren, over the connection that is open or a new
+    /// Hands a call to Deskpost, over the connection that is open or a new
     /// one. Every call tries again, so the agent need not be started again
-    /// when Sortwren opens. A call that the open connection did not take,
+    /// when Deskpost opens. A call that the open connection did not take,
     /// because it had ended or ends just now, goes over a new one, once:
-    /// Sortwren may listen again, as after an update that failed to install.
+    /// Deskpost may listen again, as after an update that failed to install.
     /// `Err` has the words for the agent when the call went nowhere.
     fn relays(&mut self, id: &Value, now: bool, line: &str) -> Result<(), String> {
         let Some(key) = &self.key else {
@@ -320,7 +320,7 @@ impl Helper {
         }
         match sent {
             Relayed::Yes => Ok(()),
-            // Sortwren may have begun the work, so it is not asked twice.
+            // Deskpost may have begun the work, so it is not asked twice.
             Relayed::No | Relayed::Lost => Err(link::CLOSED.into()),
         }
     }
@@ -336,12 +336,12 @@ impl Helper {
     )
 )]
 enum Relayed {
-    /// It is with Sortwren, or answered already.
+    /// It is with Deskpost, or answered already.
     Yes,
-    /// Nothing of it reached Sortwren: the connection had ended, or did not
+    /// Nothing of it reached Deskpost: the connection had ended, or did not
     /// take the whole line. Nobody has answered it.
     No,
-    /// Sortwren has it, and the connection ended before an answer. Nobody
+    /// Deskpost has it, and the connection ended before an answer. Nobody
     /// has answered it.
     Lost,
 }
@@ -394,10 +394,10 @@ mod link {
 
     pub(crate) const CLOSED: &str = NOT_OPEN;
 
-    /// How long Sortwren may take for each of its first lines.
+    /// How long Deskpost may take for each of its first lines.
     const GREETING: Duration = Duration::from_secs(10);
 
-    /// The longest of Sortwren's first lines, in bytes.
+    /// The longest of Deskpost's first lines, in bytes.
     const FIRST_LINE: u64 = 4096;
 
     /// The calls of one connection that have no answer yet.
@@ -421,7 +421,7 @@ mod link {
         waiting.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// A connection to Sortwren that was let in with the agent's key.
+    /// A connection to Deskpost that was let in with the agent's key.
     pub(crate) struct Link {
         stream: UnixStream,
         waiting: Shared,
@@ -439,7 +439,7 @@ mod link {
             let mut read = BufReader::new(stream.try_clone().map_err(closed)?);
 
             let version = first(&mut read, FIRST_LINE).ok_or(NOT_OPEN)?;
-            match version["sortwren"].as_str() {
+            match version["deskpost"].as_str() {
                 Some(VERSION) => {}
                 // Not a word to another version, and no key.
                 Some(_) => return Err(UPDATED.into()),
@@ -448,7 +448,7 @@ mod link {
             say(&stream, &json!({ "key": key }).to_string()).map_err(closed)?;
             let welcome = first(&mut read, FIRST_LINE).ok_or(NOT_OPEN)?;
             if welcome["welcome"] != json!(true) {
-                // Sortwren's own words: the key is unknown, the agent is
+                // Deskpost's own words: the key is unknown, the agent is
                 // paused, or the mail file has a problem.
                 let refused = welcome["refused"].as_str().unwrap_or(NOT_OPEN);
                 return Err(refused.to_owned());
@@ -462,7 +462,7 @@ mod link {
                 say(&stream, &again.to_string()).map_err(closed)?;
                 let taken = first(&mut read, LONGEST_LINE).ok_or(NOT_OPEN)?;
                 if !taken["result"].is_object() {
-                    // Sortwren refused it, and would answer no call.
+                    // Deskpost refused it, and would answer no call.
                     return Err(NO_HANDSHAKE.into());
                 }
                 let done = json!({ "jsonrpc": "2.0", "method": "notifications/initialized" });
@@ -483,7 +483,7 @@ mod link {
         }
 
         /// Sends a call, in the line it is given. The thread that reads
-        /// answers it from then on, with Sortwren's answer or at the end of
+        /// answers it from then on, with Deskpost's answer or at the end of
         /// the connection. Until the line has left, that thread leaves the
         /// call alone, so one that went nowhere is still without an answer
         /// and can go over another connection.
@@ -503,7 +503,7 @@ mod link {
             // send, has left and is for the thread that reads.
             let own = |call: &Call| call.id == *id && !call.sent;
             let Some(at) = waiting.calls.iter().rposition(own) else {
-                // Sortwren's answer came first.
+                // Deskpost's answer came first.
                 return Relayed::Yes;
             };
             if left && waiting.open {
@@ -542,7 +542,7 @@ mod link {
             .flatten()
     }
 
-    /// Hands Sortwren's answers to the agent as they came, until the
+    /// Hands Deskpost's answers to the agent as they came, until the
     /// connection ends. Then every call that still waits is answered.
     fn answers(mut read: BufReader<UnixStream>, waiting: &Shared) {
         loop {
@@ -554,7 +554,7 @@ mod link {
             let Ok(said) = serde_json::from_str::<Value>(&line) else {
                 continue;
             };
-            // Only an answer to a call that waits. Sortwren asks an agent
+            // Only an answer to a call that waits. Deskpost asks an agent
             // nothing.
             let (None, Some(id)) = (said.get("method"), said.get("id")) else {
                 continue;
@@ -583,7 +583,7 @@ mod link {
     #[cfg(target_os = "macos")]
     const ASKING: Duration = Duration::from_secs(2);
 
-    /// Connects to this user's Sortwren, wherever it listens: in the first
+    /// Connects to this user's Deskpost, wherever it listens: in the first
     /// folder that is the user's own and where something answers. The
     /// folders that cost something to learn of are asked for only when
     /// nothing answers in the others.
@@ -614,16 +614,16 @@ mod link {
         UnixStream::connect(&socket).ok()
     }
 
-    /// Where Sortwren can listen on Linux, in the order the helper looks:
+    /// Where Deskpost can listen on Linux, in the order the helper looks:
     /// the runtime folder the agent was told of, the one the system has for
-    /// the user, which Sortwren was told of when the agent was not, and the
-    /// temporary folder, for a Sortwren that was told of none.
+    /// the user, which Deskpost was told of when the agent was not, and the
+    /// temporary folder, for a Deskpost that was told of none.
     #[cfg(target_os = "linux")]
     fn near(me: u32) -> Vec<PathBuf> {
         near_under(wire::folder(me), &std::env::temp_dir(), me)
     }
 
-    /// `told` is where a Sortwren with the helper's own environment listens:
+    /// `told` is where a Deskpost with the helper's own environment listens:
     /// in the runtime folder that the environment names, or else in the
     /// temporary folder.
     #[cfg(target_os = "linux")]
@@ -638,7 +638,7 @@ mod link {
         }
     }
 
-    /// Where a Sortwren with the helper's own environment listens.
+    /// Where a Deskpost with the helper's own environment listens.
     #[cfg(not(target_os = "linux"))]
     fn near(me: u32) -> Vec<PathBuf> {
         vec![wire::folder(me)]
@@ -726,7 +726,7 @@ mod link {
         if !(kind && mine) {
             // Without the path, which has the user's name in it on some systems.
             eprintln!(
-                "sortwren-mcp: the place where Sortwren listens belongs to someone else or is open to others, so nothing was sent there."
+                "deskpost-mcp: the place where Deskpost listens belongs to someone else or is open to others, so nothing was sent there."
             );
         }
         kind && mine
@@ -744,7 +744,7 @@ mod link {
         use super::*;
 
         /// A connection with one call that has left and waits for its
-        /// answer, and Sortwren's end of it.
+        /// answer, and Deskpost's end of it.
         fn with_one_waiting(id: &Value) -> (Link, UnixStream) {
             let (stream, theirs) = UnixStream::pair().expect("makes the pair");
             let (id, now, sent) = (id.clone(), false, true);
@@ -805,13 +805,13 @@ mod tests {
     #[test]
     fn it_looks_where_it_was_told_then_where_the_system_and_the_app_have_the_folder() {
         let temporary = Path::new("/tmp");
-        let system = PathBuf::from("/run/user/1000/sortwren-agents");
-        let shared = PathBuf::from("/tmp/sortwren-agents-1000");
+        let system = PathBuf::from("/run/user/1000/deskpost-agents");
+        let shared = PathBuf::from("/tmp/deskpost-agents-1000");
         let near = |told: Option<&str>| {
             let told = wire::folder_under(told.map(str::as_ref), temporary, 1000);
             near_under(told, temporary, 1000)
         };
-        let told = PathBuf::from("/elsewhere/sortwren-agents");
+        let told = PathBuf::from("/elsewhere/deskpost-agents");
 
         assert_eq!(
             near(Some("/elsewhere")),
@@ -838,8 +838,8 @@ mod tests {
         assert_eq!(told.as_ref(), Some(&folder));
         assert_eq!(folder.join("a"), Path::new("/var/folders/zz/T/a"));
         // Nothing of the helper's environment is there, so no key.
-        let mut with_key = shell("echo /$SORTWREN_AGENT_KEY");
-        with_key.env("SORTWREN_AGENT_KEY", "a-key");
+        let mut with_key = shell("echo /$DESKPOST_AGENT_KEY");
+        with_key.env("DESKPOST_AGENT_KEY", "a-key");
         assert_eq!(said(&mut with_key, long), Some("/".into()));
         // Not a folder's whole path, or not said well.
         for script in [
@@ -897,7 +897,7 @@ mod tests {
 
     #[test]
     fn a_key_is_one_short_line_of_visible_characters() {
-        let key = format!("sortwren_agent_{}", "0123456789abcdef".repeat(4));
+        let key = format!("deskpost_agent_{}", "0123456789abcdef".repeat(4));
         assert!(shaped(&key));
         for not in ["", " ", "a b", "a\nb", "a\"\u{7f}", "é", &"a".repeat(129)] {
             assert!(!shaped(not), "{not:?}");

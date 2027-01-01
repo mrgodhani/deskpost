@@ -133,7 +133,7 @@ pub(in crate::store) fn write(
     let Some(call) = call else {
         return Err(AppError::new(
             "agent_log",
-            "Sortwren could not list what the agent asked for, so it did not do it. Nothing was changed.",
+            "Deskpost could not list what the agent asked for, so it did not do it. Nothing was changed.",
         ));
     };
     drop_oldest(tx, now, call)?;

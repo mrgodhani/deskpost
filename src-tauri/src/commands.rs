@@ -4,8 +4,8 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use sortwren_core::model::*;
-use sortwren_core::{Reply, ReplyKind};
+use deskpost_core::model::*;
+use deskpost_core::{Reply, ReplyKind};
 use tauri::{AppHandle, Emitter, Runtime, State};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
@@ -44,7 +44,7 @@ pub fn accounts_list(core: Shared<'_>) -> Answer<Vec<Account>> {
 
 #[tauri::command(async)]
 pub fn account_presets() -> Vec<ProviderPreset> {
-    sortwren_mail::presets()
+    deskpost_mail::presets()
 }
 
 #[tauri::command(async)]
@@ -172,7 +172,7 @@ pub async fn unsubscribe(
     })?;
     match (target.url, target.mailto) {
         (Some(url), _) if target.one_click => {
-            sortwren_mail::unsubscribe_one_click(&url).await?;
+            deskpost_mail::unsubscribe_one_click(&url).await?;
             Ok(UnsubscribeOutcome::Done)
         }
         (Some(url), _) => {
@@ -347,7 +347,7 @@ pub fn ai_settings_save(core: Shared<'_>, settings: AiProviderSettings) -> Answe
 #[tauri::command]
 pub async fn ai_models(core: Shared<'_>, provider: AiProvider) -> Answer<Vec<String>> {
     match core.vault.get(crate::vault::ai_key(provider)).await? {
-        Some(key) => sortwren_ai::models(provider, &key).await,
+        Some(key) => deskpost_ai::models(provider, &key).await,
         None => Ok(Vec::new()),
     }
 }
@@ -610,7 +610,7 @@ impl Core {
 
     /// True when a clicked link should be shown before it opens.
     pub(crate) fn asks_before_links(&self, url: &tauri::Url) -> bool {
-        // Email addresses go to Sortwren's own composer, never to another program.
+        // Email addresses go to Deskpost's own composer, never to another program.
         url.scheme() == "mailto"
             || self
                 .store

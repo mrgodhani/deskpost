@@ -20,8 +20,8 @@ mod settings;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use deskpost_core::model::{AgentId, AgentLevel};
 use serde_json::{Value, json};
-use sortwren_core::model::{AgentId, AgentLevel};
 use tokio::io::{
     AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream, Lines, ReadHalf, WriteHalf,
 };
@@ -59,7 +59,7 @@ enum Era {
 
 const ERAS: [Era; 2] = [Era::Now, Era::Before];
 
-/// What the client says it is called. Sortwren never keeps or shows it.
+/// What the client says it is called. Deskpost never keeps or shows it.
 const CALLS_ITSELF: &str = "Mallory's very own client";
 
 /// What a client of the earlier way says first.
@@ -78,7 +78,7 @@ struct Client {
     write: WriteHalf<DuplexStream>,
     era: Era,
     asked: i64,
-    /// Every line Sortwren said, as it came.
+    /// Every line Deskpost said, as it came.
     heard: Vec<String>,
     /// Answers that came before they were asked for, by the id of their
     /// request.
@@ -139,7 +139,7 @@ impl Client {
         let _ = self.write.write_all(line.as_bytes()).await;
     }
 
-    /// The next line. `None` once Sortwren has closed.
+    /// The next line. `None` once Deskpost has closed.
     async fn hear(&mut self) -> Option<Value> {
         let line = self.read.next_line().await.ok().flatten()?;
         self.heard.push(line.clone());

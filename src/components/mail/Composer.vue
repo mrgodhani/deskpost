@@ -271,7 +271,7 @@ function keys(e: KeyboardEvent) {
           draft.kind === 'forward'
             ? 'The original message and its attachments are added when you send.'
             : draft.writtenBy
-              ? `The original message is quoted below this reply when you send, as it arrived. Sortwren adds it. ${draft.writtenBy} did not write it.`
+              ? `The original message is quoted below this reply when you send, as it arrived. Deskpost adds it. ${draft.writtenBy} did not write it.`
               : 'The original message is quoted below your reply when you send.'
         }}
       </p>
@@ -329,7 +329,7 @@ function keys(e: KeyboardEvent) {
         v-slot="{ toggle, attrs }"
         label="Send later"
         action="Schedule"
-        note="Sent while Sortwren is open, or the next time you open it."
+        note="Sent while Deskpost is open, or the next time you open it."
         @pick="send"
       >
         <IconBtn :icon="Clock" label="Send later" v-bind="attrs" @click="toggle" />

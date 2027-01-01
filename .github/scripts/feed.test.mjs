@@ -21,15 +21,15 @@ const read = (path) => readFileSync(new URL(path, root), 'utf8')
 // Tauri made the signature of this archive, with a key that was deleted afterwards.
 // The Rust tests read the same files, so the app can read what this script writes.
 const RECORDED = 'src-tauri/src/tests/updates'
-const ARCHIVE = 'Sortwren_99.0.0_universal.app.tar.gz'
+const ARCHIVE = 'Deskpost_99.0.0_universal.app.tar.gz'
 const SIGNATURE = `${ARCHIVE}.sig`
-const DEB = 'Sortwren_99.0.0_amd64.deb'
-const PROGRAM = 'Sortwren.app/Contents/MacOS/sortwren'
+const DEB = 'Deskpost_99.0.0_amd64.deb'
+const PROGRAM = 'Deskpost.app/Contents/MacOS/deskpost'
 const KEY = read(`${RECORDED}/test-key.pub`).trim()
-const ADDRESS = 'https://github.com/mrgodhani/sortwren/releases/latest/download/latest.json'
+const ADDRESS = 'https://github.com/mrgodhani/deskpost/releases/latest/download/latest.json'
 
 const tauriConfig = (updater) => ({
-  productName: 'Sortwren',
+  productName: 'Deskpost',
   bundle: { macOS: { minimumSystemVersion: '13.3' } },
   plugins: { updater: { endpoints: [ADDRESS], pubkey: KEY, ...updater } },
 })
@@ -103,8 +103,8 @@ function signer() {
 function pack({ write, folder, file }, program, { sign }) {
   write(`app/${PROGRAM}`, program)
   // In another file they are of no use to the app.
-  write('app/Sortwren.app/Contents/Info.plist', `${KEY} ${ADDRESS}`)
-  const made = spawnSync('tar', ['-czf', file(ARCHIVE), '-C', join(folder, 'app'), 'Sortwren.app'])
+  write('app/Deskpost.app/Contents/Info.plist', `${KEY} ${ADDRESS}`)
+  const made = spawnSync('tar', ['-czf', file(ARCHIVE), '-C', join(folder, 'app'), 'Deskpost.app'])
   assert.equal(made.status, 0)
   write(`files/${SIGNATURE}`, sign(readFileSync(file(ARCHIVE))))
 }
@@ -116,7 +116,7 @@ test('makes the recorded feed from the archive and the signature that Tauri made
 })
 
 test('names the version, the oldest macOS and three files, and nothing else', () => {
-  const from = 'https://github.com/mrgodhani/sortwren/releases/download/v99.0.0'
+  const from = 'https://github.com/mrgodhani/deskpost/releases/download/v99.0.0'
   const mac = { signature: read(`${RECORDED}/${SIGNATURE}`).trim(), url: `${from}/${ARCHIVE}` }
   assert.deepEqual(JSON.parse(read(`${RECORDED}/latest.json`)), {
     version: '99.0.0',
@@ -268,7 +268,7 @@ test('without --config, only the address of this repository passes', (t) => {
   const endpoints = ['https://github.com/example/rehearsal/releases/latest/download/latest.json']
   for (const wrong of [endpoints, [ADDRESS, ...endpoints], [], undefined]) {
     const made = release(t, tauriConfig({ endpoints: wrong }))
-    stops(made, [], /needs https:\/\/github\.com\/mrgodhani\/sortwren\/.* as its only entry/)
+    stops(made, [], /needs https:\/\/github\.com\/mrgodhani\/deskpost\/.* as its only entry/)
   }
 })
 

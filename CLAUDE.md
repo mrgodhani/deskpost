@@ -1,6 +1,6 @@
-# Sortwren
+# Deskpost
 
-Desktop mail app: Tauri 2 (Rust), SQLite, Vue 3 with Pinia, Tailwind CSS 4, TypeScript. Unreleased. There is no Sortwren server.
+Desktop mail app: Tauri 2 (Rust), SQLite, Vue 3 with Pinia, Tailwind CSS 4, TypeScript. Unreleased. There is no Deskpost server.
 
 ## Read before you change
 
@@ -32,20 +32,20 @@ cargo test --workspace
 node --test --experimental-test-coverage --test-coverage-lines=80 .github/scripts/   # the release scripts
 ```
 
-- Run one test file with `pnpm test tests/mail.test.ts`, one crate with `cargo test -p sortwren-core`.
+- Run one test file with `pnpm test tests/mail.test.ts`, one crate with `cargo test -p deskpost-core`.
 - Tauri embeds `dist/` at compile time. If it is missing, run `pnpm build` or add a placeholder `dist/index.html` before building Rust.
-- After an intended change to an AI request body, record the snapshots again with `SORTWREN_WRITE_SNAPSHOTS=1 cargo test -p sortwren-ai` and read the diff.
+- After an intended change to an AI request body, record the snapshots again with `DESKPOST_WRITE_SNAPSHOTS=1 cargo test -p deskpost-ai` and read the diff.
 - The sample mailbox shows what the app really does. After changing `src/lib/sample/mail.json`, the sorter, the AI instructions or the provider facts, record `src/lib/sample/facts.json` again with the same command.
-- It also does what the store does. After changing `mail.json`, `src/lib/sample/steps.json`, or what the store answers about lists, actions, undo, categories, rules or drafts, record `src/lib/sample/played.json` again with `SORTWREN_WRITE_SNAPSHOTS=1 cargo test -p sortwren-core --test sample`, then `pnpm format`. Read the diff, and make `tests/samplestore.test.ts` pass by changing the sample.
-- It also plays agents (`/#agent=changed`; the scenarios are in `src/lib/sample/agent.ts`). After changing an agent tool, its description, a refusal text, a limit or `mail.json`, record `src/lib/sample/agent.json` and `src-tauri/src/agents/helper.json` again with `SORTWREN_WRITE_SNAPSHOTS=1 cargo test -p sortwren agents`, then `pnpm format`.
-- It also shows the app's own mail providers and sign-in errors. After changing `presets.rs` or `errors.rs` in `crates/mail/src`, record them again with `SORTWREN_WRITE_SNAPSHOTS=1 cargo test -p sortwren-mail`.
+- It also does what the store does. After changing `mail.json`, `src/lib/sample/steps.json`, or what the store answers about lists, actions, undo, categories, rules or drafts, record `src/lib/sample/played.json` again with `DESKPOST_WRITE_SNAPSHOTS=1 cargo test -p deskpost-core --test sample`, then `pnpm format`. Read the diff, and make `tests/samplestore.test.ts` pass by changing the sample.
+- It also plays agents (`/#agent=changed`; the scenarios are in `src/lib/sample/agent.ts`). After changing an agent tool, its description, a refusal text, a limit or `mail.json`, record `src/lib/sample/agent.json` and `src-tauri/src/agents/helper.json` again with `DESKPOST_WRITE_SNAPSHOTS=1 cargo test -p deskpost agents`, then `pnpm format`.
+- It also shows the app's own mail providers and sign-in errors. After changing `presets.rs` or `errors.rs` in `crates/mail/src`, record them again with `DESKPOST_WRITE_SNAPSHOTS=1 cargo test -p deskpost-mail`.
 
 ## Layout
 
 - `crates/core`: model, store, search, sorting rules, HTML sanitising. No network. `src/store/agents/` has agents' access, limits and the list of what they did.
 - `crates/mail`: provider presets, IMAP, SMTP, message parsing and building, one-click unsubscribe, remote images.
 - `crates/ai`: provider requests and redaction, also of what an agent is given (`for_agent`).
-- `src-tauri`: commands, credential store, sync, outbox, AI consent gate, updates. `src/agents/` is agent access: listener, gate, the eight tools. `src/bin/sortwren-mcp.rs` is the helper an agent starts. `tests/` starts that helper as a program; Cargo gives its path only to tests there.
+- `src-tauri`: commands, credential store, sync, outbox, AI consent gate, updates. `src/agents/` is agent access: listener, gate, the eight tools. `src/bin/deskpost-mcp.rs` is the helper an agent starts. `tests/` starts that helper as a program; Cargo gives its path only to tests there.
 - `src`: Vue interface. Makes no network requests of its own.
 - `scripts/licences`: makes the list of licences. `choices.json` has what a person decided. When it stops, see `docs/release.md`. Its tests run with `node --test scripts/licences/`, not with `pnpm test`.
 - `.github/scripts`: prepare, tag, check, draft and verify a release, see `docs/release.md`. Each script has its test beside it, which `pnpm test` does not run. Prettier skips this folder, so keep its style by hand.
@@ -58,16 +58,16 @@ node --test --experimental-test-coverage --test-coverage-lines=80 .github/script
 
 - Secrets stay in the OS credential store and in `Secret` values. In the Linux snap they stay in a file encrypted with a secret from the system (`keyfile.rs`). Never in SQLite, logs, errors or command results.
 - The email `<iframe>` never gets `allow-scripts` or `allow-same-origin`. No `v-html`.
-- Sortwren's own AI sends only the bytes the user previewed; per-account automatic sorting is the one exception. Its output never sends, deletes or moves mail.
+- Deskpost's own AI sends only the bytes the user previewed; per-account automatic sorting is the one exception. Its output never sends, deletes or moves mail.
 - An agent the user added is the other exception: it reads without a preview and organises mail (rule 11 in `docs/architecture.md`). The easiest parts to break:
   - An agent's key is shown once, in the result of `agent_add` or `agent_key_renew`. Everywhere else only its SHA-256.
   - What no agent can do is constant: send, delete for good, unsubscribe, load images, open links, touch Junk, attachments' content, Bcc, a reply's recipients, the user's drafts, settings. A new tool, argument, action or level needs the owner.
-  - Every text for an agent passes `sortwren_ai::for_agent` whole, and is cut afterwards. Filter by access, Junk and "lets someone in" in the query, before paging.
+  - Every text for an agent passes `deskpost_ai::for_agent` whole, and is cut afterwards. Filter by access, Junk and "lets someone in" in the query, before paging.
   - The entry in the list of what agents did is committed before the answer leaves.
   - Tools are never Tauri commands, and the app installs no logger: `rmcp` would write whole answers to it.
   - Gate, protocol and tools compile only under `cfg(any(unix, test))`; nothing listens on Windows or in the store packages.
   - No text says that sign-in mail or sensitive details are never handed over, what an agent's company does with mail, or "the only".
-- The provider privacy controls of Sortwren's own AI are constants, and so are an agent's limits (`AGENT_LIMITS`). Do not turn them into settings.
+- The provider privacy controls of Deskpost's own AI are constants, and so are an agent's limits (`AGENT_LIMITS`). Do not turn them into settings.
 - An update is installed only with a signature from our key that names its version. Nothing is checked automatically before the user agreed. A change to the updater, its plugin, key or signing needs a new rehearsal (`docs/release.md`).
 - TLS is always verified. Only `Loopback`, for a mail bridge on the same computer, relaxes the certificate check.
 - Add only libraries under permissive licences, such as MIT, Apache-2.0, BSD or ISC. No copyleft (GPL, LGPL, AGPL, MPL and the like), and none that limit use, such as non-commercial or source-available terms. Check the licence, also of what a library brings along, before you add it. `pnpm notices` stops at any other licence in the app; never accept one there without asking the owner. The few exceptions, with their reasons, are in `choices.json` as `also`.

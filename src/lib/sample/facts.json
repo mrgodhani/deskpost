@@ -214,8 +214,8 @@
       "host": "api.openai.com",
       "keysUrl": "https://platform.openai.com/api-keys",
       "limits": [
-        "OpenAI may still keep requests and answers for up to 30 days to check for abuse. Sortwren cannot switch that off.",
-        "OpenAI says it does not train its models on this data unless the owner of the OpenAI account has agreed to share it. Sortwren cannot see or change that setting.",
+        "OpenAI may still keep requests and answers for up to 30 days to check for abuse. Deskpost cannot switch that off.",
+        "OpenAI says it does not train its models on this data unless the owner of the OpenAI account has agreed to share it. Deskpost cannot see or change that setting.",
         "OpenAI says it may use what a limited group of customers sends to train and test its safety systems, and that this needs no opt-in. It leaves out organisations with modified retention."
       ],
       "name": "OpenAI",
@@ -258,9 +258,9 @@
       "host": "api.anthropic.com",
       "keysUrl": "https://platform.claude.com/settings/keys",
       "limits": [
-        "Anthropic has no privacy setting for single requests, so there is none for Sortwren to switch on.",
+        "Anthropic has no privacy setting for single requests, so there is none for Deskpost to switch on.",
         "Anthropic says it deletes requests and answers within 30 days. If its safety checks flag something, it may keep the content for up to 2 years and the safety scores for up to 7 years.",
-        "Anthropic says it does not train its models on this data by default. The exceptions are feedback you send it and data you allow it to use. Sortwren cannot see or change the settings in your Anthropic account."
+        "Anthropic says it does not train its models on this data by default. The exceptions are feedback you send it and data you allow it to use. Deskpost cannot see or change the settings in your Anthropic account."
       ],
       "name": "Anthropic",
       "policyUrl": "https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data",
@@ -308,7 +308,7 @@
       "host": "generativelanguage.googleapis.com",
       "keysUrl": "https://aistudio.google.com/api-keys",
       "limits": [
-        "With billing, Google says it does not use this data to improve its products. It still keeps it for 55 days to check for abuse, and Sortwren cannot switch that off."
+        "With billing, Google says it does not use this data to improve its products. It still keeps it for 55 days to check for abuse, and Deskpost cannot switch that off."
       ],
       "name": "Google Gemini",
       "policyUrl": "https://aistudio.google.com/docs/terms",
@@ -349,16 +349,16 @@
         "Every request allows only AI companies that OpenRouter lists as not collecting your data.",
         "Every request allows only services that OpenRouter lists as zero retention.",
         "A service that cannot follow every setting in the request is not used.",
-        "Requests do not name Sortwren, and ask OpenRouter to keep the app out of its public listings.",
+        "Requests do not name Deskpost, and ask OpenRouter to keep the app out of its public listings.",
         "The AI gets no tools, so it cannot open links, send mail or change your mailbox."
       ],
       "fastModel": "anthropic/claude-haiku-5.5",
       "host": "openrouter.ai",
       "keysUrl": "https://openrouter.ai/settings/keys",
       "limits": [
-        "OpenRouter's zero retention list can include \"Safety Retention\" services, which may keep requests to prevent abuse. To rule them out, choose \"ZDR only\" in your OpenRouter privacy settings. Sortwren cannot choose it for you.",
+        "OpenRouter's zero retention list can include \"Safety Retention\" services, which may keep requests to prevent abuse. To rule them out, choose \"ZDR only\" in your OpenRouter privacy settings. Deskpost cannot choose it for you.",
         "OpenRouter says its privacy labels are not a definitive source, so the policy of the company that runs the model still matters.",
-        "OpenRouter says it does not store requests or answers unless you turn on logging or data sharing in your account. Sortwren cannot change those settings.",
+        "OpenRouter says it does not store requests or answers unless you turn on logging or data sharing in your account. Deskpost cannot change those settings.",
         "OpenRouter keeps details such as token counts, and sorts a small sample of requests into anonymous topics."
       ],
       "name": "OpenRouter",

@@ -204,7 +204,7 @@ async function read(threadId: number) {
             Refusals of one kind are counted together. The time is that of the first.
           </p>
         </template>
-        <p v-else-if="unanswered">The answer never left Sortwren. Nothing was handed over.</p>
+        <p v-else-if="unanswered">The answer never left Deskpost. Nothing was handed over.</p>
         <template v-else>
           <p v-if="first.tool === 'search' && filters">Only mail that is: {{ filters }}.</p>
           <p v-if="first.tool === 'search' && !row.threads.length">

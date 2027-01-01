@@ -4,7 +4,7 @@
 use std::io;
 use std::path::{Component, Path};
 
-use sortwren_core::model::AppError;
+use deskpost_core::model::AppError;
 
 /// Writes the file. `Ok(false)` means it was saved, but could not be marked.
 pub fn save(path: &Path, data: &[u8]) -> Result<bool, AppError> {
@@ -37,7 +37,7 @@ pub fn shown(path: &Path) -> String {
 #[cfg(target_os = "macos")]
 fn mark(path: &Path) -> io::Result<()> {
     let seconds = crate::state::now() / 1000;
-    let value = format!("0081;{seconds:08x};Sortwren;");
+    let value = format!("0081;{seconds:08x};Deskpost;");
     // Follows a symbolic link, as writing the file does.
     xattr::set_deref(path, "com.apple.quarantine", value.as_bytes())
 }
@@ -71,7 +71,7 @@ mod tests {
             let mark = xattr::get(&path, "com.apple.quarantine").unwrap().unwrap();
             let mark = String::from_utf8(mark).unwrap();
             assert!(
-                mark.starts_with("0081;") && mark.contains(";Sortwren;"),
+                mark.starts_with("0081;") && mark.contains(";Deskpost;"),
                 "{mark}"
             );
         }

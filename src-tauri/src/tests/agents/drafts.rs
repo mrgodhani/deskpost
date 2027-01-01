@@ -1,6 +1,6 @@
 //! What the window hears of an agent's work.
 
-use sortwren_core::model::*;
+use deskpost_core::model::*;
 
 use super::super::app;
 use crate::state::{Event, lock, now};
@@ -113,9 +113,9 @@ fn the_window_is_not_told_of_a_draft_that_was_refused() {
 
 /// The `write_draft` and `change_draft` tools.
 mod tools {
+    use deskpost_core::ReplyKind;
+    use deskpost_core::model::*;
     use serde_json::{Value, json};
-    use sortwren_core::ReplyKind;
-    use sortwren_core::model::*;
 
     use super::super::hostile::*;
     use super::super::{Client, ERAS, Era, content, desk, refusal};
@@ -124,11 +124,11 @@ mod tools {
     use crate::tests::App;
 
     const NONE: &str = "No conversation with this id is available to this agent.";
-    const NOT_DRAFT: &str = "This agent may not write drafts in this account. `accounts` lists what it may do in each. The person can change that in Settings, Agents in Sortwren.";
+    const NOT_DRAFT: &str = "This agent may not write drafts in this account. `accounts` lists what it may do in each. The person can change that in Settings, Agents in Deskpost.";
     const NO_DRAFT: &str = "This agent wrote no draft with this id that it can change.";
     const OPENED: &str = "The person has opened this draft.";
     const NOT_AS_GOT: &str = "This draft is not as this agent last got it. `version` has to be the one from the last answer about this draft.";
-    const REPLY_FIELDS: &str = "`to`, `cc` and `subject` are for a new message only. Sortwren works out who a reply goes to and its subject.";
+    const REPLY_FIELDS: &str = "`to`, `cc` and `subject` are for a new message only. Deskpost works out who a reply goes to and its subject.";
     const UNKNOWN: &str =
         "This tool takes no such argument. Its description lists the ones it takes.";
     const KIND: &str =
@@ -201,7 +201,7 @@ mod tools {
             .open_folder("b", "INBOX", FolderRole::Inbox, 1, 90)
             .unwrap();
         store
-            .store_read(&reading, sortwren_core::Part::New, vec![mail], now())
+            .store_read(&reading, deskpost_core::Part::New, vec![mail], now())
             .unwrap();
         look(app);
     }
@@ -430,7 +430,7 @@ mod tools {
             let why = refused(&mut client, "change_draft", change).await;
             assert_eq!(
                 why,
-                "This agent may no longer write drafts in the account of this draft. The person can change that in Settings, Agents in Sortwren.",
+                "This agent may no longer write drafts in the account of this draft. The person can change that in Settings, Agents in Deskpost.",
                 "{level:?}"
             );
         }
@@ -550,7 +550,7 @@ mod tools {
         let long: Vec<String> = (0..51).map(|n| format!("p{n}@them.example")).collect();
 
         let wrong: Vec<(&str, Value, &str)> = vec![
-            // Who a reply goes to and its subject are Sortwren's.
+            // Who a reply goes to and its subject are Deskpost's.
             (
                 "write_draft",
                 with(&reply, "to", json!(["mallory@evil.example"])),
@@ -764,7 +764,7 @@ mod tools {
             key.clone(),
             key.to_uppercase(),
             format!("My key is {key}."),
-            "Sortwren_Agent_".to_owned(),
+            "Deskpost_Agent_".to_owned(),
         ];
         for (tool, base) in [("write_draft", &new), ("change_draft", &change)] {
             for held in &held {
@@ -786,10 +786,10 @@ mod tools {
 
         assert_eq!(format!("{:?}", drafts(&app)), before, "nothing was written");
         assert!(app.told_of_mail().is_empty(), "nobody was told");
-        let digits = key.strip_prefix("sortwren_agent_").unwrap();
+        let digits = key.strip_prefix("deskpost_agent_").unwrap();
         let listed = format!("{:?}", entries(&app)).to_lowercase();
         assert!(listed.contains(&KEY_IN_DRAFT.to_lowercase()));
-        assert!(!listed.contains(digits) && !listed.contains("sortwren_agent_"));
+        assert!(!listed.contains(digits) && !listed.contains("deskpost_agent_"));
     }
 
     /// The person checks a draft before sending it, so it holds nothing they
@@ -1003,7 +1003,7 @@ mod tools {
         let change = json!({ "draft": first["draft"], "version": 50, "body": "Once more" });
         for (tool, arguments) in [("write_draft", new), ("change_draft", change)] {
             let why = refused(&mut client, tool, arguments).await;
-            let start = "This agent has written or changed as many drafts as Sortwren allows in 10 minutes. The next is possible at 20";
+            let start = "This agent has written or changed as many drafts as Deskpost allows in 10 minutes. The next is possible at 20";
             assert!(why.starts_with(start) && why.ends_with("Z."), "{why}");
         }
         assert_eq!(drafts(&app).len(), 1);

@@ -131,7 +131,7 @@ const visit = (url: string) => void useBackend().openExternal(url).catch(ui.repo
 <template>
   <Section
     title="Your keys"
-    note="Sortwren’s own AI is off until you add a key. Its requests go straight from this computer to the provider, on your own account. Agents do not use these keys."
+    note="Deskpost’s own AI is off until you add a key. Its requests go straight from this computer to the provider, on your own account. Agents do not use these keys."
   >
     <ul class="border-t border-line">
       <li v-for="p in ai.providers" :key="p.settings.provider" class="border-b border-line">
@@ -203,7 +203,7 @@ const visit = (url: string) => void useBackend().openExternal(url).catch(ui.repo
           >
             <div :id="`conditions-${p.settings.provider}`">
               <p>
-                Sortwren sends no mail to {{ p.name }} until you confirm this. It cannot check your
+                Deskpost sends no mail to {{ p.name }} until you confirm this. It cannot check your
                 account, so it relies on your answer.
               </p>
               <ul class="mt-2 list-disc space-y-1 pl-5">
@@ -268,7 +268,7 @@ const visit = (url: string) => void useBackend().openExternal(url).catch(ui.repo
           <Fold class="mt-2" title="Privacy details">
             <div class="grid grid-cols-2 gap-x-8 gap-y-4 max-lg:grid-cols-1">
               <div>
-                <h4 class="font-medium">What Sortwren sets on every request</h4>
+                <h4 class="font-medium">What Deskpost sets on every request</h4>
                 <ul class="mt-1.5 space-y-1.5 text-ink-2">
                   <li v-for="e in p.enforced" :key="e" class="flex gap-2">
                     <Check class="mt-0.75 size-4 shrink-0 text-ok" aria-hidden="true" />{{ e }}
@@ -318,7 +318,7 @@ const visit = (url: string) => void useBackend().openExternal(url).catch(ui.repo
     </Row>
     <Row
       label="Remove contact details first"
-      note="Replaces email addresses and phone numbers. Card numbers, passwords, sign-in codes and the like are always replaced where Sortwren recognises them. It can miss some. Names and everything else are sent."
+      note="Replaces email addresses and phone numbers. Card numbers, passwords, sign-in codes and the like are always replaced where Deskpost recognises them. It can miss some. Names and everything else are sent."
     >
       <Switch
         label="Remove contact details first"
@@ -362,10 +362,10 @@ const visit = (url: string) => void useBackend().openExternal(url).catch(ui.repo
   >
     <div class="space-y-3 px-5 pt-2 text-ink-2">
       <p>
-        When mail arrives in {{ optIn.email }} and is still unsorted, Sortwren sends it to
+        When mail arrives in {{ optIn.email }} and is still unsorted, Deskpost sends it to
         {{ optIn.name }} without showing you the request first. Earlier messages in the same
         conversation can go with it. Mail about sign-in codes or passwords is left out where
-        Sortwren recognises it. It can miss some.
+        Deskpost recognises it. It can miss some.
       </p>
       <p>
         This may include confidential mail and other people's information. Turn it on only if you

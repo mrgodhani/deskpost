@@ -37,7 +37,7 @@ const names = (d: Draft) => d.to.map(personName).join(', ') || 'No recipient'
       <p class="text-ink-3">
         {{
           outbox
-            ? 'Scheduled messages are sent while Sortwren is open, or the next time you open it.'
+            ? 'Scheduled messages are sent while Deskpost is open, or the next time you open it.'
             : 'Kept on this computer until you send them.'
         }}
       </p>

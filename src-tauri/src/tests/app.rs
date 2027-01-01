@@ -1,4 +1,4 @@
-use sortwren_core::model::*;
+use deskpost_core::model::*;
 use tauri::Url;
 use tauri::http::{Request, StatusCode};
 

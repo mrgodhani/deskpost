@@ -2,9 +2,9 @@
 //! as the commands do: its pages, the user's own Undo of an agent's change,
 //! clearing it, what a read handed over, and what the window is told.
 
+use deskpost_core::LookedAt;
+use deskpost_core::model::*;
 use serde_json::json;
-use sortwren_core::LookedAt;
-use sortwren_core::model::*;
 
 use super::super::App;
 use super::hostile::*;
@@ -565,7 +565,7 @@ async fn only_a_read_that_was_answered_and_is_still_there_can_be_shown() {
     assert_eq!(gone.code, "agent_mail_gone");
     assert_eq!(
         gone.message,
-        "This conversation is no longer in Sortwren, so what was handed over cannot be shown again."
+        "This conversation is no longer in Deskpost, so what was handed over cannot be shown again."
     );
 }
 
@@ -574,7 +574,7 @@ async fn the_settings_say_how_many_connections_were_refused_for_want_of_a_key() 
     let (app, _, key) = desk();
     assert_eq!(app.core.agents_state().unwrap().refused, 0);
     for wrong in [
-        "sortwren_agent_".to_owned() + &"0".repeat(64),
+        "deskpost_agent_".to_owned() + &"0".repeat(64),
         "no key".into(),
     ] {
         let mut client = Client::connect(&app).await;

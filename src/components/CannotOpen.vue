@@ -12,15 +12,15 @@ const props = defineProps<{ error: AppError }>()
 const emit = defineEmits<{ retry: []; startOver: [] }>()
 
 const titles: Record<string, string> = {
-  database_locked: 'Sortwren could not unlock your mail',
+  database_locked: 'Deskpost could not unlock your mail',
   database_key_missing: 'The key to your mail is missing',
   database_corrupt: 'Your mail file is damaged',
 }
-const title = computed(() => titles[props.error.code] ?? 'Sortwren could not open your mail')
+const title = computed(() => titles[props.error.code] ?? 'Deskpost could not open your mail')
 const damaged = computed(() => props.error.code === 'database_corrupt')
 /** Only then is an empty mailbox better than trying again. */
 const lost = computed(() => damaged.value || props.error.code === 'database_key_missing')
-/** Only a newer version of Sortwren can open it. */
+/** Only a newer version of Deskpost can open it. */
 const newer = computed(() => props.error.code === 'database_newer')
 const updates = useUpdates()
 const asking = ref(false)
@@ -69,7 +69,7 @@ onMounted(async () => {
     <Modal v-if="asking" title="Start with an empty mailbox?" @close="asking = false">
       <div class="space-y-2 px-5 pt-2 text-ink-2">
         <p>
-          Sortwren sets the file aside and makes a new one. You add your accounts again, and mail
+          Deskpost sets the file aside and makes a new one. You add your accounts again, and mail
           that is still at your providers is downloaded again.
         </p>
         <p>

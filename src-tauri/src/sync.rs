@@ -4,12 +4,12 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use sortwren_core::model::{
+use deskpost_core::model::{
     Account, AppError, FolderRole, IncomingMessage, MailProvider, RemoteChange, RemoteOp,
     SyncPhase, ThreadId,
 };
-use sortwren_core::{FOLDER_CHANGED, Part, Reading};
-use sortwren_mail::{
+use deskpost_core::{FOLDER_CHANGED, Part, Reading};
+use deskpost_mail::{
     Consequence, ImapSession, Numbered, RENUMBERED, RemoteFolder, vanished_uid_means_deleted,
 };
 use tauri::async_runtime::JoinHandle;
@@ -28,7 +28,7 @@ const BUSY_FOR: Duration = Duration::from_secs(2 * 60);
 /// A change refused this many times is reported. It is still tried again.
 const TRIES_BEFORE_NOTICE: u32 = 3;
 const GAVE_UP: &str = "A change you made more than a week ago could not be carried out, because the message was not found at your provider. Check on your provider's website that your mail is where you expect it.";
-const PAUSED: &str = "New mail is not fetched while your mail file is damaged. Copy what you need, then restart Sortwren to start over.";
+const PAUSED: &str = "New mail is not fetched while your mail file is damaged. Copy what you need, then restart Deskpost to start over.";
 const SLOW_RETRY: Duration = Duration::from_secs(30 * 60);
 /// Read in this order, so new mail arrives before old folders. Drafts are kept
 /// on this computer, and folders without a role have no place in the interface.
@@ -148,7 +148,7 @@ pub(crate) async fn connect_and_watch(
         .ok_or_else(|| {
             AppError::new(
                 "no_inbox",
-                "This account has no inbox that Sortwren can read. Check that IMAP is turned on for it.",
+                "This account has no inbox that Deskpost can read. Check that IMAP is turned on for it.",
             )
         })?;
 
@@ -607,7 +607,7 @@ async fn follow_changes(
 
 /// Gmail files sent mail by itself. A second copy would show up twice.
 pub(crate) fn needs_sent_copy(provider: MailProvider) -> bool {
-    !sortwren_mail::server_saves_sent_copy(provider)
+    !deskpost_mail::server_saves_sent_copy(provider)
 }
 
 #[cfg(test)]

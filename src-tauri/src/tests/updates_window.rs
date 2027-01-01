@@ -6,7 +6,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use sortwren_core::model::*;
+use deskpost_core::model::*;
 use tauri::menu::{MenuItem, MenuItemBuilder};
 use tauri::test::{MockRuntime, mock_app};
 use tauri::webview::PageLoadEvent;
@@ -20,7 +20,7 @@ use crate::updates::Event;
 use crate::updates::restart::NOTED;
 use crate::{allow_asking, begin, on_load, on_menu, on_run, on_update};
 
-/// Sortwren with an update that is ready, and with its mail open.
+/// Deskpost with an update that is ready, and with its mail open.
 struct Window {
     tauri: Tauri<MockRuntime>,
     app: App,
@@ -91,7 +91,7 @@ async fn loading_the_window_again_does_not_repeat_what_failed() {
     window.app.core.close().unwrap();
 }
 
-/// Otherwise Sortwren would open again after Cmd+Q.
+/// Otherwise Deskpost would open again after Cmd+Q.
 #[tokio::test]
 async fn quitting_from_the_menu_ends_a_restart_for_good() {
     let window = window().await;

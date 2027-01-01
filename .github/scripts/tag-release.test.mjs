@@ -44,13 +44,13 @@ function repository(t, { from = '1.1.0', to = '1.2.0', notes = '- Search is fast
   const commit = (version) => {
     write('package.json', JSON.stringify({ version }))
     write('Cargo.toml', `[workspace.package]\nversion = "${version}"\n`)
-    write('Cargo.lock', `[[package]]\nname = "sortwren"\nversion = "${version}"\n`)
+    write('Cargo.lock', `[[package]]\nname = "deskpost"\nversion = "${version}"\n`)
     write('CHANGELOG.md', `# Changelog\n\n## ${version}\n\n${notes}\n`)
     git('add', 'package.json', 'Cargo.toml', 'Cargo.lock', 'CHANGELOG.md')
     git('commit', '--quiet', '--allow-empty', '-m', `chore: ${version}`)
     return git('rev-parse', 'HEAD')
   }
-  write('src-tauri/tauri.conf.json', '{"productName":"Sortwren","bundle":{"publisher":"A"}}')
+  write('src-tauri/tauri.conf.json', '{"productName":"Deskpost","bundle":{"publisher":"A"}}')
   write('tags.json', '[]')
   write('environment.json', JSON.stringify(GUARDED))
   git('init', '--quiet')

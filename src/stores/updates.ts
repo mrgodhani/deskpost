@@ -14,7 +14,7 @@ const STEPS = ['checking', 'downloading']
 /** Not read out for an automatic check, or it would be heard every 6 hours. */
 const QUIET = [...STEPS, 'upToDate', 'noAnswer']
 
-/** Newer versions of Sortwren. All of it works without an open mailbox. */
+/** Newer versions of Deskpost. All of it works without an open mailbox. */
 export const useUpdates = defineStore('updates', () => {
   const ui = useUi()
   const compose = useCompose()
@@ -49,7 +49,7 @@ export const useUpdates = defineStore('updates', () => {
         }
       case 'waiting':
         return {
-          text: 'Sortwren restarts when your message has left',
+          text: 'Deskpost restarts when your message has left',
           mark: 'restart waiting',
           button: 'Do not restart',
           run: cancelRestart,
@@ -86,13 +86,13 @@ export const useUpdates = defineStore('updates', () => {
   function changed(now: UpdateState) {
     state.value = now
     if (now.updatedTo)
-      ui.toast(`Sortwren was updated to ${now.updatedTo}`, {
+      ui.toast(`Deskpost was updated to ${now.updatedTo}`, {
         ms: 9000,
         action: { label: 'Release notes', run: openPage },
       })
   }
 
-  /** Comes before the mail is opened, or the news that Sortwren was updated would be missed. */
+  /** Comes before the mail is opened, or the news that Deskpost was updated would be missed. */
   async function listen(asked: () => void) {
     const api = useBackend()
     try {
@@ -137,7 +137,7 @@ export const useUpdates = defineStore('updates', () => {
 
   /**
    * True to start over, as a message came late. False when the restart is over. When it works,
-   * there is no answer, as Sortwren then ends.
+   * there is no answer, as Deskpost then ends.
    */
   async function install() {
     const unblock = await block()
@@ -148,7 +148,7 @@ export const useUpdates = defineStore('updates', () => {
     } finally {
       await unblock()
     }
-    ui.toast(`Sortwren did not restart, because ${reason}.`, { tone: 'error' })
+    ui.toast(`Deskpost did not restart, because ${reason}.`, { tone: 'error' })
     cancelRestart()
     return false
   }
@@ -160,7 +160,7 @@ export const useUpdates = defineStore('updates', () => {
       while ((await useBackend().restartToUpdate(false)) === 'save' && (await install()));
     } catch (error) {
       const { code, message } = toAppError(error)
-      // Says what has to be done before Sortwren ends, or it would not open again.
+      // Says what has to be done before Deskpost ends, or it would not open again.
       const ms = code === 'update_not_put_back' ? Infinity : undefined
       ui.toast(message, { tone: 'error', ms })
     } finally {
