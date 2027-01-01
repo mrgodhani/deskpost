@@ -4,7 +4,7 @@
 
 ### Changes you need to act on
 
-- Rename Sortwren to Deskpost, a mail app first (#83)
+- Sortwren is now called Deskpost, and it is a separate app. Sortwren does not update to it, and Deskpost takes over no mail, drafts, settings or agents. Install Deskpost and add your accounts again. Keep Sortwren until you have what you need from it, and send or cancel its scheduled messages first (#83)
 
 ### New
 
