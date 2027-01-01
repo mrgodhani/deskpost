@@ -448,6 +448,7 @@ fn ask_for_message(account_id: &str) -> AiMessageAsk {
         }],
         subject: "Ring 020 7946 0958".into(),
         instruction: "Invite her to lunch".into(),
+        signed: false,
         provider: None,
     }
 }
@@ -503,21 +504,21 @@ async fn a_new_message_goes_through_the_same_gate() {
 }
 
 #[tokio::test]
-async fn a_new_message_is_told_of_the_signature_of_its_account() {
+async fn a_new_message_is_told_of_the_signature_in_it_and_not_of_the_account() {
     let (app, _) = with_key(AiProvider::Openai).await;
-    for (signature, told) in [(" \n", false), ("Sam\nOkafor Design", true)] {
-        let patch = AccountPatch {
-            signature: Some(signature.into()),
-            ..AccountPatch::default()
+    let patch = AccountPatch {
+        signature: Some("Sam\nOkafor Design".into()),
+        ..AccountPatch::default()
+    };
+    app.core.store.patch_account("a", &patch).unwrap();
+    for signed in [false, true] {
+        let ask = AiMessageAsk {
+            signed,
+            ..ask_for_message("a")
         };
-        app.core.store.patch_account("a", &patch).unwrap();
-        let preview = app
-            .core
-            .prepare_ai_message(ask_for_message("a"))
-            .await
-            .unwrap();
+        let preview = app.core.prepare_ai_message(ask).await.unwrap();
         let says = "\nThe user's signature stands under the message already.\n";
-        assert_eq!(preview.payload.contains(says), told);
+        assert_eq!(preview.payload.contains(says), signed);
         assert!(!preview.payload.contains("Okafor Design"));
     }
 }

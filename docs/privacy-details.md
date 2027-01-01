@@ -90,7 +90,7 @@ Before a request is sent, Sortwren shows the provider, the model and a summary o
 
 A request about a conversation contains text from it, the names of its senders and recipients, dates, subjects and the names of attachments. For a summary or a reply it also contains your name, and for a reply your instruction. For a category it contains the names and descriptions of your categories. Sortwren's own AI is never sent the attachments themselves.
 
-A request for the text of a new message contains your instruction, your name, today's date, the subject, the names of the people in To, and whether your account has a signature. It does not contain their addresses as such, the people in Cc and Bcc, your signature, what you have already written in the message, or any of your stored mail.
+A request for the text of a new message contains your instruction, your name, today's date, the subject, the names of the people in To, and whether the message has a signature. It does not contain their addresses as such, the people in Cc and Bcc, your signature, what you have already written in the message, or any of your stored mail.
 
 ### Automatic AI sorting
 

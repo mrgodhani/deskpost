@@ -528,7 +528,7 @@ The line under every subject: the category dot, then a plain sentence such as "I
 
 ### Draft with AI
 
-A new message has "Draft with AI" in its footer, with its label, as the icon does not explain itself. The panel opens in the place of the footer, so there is never a second Send beside the one that sends the request. In it Ctrl or ⌘ with Enter asks for the draft and Escape closes the panel, and neither reaches the message. "Add to the message" puts the draft above what is written, and replaces nothing.
+A new message has "Draft with AI" in its footer, with its label, as the icon does not explain itself. The panel opens in the place of the footer, so there is never a second Send beside the one that sends the request. It has at most 62% of the composer, and while the request is on screen as much as that needs, whatever the layout of the panes. The rest of Request review holds here too. In it Ctrl or ⌘ with Enter asks for the draft and Escape closes the panel, and neither reaches the message. "Add to the message" puts the draft above what is written, and replaces nothing.
 
 ### A draft an agent wrote
 

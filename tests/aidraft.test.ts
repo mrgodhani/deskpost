@@ -6,6 +6,11 @@ import { useCompose } from '@/stores/compose'
 import { useUi } from '@/stores/ui'
 import { click, control, fill, held, press, region, settle, start, text } from './helpers'
 
+vi.mock('@/lib/support', async (real) => ({
+  ...(await real<typeof import('@/lib/support')>()),
+  SUPPORT_EMAIL: 'support@sortwren.example',
+}))
+
 const SIGNATURE = '\n\nSam Okafor\nOkafor Design'
 const INSTRUCTION = 'Instruction for the message'
 const ASK = 'Draft the message'
@@ -57,6 +62,7 @@ describe('a new message drafted with AI', () => {
       to: [ANA],
       subject: 'Lunch',
       instruction: 'Invite her to lunch',
+      signed: true,
       provider: 'anthropic',
     })
     expect(run).not.toHaveBeenCalled()
@@ -193,6 +199,52 @@ describe('a new message drafted with AI', () => {
     expect(prepare).toHaveBeenCalledTimes(2)
     expect(prepare.mock.calls[1]).toEqual(prepare.mock.calls[0])
     expect(control(SEND)).toBeTruthy()
+  })
+
+  it('says that there is a signature only where one stands in the message', async () => {
+    const { api, compose } = await open()
+    const prepare = vi.spyOn(api, 'prepareAiMessage')
+    const signed = async () => {
+      await ask()
+      await click('Cancel')
+      return prepare.mock.lastCall![0].signed
+    }
+    expect(await signed()).toBe(true)
+    // The sender changes, and the signature of the one before stays.
+    await api.updateAccount('home', { signature: '' })
+    compose.draft!.accountId = 'home'
+    expect(await signed()).toBe(true)
+    // As from a click on an address in a mail.
+    await compose.write([ANA], 'Lunch', '', 'work')
+    await settle()
+    await click('Draft with AI')
+    expect(await signed()).toBe(false)
+  })
+
+  it('keeps the focus while it waits, so that no key reaches the mail behind it', async () => {
+    const sample = createSampleBackend()
+    const { call, go } = held(sample.runAi)
+    await open({ ...sample, runAi: call })
+    await ask()
+    ;(control(SEND).element as HTMLElement).focus()
+    await click(SEND)
+    expect(document.activeElement).toBe(panel())
+    await go()
+    expect(control('Add to the message')).toBeTruthy()
+    expect(document.activeElement).toBe(panel())
+  })
+
+  it('keeps the answer with the message when it is reported', async () => {
+    const { compose } = await open()
+    await fill('Subject', 'Lunch')
+    await ask()
+    await click(SEND)
+    await click('Report this answer')
+    expect(compose.draft!.subject).toBe('Report of an AI answer')
+    expect(panel()).toBeNull()
+    const kept = compose.drafts.find((d) => d.subject === 'Lunch')!
+    expect(kept.body).toMatch(/^Hello,[^]*Okafor Design$/)
+    expect(text()).toContain('Your message is in Drafts, with the answer in it')
   })
 
   it('is listed with the subject of the message', async () => {

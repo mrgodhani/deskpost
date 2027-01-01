@@ -47,7 +47,7 @@ This part is about Sortwren's own AI: summaries, drafts of replies and new messa
 
 Sortwren's own AI works only with your own key for OpenAI, Anthropic, Google Gemini or OpenRouter, and only after you confirm that provider's conditions.
 
-**What a request contains:** text from the conversation, names, dates, subjects and the names of attachments. Depending on the task, it also contains your name, your instruction or your categories. A request for a new message has no text from your mail: it contains your instruction, your name, the date, the subject, the names of the people in To, and whether you have a signature. Sortwren's own AI is never sent the attachments themselves.
+**What a request contains:** text from the conversation, names, dates, subjects and the names of attachments. Depending on the task, it also contains your name, your instruction or your categories. A request for a new message has no text from your mail: it contains your instruction, your name, the date, the subject, the names of the people in To, and whether the message has a signature. Sortwren's own AI is never sent the attachments themselves.
 
 **When you ask,** Sortwren shows a summary of the request, and you can open the full text. Nothing is sent until you confirm.
 

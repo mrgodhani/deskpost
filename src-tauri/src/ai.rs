@@ -197,7 +197,7 @@ impl Core {
             to: ask.to,
             subject: ask.subject,
             user_name: account.display_name,
-            signed: !account.signature.trim().is_empty(),
+            signed: ask.signed,
         };
         let redact = self.store.settings()?.redact_before_ai;
         let prepared = prepare_message(&context, &self.ai_settings(provider)?, redact, now())?;

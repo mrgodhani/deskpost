@@ -78,7 +78,7 @@ export interface SampleDraft extends Omit<SampleRequest, 'thread' | 'task' | 'in
   instruction: string
   to: Address[]
   subject: string
-  /** Whether the account has a signature. */
+  /** Whether a signature stands in the message. */
   signed: boolean
 }
 

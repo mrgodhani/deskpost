@@ -630,6 +630,9 @@ pub struct AiMessageAsk {
     pub subject: String,
     /// What the message should say, in the user's own words.
     pub instruction: String,
+    /// Whether a signature stands in the message. Only the composer knows: a
+    /// message opened from a link has none, whatever the account says.
+    pub signed: bool,
     pub provider: Option<AiProvider>,
 }
 

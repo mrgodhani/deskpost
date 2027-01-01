@@ -298,7 +298,7 @@ const visit = (url: string) => void useBackend().openExternal(url).catch(ui.repo
   </Section>
 
   <Section title="How AI is used">
-    <Row label="Default provider" note="Used when you choose Ask AI.">
+    <Row label="Default provider" note="Used when you choose Ask AI or Draft with AI.">
       <select
         class="field w-52!"
         aria-label="Default provider"

@@ -15,7 +15,8 @@ import Btn from '../ui/Btn.vue'
  * the `choose` slot. What can be done with the answer is the `done` slot, which gets its text.
  */
 const props = defineProps<{ stage: AiStage }>()
-const emit = defineEmits<{ send: []; back: []; retry: [] }>()
+/** `report` comes before the report opens, in the composer, where another message may be open. */
+const emit = defineEmits<{ send: []; back: []; retry: []; report: [] }>()
 const ai = useAi()
 const compose = useCompose()
 const ui = useUi()
@@ -52,7 +53,7 @@ const removed = computed(() => {
 })
 const contains = (about: AiPreview) =>
   about.task === 'draftMessage'
-    ? 'Your instruction, your name, the subject and the names in To. Not the text of the message, and no attachments'
+    ? 'Your instruction, your name, the date, the subject, the names in To and whether there is a signature. Not the text of the message, and no attachments'
     : `${plural(about.messageCount, 'message')}, ${plural(about.wordCount, 'word')}, no attachment contents`
 const verb: Record<AiTask, string> = {
   summarize: 'Send and summarise',
@@ -69,8 +70,14 @@ async function copy(text: string) {
     ui.toast('The text could not be copied. Select it and copy it instead.', { tone: 'error' })
   }
 }
-const report = (about: AiPreview) =>
-  compose.write([{ name: null, email: SUPPORT_EMAIL }], 'Report of an AI answer', reportBody(about))
+const report = (about: AiPreview) => {
+  emit('report')
+  void compose.write(
+    [{ name: null, email: SUPPORT_EMAIL }],
+    'Report of an AI answer',
+    reportBody(about),
+  )
+}
 </script>
 
 <template>

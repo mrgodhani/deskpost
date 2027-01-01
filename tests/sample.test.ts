@@ -44,9 +44,15 @@ describe('the sample mailbox says what the app says', () => {
     async (_, { now, redact, signed, instruction, to, subject, ...expected }) => {
       const api = createSampleBackend(now)
       await api.saveSettings({ ...(await api.settings()), redactBeforeAi: redact })
-      await api.updateAccount('work', { signature: signed ? 'Sam Okafor\nOkafor Design' : ' \n' })
       await ready(api, 'anthropic')
-      const ask = { accountId: 'work', to, subject, instruction, provider: 'anthropic' } as const
+      const ask = {
+        accountId: 'work',
+        to,
+        subject,
+        instruction,
+        signed,
+        provider: 'anthropic',
+      } as const
       const preview = await api.prepareAiMessage(ask)
       const { estimatedCostUsd, ...exact } = expected
       expect(preview).toMatchObject({ ...exact, task: 'draftMessage' })

@@ -318,6 +318,8 @@ export interface AiMessageAsk {
   subject: string
   /** What the message should say, in the person's own words. */
   instruction: string
+  /** Whether a signature stands in the message, whatever the account says. */
+  signed: boolean
   provider: AiProvider | null
 }
 

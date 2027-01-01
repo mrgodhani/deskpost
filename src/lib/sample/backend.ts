@@ -703,7 +703,7 @@ export function createSampleBackend(now = Date.now(), options: SampleOptions = {
       return prepared(ask, 'draftMessage', { accountId: account.id, subject: ask.subject }, (c) => {
         if (!ask.instruction.trim())
           fail('ai_no_instruction', 'Say what the message should be about, then try again.')
-        return buildMessageRequest({ ...c, ...ask, signed: !!account.signature.trim() })
+        return buildMessageRequest({ ...c, ...ask })
       })
     },
     runAi: async (token) => {

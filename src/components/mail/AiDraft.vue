@@ -6,6 +6,8 @@ import { onFocusLost, restoreFocus } from '@/lib/focus'
 import type { Draft } from '@/lib/types'
 import { useAi } from '@/stores/ai'
 import { useAiRequest } from '@/stores/airequest'
+import { useMail } from '@/stores/mail'
+import { useUi } from '@/stores/ui'
 import Btn from '../ui/Btn.vue'
 import IconBtn from '../ui/IconBtn.vue'
 import AiRequest from './AiRequest.vue'
@@ -14,6 +16,8 @@ import AiRequest from './AiRequest.vue'
 const props = defineProps<{ draft: Draft }>()
 const emit = defineEmits<{ close: []; use: [text: string] }>()
 const ai = useAi()
+const mail = useMail()
+const ui = useUi()
 const { stage, preview, asking, back, prepare, send, retry } = useAiRequest()
 const instruction = ref('')
 const root = ref<HTMLElement>()
@@ -26,6 +30,26 @@ const place = () => (field.value ?? root.value)?.focus()
 onMounted(place)
 onFocusLost(() => !!root.value?.contains(document.activeElement), place)
 
+/** Of any account, as the one of the sender before stays when another is chosen. */
+const signed = () =>
+  mail.accounts.some(({ signature }) => {
+    const text = signature.trim()
+    return !!text && props.draft.body.includes(text)
+  })
+
+/** The button is disabled while it waits, and would drop the focus unnoticed. */
+function submit() {
+  root.value?.focus()
+  void send()
+}
+
+/** The report takes the place of this message, and the answer would have to be paid for again. */
+function keep() {
+  if (stage.value.name !== 'done' || stage.value.result.type !== 'text') return
+  emit('use', stage.value.result.text)
+  ui.toast('Your message is in Drafts, with the answer in it')
+}
+
 const ask = () =>
   prepare(() =>
     useBackend().prepareAiMessage({
@@ -33,17 +57,18 @@ const ask = () =>
       to: props.draft.to,
       subject: props.draft.subject,
       instruction: instruction.value.trim(),
+      signed: signed(),
       provider: ai.active?.settings.provider ?? null,
     }),
   )
 
 function keys(e: KeyboardEvent) {
-  const submit = e.key === 'Enter' && (e.metaKey || e.ctrlKey)
-  if (!submit && e.key !== 'Escape') return
+  const go = e.key === 'Enter' && (e.metaKey || e.ctrlKey)
+  if (!go && e.key !== 'Escape') return
   // In here they are never for the message, which Ctrl or ⌘ with Enter would send.
   e.preventDefault()
   e.stopPropagation()
-  if (!submit) emit('close')
+  if (!go) emit('close')
   else if (stage.value.name === 'choose' && instruction.value.trim()) void ask()
 }
 </script>
@@ -63,7 +88,14 @@ function keys(e: KeyboardEvent) {
       </h3>
       <IconBtn :icon="X" label="Close" class="ml-auto" @click="emit('close')" />
     </div>
-    <AiRequest class="px-5 pb-6" :stage="stage" @send="send" @back="back" @retry="retry">
+    <AiRequest
+      class="px-5 pb-6"
+      :stage="stage"
+      @send="submit"
+      @back="back"
+      @retry="retry"
+      @report="keep"
+    >
       <template #choose>
         <form data-clear @submit.prevent="ask">
           <textarea
