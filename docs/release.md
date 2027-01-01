@@ -2,6 +2,40 @@
 
 Merging the pull request of a release makes its version tag, and the tag builds a draft release in GitHub Actions. Nothing is public until you publish the draft. External facts below were checked on 26 December 2026.
 
+## In short
+
+For a normal release, once GitHub is set up. Each step is explained under "Make a release".
+
+1. **Prepare.** On an up-to-date `main` with CI green, run `pnpm release:prepare`. It works out the version, writes the notes from the commits and opens a pull request.
+2. **Read the notes** in that pull request. They become public as they are. Merge nothing else until it is merged.
+3. **Merge it.** When CI has passed on `main`, GitHub makes the tag and starts the workflow "Release".
+4. **Approve twice** under Actions: `release` signs the Mac app, `update-key` signs the update. The result is a draft that only you can see.
+5. **Test the draft.** Read the AI providers' training terms again, check the files and do the smoke test.
+6. **Publish** the draft as the latest release, then run `pnpm release:published v1.2.0`.
+7. **Try the update** on a Mac that has the previous release.
+
+What ends up in the notes depends on the title of each pull request:
+
+| Title                              | In the notes under         | Next version, from 0.4.2 | From 1.4.2 |
+| ---------------------------------- | -------------------------- | ------------------------ | ---------- |
+| `feat: ...`                        | New                        | 0.5.0                    | 1.5.0      |
+| `fix: ...`                         | Fixed                      | 0.4.3                    | 1.4.3      |
+| `perf: ...`                        | Faster                     | 0.4.3                    | 1.4.3      |
+| `feat!: ...`, or any other with `!` | Changes you need to act on | 0.5.0                    | 2.0.0      |
+| `docs:`, `test:`, `ci:` and others | Not in the notes           | No release by itself     | The same   |
+
+When something goes wrong:
+
+| What you see                                      | What to do                                                                                     |
+| ------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Something else was merged before the release      | Close the pull request, delete its branch and prepare again                                    |
+| Merged, but no release started                    | Open the CI run of that commit on `main`. "Re-run failed jobs" goes on where it stopped        |
+| The job "Start the release" cannot make the tag   | Run the commands that it prints. They tag the right commit                                     |
+| A job of the workflow "Release" failed            | Run the failed jobs again. If the code is the cause, see "A tag that failed or was not published" |
+| A published version is bad                        | See "Rollback". Never move a tag or use its number again                                       |
+
+## What is built
+
 | Platform               | File                                      | Needs                                               |
 | ---------------------- | ----------------------------------------- | --------------------------------------------------- |
 | macOS 13.3 or later    | `Sortwren_<version>_universal.dmg`        | Developer ID certificate and notarisation           |
