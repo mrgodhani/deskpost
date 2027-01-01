@@ -37,6 +37,8 @@ impl Desk {
         desk
     }
 
+    /// For a test that starts the background work. That runs on a clock of its
+    /// own, so a wait for it would be over at once if this one jumped.
     async fn in_real_time() -> Self {
         let installer = StandIn::default();
         let mac = with_update(&installer).await;
@@ -77,6 +79,17 @@ impl Desk {
 
     fn syncs(&self) -> usize {
         lock(&self.core().workers).len()
+    }
+
+    /// Waits for it in real time.
+    async fn starts_again(&self) {
+        timeout(Duration::from_secs(10), async {
+            while self.mac.restarts.load(Ordering::SeqCst) == 0 {
+                sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap();
     }
 
     /// Nothing was installed, and another try can work at once.
@@ -620,7 +633,7 @@ async fn agents_cannot_connect_during_the_install_and_can_again_if_it_fails() {
 
     let listens = |place: &Place| UnixStream::connect(place.socket()).is_ok();
     for allowed in [true, false] {
-        let desk = Desk::new().await;
+        let desk = Desk::in_real_time().await;
         let parent = tempfile::tempdir().unwrap();
         let place = Place::new(parent.path().join("agents"));
         desk.core().agents_at(UpdatePlace::Mac, place.clone());
@@ -644,8 +657,6 @@ async fn agents_cannot_connect_during_the_install_and_can_again_if_it_fails() {
         assert!(super::agents::told(&desk.app).is_empty());
         desk.core().close().unwrap();
         assert!(!place.socket().exists());
-        // The next round stops the clock anew.
-        tokio::time::resume();
     }
 }
 
@@ -662,7 +673,7 @@ async fn agents_are_not_kept_out_for_good_when_the_switch_is_unread_after_a_fail
     use crate::agents::listener::Place;
 
     let listens = |place: &Place| UnixStream::connect(place.socket()).is_ok();
-    let desk = Desk::new().await;
+    let desk = Desk::in_real_time().await;
     let parent = tempfile::tempdir().unwrap();
     let place = Place::new(parent.path().join("agents"));
     desk.core().agents_at(UpdatePlace::Mac, place.clone());
@@ -687,7 +698,6 @@ async fn agents_are_not_kept_out_for_good_when_the_switch_is_unread_after_a_fail
     assert_eq!(state.not_listening, None);
     desk.core().close().unwrap();
     assert!(!place.socket().exists());
-    tokio::time::resume();
 }
 
 /// Sortwren ends right after it, and the new version listens.
@@ -696,7 +706,7 @@ async fn agents_are_not_kept_out_for_good_when_the_switch_is_unread_after_a_fail
 async fn agents_cannot_connect_once_the_update_is_installed() {
     use crate::agents::listener::Place;
 
-    let desk = Desk::new().await;
+    let desk = Desk::in_real_time().await;
     let parent = tempfile::tempdir().unwrap();
     let place = Place::new(parent.path().join("agents"));
     desk.core().agents_at(UpdatePlace::Mac, place.clone());
@@ -706,7 +716,7 @@ async fn agents_cannot_connect_once_the_update_is_installed() {
 
     assert_eq!(desk.restart(false).await.unwrap(), UpdateRestart::Save);
     let second = desk.click(true);
-    sleep(MOMENT).await;
+    desk.starts_again().await;
 
     assert_eq!(desk.mac.restarts.load(Ordering::SeqCst), 1);
     assert!(!place.socket().exists());
@@ -903,13 +913,7 @@ async fn a_message_keeps_its_time_to_undo_and_is_sent_once() {
     );
     assert_eq!(*lock(&desk.mac.told), [waiting()]);
     let second = desk.click(true);
-    timeout(Duration::from_secs(10), async {
-        while desk.mac.restarts.load(Ordering::SeqCst) == 0 {
-            sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await
-    .unwrap();
+    desk.starts_again().await;
     // The outbox still runs. What comes now waits for the next start.
     desk.core()
         .queue_draft(from_b("Next"), Some(now()))
