@@ -16,7 +16,9 @@ impl From<rusqlite::Error> for AppError {
                 "Sortwren could not read part of its mail database. Your mail on the server is safe. Restart Sortwren, and if this happens again remove and re-add the account.",
             );
         };
-        let extended = error.sqlite_error().map_or(0, |error| error.extended_code);
+        let extended = error
+            .sqlite_error()
+            .map_or(0, |error| error.extended_code.get());
         match code {
             ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked => AppError::retryable(
                 "database_busy",
