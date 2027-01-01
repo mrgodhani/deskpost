@@ -532,7 +532,7 @@ The line under every subject: the category dot, then a plain sentence such as "I
 
 ### Message
 
-A hairline divides the messages of a conversation. Unread ones and the last are open; the others show one line of preview. The sender's name, at weight 600, opens and closes a message, unless it is the only one. The address and the time are in third ink, and the line "to ..." unfolds all addresses. Attachments are 44px buttons with a firm line. Under the last message is the reply row: a button that looks like a field and says who the reply goes to, Reply all when there is more than one recipient, and Forward.
+A hairline divides the messages of a conversation. Unread ones and the last are open; the others show one line of preview. The whole header opens and closes a message, unless it is the only one: it takes the `hover` fill under the pointer, and a chevron at its right end, in third ink, turns when the message is open. What has a use of its own in an open header (the address and the unfolded addresses, which can be selected, the line "to ..." and Reply) lies above that button, and the fill goes while the pointer is on it. The sender is at weight 600 and takes at most two thirds of the line, so that a long name always leaves room for the address. The address and the time are in third ink. Reply stands before the time, so that the time and the chevron stay where they are when the message opens. The line "to ..." unfolds all addresses in a row of their own, across the width of the text. Attachments are 44px buttons with a firm line. Under the last message is the reply row: a button that looks like a field and says who the reply goes to, Reply all when there is more than one recipient, and Forward.
 
 ### Draft with AI
 

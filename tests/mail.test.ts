@@ -1,5 +1,7 @@
+import { DOMWrapper } from '@vue/test-utils'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { Backend } from '@/lib/api'
+import { personName } from '@/lib/format'
 import { createSampleBackend } from '@/lib/sample/backend'
 import type { AccountInput, Draft, ThreadSummary } from '@/lib/types'
 import { useCompose } from '@/stores/compose'
@@ -98,6 +100,91 @@ describe('reading', () => {
     const closed = document.querySelector('article p.truncate')!
     expect(closed.textContent).toMatch(/^Start word/)
     expect(closed.textContent!.length).toBeLessThan(1000)
+  })
+  it('opens and closes a message with its whole header', async () => {
+    await start()
+    const mail = useMail()
+    while ((mail.detail?.messages.length ?? 0) < 2) await press('j')
+    const card = document.querySelector('article')!
+    const header = card.querySelector('header')!
+    const toggle = control(new RegExp(`^${personName(mail.detail!.messages[0]!.from)}, `), header)
+    // It fills the header, so that the preview and the space around it open the message too.
+    expect(toggle.classes()).toEqual(expect.arrayContaining(['absolute', 'inset-0']))
+    expect(header.classList).toContain('relative')
+    expect(header.querySelector('.selectable')).toBeNull()
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    expect(header.querySelector('p')).toBeNull()
+
+    // The time lies above it, for its tooltip.
+    await new DOMWrapper(header.querySelector('time')!).trigger('click')
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+    await toggle.trigger('click')
+
+    // Turned, the chevron lies above it as well, and must let the click through.
+    expect(header.querySelector('.rotate-180')!.classList).toContain('pointer-events-none')
+
+    // What has a use of its own is above it, and does not close the message.
+    const to = control(/^to /, header)
+    await to.trigger('click')
+    expect(to.attributes('aria-expanded')).toBe('true')
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    const reply = control('Reply to this message', header)
+    const texts = [...header.querySelectorAll('.selectable')]
+    expect(texts.map((el) => el.tagName)).toEqual(['SPAN', 'DL'])
+    for (const el of [to.element, reply.element, header.querySelector('time')!, ...texts])
+      expect(el.classList).toContain('relative')
+    // The second click of a double click on a closed header can land on it.
+    reply.element.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }))
+    await settle()
+    expect(useCompose().draft).toBeNull()
+    await reply.trigger('click')
+    await settle()
+    expect(useCompose().draft?.sourceMessageId).toBe(mail.detail!.messages[0]!.id)
+  })
+  it('says that a closed message has attachments', async () => {
+    const { api } = await start()
+    const thread = api.thread
+    api.thread = async (id) => {
+      const detail = await thread(id)
+      for (const m of detail.messages) m.attachments = detail.messages.at(-1)!.attachments
+      return detail
+    }
+    const mail = useMail()
+    while ((mail.detail?.messages.length ?? 0) < 2) await press('j')
+    const toggle = control(/, has attachments$/, document.querySelector('article')!)
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-label')).not.toContain('attachments')
+  })
+  it('keeps room for the address beside a long sender name', async () => {
+    const { api } = await start()
+    const thread = api.thread
+    api.thread = async (id) => {
+      const detail = await thread(id)
+      detail.messages[0]!.from = { name: 'Your bank '.repeat(20), email: 'x@evil.example' }
+      detail.messages[1]!.from = { name: null, email: 'nobody@long.example' }
+      return detail
+    }
+    const mail = useMail()
+    while ((mail.detail?.messages.length ?? 0) < 2) await press('j')
+    const [named, unnamed] = [
+      ...document.querySelectorAll('article header .font-semibold.truncate'),
+    ]
+    expect(named!.classList).toContain('max-w-2/3')
+    expect(named!.nextElementSibling!.textContent).toBe('x@evil.example')
+    expect(unnamed!.textContent).toBe('nobody@long.example')
+    expect(unnamed!.classList).toContain('max-w-full')
+  })
+  it('does not offer to close the only message of a conversation', async () => {
+    await start()
+    const mail = useMail()
+    while (mail.detail?.messages.length !== 1) await press('j')
+    const header = document.querySelector('article header')!
+    expect(header.querySelector('[data-toggle]')).toBeNull()
+    expect(header.querySelector('.rotate-180')).toBeNull()
+    await new DOMWrapper(header.querySelector('time')!).trigger('click')
+    expect(control(/^to /, header).exists()).toBe(true)
   })
   it('falls back to plain text when the formatted message cannot be shown', async () => {
     await start({ messageFrame: () => Promise.reject(offline) })
