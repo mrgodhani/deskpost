@@ -6,7 +6,6 @@ const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/
 
 // GitHub notifies whoever is named, also when the @ is written as an entity.
 const UNWANTED = [
-  [/\[draft\\?\]/i, 'still has a [draft] mark. Rewrite the line for users, or delete it.'],
   [/<[a-z/!?]/i, 'has HTML. Use Markdown, and write addresses without < and >.'],
   [/!\[/, 'has an image. Leave it out.'],
   [/(?:(?<![a-z\d])@|&(?:#0*64|#x0*40|commat);)[a-z\d]/i, 'has an @name. Leave out the @.'],

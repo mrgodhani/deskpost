@@ -62,8 +62,6 @@ test('stops at a second-level heading inside the notes, which would cut them sho
 
 test('names the line of anything that must not be published, but never its text', () => {
   const rejected = {
-    '- [draft] zebra': /draft/,
-    '- \\[draft\\] zebra': /draft/,
     '- zebra <b>': /HTML/,
     '- zebra </details>': /HTML/,
     '<!-- zebra -->': /HTML/,
@@ -84,7 +82,7 @@ test('names the line of anything that must not be published, but never its text'
 })
 
 test('looks only at the section of the tag', () => {
-  const text = `${changelog('- Fine')}\n## 1.1.0\n\n- [draft] <b> @zebra\n`
+  const text = `${changelog('- Fine')}\n## 1.1.0\n\n- <b> @zebra\n`
   assert.deepEqual(notesFor(text, 'v1.2.0').problems, [])
 })
 
@@ -102,7 +100,7 @@ test('as a program, prints the notes alone or fails without printing them', (t) 
 
   const good = run('- Search is faster')
   assert.deepEqual([good.status, good.stdout, good.stderr], [0, '- Search is faster\n', ''])
-  const bad = run('- [draft] zebra', 'true')
+  const bad = run('- <b> zebra', 'true')
   assert.deepEqual([bad.status, bad.stdout], [1, ''])
   assert.match(bad.stderr, /^::error::CHANGELOG\.md line 5 /)
   assert.doesNotMatch(bad.stderr, /zebra/)

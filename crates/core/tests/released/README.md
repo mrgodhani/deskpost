@@ -2,7 +2,7 @@
 
 There is no way back after an update has changed someone's database. So each stable release leaves one here, with made-up mail, and `tests/released.rs` opens a copy of every one with the present code. `<version>.db` is the database and `<version>.json` what has to be found in it.
 
-Record it once, from the code at the tag, after the release is out:
+`pnpm release:prepare` records the last release with the code at its tag, when its database is missing. By hand it is:
 
 ```sh
 git switch --detach v1.2.0

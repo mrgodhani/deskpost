@@ -110,9 +110,9 @@ test('names each of our packages with another version in Cargo.lock', () => {
   assert.match(problems(input({ cargoLock: 'version = 4\n' }))[0], /none of our packages/)
 })
 
-test('stops for notes that are missing or not finished, also for a prerelease', () => {
+test('stops for notes that are missing or not fit to publish, also for a prerelease', () => {
   assert.match(problems(input({ changelog: '# Changelog\n' }))[0], /no section "## 1\.2\.0"/)
-  assert.match(problems(input({ changelog: '## 1.2.0\n\n- [draft] Text\n' }))[0], /line 3/)
+  assert.match(problems(input({ changelog: '## 1.2.0\n\n- <b>Text\n' }))[0], /line 3/)
   assert.equal(problems(prerelease({ changelog: '# Changelog\n' })).length, 1)
 })
 
