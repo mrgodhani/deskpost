@@ -954,7 +954,7 @@ dependencies = [
 
 [[package]]
 name = "deskpost"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "deskpost-ai",
  "deskpost-core",
@@ -986,7 +986,7 @@ dependencies = [
 
 [[package]]
 name = "deskpost-ai"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "deskpost-core",
  "getrandom 0.4.4",
@@ -1000,7 +1000,7 @@ dependencies = [
 
 [[package]]
 name = "deskpost-core"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "ammonia",
  "getrandom 0.4.4",
@@ -1014,7 +1014,7 @@ dependencies = [
 
 [[package]]
 name = "deskpost-mail"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "async-imap",
  "base64 0.23.1",
