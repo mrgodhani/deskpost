@@ -68,6 +68,7 @@ export interface Backend {
   saveAiSettings(settings: T.AiProviderSettings): Promise<void>
   aiModels(provider: T.AiProvider): Promise<string[]>
   prepareAi(ask: T.AiAsk): Promise<T.AiPreview>
+  prepareAiMessage(ask: T.AiMessageAsk): Promise<T.AiPreview>
   runAi(token: string): Promise<T.AiResult>
   /** Up to `AI_LOG_PAGE` entries older than `before`, newest first. */
   aiLog(before: number | null): Promise<T.AiLogEntry[]>

@@ -11,7 +11,7 @@ use sortwren_core::model::{
     ThreadCan, ThreadDetail, ThreadSummary,
 };
 
-use crate::AskContext;
+use crate::{AskContext, MessageContext, Prepared, prepare, prepare_message};
 
 /// Sat 26 Dec 2026 09:00 UTC.
 const NOW: i64 = 1_798_275_600_000;
@@ -24,7 +24,14 @@ const PROVIDERS: [AiProvider; 4] = [
     AiProvider::Gemini,
     AiProvider::Openrouter,
 ];
-const TASKS: [AiTask; 3] = [AiTask::Summarize, AiTask::DraftReply, AiTask::Categorize];
+const TASKS: [AiTask; 4] = [
+    AiTask::Summarize,
+    AiTask::DraftReply,
+    AiTask::DraftMessage,
+    AiTask::Categorize,
+];
+/// The ones about mail that is there already.
+const CONVERSATION_TASKS: [AiTask; 3] = [AiTask::Summarize, AiTask::DraftReply, AiTask::Categorize];
 
 fn key() -> Secret {
     Secret(KEY.into())
@@ -134,4 +141,28 @@ fn sample(task: AiTask) -> AskContext {
         ],
         user_name: "Sam Okafor".into(),
     }
+}
+
+/// A new message with an address and a phone number in every place they can be.
+fn new_message() -> MessageContext {
+    MessageContext {
+        instruction: "Ask her to pay 1,250.00 EUR for order 0123456789 by 2027-01-15, 10:30. Copy in bo@okafor.example or call 202-555-0143.".into(),
+        to: vec![
+            address("Ana Reyes (ana@reyes.example)", "ana@reyes.example"),
+            address("", "accounts@reyes.example"),
+        ],
+        subject: "Invoice for ana@reyes.example, ring 020 7946 0958 or +44 7700 900123".into(),
+        user_name: "Sam Okafor".into(),
+        signed: false,
+    }
+}
+
+/// The sample request for any task, whichever way it is prepared.
+fn prepared(provider: AiProvider, task: AiTask, redact: bool) -> Prepared {
+    let settings = settings(provider);
+    match task {
+        AiTask::DraftMessage => prepare_message(&new_message(), &settings, redact, NOW),
+        _ => prepare(&sample(task), &settings, redact, NOW),
+    }
+    .unwrap()
 }

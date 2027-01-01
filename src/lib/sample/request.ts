@@ -1,4 +1,4 @@
-import type { AiPreview, AiTask, Category, Message } from '../types'
+import type { Address, AiPreview, AiTask, AiThreadTask, Category, Message } from '../types'
 import { FACTS, type ProviderFacts } from './mail'
 
 /**
@@ -12,21 +12,36 @@ const OWNER = 'Sam Okafor'
 const EMAIL = /[\w.+-]*\w@(?:[\w-]+\.)+\w+/g
 const PHONE = /\+\d(?: ?\d){7,14}/g
 
-interface Asked {
+interface Common {
   facts: ProviderFacts
   model: string
-  task: AiTask
+  redact: boolean
+  now: number
+}
+
+interface Asked extends Common {
+  task: AiThreadTask
   instruction: string | null
   messages: Message[]
   categories: Category[]
-  redact: boolean
-  now: number
+}
+
+interface AskedMessage extends Common {
+  instruction: string
+  to: Address[]
+  subject: string
+  signed: boolean
 }
 
 type Request = Pick<
   AiPreview,
   'messageCount' | 'wordCount' | 'hidden' | 'payload' | 'estimatedInputTokens' | 'estimatedCostUsd'
 >
+
+/** Sorting and summaries use the fast model, drafts the writing model. */
+export const isWriting = (task: AiTask) => task === 'draftReply' || task === 'draftMessage'
+const standardModel = (facts: ProviderFacts, task: AiTask) =>
+  isWriting(task) ? facts.writingModel : facts.fastModel
 
 /** For example "Thu 24 Dec 2026 10:15 UTC". */
 function formatDate(millis: number): string {
@@ -46,8 +61,8 @@ function estimateTokens(text: string): number {
   return Math.ceil(([...text].length - other) / 4) + other
 }
 
-export function buildRequest(asked: Asked): Request {
-  const { facts, model, task, redact, categories } = asked
+/** Hides addresses and numbers, and counts them in the order in which they are met. */
+function hider(redact: boolean) {
   const seen = { email: new Map<string, number>(), phone: new Map<string, number>() }
   const place = (kind: 'email' | 'phone', value: string) => {
     const key = kind === 'email' ? value.toLowerCase() : value.replace(/\D/g, '')
@@ -58,6 +73,19 @@ export function buildRequest(asked: Asked): Request {
     redact
       ? text.replace(EMAIL, (m) => place('email', m)).replace(PHONE, (m) => place('phone', m))
       : text
+  const hidden = () =>
+    (['email', 'phone'] as const)
+      .map((kind) => ({ kind, count: seen[kind].size }))
+      .filter((h) => h.count)
+  return { hide, hidden }
+}
+
+const introduction = (now: number) =>
+  `The user's name: ${OWNER}\nToday's date: ${formatDate(now)}\n`
+
+export function buildRequest(asked: Asked): Request {
+  const { task, redact, categories } = asked
+  const { hide, hidden } = hider(redact)
   const messages = [...asked.messages].sort((a, b) => a.date - b.date || a.id - b.id)
   for (const m of messages) for (const a of [m.from, ...m.to, ...m.cc]) hide(a.email)
 
@@ -90,7 +118,7 @@ export function buildRequest(asked: Asked): Request {
       input += `c${i + 1}: ${hide(c.name)}${c.description ? `. ${hide(c.description)}` : ''}\n`
     })
   } else {
-    input += `The user's name: ${OWNER}\nToday's date: ${formatDate(asked.now)}\n`
+    input += introduction(asked.now)
   }
   if (task === 'draftReply') {
     const instruction = hide(asked.instruction?.trim() ?? '')
@@ -104,9 +132,35 @@ export function buildRequest(asked: Asked): Request {
     categorize: 'Now choose the category for the email data above.',
   }[task]
   input += `\n=== EMAIL DATA START ===\n${blocks.map((b) => b.block).join('|\n')}=== EMAIL DATA END ===\n\n${last}`
+  return {
+    ...sealed(asked, task, input),
+    messageCount: messages.length,
+    wordCount: blocks.reduce((n, b) => n + b.text.split(/\s+/).filter(Boolean).length, 0),
+    hidden: hidden(),
+  }
+}
 
+/** The request for a new message: the names and the subject stand where nothing is followed. */
+export function buildMessageRequest(asked: AskedMessage): Request {
+  const { hide, hidden } = hider(asked.redact)
+  const flat = (text: string) => hide(text.trim().replace(/\s+/g, ' '))
+  const signed = asked.signed ? "The user's signature stands under the message already.\n" : ''
+  const instruction = prefixed(hide(asked.instruction.trim()), '> ')
+  const names = asked.to.map((a) => flat(a.name ?? '')).filter(Boolean)
+  const data = `To, names only: ${names.join(', ') || '(not given)'}\nSubject: ${flat(asked.subject) || '(not given)'}`
+  const input = `${introduction(asked.now)}${signed}\nThe user's instruction for this message:\n${instruction}\n=== EMAIL DATA START ===\n${prefixed(data, '| ')}=== EMAIL DATA END ===\n\nNow write the user's message.`
+  return {
+    ...sealed(asked, 'draftMessage', input),
+    messageCount: 0,
+    wordCount: 0,
+    hidden: hidden(),
+  }
+}
+
+/** The finished text with everything around it, and what it costs. */
+function sealed({ facts, model }: Common, task: AiTask, input: string) {
   const instructions = FACTS.instructions[task]
-  const standard = task === 'draftReply' ? facts.writingModel : facts.fastModel
+  const standard = standardModel(facts, task)
   const settings = facts.settings[task].replace(
     `"model": ${JSON.stringify(standard)}`,
     () => `"model": ${JSON.stringify(model)}`,
@@ -114,11 +168,6 @@ export function buildRequest(asked: Asked): Request {
   const estimatedInputTokens = estimateTokens(instructions) + estimateTokens(input)
   const { fixed, perMillion } = facts.cost[task]
   return {
-    messageCount: messages.length,
-    wordCount: blocks.reduce((n, b) => n + b.text.split(/\s+/).filter(Boolean).length, 0),
-    hidden: (['email', 'phone'] as const)
-      .map((kind) => ({ kind, count: seen[kind].size }))
-      .filter((h) => h.count),
     payload: `INSTRUCTIONS TO THE MODEL\n\n${instructions}\n\nREQUEST AND EMAIL\n\n${input}\n\nSETTINGS SENT WITH THE REQUEST\n\n${settings}\n\nYour ${facts.name} key is sent too, in a request header.\n`,
     estimatedInputTokens,
     // The price of another model is not known here.

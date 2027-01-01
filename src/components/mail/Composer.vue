@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Clock, Paperclip, Trash2, X } from '@lucide/vue'
+import { Clock, Paperclip, PenLine, Trash2, X } from '@lucide/vue'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useBackend } from '@/lib/api'
 import { isKeyOf } from '@/lib/commands'
@@ -12,6 +12,7 @@ import Btn from '../ui/Btn.vue'
 import IconBtn from '../ui/IconBtn.vue'
 import Keys from '../ui/Keys.vue'
 import AddressField from './AddressField.vue'
+import AiDraft from './AiDraft.vue'
 import TimeMenu from './TimeMenu.vue'
 
 defineProps<{ docked?: boolean }>()
@@ -36,6 +37,8 @@ const more = ref(
 )
 const warning = ref('')
 const writing = ref(false)
+/** AI is asked for the text. Its panel takes the place of the footer, so there is one Send. */
+const asking = ref(false)
 /** A docked reply keeps sender and subject folded away so the original stays in view. */
 const full = ref(false)
 
@@ -56,6 +59,11 @@ const mentions = computed(() =>
   /\b(attach(ed|ment|ments)?|enclosed)\b/i.test(draft.value.body.split(/\n>|\n-- /)[0] ?? ''),
 )
 
+/** Another message took the place of this one. */
+watch(
+  () => compose.draft,
+  () => (asking.value = false),
+)
 watch(
   () => compose.recalled,
   async (now) => {
@@ -110,6 +118,17 @@ async function attach() {
   } catch (error) {
     ui.reportError(error)
   }
+}
+
+/** Puts a draft above what is there already, such as the signature, and replaces nothing. */
+async function insert(text: string) {
+  const rest = draft.value.body.trim() ? draft.value.body.replace(/^\n*/, '\n\n') : ''
+  draft.value.body = text + rest
+  asking.value = false
+  await nextTick()
+  body.value?.focus()
+  body.value?.setSelectionRange(0, 0)
+  if (body.value) body.value.scrollTop = 0
 }
 
 async function send(at: number | null = null) {
@@ -298,7 +317,9 @@ function keys(e: KeyboardEvent) {
       {{ warning }}
     </p>
     <!-- The message has no box, so the line under it shows where the typing goes. -->
+    <AiDraft v-if="asking" :draft="draft" @close="asking = false" @use="insert" />
     <footer
+      v-show="!asking"
       data-clear="first"
       class="flex h-13 shrink-0 items-center gap-1 border-t px-3"
       :class="writing ? 'border-accent-ink' : 'border-line'"
@@ -314,6 +335,9 @@ function keys(e: KeyboardEvent) {
         <IconBtn :icon="Clock" label="Send later" v-bind="attrs" @click="toggle" />
       </TimeMenu>
       <IconBtn :icon="Paperclip" label="Attach files" @click="attach" />
+      <Btn v-if="draft.kind === 'new'" variant="ghost" @click="asking = true"
+        ><PenLine aria-hidden="true" />Draft with AI</Btn
+      >
       <span class="ml-2 flex items-center gap-1.5 text-sm text-ink-3"
         ><Keys keys="Mod+↵" /> to send</span
       >

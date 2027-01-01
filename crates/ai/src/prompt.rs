@@ -10,9 +10,9 @@ use std::fmt::Write;
 
 use sortwren_core::model::{Address, AiTask, Millis};
 
-use crate::AskContext;
 use crate::redact::Redactor;
 use crate::unseen::visible;
+use crate::{AskContext, MessageContext};
 
 const START: &str = "=== EMAIL DATA START ===";
 const END: &str = "=== EMAIL DATA END ===";
@@ -39,7 +39,8 @@ pub(crate) const fn budget(task: AiTask) -> usize {
     match task {
         AiTask::Categorize => 6_000,
         AiTask::Summarize => 60_000,
-        AiTask::DraftReply => 40_000,
+        // A new message has no email to read, and so never gets near this.
+        AiTask::DraftReply | AiTask::DraftMessage => 40_000,
     }
 }
 
@@ -138,11 +139,7 @@ pub(crate) fn build(context: &AskContext, redactor: &mut Redactor, now: Millis) 
             };
         }
     } else {
-        let user = line(&context.user_name, MAX_NAME, redactor);
-        if !user.is_empty() {
-            let _ = writeln!(input, "The user's name: {user}");
-        }
-        let _ = writeln!(input, "Today's date: {}", format_date(now));
+        introduce(&mut input, &context.user_name, redactor, now);
     }
     if context.task == AiTask::DraftReply {
         let instruction = context.instruction.as_deref().unwrap_or_default();
@@ -184,11 +181,7 @@ pub(crate) fn build(context: &AskContext, redactor: &mut Redactor, now: Millis) 
             .join("|\n"),
     );
     let _ = writeln!(input, "{END}\n");
-    input.push_str(match context.task {
-        AiTask::Summarize => "Now summarise the email data above for the user.",
-        AiTask::DraftReply => "Now write the user's reply to the newest message above.",
-        AiTask::Categorize => "Now choose the category for the email data above.",
-    });
+    input.push_str(closing(context.task));
 
     let word_count = blocks
         .iter()
@@ -200,6 +193,72 @@ pub(crate) fn build(context: &AskContext, redactor: &mut Redactor, now: Millis) 
         input,
         message_count: u32::try_from(blocks.len()).unwrap_or(u32::MAX),
         word_count: u32::try_from(word_count).unwrap_or(u32::MAX),
+    }
+}
+
+/// The request for a new message. Its subject can come from a link in a mail,
+/// and a recipient's name from mail that was received, so both stand where
+/// nothing is followed.
+pub(crate) fn build_message(
+    context: &MessageContext,
+    redactor: &mut Redactor,
+    now: Millis,
+) -> Prompt {
+    let mut input = String::new();
+    introduce(&mut input, &context.user_name, redactor, now);
+    if context.signed {
+        input.push_str("The user's signature stands under the message already.\n");
+    }
+    input.push_str("\nThe user's instruction for this message:\n");
+    let instruction = tidy(&redactor.text(&visible(&context.instruction)));
+    input.push_str(&prefixed(&instruction, "> "));
+
+    let names: Vec<String> = context
+        .to
+        .iter()
+        .filter_map(|a| a.name.as_deref())
+        .map(|name| line(name, MAX_NAME, redactor))
+        .filter(|name| !name.is_empty())
+        .collect();
+    let subject = line(&context.subject, MAX_SUBJECT, redactor);
+    let or_missing = |text: String| match text.is_empty() {
+        true => "(not given)".to_string(),
+        false => text,
+    };
+    let data = format!(
+        "To, names only: {}\nSubject: {}",
+        or_missing(listed(&names)),
+        or_missing(subject)
+    );
+    let _ = writeln!(
+        input,
+        "\n{START}\n{}{END}\n\n{}",
+        prefixed(&data, HEADER),
+        closing(AiTask::DraftMessage)
+    );
+    Prompt {
+        system: system(AiTask::DraftMessage),
+        input: input.trim_end().to_string(),
+        message_count: 0,
+        word_count: 0,
+    }
+}
+
+/// Who the user is, and what day it is.
+fn introduce(input: &mut String, user_name: &str, redactor: &mut Redactor, now: Millis) {
+    let user = line(user_name, MAX_NAME, redactor);
+    if !user.is_empty() {
+        let _ = writeln!(input, "The user's name: {user}");
+    }
+    let _ = writeln!(input, "Today's date: {}", format_date(now));
+}
+
+const fn closing(task: AiTask) -> &'static str {
+    match task {
+        AiTask::Summarize => "Now summarise the email data above for the user.",
+        AiTask::DraftReply => "Now write the user's reply to the newest message above.",
+        AiTask::DraftMessage => "Now write the user's message.",
+        AiTask::Categorize => "Now choose the category for the email data above.",
     }
 }
 
@@ -228,6 +287,13 @@ Reply to the newest message in the conversation. If the user wrote the newest me
 Use only facts from the email data and the user's instruction. Do not invent facts, dates, prices or promises. Where the user has to fill something in, leave a short note in square brackets, such as [add a date].
 Match the language and tone of the conversation. Be clear and brief.
 Return only the text of the reply, as plain text: no subject line, no quoted email and no comments about the draft. End with a short sign-off and the user's name if it is given. Do not add contact details."
+        }
+        AiTask::DraftMessage => {
+            "You draft a new email that the user will check, edit and send.
+Write what the user's instruction asks for, in the language of the instruction unless it asks for another. The email data holds only the names of the people it goes to and its subject, as far as they are known. Greet them by name only if a name is given.
+Use only facts from the instruction and the subject. Do not invent facts, dates, prices or promises. Where the user has to fill something in, leave a short note in square brackets, such as [add a date].
+Fit the tone to the instruction. Be clear and brief.
+Return only the text of the message, as plain text: no subject line and no comments about the draft. End with a short sign-off. Put the user's name under it if it is given, unless the user's signature stands under the message already. Do not add contact details."
         }
         AiTask::Categorize => {
             "You sort an email conversation into one of the user's categories.

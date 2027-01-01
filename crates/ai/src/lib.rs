@@ -20,8 +20,8 @@ use std::time::Duration;
 
 use serde_json::Value;
 use sortwren_core::model::{
-    AiPreview, AiProvider, AiProviderSettings, AiResult, AiTask, AppError, Category, CategoryId,
-    CheckResult, Millis, Secret, ThreadDetail,
+    Address, AiPreview, AiProvider, AiProviderSettings, AiResult, AiTask, AppError, Category,
+    CategoryId, CheckResult, Millis, Secret, ThreadDetail,
 };
 
 pub use describe::{ProviderInfo, describe};
@@ -59,6 +59,21 @@ pub struct AskContext {
     pub categories: Vec<Category>,
     /// May be empty. Left out when sorting, which does not need it.
     pub user_name: String,
+}
+
+/// What a new message should say, and what is known about it.
+#[derive(Debug, Clone)]
+pub struct MessageContext {
+    /// The user's own words. Nothing can be written without them.
+    pub instruction: String,
+    /// Only the names are used.
+    pub to: Vec<Address>,
+    pub subject: String,
+    /// May be empty.
+    pub user_name: String,
+    /// Whether the user's signature stands under the message. The draft then
+    /// leaves the name to it.
+    pub signed: bool,
 }
 
 /// Text of a mail as an agent may have it.
@@ -148,15 +163,9 @@ pub fn prepare(
     redact: bool,
     now: Millis,
 ) -> Result<Prepared, AppError> {
-    let provider = settings.provider;
-    if !settings.conditions_confirmed {
-        return Err(AppError::new(
-            "ai_unconfirmed",
-            format!(
-                "Nothing was sent. In Settings, under AI, confirm {}'s conditions, or choose another provider.",
-                describe::name(provider)
-            ),
-        ));
+    confirmed(settings)?;
+    if context.task == AiTask::DraftMessage {
+        return Err(not_built()); // It has no conversation: see `prepare_message`.
     }
     if context.thread.messages.is_empty() {
         return Err(AppError::new(
@@ -171,24 +180,95 @@ pub fn prepare(
         ));
     }
     if context.task == AiTask::DraftReply
-        && context
-            .instruction
-            .as_ref()
-            .is_some_and(|i| i.chars().count() > prompt::MAX_INSTRUCTION)
+        && let Some(instruction) = &context.instruction
     {
-        return Err(AppError::new(
-            "ai_instruction_too_long",
-            format!(
-                "Your instruction is too long. Shorten it to {} characters or fewer.",
-                prompt::MAX_INSTRUCTION
-            ),
-        ));
+        short_enough(instruction)?;
     }
 
+    let mut redactor = Redactor::new(redact);
+    let prompt = prompt::build(context, &mut redactor, now);
+    let categories = if context.task == AiTask::Categorize {
+        prompt::keyed_categories(context)
+            .map(|(key, c)| (key, c.id.clone(), c.name.clone()))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    seal(context.task, settings, prompt, redactor, categories, now)
+}
+
+/// Builds the request for the text of a new message, and its preview, without
+/// using the network. It uses the writing model.
+pub fn prepare_message(
+    context: &MessageContext,
+    settings: &AiProviderSettings,
+    redact: bool,
+    now: Millis,
+) -> Result<Prepared, AppError> {
+    confirmed(settings)?;
+    if visible(&context.instruction).trim().is_empty() {
+        return Err(AppError::new(
+            "ai_no_instruction",
+            "Say what the message should be about, then try again.",
+        ));
+    }
+    short_enough(&context.instruction)?;
+    let mut redactor = Redactor::new(redact);
+    let prompt = prompt::build_message(context, &mut redactor, now);
+    let task = AiTask::DraftMessage;
+    seal(task, settings, prompt, redactor, Vec::new(), now)
+}
+
+fn confirmed(settings: &AiProviderSettings) -> Result<(), AppError> {
+    if settings.conditions_confirmed {
+        return Ok(());
+    }
+    Err(AppError::new(
+        "ai_unconfirmed",
+        format!(
+            "Nothing was sent. In Settings, under AI, confirm {}'s conditions, or choose another provider.",
+            describe::name(settings.provider)
+        ),
+    ))
+}
+
+fn short_enough(instruction: &str) -> Result<(), AppError> {
+    if instruction.chars().count() <= prompt::MAX_INSTRUCTION {
+        return Ok(());
+    }
+    Err(AppError::new(
+        "ai_instruction_too_long",
+        format!(
+            "Your instruction is too long. Shorten it to {} characters or fewer.",
+            prompt::MAX_INSTRUCTION
+        ),
+    ))
+}
+
+fn not_built() -> AppError {
+    AppError::new(
+        "ai_internal",
+        "Sortwren could not build the request, so nothing was sent. Try again.",
+    )
+}
+
+/// Turns the finished texts into the bytes to send and their preview. After
+/// this nothing in the request changes.
+fn seal(
+    task: AiTask,
+    settings: &AiProviderSettings,
+    prompt: prompt::Prompt,
+    mut redactor: Redactor,
+    categories: Vec<(String, CategoryId, String)>,
+    now: Millis,
+) -> Result<Prepared, AppError> {
+    let provider = settings.provider;
     let info = describe(provider);
-    let (chosen, default) = match context.task {
+    let (chosen, default) = match task {
         AiTask::Categorize | AiTask::Summarize => (&settings.fast_model, &info.default_fast_model),
-        AiTask::DraftReply => (&settings.writing_model, &info.default_writing_model),
+        AiTask::DraftReply | AiTask::DraftMessage => {
+            (&settings.writing_model, &info.default_writing_model)
+        }
     };
     let model = match chosen.trim() {
         "" => default.as_str(),
@@ -204,9 +284,7 @@ pub fn prepare(
         ));
     }
 
-    let mut redactor = Redactor::new(redact);
-    let prompt = prompt::build(context, &mut redactor, now);
-    let body = wire::body(provider, model, context.task, &prompt.system, &prompt.input)?;
+    let body = wire::body(provider, model, task, &prompt.system, &prompt.input)?;
     let hidden = redactor.hidden(&prompt.input);
     redactor.finish();
     let payload = format!(
@@ -219,7 +297,7 @@ pub fn prepare(
     Ok(Prepared {
         preview: AiPreview {
             token: token()?,
-            task: context.task,
+            task,
             provider,
             provider_name: info.name,
             host: info.host,
@@ -229,24 +307,13 @@ pub fn prepare(
             hidden,
             payload,
             estimated_input_tokens,
-            estimated_cost_usd: price::estimate_cost(
-                provider,
-                model,
-                context.task,
-                estimated_input_tokens,
-            ),
+            estimated_cost_usd: price::estimate_cost(provider, model, task, estimated_input_tokens),
             retention: info.retention,
             expires_at: now.saturating_add(PREVIEW_LIFETIME),
         },
         body: body.bytes,
         redactor,
-        categories: if context.task == AiTask::Categorize {
-            prompt::keyed_categories(context)
-                .map(|(key, c)| (key, c.id.clone(), c.name.clone()))
-                .collect()
-        } else {
-            Vec::new()
-        },
+        categories,
     })
 }
 
@@ -257,7 +324,7 @@ pub async fn run(prepared: &Prepared, key: &Secret) -> Result<AiOutcome, AppErro
     let timeout = match prepared.preview.task {
         AiTask::Categorize => Duration::from_secs(60),
         AiTask::Summarize => Duration::from_secs(120),
-        AiTask::DraftReply => Duration::from_secs(180),
+        AiTask::DraftReply | AiTask::DraftMessage => Duration::from_secs(180),
     };
     let transport = Transport::live(provider, timeout).map_err(|f| f.into_error(provider))?;
     run_through(&transport, prepared, key).await
@@ -290,7 +357,7 @@ async fn run_through(
         let reply = wire::reply(provider, &response)?;
         let result = match prepared.preview.task {
             AiTask::Categorize => prepared.category(&reply.text)?,
-            AiTask::Summarize | AiTask::DraftReply => {
+            AiTask::Summarize | AiTask::DraftReply | AiTask::DraftMessage => {
                 let text = visible(&reply.text);
                 AiResult::Text {
                     text: prepared.redactor.restore(text.trim()),

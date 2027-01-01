@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ai-prepare-message"
+description = "Enables the ai_prepare_message command without any pre-configured scope."
+commands.allow = ["ai_prepare_message"]
+
+[[permission]]
+identifier = "deny-ai-prepare-message"
+description = "Denies the ai_prepare_message command without any pre-configured scope."
+commands.deny = ["ai_prepare_message"]

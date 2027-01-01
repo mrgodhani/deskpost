@@ -54,6 +54,7 @@
     "allow-ai-settings-save",
     "allow-ai-models",
     "allow-ai-prepare",
+    "allow-ai-prepare-message",
     "allow-ai-run",
     "allow-ai-log",
     "allow-ai-log-clear",

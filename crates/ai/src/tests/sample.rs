@@ -16,8 +16,8 @@ use sortwren_core::model::{
     IncomingMessage, MailProvider, Message, Rule, ServerConfig, ThreadAction, ThreadId, TlsMode,
 };
 
-use super::{HOUR, NOW, PROVIDERS, TASKS, settings, thread};
-use crate::{AskContext, describe, prepare, price};
+use super::{HOUR, NOW, PROVIDERS, TASKS, address, prepared, settings, thread};
+use crate::{AskContext, MessageContext, describe, prepare, prepare_message, price};
 
 const OWNER: &str = "Sam Okafor";
 
@@ -317,20 +317,16 @@ fn name(task: AiTask) -> String {
     json!(task).as_str().unwrap().to_owned()
 }
 
-fn provider(mailbox: &Mailbox, provider: AiProvider) -> Value {
+fn provider(provider: AiProvider) -> Value {
     let info = describe(provider);
     let per_task = |of: &dyn Fn(AiTask) -> Value| -> BTreeMap<String, Value> {
         TASKS.iter().map(|&task| (name(task), of(task))).collect()
     };
     let model = |task| match task {
-        AiTask::DraftReply => &info.default_writing_model,
+        AiTask::DraftReply | AiTask::DraftMessage => &info.default_writing_model,
         AiTask::Categorize | AiTask::Summarize => &info.default_fast_model,
     };
-    let sent = per_task(&|task| {
-        let context = context(mailbox, 0, task, None);
-        let prepared = prepare(&context, &settings(provider), true, NOW).unwrap();
-        json!(parts(&prepared.preview.payload).1)
-    });
+    let sent = per_task(&|task| json!(parts(&prepared(provider, task, true).preview.payload).1));
     // A request costs a part that depends on its length and one that does not.
     let cost = per_task(&|task| {
         let at = |tokens| price::estimate_cost(provider, model(task), task, tokens).unwrap();
@@ -380,12 +376,39 @@ fn request(
     })
 }
 
+/// A new message from the owner of the sample mailbox, as its account is.
+fn draft(instruction: &str, to: &[Address], subject: &str, signed: bool, redact: bool) -> Value {
+    let context = MessageContext {
+        instruction: instruction.into(),
+        to: to.to_vec(),
+        subject: subject.into(),
+        user_name: OWNER.into(),
+        signed,
+    };
+    let preview = prepare_message(&context, &settings(AiProvider::Anthropic), redact, NOW)
+        .unwrap()
+        .preview;
+    json!({
+        "now": NOW,
+        "instruction": instruction,
+        "to": to,
+        "subject": subject,
+        "signed": signed,
+        "redact": redact,
+        "payload": preview.payload,
+        "messageCount": preview.message_count,
+        "wordCount": preview.word_count,
+        "hidden": preview.hidden,
+        "estimatedInputTokens": preview.estimated_input_tokens,
+        "estimatedCostUsd": preview.estimated_cost_usd,
+    })
+}
+
 fn facts(mailbox: &Mailbox) -> Value {
     let instructions: BTreeMap<_, _> = TASKS
         .iter()
         .map(|&task| {
-            let context = context(mailbox, 0, task, None);
-            let prepared = prepare(&context, &settings(AiProvider::Anthropic), true, NOW).unwrap();
+            let prepared = prepared(AiProvider::Anthropic, task, true);
             let instructions = parts(&prepared.preview.payload).0.to_owned();
             (name(task), instructions)
         })
@@ -399,7 +422,7 @@ fn facts(mailbox: &Mailbox) -> Value {
     json!({
         "sorted": sorted(mailbox),
         "builtin": sorted(&untaught),
-        "providers": PROVIDERS.map(|p| provider(mailbox, p)),
+        "providers": PROVIDERS.map(provider),
         "instructions": instructions,
         "requests": [
             request(mailbox, 0, AiTask::DraftReply, None, true),
@@ -407,6 +430,27 @@ fn facts(mailbox: &Mailbox) -> Value {
             request(mailbox, 0, AiTask::Summarize, None, false),
             request(mailbox, 1, AiTask::Summarize, None, true),
             request(mailbox, 9, AiTask::Categorize, None, true),
+        ],
+        "drafts": [
+            draft("Ask for a meeting next week", &[], "", false, true),
+            draft(
+                "Invite them to lunch.\n\nSay that kim@baum.example comes too, and to ring +44 20 7946 0958.",
+                &[
+                    address("Priya Nair", "priya@nairlegal.example"),
+                    address("", "post@nairlegal.example"),
+                    address("lee@baum.example", "lee@baum.example"),
+                ],
+                "Lunch, or ring +44 20 7946 0958",
+                true,
+                true,
+            ),
+            draft(
+                "Thank her for the contract",
+                &[address("Priya Nair", "priya@nairlegal.example")],
+                "Contract redline, clause 7",
+                true,
+                false,
+            ),
         ],
     })
 }

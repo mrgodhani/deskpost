@@ -1,6 +1,6 @@
 # Privacy details
 
-Last updated 29 December 2026
+Last updated 1 January 2027
 
 This page explains the [privacy policy](https://sortwren.email/privacy) in more detail: what Sortwren stores, each connection it makes, how agent access works, and what stays behind when you delete something. "I" means Meet Godhani, who publishes Sortwren.
 
@@ -57,7 +57,7 @@ What you copy goes to your system's clipboard, where other apps may be able to r
 | --- | --- | --- |
 | Your mail syncs, or you act on it | Your mail provider | Your sign-in details, requests for your mail, and changes such as read, archived or deleted. Where they are missing, folders for archived, deleted or junk mail are made in your mailbox |
 | You send mail | Your mail provider, then the recipients | The message and its attachments. Bcc recipients are not shown to the others. Where your provider does not keep a copy of sent mail by itself, Sortwren adds one to your mailbox |
-| You ask AI about a conversation | The AI provider you chose | The request, which you can read in full first, and your key |
+| You ask AI about a conversation or for the text of a new message | The AI provider you chose | The request, which you can read in full first, and your key |
 | Automatic AI sorting is on for an account | The AI provider you agreed to for it | Parts of conversations that got new mail, without asking each time. See "Automatic AI sorting" below |
 | You check an AI key, or open an AI provider in Settings for which a key is saved | That AI provider | The key |
 | Remote images load | The servers that hold them, often the sender's | Your IP address and the full address of the image, which often tells the sender that you opened the message. Sortwren sends no cookies and does not say which page the request came from |
@@ -88,7 +88,9 @@ This part and the next are about Sortwren's own AI. What an agent is given is de
 
 Before a request is sent, Sortwren shows the provider, the model and a summary of what will be sent. You can open the full text. Nothing is sent until you confirm.
 
-A request contains text from the conversation, the names of its senders and recipients, dates, subjects and the names of attachments. For a summary or a reply it also contains your name, and for a reply your instruction. For a category it contains the names and descriptions of your categories. Sortwren's own AI is never sent the attachments themselves.
+A request about a conversation contains text from it, the names of its senders and recipients, dates, subjects and the names of attachments. For a summary or a reply it also contains your name, and for a reply your instruction. For a category it contains the names and descriptions of your categories. Sortwren's own AI is never sent the attachments themselves.
+
+A request for the text of a new message contains your instruction, your name, today's date, the subject, the names of the people in To, and whether the message has a signature. It does not contain their addresses as such, the people in Cc and Bcc, your signature, what you have already written in the message, or any of your stored mail.
 
 ### Automatic AI sorting
 
@@ -108,7 +110,7 @@ Sortwren finds these details by their form and by the words next to them, in Eng
 
 ### The AI log
 
-Sortwren keeps a list of the requests that carried mail, on your computer only. Each entry has the text that was sent, the original subject of the conversation, the time, the provider and model, the size of the request, and any error. The subject is kept as it was, with nothing hidden. Entries stay until you clear the list, remove the account or erase everything.
+Sortwren keeps a list of the requests that carried mail or asked for a new message, on your computer only. Each entry has the text that was sent, the original subject of the conversation or new message, the time, the provider and model, the size of the request, and any error. The subject is kept as it was, with nothing hidden. Entries stay until you clear the list, remove the account or erase everything.
 
 ## What the AI providers do with a request
 

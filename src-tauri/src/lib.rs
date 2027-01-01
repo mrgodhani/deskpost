@@ -102,6 +102,7 @@ pub fn run() {
             commands::ai_settings_save,
             commands::ai_models,
             commands::ai_prepare,
+            commands::ai_prepare_message,
             commands::ai_run,
             commands::ai_log,
             commands::ai_log_clear,

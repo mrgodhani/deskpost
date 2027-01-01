@@ -438,3 +438,87 @@ async fn removing_an_account_drops_its_waiting_requests_and_log() {
     assert!(lock(&app.core.previews).is_empty());
     assert_eq!(requests(&app), 0);
 }
+
+fn ask_for_message(account_id: &str) -> AiMessageAsk {
+    AiMessageAsk {
+        account_id: account_id.into(),
+        to: vec![Address {
+            name: Some("Ana Reyes".into()),
+            email: "ana@reyes.example".into(),
+        }],
+        subject: "Ring 020 7946 0958".into(),
+        instruction: "Invite her to lunch".into(),
+        signed: false,
+        provider: None,
+    }
+}
+
+#[tokio::test]
+async fn a_new_message_goes_through_the_same_gate() {
+    let locked = app();
+    let error = locked.core.prepare_ai_message(ask_for_message("a")).await;
+    assert_eq!(error.unwrap_err().code, "ai_not_ready");
+    let (unconfirmed, _) = with_unconfirmed_key(AiProvider::Openai).await;
+    let error = unconfirmed
+        .core
+        .prepare_ai_message(ask_for_message("a"))
+        .await;
+    assert_eq!(error.unwrap_err().code, "ai_not_ready");
+
+    let (app, _) = with_key(AiProvider::Openai).await;
+    let preview = app
+        .core
+        .prepare_ai_message(ask_for_message("a"))
+        .await
+        .unwrap();
+    assert_eq!(preview.task, AiTask::DraftMessage);
+    assert!(preview.payload.contains("> Invite her to lunch"));
+    assert!(preview.payload.contains("Ana Reyes"));
+    assert!(!preview.payload.contains("ana@reyes.example"));
+    // No stored mail is in it.
+    assert!(!preview.payload.contains("Tuesday"));
+    assert_eq!(requests(&app), 0, "nothing was sent");
+
+    let request = lock(&app.core.previews).remove(&preview.token).unwrap();
+    let _ = app
+        .core
+        .send_ai_with(request, false, async |_, _| {
+            Err(AppError::new("ai_refused", "Refused."))
+        })
+        .await;
+    let log = app.core.store.ai_log(None, 10).unwrap();
+    assert_eq!(log[0].task, AiTask::DraftMessage);
+    assert_eq!(log[0].thread_subject, "Ring 020 7946 0958");
+    assert_eq!(log[0].payload, preview.payload);
+
+    // What waits and what was logged go with the account it was written from.
+    app.core
+        .prepare_ai_message(ask_for_message("a"))
+        .await
+        .unwrap();
+    app.core.remove_account("a").await.unwrap();
+    assert!(lock(&app.core.previews).is_empty());
+    assert_eq!(requests(&app), 0);
+    let gone = app.core.prepare_ai_message(ask_for_message("a")).await;
+    assert!(gone.is_err());
+}
+
+#[tokio::test]
+async fn a_new_message_is_told_of_the_signature_in_it_and_not_of_the_account() {
+    let (app, _) = with_key(AiProvider::Openai).await;
+    let patch = AccountPatch {
+        signature: Some("Sam\nOkafor Design".into()),
+        ..AccountPatch::default()
+    };
+    app.core.store.patch_account("a", &patch).unwrap();
+    for signed in [false, true] {
+        let ask = AiMessageAsk {
+            signed,
+            ..ask_for_message("a")
+        };
+        let preview = app.core.prepare_ai_message(ask).await.unwrap();
+        let says = "\nThe user's signature stands under the message already.\n";
+        assert_eq!(preview.payload.contains(says), signed);
+        assert!(!preview.payload.contains("Okafor Design"));
+    }
+}

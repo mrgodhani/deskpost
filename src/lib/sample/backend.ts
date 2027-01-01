@@ -5,7 +5,7 @@ import { type AddingAccounts, createFirstRun } from './firstrun'
 import { PRESETS, presetFor } from './presets'
 import { FACTS, type ProviderFacts, SAMPLE_THREADS } from './mail'
 import { reply } from './reply'
-import { buildRequest } from './request'
+import { buildMessageRequest, buildRequest, isWriting } from './request'
 import { clone, fail, gone, type Stored } from './shared'
 import { createSorting } from './sorting'
 import { createUndo, kept, PROPERTY } from './undo'
@@ -255,7 +255,8 @@ export function createSampleBackend(now = Date.now(), options: SampleOptions = {
       ],
     ),
   )
-  const previews = new Map<string, { preview: T.AiPreview; threadId: number }>()
+  /** Requests that wait to be sent, with what the log says each is about. */
+  const previews = new Map<string, { preview: T.AiPreview; accountId: string; subject: string }>()
   let log: { accountId: string; entry: T.AiLogEntry }[] = []
 
   /** Whatever relied on a provider ends when it can no longer be used. */
@@ -429,6 +430,50 @@ export function createSampleBackend(now = Date.now(), options: SampleOptions = {
     }
   }
 
+  /** Chooses the provider and the model for a request, and keeps it until it is sent. */
+  function prepared(
+    ask: { provider: T.AiProvider | null },
+    task: T.AiTask,
+    about: { accountId: string; subject: string },
+    build: (common: {
+      facts: (typeof PROVIDERS)[T.AiProvider]
+      model: string
+      redact: boolean
+      now: number
+    }) => ReturnType<typeof buildRequest>,
+  ): T.AiPreview {
+    const states = (Object.keys(PROVIDERS) as T.AiProvider[]).map(providerState)
+    const ready = (id: T.AiProvider | null) =>
+      states.find((s) => s.ready && s.settings.provider === id)
+    const chosen = ask.provider
+      ? ready(ask.provider)
+      : (ready(settings.defaultAiProvider) ?? states.find((s) => s.ready))
+    if (!chosen) {
+      const asked = states.filter((s) => !ask.provider || s.settings.provider === ask.provider)
+      const reason = asked.find((s) => s.blockedReason)?.blockedReason
+      return fail('ai_not_ready', reason ?? 'Add an AI provider in Settings first.')
+    }
+    const { provider } = chosen.settings
+    const facts = PROVIDERS[provider]
+    const { fastModel, writingModel } = aiSettings.get(provider)!
+    const model = isWriting(task)
+      ? writingModel.trim() || facts.writingModel
+      : fastModel.trim() || facts.fastModel
+    const preview: T.AiPreview = {
+      ...build({ facts, model, redact: settings.redactBeforeAi, now }),
+      token: `ai-${newId()}`,
+      task,
+      provider,
+      providerName: facts.name,
+      host: facts.host,
+      model,
+      retention: facts.retention,
+      expiresAt: Date.now() + 600_000,
+    }
+    previews.set(preview.token, { preview, accountId: about.accountId, subject: about.subject })
+    return clone(preview)
+  }
+
   return {
     sample: true,
     accounts: async () => clone(accounts),
@@ -447,6 +492,7 @@ export function createSampleBackend(now = Date.now(), options: SampleOptions = {
       syncs.delete(id)
       accounts = accounts.filter((a) => a.id !== id)
       log = log.filter((l) => l.accountId !== id)
+      for (const [token, p] of previews) if (p.accountId === id) previews.delete(token)
       agents.accountRemoved(id)
       for (const [key, s] of threads) if (s.detail.summary.accountId === id) threads.delete(key)
       drafts = drafts.filter((d) => d.accountId !== id)
@@ -641,61 +687,37 @@ export function createSampleBackend(now = Date.now(), options: SampleOptions = {
     },
     aiModels: async (provider) => [PROVIDERS[provider].fastModel, PROVIDERS[provider].writingModel],
     prepareAi: async (ask) => {
-      const states = (Object.keys(PROVIDERS) as T.AiProvider[]).map(providerState)
-      const ready = (id: T.AiProvider | null) =>
-        states.find((s) => s.ready && s.settings.provider === id)
-      const chosen = ask.provider
-        ? ready(ask.provider)
-        : (ready(settings.defaultAiProvider) ?? states.find((s) => s.ready))
-      if (!chosen) {
-        const asked = states.filter((s) => !ask.provider || s.settings.provider === ask.provider)
-        const reason = asked.find((s) => s.blockedReason)?.blockedReason
-        return fail('ai_not_ready', reason ?? 'Add an AI provider in Settings first.')
-      }
-      const { provider } = chosen.settings
       const { detail } = get(ask.threadId)
-      const facts = PROVIDERS[provider]
-      const { fastModel, writingModel } = aiSettings.get(provider)!
-      const model =
-        ask.task === 'draftReply'
-          ? writingModel.trim() || facts.writingModel
-          : fastModel.trim() || facts.fastModel
-      const preview: T.AiPreview = {
-        ...buildRequest({
-          facts,
-          model,
+      return prepared(ask, ask.task, detail.summary, (common) =>
+        buildRequest({
+          ...common,
           task: ask.task,
           instruction: ask.instruction ?? null,
           messages: detail.messages,
           categories: sorting.categories(),
-          redact: settings.redactBeforeAi,
-          now,
         }),
-        token: `ai-${newId()}`,
-        task: ask.task,
-        provider,
-        providerName: facts.name,
-        host: facts.host,
-        model,
-        retention: facts.retention,
-        expiresAt: Date.now() + 600_000,
-      }
-      previews.set(preview.token, { preview, threadId: ask.threadId })
-      return clone(preview)
+      )
+    },
+    prepareAiMessage: async (ask) => {
+      const account = me(ask.accountId)
+      return prepared(ask, 'draftMessage', { accountId: account.id, subject: ask.subject }, (c) => {
+        if (!ask.instruction.trim())
+          fail('ai_no_instruction', 'Say what the message should be about, then try again.')
+        return buildMessageRequest({ ...c, ...ask })
+      })
     },
     runAi: async (token) => {
       const waiting =
         previews.get(token) ?? fail('ai_expired', 'This request has expired. Prepare it again.')
       previews.delete(token)
-      const { preview, threadId } = waiting
-      const { detail } = get(threadId)
+      const { preview, accountId, subject } = waiting
       const entry: T.AiLogEntry = {
         id: newId(),
         at: Date.now(),
         provider: preview.provider,
         model: preview.model,
         task: preview.task,
-        threadSubject: detail.summary.subject,
+        threadSubject: subject,
         automatic: false,
         payload: preview.payload,
         inputTokens: preview.estimatedInputTokens,
@@ -703,12 +725,17 @@ export function createSampleBackend(now = Date.now(), options: SampleOptions = {
         ok: true,
         error: null,
       }
-      log = [{ accountId: detail.summary.accountId, entry }, ...log]
+      log = [{ accountId, entry }, ...log]
       if (preview.task === 'categorize')
         return {
           type: 'category',
           categoryId: 'clients',
           reason: 'the sender is asking about paid project work',
+        }
+      if (preview.task === 'draftMessage')
+        return {
+          type: 'text',
+          text: 'Hello,\n\nI would like to talk about this next week. Would [add a day] suit you? (Sample draft. Nothing was sent to an AI provider.)\n\nBest regards,',
         }
       return {
         type: 'text',

@@ -3,11 +3,12 @@
 //! opt-in for each account.
 
 use sortwren_ai::{
-    AiOutcome, AskContext, Prepared, describe, lets_someone_in, prepare, run, validate_key,
+    AiOutcome, AskContext, MessageContext, Prepared, describe, lets_someone_in, prepare,
+    prepare_message, run, validate_key,
 };
 use sortwren_core::model::{
-    AiAsk, AiLogEntry, AiPreview, AiProvider, AiProviderSettings, AiProviderState, AiResult,
-    AiTask, AppError, CheckResult, Secret, ThreadDetail, ThreadId,
+    AiAsk, AiLogEntry, AiMessageAsk, AiPreview, AiProvider, AiProviderSettings, AiProviderState,
+    AiResult, AiTask, AppError, CheckResult, Secret, ThreadDetail, ThreadId,
 };
 
 use crate::auth::AI_PROVIDERS;
@@ -179,9 +180,38 @@ impl Core {
         let account_id = thread.summary.account_id.clone();
         let context = self.context(ask.task, thread, ask.instruction)?;
         let redact = self.store.settings()?.redact_before_ai;
+        let prepared = prepare(&context, &self.ai_settings(provider)?, redact, now())?;
+        Ok(self.show(Request {
+            prepared,
+            account_id,
+            subject,
+        }))
+    }
+
+    /// The same for the text of a new message, which has no conversation.
+    pub async fn prepare_ai_message(&self, ask: AiMessageAsk) -> Result<AiPreview, AppError> {
+        let provider = self.choose(ask.provider).await?;
+        let account = self.store.account(&ask.account_id)?;
+        let context = MessageContext {
+            instruction: ask.instruction,
+            to: ask.to,
+            subject: ask.subject,
+            user_name: account.display_name,
+            signed: ask.signed,
+        };
+        let redact = self.store.settings()?.redact_before_ai;
+        let prepared = prepare_message(&context, &self.ai_settings(provider)?, redact, now())?;
+        Ok(self.show(Request {
+            prepared,
+            account_id: account.id,
+            subject: context.subject,
+        }))
+    }
+
+    /// Keeps a request until the user has read and sent it, or it expires.
+    fn show(&self, request: Request) -> AiPreview {
+        let preview = request.prepared.preview.clone();
         let time = now();
-        let prepared = prepare(&context, &self.ai_settings(provider)?, redact, time)?;
-        let preview = prepared.preview.clone();
         let mut previews = lock(&self.previews);
         previews.retain(|_, waiting| waiting.prepared.preview.expires_at > time);
         while previews.len() >= MAX_PREVIEWS {
@@ -194,15 +224,8 @@ impl Core {
                 None => break,
             };
         }
-        previews.insert(
-            preview.token.clone(),
-            Request {
-                prepared,
-                account_id,
-                subject,
-            },
-        );
-        Ok(preview)
+        previews.insert(preview.token.clone(), request);
+        preview
     }
 
     /// Sends a request the user has seen. Each token works once.

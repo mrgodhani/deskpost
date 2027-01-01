@@ -53,6 +53,7 @@ export const desktopBackend: Backend = {
   saveAiSettings: (settings) => invoke('ai_settings_save', { settings }),
   aiModels: (provider) => invoke('ai_models', { provider }),
   prepareAi: (ask) => invoke('ai_prepare', { ask }),
+  prepareAiMessage: (ask) => invoke('ai_prepare_message', { ask }),
   runAi: (token) => invoke('ai_run', { token }),
   aiLog: (before) => invoke('ai_log', { before }),
   clearAiLog: () => invoke('ai_log_clear'),
