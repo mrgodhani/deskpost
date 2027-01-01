@@ -123,12 +123,12 @@
       "why": "It offers Apache-2.0 or the GPL. The GPL is never chosen."
     },
     "sqlcipher-src": {
-      "version": "420.0.0+sqlcipher-4.20.0-sqlite-3.54.1-libtomcrypt-1.18.2",
+      "version": "421.0.0+sqlcipher-4.21.0-sqlite-3.54.1-libtomcrypt-1.18.2",
       "as": "SQLCipher",
-      "asVersion": "4.20.0",
+      "asVersion": "4.21.0",
       "licence": "BSD-3-Clause",
       "systems": ["macOS", "Windows", "Linux"],
-      "source": "https://github.com/sqlcipher/sqlcipher/tree/v4.20.0",
+      "source": "https://github.com/sqlcipher/sqlcipher/tree/v4.21.0",
       "only": ["sqlcipher/LICENSE-sqlcipher", "sqlcipher/sqlcipher.c"],
       "why": "It only runs while building, but the SQLCipher that it builds is in the app. The package also declares the WTFPL for libtomcrypt, which is not built in: Sortwren uses OpenSSL, or CommonCrypto on macOS."
     },
@@ -304,7 +304,7 @@
       "version": "3.54.1",
       "publicDomain": true,
       "systems": ["macOS", "Windows", "Linux"],
-      "with": ["sqlcipher-src", "420.0.0+sqlcipher-4.20.0-sqlite-3.54.1-libtomcrypt-1.18.2"],
+      "with": ["sqlcipher-src", "421.0.0+sqlcipher-4.21.0-sqlite-3.54.1-libtomcrypt-1.18.2"],
       "source": "https://www.sqlite.org/copyright.html",
       "add": ["sqlite.txt"],
       "why": "SQLCipher is a changed SQLite. SQLite is in the public domain and says so in each file."
@@ -548,7 +548,7 @@
       "from": "rustc 1.100.1, share/doc/rust/licenses/Unicode-3.0.txt"
     },
     "sqlite.txt": {
-      "from": "sqlcipher-src 420.0.0, sqlcipher/sqlcipher.c, the comment that starts each file of SQLite"
+      "from": "sqlcipher-src 421.0.0, sqlcipher/sqlcipher.c, the comment that starts each file of SQLite"
     },
     "tao-w3c.txt": {
       "from": "tao 0.38.0, src/keyboard.rs, the comment at the top"

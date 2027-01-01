@@ -21,11 +21,11 @@ thiserror.workspace = true
 # SQLite with encryption (SQLCipher). macOS brings the cryptography. Elsewhere
 # OpenSSL is built from source and becomes part of the app.
 [target.'cfg(target_vendor = "apple")'.dependencies]
-rusqlite = { version = "0.43.0", features = ["bundled-sqlcipher"] }
+rusqlite = { version = "0.44.0", features = ["bundled-sqlcipher"] }
 
 [target.'cfg(not(target_vendor = "apple"))'.dependencies]
-rusqlite = { version = "0.43.0", features = ["bundled-sqlcipher-vendored-openssl"] }
+rusqlite = { version = "0.44.0", features = ["bundled-sqlcipher-vendored-openssl"] }
 
 [dev-dependencies]
-rusqlite = { version = "0.43.0", features = ["serialize"] }
+rusqlite = { version = "0.44.0", features = ["serialize"] }
 tempfile = "3"
