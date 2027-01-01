@@ -65,8 +65,13 @@ describe('the address', () => {
     expect(heading()).toBe('Your email in one app, on your own computer')
     expect(focused()).toBe(control('Email address').element)
     expect(text()).toContain("Used on this computer to find your provider's settings.")
+    expect(text()).toContain('You can add more later.')
     expect(text()).toContain('There is no Deskpost server.')
     none('Back')
+  })
+  it('says first what sets the app apart, then where mail is kept', async () => {
+    await open()
+    expect(text()).toMatch(/Sorted with a reason.*Kept on your computer.*AI only if you want it/s)
   })
   it('comes with promises that also hold with automatic sorting on', async () => {
     await open()

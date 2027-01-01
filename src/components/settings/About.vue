@@ -25,7 +25,7 @@ const visit = () => void useBackend().openExternal(SOURCE).catch(ui.reportError)
 
 <template>
   <div>
-    <Logo :size="30" />
+    <Logo :size="32" />
     <p v-if="updates.state" class="mt-3 text-ink-2">Version {{ updates.state.version }}</p>
     <!-- Above the rest, so that it is in view when a check opens this page. -->
     <Section v-if="updates.shown" title="Updates">

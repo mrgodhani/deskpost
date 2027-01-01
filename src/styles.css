@@ -326,6 +326,16 @@
     background-color: Highlight;
   }
 
+  /* The logo follows the system's colours, which need not match the app's light or dark. */
+  .fill-mark,
+  .fill-mark-fold {
+    fill: currentColor;
+  }
+
+  .fill-mark-fold {
+    opacity: 0.5;
+  }
+
   /* What a menu is open for: a broken edge, apart from both of them and the focus ring. */
   [data-menu] {
     outline: 2px dashed CanvasText;
