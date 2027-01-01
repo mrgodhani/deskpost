@@ -53,7 +53,7 @@ pub enum Event {
 pub(crate) struct Request {
     pub prepared: Prepared,
     pub account_id: AccountId,
-    /// The conversation's subject, for the log.
+    /// The subject of the conversation or the new message, for the log.
     pub subject: String,
 }
 

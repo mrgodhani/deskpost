@@ -1,4 +1,13 @@
-import type { Address, AiPreview, AiProvider, AiTask, Category, Rule, SortReason } from '../types'
+import type {
+  Address,
+  AiPreview,
+  AiProvider,
+  AiTask,
+  AiThreadTask,
+  Category,
+  Rule,
+  SortReason,
+} from '../types'
 import facts from './facts.json'
 import mail from './mail.json'
 
@@ -53,7 +62,7 @@ export interface ProviderFacts {
 export interface SampleRequest {
   now: number
   thread: number
-  task: AiTask
+  task: AiThreadTask
   instruction: string | null
   redact: boolean
   payload: string
@@ -62,6 +71,15 @@ export interface SampleRequest {
   hidden: AiPreview['hidden']
   estimatedInputTokens: number
   estimatedCostUsd: number | null
+}
+
+/** One complete request for a new message. */
+export interface SampleDraft extends Omit<SampleRequest, 'thread' | 'task' | 'instruction'> {
+  instruction: string
+  to: Address[]
+  subject: string
+  /** Whether the account has a signature. */
+  signed: boolean
 }
 
 export interface SampleFacts {
@@ -74,6 +92,7 @@ export interface SampleFacts {
   instructions: Record<AiTask, string>
   /** Complete requests, which the tests compare with what the sample mailbox shows. */
   requests: SampleRequest[]
+  drafts: SampleDraft[]
 }
 
 export const SAMPLE_CATEGORIES = mail.categories as Category[]

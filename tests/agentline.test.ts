@@ -490,7 +490,7 @@ describe('the other texts that must stay true with agents', () => {
     await start()
     await show('privacy')
     expect(text()).toContain(
-      'Every request of Sortwren’s own AI that carried mail, with its full text. Stored only on this computer, until you clear this list or remove the account. What agents read is listed under Agents.',
+      'Every request of Sortwren’s own AI that carried mail or asked for a new message, with its full text. Stored only on this computer, until you clear this list or remove the account. What agents read is listed under Agents.',
     )
   })
 

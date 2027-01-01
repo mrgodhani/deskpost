@@ -2,7 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { AI_LOG_PAGE, toAppError, useBackend } from '@/lib/api'
 import { fileSize, fullDate } from '@/lib/format'
-import type { AiLogEntry, DataInfo } from '@/lib/types'
+import type { AiLogEntry, AiTask, DataInfo } from '@/lib/types'
 import { useSettings } from '@/stores/settings'
 import { useUi } from '@/stores/ui'
 import Btn from '../ui/Btn.vue'
@@ -23,7 +23,12 @@ const typed = ref('')
 const busy = ref(false)
 /** What an erasure could not delete, in words. */
 const left = ref('')
-const TASK = { summarize: 'Summary', draftReply: 'Reply draft', categorize: 'Category' }
+const TASK: Record<AiTask, string> = {
+  summarize: 'Summary',
+  draftReply: 'Reply draft',
+  draftMessage: 'Message draft',
+  categorize: 'Category',
+}
 
 onMounted(async () => {
   try {
@@ -95,7 +100,7 @@ const reload = () => location.reload()
 
   <Section
     title="What was sent to AI"
-    note="Every request of Sortwren’s own AI that carried mail, with its full text. Stored only on this computer, until you clear this list or remove the account. What agents read is listed under Agents."
+    note="Every request of Sortwren’s own AI that carried mail or asked for a new message, with its full text. Stored only on this computer, until you clear this list or remove the account. What agents read is listed under Agents."
   >
     <template #action><Btn v-if="log.length" @click="clear">Clear list</Btn></template>
     <ul v-if="log.length" class="border-t border-line">

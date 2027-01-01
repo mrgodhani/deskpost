@@ -526,6 +526,10 @@ In a wide list it is one line of 44px: sender and count, subject and then previe
 
 The line under every subject: the category dot, then a plain sentence such as "In **Clients** because you have written to this sender 14 times". The category name is a button that opens the category menu. If mail is unsorted, the dot is an empty ring and the line offers "Choose a category". This is how the interface shows its reasoning, so it is never hidden behind a tooltip.
 
+### Draft with AI
+
+A new message has "Draft with AI" in its footer, with its label, as the icon does not explain itself. The panel opens in the place of the footer, so there is never a second Send beside the one that sends the request. In it Ctrl or ⌘ with Enter asks for the draft and Escape closes the panel, and neither reaches the message. "Add to the message" puts the draft above what is written, and replaces nothing.
+
 ### A draft an agent wrote
 
 The composer shows a bar above its footer, outside the part that scrolls: "Written by Claude Code. Check who it goes to and what it says before you send." It is ordinary text in second ink over a hairline, with no warning colour, for the reason given under Request review. In the drafts list "By Claude Code" stands in third ink before the subject, and gives way to the subject in a narrow window. Both stay until the message is sent or the draft deleted, also after the agent is removed.

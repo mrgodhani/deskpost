@@ -66,7 +66,7 @@ On a Mac, Sortwren can install new versions itself, and asks once whether it may
 
 **Keeps mail with you.** Synced mail is in an encrypted SQLite database on your computer, where you can read and search it offline. There is no Sortwren server.
 
-**Uses AI on your terms.** Sortwren's own AI is off until you add your own key for OpenAI, Anthropic, Google Gemini or OpenRouter. It can summarise a conversation, draft a reply or suggest a category. Sortwren's own AI never sends, moves or deletes mail.
+**Uses AI on your terms.** Sortwren's own AI is off until you add your own key for OpenAI, Anthropic, Google Gemini or OpenRouter. It can summarise a conversation, draft a reply or a new message, or suggest a category. Sortwren's own AI never sends, moves or deletes mail.
 
 **Lets your AI agent help, within limits.** An agent on the same computer, such as Claude Code, Codex or Cursor, can search, read and organise your mail and write drafts, once you turn agent access on, add the agent and give it an account. It cannot send mail. It reads without a preview, and what it reads goes to the company behind the agent, under that company's terms. What it searched for, read and changed is listed, and you can undo a change for 24 hours. Agent access is in the Mac app and the `.deb`.
 
@@ -81,7 +81,7 @@ On a Mac, Sortwren can install new versions itself, and asks once whether it may
   <img src="docs/images/ai-preview-light.webp" alt="The preview of an AI request. It names the provider's address, the model, what the request contains, what was removed first, the estimated cost and how long the provider keeps it, above the buttons Send and summarise, and Cancel" width="100%">
 </picture>
 
-When you ask Sortwren's own AI about a conversation, Sortwren first shows where the request goes, what is in it, what was removed and what it may cost. You can read the full text. Nothing is sent until you agree, and then exactly that text is sent.
+When you ask Sortwren's own AI about a conversation or for a new message, Sortwren first shows where the request goes, what is in it, what was removed and what it may cost. You can read the full text. Nothing is sent until you agree, and then exactly that text is sent.
 
 - **Some details are replaced first**, where Sortwren recognises them: card and bank numbers, identity numbers, dates of birth, passwords, keys and sign-in codes, and, unless you turn it off, email addresses and phone numbers. It can miss some. Names and everything else in the message are sent.
 - **Automatic AI sorting is separate.** It is off by default, and you turn it on for each account. It sends new, unsorted mail without a preview each time.

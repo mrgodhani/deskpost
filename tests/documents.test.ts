@@ -70,7 +70,7 @@ const NEVER_SAID = [
 /** Sentences that must stand, word for word, in each file. */
 const STANDS: Record<string, string[]> = {
   'docs/privacy.md': [
-    'Last updated 29 December 2026',
+    'Last updated 1 January 2027',
     '## AI agents on your computer',
     "Sortwren's own AI is off until you set it up.",
     "Sortwren's own AI works only with your own key",
@@ -93,7 +93,7 @@ const STANDS: Record<string, string[]> = {
     `When more than ${n(limits.listed)} are new, agents can search, read, change and draft nothing until you open it. An agent can still undo its own changes.`,
   ],
   'docs/privacy-details.md': [
-    'Last updated 29 December 2026',
+    'Last updated 1 January 2027',
     '## AI agents on your computer',
     "Sortwren's own AI never sends, deletes or archives mail.",
     'Agent access is off until you turn it on.',
@@ -161,7 +161,7 @@ const STANDS: Record<string, string[]> = {
     'Agents do not use these keys.',
   ],
   'src/components/settings/Privacy.vue': [
-    "Every request of Sortwren's own AI that carried mail",
+    "Every request of Sortwren's own AI that carried mail or asked for a new message",
     'What agents read is listed under Agents.',
     'agent access and the list of what agents did',
   ],
@@ -289,7 +289,7 @@ describe('the documents', () => {
     for (const path of PRIVACY) {
       const lines = readFileSync(path, 'utf8').split('\n')
       expect(lines, path).toContain('## AI agents on your computer')
-      expect(lines, path).toContain('Last updated 29 December 2026')
+      expect(lines, path).toContain('Last updated 1 January 2027')
     }
   })
 

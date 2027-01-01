@@ -568,6 +568,8 @@ pub enum AiProvider {
 pub enum AiTask {
     Summarize,
     DraftReply,
+    /// A new message, which has no conversation yet.
+    DraftMessage,
     Categorize,
 }
 
@@ -613,6 +615,21 @@ pub struct AiAsk {
     pub thread_id: ThreadId,
     /// The user's own instruction for a draft.
     pub instruction: Option<String>,
+    pub provider: Option<AiProvider>,
+}
+
+/// Asks for the text of a new message. It answers nothing, so no stored mail
+/// goes with it.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AiMessageAsk {
+    /// The sender, whose name is given and whose log entry this becomes.
+    pub account_id: AccountId,
+    /// Only the names are sent, never the addresses.
+    pub to: Vec<Address>,
+    pub subject: String,
+    /// What the message should say, in the user's own words.
+    pub instruction: String,
     pub provider: Option<AiProvider>,
 }
 

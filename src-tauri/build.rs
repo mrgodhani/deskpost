@@ -44,6 +44,7 @@ const COMMANDS: &[&str] = &[
     "ai_settings_save",
     "ai_models",
     "ai_prepare",
+    "ai_prepare_message",
     "ai_run",
     "ai_log",
     "ai_log_clear",

@@ -358,6 +358,11 @@ pub async fn ai_prepare(core: Shared<'_>, ask: AiAsk) -> Answer<AiPreview> {
 }
 
 #[tauri::command]
+pub async fn ai_prepare_message(core: Shared<'_>, ask: AiMessageAsk) -> Answer<AiPreview> {
+    core.prepare_ai_message(ask).await
+}
+
+#[tauri::command]
 pub async fn ai_run(core: Shared<'_>, token: String) -> Answer<AiResult> {
     core.run_ai(&token).await
 }

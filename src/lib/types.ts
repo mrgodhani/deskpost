@@ -275,7 +275,9 @@ export interface OutboxItem {
 }
 
 export type AiProvider = 'openai' | 'anthropic' | 'gemini' | 'openrouter'
-export type AiTask = 'summarize' | 'draftReply' | 'categorize'
+/** What is asked about a conversation. */
+export type AiThreadTask = 'summarize' | 'draftReply' | 'categorize'
+export type AiTask = AiThreadTask | 'draftMessage'
 
 export interface AiProviderSettings {
   provider: AiProvider
@@ -302,9 +304,20 @@ export interface AiProviderState {
 }
 
 export interface AiAsk {
-  task: AiTask
+  task: AiThreadTask
   threadId: number
   instruction: string | null
+  provider: AiProvider | null
+}
+
+/** Asks for the text of a new message. It answers nothing, so no stored mail goes with it. */
+export interface AiMessageAsk {
+  accountId: string
+  /** Only the names are sent, never the addresses. */
+  to: Address[]
+  subject: string
+  /** What the message should say, in the person's own words. */
+  instruction: string
   provider: AiProvider | null
 }
 

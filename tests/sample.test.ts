@@ -39,6 +39,24 @@ describe('the sample mailbox says what the app says', () => {
     },
   )
 
+  it.each(FACTS.drafts.map((d, i) => [i, d] as const))(
+    'new message %i',
+    async (_, { now, redact, signed, instruction, to, subject, ...expected }) => {
+      const api = createSampleBackend(now)
+      await api.saveSettings({ ...(await api.settings()), redactBeforeAi: redact })
+      await api.updateAccount('work', { signature: signed ? 'Sam Okafor\nOkafor Design' : ' \n' })
+      await ready(api, 'anthropic')
+      const ask = { accountId: 'work', to, subject, instruction, provider: 'anthropic' } as const
+      const preview = await api.prepareAiMessage(ask)
+      const { estimatedCostUsd, ...exact } = expected
+      expect(preview).toMatchObject({ ...exact, task: 'draftMessage' })
+      expect(preview.estimatedCostUsd).toBeCloseTo(estimatedCostUsd!, 6)
+      await expect(api.prepareAiMessage({ ...ask, instruction: ' ' })).rejects.toMatchObject({
+        code: 'ai_no_instruction',
+      })
+    },
+  )
+
   it('names another model in the request, and does not guess its price', async () => {
     const api = createSampleBackend()
     await ready(api, 'openai')

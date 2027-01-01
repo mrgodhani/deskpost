@@ -167,14 +167,14 @@ const fn max_output(task: AiTask) -> u32 {
     match task {
         AiTask::Categorize => 2_048,
         AiTask::Summarize => 4_096,
-        AiTask::DraftReply => 8_192,
+        AiTask::DraftReply | AiTask::DraftMessage => 8_192,
     }
 }
 
 const fn effort(task: AiTask) -> &'static str {
     match task {
         AiTask::Categorize | AiTask::Summarize => "low",
-        AiTask::DraftReply => "medium",
+        AiTask::DraftReply | AiTask::DraftMessage => "medium",
     }
 }
 
@@ -201,12 +201,7 @@ pub(crate) fn body(
     system: &str,
     input: &str,
 ) -> Result<Body, AppError> {
-    let failed = |_| {
-        AppError::new(
-            "ai_internal",
-            "Sortwren could not build the request, so nothing was sent. Try again.",
-        )
-    };
+    let failed = |_| crate::not_built();
     let bytes = serde_json::to_vec(&shape(provider, model, task, system, input)).map_err(failed)?;
     let settings = serde_json::to_string_pretty(&shape(
         provider,

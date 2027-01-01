@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last updated 29 December 2026
+Last updated 1 January 2027
 
 This policy covers Sortwren, a free and open-source mail app, and its website, sortwren.email. Meet Godhani, an individual in Canada, publishes both and is the person responsible for personal information. "I" means Meet Godhani.
 
@@ -23,7 +23,7 @@ Sortwren uses this only to work as your mail app, for the AI features you use an
 - **In an encrypted database:** your synced mail and attachments, contacts found in your mail, drafts, rules, settings, a log of AI requests, the agents you added with what each may do, the list of what agents did, and a note on which mail Sortwren would hold back from an agent. It makes that note whether or not you use agents.
 - **In your system's credential store:** your mail passwords, your AI keys and the key to the database. The Linux snap keeps them in an encrypted file instead.
 
-The log of AI requests holds the text that was sent and the original subject, with nothing hidden in the subject. It stays until you clear it, remove the account or erase everything.
+The log of AI requests holds the text that was sent and the original subject of the conversation or new message, with nothing hidden in the subject. It stays until you clear it, remove the account or erase everything.
 
 The encryption does not protect against someone who can use your computer as you. Attachments you save are ordinary files. If the key is lost, I cannot restore the database.
 
@@ -43,11 +43,11 @@ Every service you connect to can see your IP address. Connections to mail and AI
 
 ## AI features
 
-This part is about Sortwren's own AI: summaries, drafts of replies and categories. An agent you add is a different thing, described in the next part.
+This part is about Sortwren's own AI: summaries, drafts of replies and new messages, and categories. An agent you add is a different thing, described in the next part.
 
 Sortwren's own AI works only with your own key for OpenAI, Anthropic, Google Gemini or OpenRouter, and only after you confirm that provider's conditions.
 
-**What a request contains:** text from the conversation, names, dates, subjects and the names of attachments. Depending on the task, it also contains your name, your instruction or your categories. Sortwren's own AI is never sent the attachments themselves.
+**What a request contains:** text from the conversation, names, dates, subjects and the names of attachments. Depending on the task, it also contains your name, your instruction or your categories. A request for a new message has no text from your mail: it contains your instruction, your name, the date, the subject, the names of the people in To, and whether you have a signature. Sortwren's own AI is never sent the attachments themselves.
 
 **When you ask,** Sortwren shows a summary of the request, and you can open the full text. Nothing is sent until you confirm.
 

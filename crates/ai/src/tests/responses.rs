@@ -48,7 +48,7 @@ async fn ask(
     answers: Vec<Answer>,
 ) -> (Result<AiOutcome, AppError>, Server) {
     let server = Server::start(answers).await;
-    let prepared = prepare(&sample(task), &settings(provider), true, NOW).unwrap();
+    let prepared = prepared(provider, task, true);
     let result = run_through(&Transport::local(&server.base), &prepared, &key()).await;
     (result, server)
 }
@@ -131,7 +131,7 @@ async fn sends_the_prepared_bytes_to_the_right_place() {
     ] {
         for task in TASKS {
             let server = Server::start(vec![answer(200, success(provider, "{}"))]).await;
-            let prepared = prepare(&sample(task), &settings(provider), true, NOW).unwrap();
+            let prepared = prepared(provider, task, true);
             let transport = Transport::local(&server.base);
             let _ = run_through(&transport, &prepared, &key()).await;
             let received = server.received();

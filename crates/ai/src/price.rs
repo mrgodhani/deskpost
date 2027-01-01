@@ -79,7 +79,7 @@ fn typical_output(task: AiTask) -> u32 {
     match task {
         AiTask::Categorize => 200,
         AiTask::Summarize => 600,
-        AiTask::DraftReply => 1_200,
+        AiTask::DraftReply | AiTask::DraftMessage => 1_200,
     }
 }
 
