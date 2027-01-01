@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { Check, ChevronDown, ExternalLink, Info } from '@lucide/vue'
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { toAppError, useBackend } from '@/lib/api'
+import { isFocusFree } from '@/lib/focus'
 import type { AiProvider, AiProviderState, AiProviderSettings } from '@/lib/types'
 import { useAi } from '@/stores/ai'
 import { useMail } from '@/stores/mail'
@@ -78,14 +79,27 @@ async function saveKey(p: AiProvider) {
   }
 }
 
-async function removeKey(p: AiProviderState) {
+/** The provider whose key the person is asked about. */
+const removing = ref<{ provider: AiProvider; name: string } | null>(null)
+const clearing = ref(false)
+async function removeKey() {
+  const asked = removing.value
+  if (!asked) return
+  clearing.value = true
   try {
-    await useBackend().clearAiKey(p.settings.provider)
-    await reload()
-    ui.toast(`${p.name} key removed from this computer`)
+    await useBackend().clearAiKey(asked.provider)
+    removing.value = null
+    ui.toast(`${asked.name} key removed from this computer`)
   } catch (error) {
     ui.reportError(error)
+  } finally {
+    clearing.value = false
   }
+  // Also when the key is still there: what relied on it has ended by then.
+  await reload().catch(ui.reportError)
+  await nextTick()
+  // The button that asked went with the key.
+  if (isFocusFree()) document.getElementById(`key-${asked.provider}`)?.focus()
 }
 
 async function change(p: AiProviderState, patch: Partial<AiProviderSettings>) {
@@ -185,9 +199,14 @@ const visit = (url: string) => void useBackend().openExternal(url).catch(ui.repo
               :disabled="!keys[p.settings.provider]?.trim()"
               >Check and save</Btn
             >
-            <Btn v-if="p.hasKey" variant="danger" @click="removeKey(p)">Remove</Btn>
+            <Btn
+              v-if="p.hasKey"
+              variant="danger"
+              @click="removing = { provider: p.settings.provider, name: p.name }"
+              >Remove</Btn
+            >
           </form>
-          <p v-if="problem[p.settings.provider]" class="mt-2 text-danger" role="alert">
+          <p v-if="problem[p.settings.provider]" class="mt-2 text-sm text-danger" role="alert">
             {{ problem[p.settings.provider] }}
           </p>
           <p class="mt-1.5 text-ink-3">
@@ -201,7 +220,7 @@ const visit = (url: string) => void useBackend().openExternal(url).catch(ui.repo
             class="mt-4 rounded-md px-3 py-2.5"
             :class="p.blockedReason ? 'bg-warn-soft text-warn' : 'bg-sunken text-ink-2'"
           >
-            <div :id="`conditions-${p.settings.provider}`">
+            <div :id="`conditions-${p.settings.provider}`" class="max-w-[56ch] text-pretty">
               <p>
                 Deskpost sends no mail to {{ p.name }} until you confirm this. It cannot check your
                 account, so it relies on your answer.
@@ -264,7 +283,7 @@ const visit = (url: string) => void useBackend().openExternal(url).catch(ui.repo
           </div>
 
           <h3 class="mt-5 font-medium">Mail you send to {{ p.name }}</h3>
-          <p class="mt-0.5 max-w-[68ch] text-pretty text-ink-2">{{ p.retention }}</p>
+          <p class="mt-0.5 max-w-[56ch] text-pretty text-ink-2">{{ p.retention }}</p>
           <Fold class="mt-2" title="Privacy details">
             <div class="grid grid-cols-2 gap-x-8 gap-y-4 max-lg:grid-cols-1">
               <div>
@@ -354,6 +373,22 @@ const visit = (url: string) => void useBackend().openExternal(url).catch(ui.repo
     </p>
   </Section>
 
+  <Modal
+    v-if="removing"
+    :title="`Remove the ${removing.name} key?`"
+    :busy="clearing"
+    @close="removing = null"
+  >
+    <p class="px-5 pt-2 text-ink-2">
+      The key will be erased from this computer, and automatic AI sorting with
+      {{ removing.name }} ends. The key stays valid at {{ removing.name }} until you delete it
+      there.
+    </p>
+    <div class="flex justify-end gap-2 p-5">
+      <Btn :disabled="clearing" @click="removing = null">Keep key</Btn
+      ><Btn variant="danger" :loading="clearing" @click="removeKey">Remove key</Btn>
+    </div>
+  </Modal>
   <Modal
     v-if="optIn"
     title="Send new mail to AI automatically?"

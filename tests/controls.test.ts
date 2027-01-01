@@ -259,6 +259,17 @@ describe('menus and hints', () => {
   })
 })
 
+describe('high contrast', () => {
+  it('gives every filled button an edge, as its fill goes there', async () => {
+    await start()
+    const filled = [...document.querySelectorAll('button')].filter((b) =>
+      b.classList.contains('bg-accent'),
+    )
+    expect(filled).toContain(control('New message').element)
+    for (const button of filled) expect(button.className).toContain('forced-colors:border')
+  })
+})
+
 describe('a dialog', () => {
   const ways = async (app: ReturnType<typeof mount>) => {
     await app.get('dialog').trigger('cancel')

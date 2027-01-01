@@ -23,14 +23,19 @@ async function confirm() {
 </script>
 
 <template>
-  <Modal v-if="mail.forGood.length" title="Delete for good?" @close="mail.forGood = []">
+  <Modal
+    v-if="mail.forGood.length"
+    title="Delete for good?"
+    :busy="mail.deletingForGood"
+    @close="mail.forGood = []"
+  >
     <p class="px-5 pt-2 text-ink-2" aria-live="polite">
       {{ plural(mail.forGood.length, 'conversation') }} will be removed from this computer and from
       your mail server. This cannot be undone.
     </p>
     <div class="flex justify-end gap-2 p-5">
-      <Btn @click="mail.forGood = []">Keep</Btn
-      ><Btn variant="danger" @click="confirm">Delete for good</Btn>
+      <Btn :disabled="mail.deletingForGood" @click="mail.forGood = []">Keep</Btn
+      ><Btn variant="danger" :loading="mail.deletingForGood" @click="confirm">Delete for good</Btn>
     </div>
   </Modal>
 </template>

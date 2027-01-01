@@ -77,7 +77,7 @@ const view = computed(
     tabindex="-1"
     class="rounded outline-offset-4"
   >
-    <p class="max-w-[62ch] text-ink-2">{{ view.text }}</p>
+    <p class="max-w-[56ch] text-ink-2">{{ view.text }}</p>
     <p
       v-if="view.oldApp"
       class="selectable mt-2 rounded-md bg-sunken p-2.5 text-sm break-all text-ink-2"

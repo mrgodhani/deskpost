@@ -26,6 +26,9 @@ export function fullDate(ms: number): string {
   })
 }
 
+/** Ends a sentence. Some languages write a time as "5:50 p.m.", which then needs no second stop. */
+export const sentence = (text: string): string => (text.endsWith('.') ? text : `${text}.`)
+
 export function relative(ms: number, now = Date.now()): string {
   const minutes = Math.round((now - ms) / 60_000)
   if (minutes < 1) return 'just now'

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-28T05:18:40.000Z",
+  "generatedAt": "2027-01-01T22:43:39.000Z",
   "title": "Design System: Deskpost",
   "extensions": {
     "colorMeta": {
@@ -1283,14 +1283,14 @@
       },
       {
         "name": "reduced-motion",
-        "value": "0.01ms",
-        "purpose": "Duration of animations and transitions when the system asks for reduced motion."
+        "value": "0.01ms for animations, 0s for transitions",
+        "purpose": "When the system asks for reduced motion. Turning icons stand still."
       }
     ],
     "breakpoints": [
       {
         "name": "window-min",
-        "value": "900px"
+        "value": "1320px"
       },
       {
         "name": "lg",
@@ -1322,7 +1322,7 @@
       },
       {
         "name": "toolbar-tight (container)",
-        "value": "480px"
+        "value": "540px"
       },
       {
         "name": "selection-more (container)",
@@ -1331,6 +1331,18 @@
       {
         "name": "selection-first (container)",
         "value": "340px"
+      },
+      {
+        "name": "wide-list (width of the list)",
+        "value": "680px"
+      },
+      {
+        "name": "selection-one-line (container)",
+        "value": "656px"
+      },
+      {
+        "name": "selection-category (container)",
+        "value": "690px"
       }
     ]
   },
@@ -1397,7 +1409,7 @@
       "refersTo": "thread-row",
       "description": "Signature component. Fixed 83px; unread is shown by weight, category by a dot and its name. The dot becomes a checkbox on hover. Add ds-row-selected for the open row while nothing is selected, or for a ticked row together with aria-checked=\"true\". Add ds-row-open for the open row while others are selected.",
       "html": "<div class=\"ds-row\"><button type=\"button\" class=\"ds-row-hit\" aria-label=\"Unread, Halden Studio, Invoice 2041 is due Friday, Yesterday, in Money, has attachments\"></button><span class=\"ds-row-dot\"></span><button type=\"button\" class=\"ds-row-check\" role=\"checkbox\" aria-checked=\"false\" aria-label=\"Select Invoice 2041 is due Friday\"><svg width=\"12\" height=\"12\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M20 6 9 17l-5-5\"/></svg></button><div class=\"ds-row-line\" aria-hidden=\"true\"><span class=\"ds-row-who\">Halden Studio</span><span class=\"ds-row-meta\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551\"/></svg><time>Yesterday</time></span></div><div class=\"ds-row-subject\" aria-hidden=\"true\">Invoice 2041 is due Friday</div><div class=\"ds-row-line ds-row-small\" aria-hidden=\"true\"><span class=\"ds-row-preview\">Hello Sam, Invoice 2041 for 3,480.00 EUR is attached</span><span>Money</span></div></div>",
-      "css": ".ds-row { position: relative; box-sizing: border-box; width: 380px; height: 83px; padding: 10px 12px 10px 36px; border-bottom: 1px solid var(--line); background: var(--surface); color: var(--text); font-family: 'Inter Variable', ui-sans-serif, system-ui, sans-serif; font-size: 14px; line-height: 22px; transition: color 150ms cubic-bezier(0.4, 0, 0.2, 1), background-color 150ms cubic-bezier(0.4, 0, 0.2, 1), border-color 150ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-row:hover, .ds-row:active { background: var(--hover); } .ds-row.ds-row-open { background: var(--active); } .ds-row.ds-row-selected { background: var(--selected); } .ds-row:hover .ds-row-dot, .ds-row:focus-within .ds-row-dot { opacity: 0; } .ds-row-check { position: absolute; top: 12px; left: 10px; box-sizing: border-box; width: 18px; height: 18px; padding: 0; border: 1px solid var(--field-line); border-radius: 4px; background: var(--surface); color: var(--on-accent); opacity: 0; } .ds-row-check svg { display: none; position: absolute; top: 2px; left: 2px; } .ds-row-check[aria-checked='true'] { border-color: var(--accent-text); background: var(--accent); opacity: 1; } .ds-row-check[aria-checked='true'] svg { display: block; } .ds-row:has(.ds-row-check[aria-checked='true']) .ds-row-dot { opacity: 0; } .ds-row:hover .ds-row-check, .ds-row-check:focus-visible { opacity: 1; } .ds-row-check:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 1px; } .ds-row-hit { position: absolute; inset: 0; padding: 0; border: 0; background: transparent; } .ds-row-hit:focus-visible { outline: 2px solid var(--accent-text); outline-offset: -2px; } .ds-row-dot { position: absolute; top: 16px; left: 13.5px; width: 9px; height: 9px; border-radius: 9999px; background: var(--green); } .ds-row-line { display: flex; align-items: center; gap: 8px; } .ds-row-who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; } .ds-row-meta { display: flex; flex-shrink: 0; align-items: center; gap: 6px; margin-left: auto; color: var(--text-3); font-size: 13px; line-height: 20px; } .ds-row-meta time { color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; } .ds-row-subject { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; } .ds-row-small { gap: 12px; color: var(--text-3); font-size: 13px; line-height: 20px; } .ds-row-preview { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }"
+      "css": ".ds-row { position: relative; box-sizing: border-box; width: 380px; height: 83px; padding: 10px 12px 10px 36px; border-bottom: 1px solid var(--line); background: var(--surface); color: var(--text); font-family: 'Inter Variable', ui-sans-serif, system-ui, sans-serif; font-size: 14px; line-height: 22px; transition: color 150ms cubic-bezier(0.4, 0, 0.2, 1), background-color 150ms cubic-bezier(0.4, 0, 0.2, 1), border-color 150ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-row:hover, .ds-row:active { background: var(--hover); } .ds-row.ds-row-open { background: var(--active); } .ds-row.ds-row-selected { background: var(--selected); } .ds-row:hover .ds-row-dot, .ds-row:has(.ds-row-check:focus-visible) .ds-row-dot { opacity: 0; } .ds-row-check { position: absolute; top: 12px; left: 10px; box-sizing: border-box; width: 18px; height: 18px; padding: 0; border: 1px solid var(--field-line); border-radius: 4px; background: var(--surface); color: var(--on-accent); opacity: 0; } .ds-row-check svg { display: none; position: absolute; top: 2px; left: 2px; } .ds-row-check[aria-checked='true'] { border-color: var(--accent-text); background: var(--accent); opacity: 1; } .ds-row-check[aria-checked='true'] svg { display: block; } .ds-row:has(.ds-row-check[aria-checked='true']) .ds-row-dot { opacity: 0; } .ds-row:hover .ds-row-check, .ds-row-check:focus-visible { opacity: 1; } .ds-row-check:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 1px; } .ds-row-hit { position: absolute; inset: 0; padding: 0; border: 0; background: transparent; } .ds-row-hit:focus-visible { outline: 2px solid var(--accent-text); outline-offset: -2px; } .ds-row-dot { position: absolute; top: 16px; left: 13.5px; width: 9px; height: 9px; border-radius: 9999px; background: var(--green); } .ds-row-line { display: flex; align-items: center; gap: 8px; } .ds-row-who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; } .ds-row-meta { display: flex; flex-shrink: 0; align-items: center; gap: 6px; margin-left: auto; color: var(--text-3); font-size: 13px; line-height: 20px; } .ds-row-meta time { color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; } .ds-row-subject { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; } .ds-row-small { gap: 12px; color: var(--text-3); font-size: 13px; line-height: 20px; } .ds-row-preview { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }"
     },
     {
       "name": "Reason Line",
@@ -1455,7 +1467,7 @@
       },
       {
         "name": "The Labels First Rule",
-        "body": "When the reading pane narrows, words go before buttons. The toolbar hides the Category label and the position counter at 760px, all labels at 600px, and only below 480px moves the less common actions into More. These are inner widths of the toolbar, 24px less than the pane. Every action stays reachable at every width. The selection bar has its own widths, measured inside its padding: no labels below 340px, the first action from there, and from 530px also Delete, Snooze and Category. Its seven buttons need 233px, and the narrowest list has 255px.",
+        "body": "When the reading pane narrows, words go before buttons. The toolbar hides the Category label and the position counter at 760px, all labels at 600px, and only below 540px moves the less common actions, Favourite among them, into More and drops the dividers. Ask AI keeps its label at every width, because its icon does not explain itself. These are inner widths of the toolbar, 24px less than the pane. Every action stays reachable at every width. The selection bar has its own widths, measured inside its padding: no labels below 340px, the first action from there, and from 530px also Delete, Snooze and Category. In one line with the count, which starts at 656px, Category has its label only from 690px. The seven buttons need 233px, and the narrowest list has 255px.",
         "section": "layout"
       },
       {
@@ -1470,7 +1482,7 @@
       "Do pair colour with words: a category dot with its name, an error border with its reason.",
       "Do give boxed inputs and other custom form controls the `field-line` border, which keeps 3:1 contrast in both themes.",
       "Do keep text at `ink-3` or stronger, and at 4.5:1 or better on its background.",
-      "Do add new actions to `src/lib/commands.ts` first, so the toolbar, palette and shortcut sheet agree.",
+      "Do add new actions to `src/lib/commands.ts` first, so the toolbar, palette and shortcut sheet agree. For one that is done with conversations, `src/stores/actions.ts` says when it is offered and what it does.",
       "Do keep controls at 32px and corners at 6px unless this file names another size.",
       "Do design the empty, loading, failed and disabled states along with the main one. Failures say what happened and offer the next step."
     ],
@@ -1487,6 +1499,6 @@
   "designMdFingerprint": {
     "algorithm": "sha256",
     "normalization": "lf-v1",
-    "digest": "694c6b958f20695a9337f22d08bed5710c24bcb38db8892a0707635b7f548be4"
+    "digest": "df221464408d9521a3505467336e4ba29a02c015f5b388a0442d6994a4e30f29"
   }
 }

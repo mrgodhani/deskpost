@@ -40,7 +40,7 @@ const visit = () => void useBackend().openExternal(SOURCE).catch(ui.reportError)
         </Row>
       </div>
     </Section>
-    <div class="mt-9 max-w-[62ch] space-y-3 text-ink-2">
+    <div class="mt-9 max-w-[56ch] space-y-3 text-ink-2">
       <p>
         There is no Deskpost account and no Deskpost server. Deskpost never trains on your mail.
       </p>

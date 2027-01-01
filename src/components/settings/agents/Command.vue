@@ -33,18 +33,18 @@ async function copy() {
 
 <template>
   <div>
-    <p class="max-w-[68ch] text-ink-2">{{ how }}</p>
+    <p class="max-w-[56ch] text-ink-2">{{ how }}</p>
     <pre
       tabindex="0"
       role="group"
       :aria-label="`${block ? 'Settings block' : 'Command'} with the key of ${agent}`"
       class="selectable mt-2 overflow-auto rounded-md bg-sunken p-3 font-mono text-sm whitespace-pre-wrap text-ink [overflow-wrap:anywhere]"
       >{{ command }}</pre>
-    <p class="mt-2 max-w-[68ch] text-ink-2">
+    <p class="mt-2 max-w-[56ch] text-ink-2">
       This holds the agent’s key, and Deskpost shows it only once.
     </p>
     <Btn class="mt-2" @click="copy">Copy</Btn>
-    <p class="mt-3 max-w-[68ch] text-ink-3">
+    <p class="mt-3 max-w-[56ch] text-ink-3">
       The key stays in the agent’s own settings{{ block ? '' : ' and in the terminal’s history' }}.
       Any program that runs as you and can read {{ block ? 'that file' : 'those' }} can use it. If
       you move Deskpost, make a new key.

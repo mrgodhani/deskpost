@@ -66,6 +66,8 @@ export const useMail = defineStore('mail', () => {
    * leaves Trash or Junk drops out, and nothing ever takes its place.
    */
   const forGood = shallowRef<number[]>([])
+  /** That mail is being deleted, which cannot be stopped. */
+  const deletingForGood = ref(false)
   let listRun = 0
   let detailRun = 0
   /** What was read by opening it in the Unread list. */
@@ -367,7 +369,11 @@ export const useMail = defineStore('mail', () => {
     return `${what} ${text[action.type]}`
   }
 
-  async function apply(action: ThreadAction, options: { ids?: number[]; quiet?: boolean } = {}) {
+  async function apply(
+    action: ThreadAction,
+    /** `answered` hears whether it worked, before the lists are loaded again. */
+    options: { ids?: number[]; quiet?: boolean; answered?: (done: boolean) => void } = {},
+  ) {
     const ids = options.ids ?? targets.value
     if (!ids.length) return
     // Settled before anything waits: a refresh can change all of it meanwhile.
@@ -384,6 +390,7 @@ export const useMail = defineStore('mail', () => {
     }
     try {
       const { changed, undoToken } = await useBackend().apply(ids, action)
+      options.answered?.(true)
       const left = await leftList(before.list, changed, action)
       left.forEach((id) => opened.delete(id))
       // Marked as read on purpose, it no longer keeps its place.
@@ -417,6 +424,7 @@ export const useMail = defineStore('mail', () => {
       }
       await refresh()
     } catch (error) {
+      options.answered?.(false)
       ui.reportError(error)
       await refresh()
     }
@@ -443,9 +451,15 @@ export const useMail = defineStore('mail', () => {
   }
 
   async function deleteForGood() {
-    const ids = forGood.value
-    forGood.value = []
-    await apply({ type: 'deleteForever' }, { ids })
+    if (deletingForGood.value || !forGood.value.length) return
+    deletingForGood.value = true
+    const answered = (done: boolean) => {
+      // Only the first answer is about the deletion.
+      if (!deletingForGood.value) return
+      deletingForGood.value = false
+      if (done) forGood.value = []
+    }
+    await apply({ type: 'deleteForever' }, { ids: forGood.value, answered })
   }
 
   /**
@@ -454,12 +468,12 @@ export const useMail = defineStore('mail', () => {
    */
   async function recheckForGood() {
     const asked = forGood.value
-    if (!asked.length) return
+    if (!asked.length || deletingForGood.value) return
     const all = { accountId: null, categoryId: null, search: null, unreadOnly: false }
     const there = new Set(await useBackend().listed({ ...list(), ...all }, asked))
     const gone = asked.filter((id) => !there.has(id))
     // The dialog can have been answered while this waited.
-    if (!forGood.value.some((id) => gone.includes(id))) return
+    if (deletingForGood.value || !forGood.value.some((id) => gone.includes(id))) return
     forGood.value = forGood.value.filter((id) => !gone.includes(id))
     if (!forGood.value.length)
       ui.toast(`That mail is no longer in ${place.value === 'junk' ? 'Junk' : 'Trash'}`)
@@ -519,6 +533,7 @@ export const useMail = defineStore('mail', () => {
     checked,
     lastToggled,
     forGood,
+    deletingForGood,
     categoryById,
     openIndex,
     targets,

@@ -152,7 +152,7 @@ function finish(address: string) {
       @choose="chooseFirst"
     />
     <template v-else-if="step === 'provider'">
-      <p v-if="unknown" class="mt-1 max-w-[62ch] text-ink-2">
+      <p v-if="unknown" class="mt-1 max-w-[56ch] text-ink-2">
         Companies often use Google. Mailboxes at Microsoft 365 cannot be connected. If you are not
         sure, ask whoever set up your email.
       </p>
@@ -170,7 +170,7 @@ function finish(address: string) {
         v-bind="{ preset, settled, finish }"
       />
     </template>
-    <p v-if="error" class="mt-4 max-w-[62ch] text-danger" role="alert">{{ error }}</p>
+    <p v-if="error" class="mt-4 max-w-[56ch] text-danger" role="alert">{{ error }}</p>
     <slot v-if="props.first && step === 'address'" name="after" />
   </div>
 </template>

@@ -284,7 +284,7 @@ onBeforeUnmount(() => {
     >
     <p class="sr-only" role="status">{{ said }}</p>
     <Fold class="mb-3" title="About this list">
-      <p class="max-w-[68ch] text-ink-2">
+      <p class="max-w-[56ch] text-ink-2">
         Some refused calls leave no entry: one from a paused agent, one with a wrong key, and one
         that asks for its accounts or categories. The list keeps about
         {{ LISTED.toLocaleString() }} entries, and older ones drop out. You can clear it, and
@@ -293,7 +293,7 @@ onBeforeUnmount(() => {
     </Fold>
     <Btn v-if="!seen" ref="start" @click="see" @focus="pass">Show the list</Btn>
     <div v-else-if="problem">
-      <p class="max-w-[68ch] text-ink-2" role="alert">
+      <p class="max-w-[56ch] text-ink-2" role="alert">
         What agents did could not be loaded. {{ problem }}
       </p>
       <Btn class="mt-3" @click="first">Try again</Btn>

@@ -2,7 +2,7 @@
 import { computed, nextTick, ref, useId, watch } from 'vue'
 import { toAppError, useBackend } from '@/lib/api'
 import { restoreFocus } from '@/lib/focus'
-import { fileSize, fullDate, plural } from '@/lib/format'
+import { fileSize, fullDate, plural, sentence } from '@/lib/format'
 import type { Address, AgentHandedOver } from '@/lib/types'
 import { useMail } from '@/stores/mail'
 import { usePanes } from '@/stores/panes'
@@ -73,7 +73,7 @@ const notes = computed(() => {
   const lines: string[] = []
   if (first.value.tool !== 'change' || first.value.refusal !== null) return lines
   if (first.value.change?.type === 'snooze')
-    lines.push(`Snoozed until ${fullDate(first.value.change.until)}.`)
+    lines.push(sentence(`Snoozed until ${fullDate(first.value.change.until)}`))
   if (row.accountIds.length > 1 && offered.value)
     lines.push(
       `This was one change in ${row.accountIds.length} accounts. Undo takes back all of it.`,
@@ -84,8 +84,10 @@ const notes = computed(() => {
   const agent = back.find((undone) => undone.by)?.by
   if (count)
     lines.push(
-      `Put back on ${fullDate(Math.max(...back.map((undone) => undone.at)))}` +
-        (agent && byAgent < count ? `, ${byAgent.toLocaleString()} of them by ${agent}.` : '.'),
+      sentence(
+        `Put back on ${fullDate(Math.max(...back.map((undone) => undone.at)))}` +
+          (agent && byAgent < count ? `, ${byAgent.toLocaleString()} of them by ${agent}` : ''),
+      ),
     )
   return lines
 })
@@ -194,7 +196,7 @@ async function read(threadId: number) {
     </div>
 
     <div v-if="props.open" :id="`${id}-panel`" class="w-full px-1 pb-4 text-ink-2">
-      <div class="max-w-[68ch] space-y-2">
+      <div class="max-w-[56ch] space-y-2">
         <template v-if="first.refusal !== null">
           <p>
             {{ first.agentName }} was told:

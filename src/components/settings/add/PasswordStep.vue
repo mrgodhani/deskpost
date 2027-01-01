@@ -188,7 +188,7 @@ async function connect() {
               >
             </li>
           </ul>
-          <p v-if="error" class="mt-3 text-danger">{{ error }}</p>
+          <p v-if="error" class="mt-3 text-sm text-danger">{{ error }}</p>
         </div>
         <NameField v-model="name" class="mt-4" />
 
