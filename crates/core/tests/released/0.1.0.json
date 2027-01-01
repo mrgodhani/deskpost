@@ -1,0 +1,782 @@
+{
+  "accounts": [
+    {
+      "aiAutoSort": true,
+      "aiAutoSortProvider": "anthropic",
+      "createdAt": 1790000000000,
+      "displayName": "Robin Example",
+      "email": "me@studio.example",
+      "id": "a",
+      "imap": {
+        "host": "imap.studio.example",
+        "port": 993,
+        "tls": "implicit"
+      },
+      "provider": "custom",
+      "signature": "Robin\nStudio Example",
+      "smtp": {
+        "host": "smtp.studio.example",
+        "port": 465,
+        "tls": "implicit"
+      },
+      "username": "me@studio.example"
+    },
+    {
+      "aiAutoSort": false,
+      "aiAutoSortProvider": null,
+      "createdAt": 1790000000000,
+      "displayName": "Robin Example",
+      "email": "robin@shop.example",
+      "id": "b",
+      "imap": {
+        "host": "imap.studio.example",
+        "port": 993,
+        "tls": "implicit"
+      },
+      "provider": "fastmail",
+      "signature": "",
+      "smtp": {
+        "host": "smtp.studio.example",
+        "port": 465,
+        "tls": "implicit"
+      },
+      "username": "robin@shop.example"
+    }
+  ],
+  "agentAccess": {
+    "allowed": true,
+    "keys": [
+      "F9BED829F44F77DA4D1FE10C67C76EFDDD164A3476319398880E1F34917FA899",
+      "98B641174753FBBFCB07826344D79C74E814EC28A7EF31A06B8311C3F776EF34"
+    ],
+    "mark": "b0c861d056baed584472308b3c092ddc"
+  },
+  "agentCounts": [
+    {
+      "changes": 3,
+      "changesSinceReview": 3,
+      "drafts": 4,
+      "reads": 1,
+      "searches": 1
+    },
+    {
+      "changes": 0,
+      "changesSinceReview": 0,
+      "drafts": 0,
+      "reads": 0,
+      "searches": 0
+    }
+  ],
+  "agentLog": [
+    {
+      "accountId": "a",
+      "agentId": 1,
+      "agentName": "Claude Code",
+      "at": 1790000060000,
+      "call": 5,
+      "change": null,
+      "filters": null,
+      "id": 5,
+      "query": null,
+      "refusal": null,
+      "replaced": null,
+      "returned": null,
+      "threads": [],
+      "times": 1,
+      "tool": "write_draft",
+      "undoToken": null,
+      "undone": null
+    },
+    {
+      "accountId": "a",
+      "agentId": 1,
+      "agentName": "Claude Code",
+      "at": 1790000060000,
+      "call": 4,
+      "change": null,
+      "filters": null,
+      "id": 4,
+      "query": null,
+      "refusal": null,
+      "replaced": null,
+      "returned": null,
+      "threads": [],
+      "times": 1,
+      "tool": "change_draft",
+      "undoToken": null,
+      "undone": null
+    },
+    {
+      "accountId": "a",
+      "agentId": 1,
+      "agentName": "Claude Code",
+      "at": 1790000060000,
+      "call": 3,
+      "change": null,
+      "filters": null,
+      "id": 3,
+      "query": null,
+      "refusal": null,
+      "replaced": null,
+      "returned": null,
+      "threads": [],
+      "times": 1,
+      "tool": "write_draft",
+      "undoToken": null,
+      "undone": null
+    },
+    {
+      "accountId": "a",
+      "agentId": 1,
+      "agentName": "Claude Code",
+      "at": 1790000060000,
+      "call": 2,
+      "change": null,
+      "filters": null,
+      "id": 2,
+      "query": null,
+      "refusal": "This agent may not write drafts in this account.",
+      "replaced": null,
+      "returned": null,
+      "threads": [],
+      "times": 2,
+      "tool": "write_draft",
+      "undoToken": null,
+      "undone": null
+    },
+    {
+      "accountId": "a",
+      "agentId": 1,
+      "agentName": "Claude Code",
+      "at": 1790000060000,
+      "call": 1,
+      "change": {
+        "type": "markRead"
+      },
+      "filters": "{\"place\":\"inbox\"}",
+      "id": 1,
+      "query": "invoice",
+      "refusal": null,
+      "replaced": 2,
+      "returned": 1,
+      "threads": [
+        {
+          "subject": "Menu for Friday 🥐",
+          "threadId": 1
+        }
+      ],
+      "times": 1,
+      "tool": "change",
+      "undoToken": "undo",
+      "undone": {
+        "at": 1790000120000,
+        "by": "Claude Code",
+        "byAgent": 1,
+        "count": 1
+      }
+    }
+  ],
+  "agents": [
+    {
+      "access": [
+        {
+          "accountId": "a",
+          "level": "draft"
+        }
+      ],
+      "createdAt": 1790000000000,
+      "id": 1,
+      "lastUsedAt": 1790000060000,
+      "name": "Claude Code",
+      "paused": false
+    },
+    {
+      "access": [],
+      "createdAt": 1790000000000,
+      "id": 2,
+      "lastUsedAt": null,
+      "name": "Codex",
+      "paused": true
+    }
+  ],
+  "aiSettings": {
+    "conditionsConfirmed": true,
+    "fastModel": "fast",
+    "provider": "anthropic",
+    "writingModel": "writing"
+  },
+  "attachments": {
+    "1": [
+      [
+        83,
+        111,
+        117,
+        112
+      ]
+    ],
+    "2": [],
+    "3": [],
+    "4": []
+  },
+  "categories": [
+    {
+      "color": "violet",
+      "description": "Conversations with clients, customers and other people you work for.",
+      "id": "clients",
+      "name": "Clients",
+      "position": 0
+    },
+    {
+      "color": "green",
+      "description": "Invoices, receipts, statements, refunds and anything about a payment.",
+      "id": "money",
+      "name": "Money",
+      "position": 1
+    },
+    {
+      "color": "teal",
+      "description": "Flights, trains, hotels and other bookings, with their changes and reminders.",
+      "id": "travel",
+      "name": "Travel",
+      "position": 2
+    },
+    {
+      "color": "rose",
+      "description": "Messages from friends, family and other people you know outside work.",
+      "id": "personal",
+      "name": "Personal",
+      "position": 3
+    },
+    {
+      "color": "amber",
+      "description": "Newsletters, digests, offers and other mail sent to a list of subscribers.",
+      "id": "newsletters",
+      "name": "Newsletters",
+      "position": 4
+    },
+    {
+      "color": "slate",
+      "description": "Automatic notices such as deliveries, security alerts and account changes.",
+      "id": "updates",
+      "name": "Updates",
+      "position": 5
+    },
+    {
+      "color": "orange",
+      "description": "The place on the corner.",
+      "id": "cat-4ebca80454e9c5cf",
+      "name": "Café",
+      "position": 6
+    }
+  ],
+  "contacts": [
+    {
+      "email": "ben@client.example",
+      "name": null
+    },
+    {
+      "email": "carla@client.example",
+      "name": null
+    },
+    {
+      "email": "anna@cafe.example",
+      "name": null
+    }
+  ],
+  "drafts": [
+    {
+      "accountId": "a",
+      "attachments": [],
+      "bcc": [],
+      "body": "Here it is.\n\nRobin\nStudio Example",
+      "cc": [],
+      "id": 3,
+      "kind": "new",
+      "sourceMessageId": null,
+      "subject": "Opened",
+      "to": [
+        {
+          "email": "ben@client.example",
+          "name": null
+        }
+      ],
+      "updatedAt": 1790000060000,
+      "writtenBy": "Claude Code"
+    },
+    {
+      "accountId": "a",
+      "attachments": [],
+      "bcc": [],
+      "body": "Here it is, changed.\n\nRobin\nStudio Example",
+      "cc": [],
+      "id": 2,
+      "kind": "new",
+      "sourceMessageId": null,
+      "subject": "By the agent",
+      "to": [
+        {
+          "email": "ben@client.example",
+          "name": null
+        }
+      ],
+      "updatedAt": 1790000060000,
+      "writtenBy": "Claude Code"
+    },
+    {
+      "accountId": "a",
+      "attachments": [
+        {
+          "filename": "list.txt",
+          "path": "/home/robin/list.txt",
+          "size": 4
+        }
+      ],
+      "bcc": [
+        {
+          "email": "carla@client.example",
+          "name": null
+        }
+      ],
+      "body": "See you there.\n\nRobin",
+      "cc": [
+        {
+          "email": "ben@client.example",
+          "name": null
+        }
+      ],
+      "id": 1,
+      "kind": "replyAll",
+      "sourceMessageId": 1,
+      "subject": "Unfinished",
+      "to": [
+        {
+          "email": "anna@cafe.example",
+          "name": null
+        }
+      ],
+      "updatedAt": 1790000000000,
+      "writtenBy": null
+    }
+  ],
+  "draftsState": [
+    {
+      "agent": null,
+      "id": 1,
+      "opened": 1790000000000,
+      "version": 1
+    },
+    {
+      "agent": 1,
+      "id": 2,
+      "opened": null,
+      "version": 2
+    },
+    {
+      "agent": 1,
+      "id": 3,
+      "opened": 1790000120000,
+      "version": 1
+    }
+  ],
+  "html": {
+    "1": "<p>The <b>harbour</b> room at noon?</p>",
+    "2": null,
+    "3": null,
+    "4": null
+  },
+  "messages": {
+    "Archive": [
+      {
+        "messages": [
+          {
+            "attachments": [],
+            "canUnsubscribe": false,
+            "cc": [],
+            "date": 1789940180000,
+            "from": {
+              "email": "carla@client.example",
+              "name": null
+            },
+            "hasHtml": false,
+            "id": 3,
+            "replyTo": [],
+            "subject": "Old",
+            "text": "Text of message 3.",
+            "threadId": 3,
+            "to": [
+              {
+                "email": "me@studio.example",
+                "name": null
+              }
+            ],
+            "unread": true
+          }
+        ],
+        "summary": {
+          "accountId": "a",
+          "categoryId": null,
+          "favourite": false,
+          "hasAttachments": false,
+          "id": 3,
+          "lastDate": 1789940180000,
+          "messageCount": 1,
+          "participants": [
+            {
+              "email": "carla@client.example",
+              "name": null
+            }
+          ],
+          "reason": null,
+          "snippet": "Text of message 3.",
+          "snoozedUntil": null,
+          "subject": "Old",
+          "unread": true
+        }
+      }
+    ],
+    "Favourites": [
+      {
+        "messages": [
+          {
+            "attachments": [
+              {
+                "filename": "menu.txt",
+                "id": 1,
+                "inline": false,
+                "mimeType": "text/plain",
+                "size": 4
+              }
+            ],
+            "canUnsubscribe": false,
+            "cc": [],
+            "date": 1789940060000,
+            "from": {
+              "email": "anna@cafe.example",
+              "name": null
+            },
+            "hasHtml": true,
+            "id": 1,
+            "replyTo": [],
+            "subject": "Menu for Friday 🥐",
+            "text": "Text of message 1.",
+            "threadId": 1,
+            "to": [
+              {
+                "email": "me@studio.example",
+                "name": null
+              }
+            ],
+            "unread": true
+          }
+        ],
+        "summary": {
+          "accountId": "a",
+          "categoryId": "cat-4ebca80454e9c5cf",
+          "favourite": true,
+          "hasAttachments": true,
+          "id": 1,
+          "lastDate": 1789940060000,
+          "messageCount": 1,
+          "participants": [
+            {
+              "email": "anna@cafe.example",
+              "name": null
+            }
+          ],
+          "reason": {
+            "ruleId": 1,
+            "source": "rule",
+            "text": "your rule says the sender's domain is “cafe.example”"
+          },
+          "snippet": "Text of message 1.",
+          "snoozedUntil": null,
+          "subject": "Menu for Friday 🥐",
+          "unread": true
+        }
+      }
+    ],
+    "Inbox": [
+      {
+        "messages": [
+          {
+            "attachments": [
+              {
+                "filename": "menu.txt",
+                "id": 1,
+                "inline": false,
+                "mimeType": "text/plain",
+                "size": 4
+              }
+            ],
+            "canUnsubscribe": false,
+            "cc": [],
+            "date": 1789940060000,
+            "from": {
+              "email": "anna@cafe.example",
+              "name": null
+            },
+            "hasHtml": true,
+            "id": 1,
+            "replyTo": [],
+            "subject": "Menu for Friday 🥐",
+            "text": "Text of message 1.",
+            "threadId": 1,
+            "to": [
+              {
+                "email": "me@studio.example",
+                "name": null
+              }
+            ],
+            "unread": true
+          }
+        ],
+        "summary": {
+          "accountId": "a",
+          "categoryId": "cat-4ebca80454e9c5cf",
+          "favourite": true,
+          "hasAttachments": true,
+          "id": 1,
+          "lastDate": 1789940060000,
+          "messageCount": 1,
+          "participants": [
+            {
+              "email": "anna@cafe.example",
+              "name": null
+            }
+          ],
+          "reason": {
+            "ruleId": 1,
+            "source": "rule",
+            "text": "your rule says the sender's domain is “cafe.example”"
+          },
+          "snippet": "Text of message 1.",
+          "snoozedUntil": null,
+          "subject": "Menu for Friday 🥐",
+          "unread": true
+        }
+      }
+    ],
+    "Junk": [],
+    "Sent": [
+      {
+        "messages": [
+          {
+            "attachments": [],
+            "canUnsubscribe": false,
+            "cc": [],
+            "date": 1789940060000,
+            "from": {
+              "email": "me@studio.example",
+              "name": null
+            },
+            "hasHtml": false,
+            "id": 4,
+            "replyTo": [],
+            "subject": "Offer",
+            "text": "Text of message 1.",
+            "threadId": 4,
+            "to": [
+              {
+                "email": "ben@client.example",
+                "name": null
+              }
+            ],
+            "unread": false
+          }
+        ],
+        "summary": {
+          "accountId": "a",
+          "categoryId": null,
+          "favourite": false,
+          "hasAttachments": false,
+          "id": 4,
+          "lastDate": 1789940060000,
+          "messageCount": 1,
+          "participants": [
+            {
+              "email": "ben@client.example",
+              "name": null
+            }
+          ],
+          "reason": null,
+          "snippet": "Text of message 1.",
+          "snoozedUntil": null,
+          "subject": "Offer",
+          "unread": false
+        }
+      }
+    ],
+    "Snoozed": [
+      {
+        "messages": [
+          {
+            "attachments": [],
+            "canUnsubscribe": false,
+            "cc": [],
+            "date": 1789940120000,
+            "from": {
+              "email": "ben@client.example",
+              "name": null
+            },
+            "hasHtml": false,
+            "id": 2,
+            "replyTo": [],
+            "subject": "Plan",
+            "text": "Text of message 2.",
+            "threadId": 2,
+            "to": [
+              {
+                "email": "me@studio.example",
+                "name": null
+              }
+            ],
+            "unread": false
+          }
+        ],
+        "summary": {
+          "accountId": "a",
+          "categoryId": null,
+          "favourite": false,
+          "hasAttachments": false,
+          "id": 2,
+          "lastDate": 1789940120000,
+          "messageCount": 1,
+          "participants": [
+            {
+              "email": "ben@client.example",
+              "name": null
+            }
+          ],
+          "reason": null,
+          "snippet": "Text of message 2.",
+          "snoozedUntil": 1790060000000,
+          "subject": "Plan",
+          "unread": false
+        }
+      }
+    ],
+    "Trash": []
+  },
+  "outbox": [
+    {
+      "draft": {
+        "accountId": "a",
+        "attachments": [
+          {
+            "filename": "list.txt",
+            "path": "/home/robin/list.txt",
+            "size": 4
+          }
+        ],
+        "bcc": [
+          {
+            "email": "carla@client.example",
+            "name": null
+          }
+        ],
+        "body": "See you there.\n\nRobin",
+        "cc": [
+          {
+            "email": "ben@client.example",
+            "name": null
+          }
+        ],
+        "id": 0,
+        "kind": "replyAll",
+        "sourceMessageId": 1,
+        "subject": "Refused",
+        "to": [
+          {
+            "email": "anna@cafe.example",
+            "name": null
+          }
+        ],
+        "updatedAt": 0,
+        "writtenBy": null
+      },
+      "error": "The server refused it.",
+      "id": 1,
+      "sendAt": 1790000000000,
+      "status": "failed"
+    },
+    {
+      "draft": {
+        "accountId": "a",
+        "attachments": [
+          {
+            "filename": "list.txt",
+            "path": "/home/robin/list.txt",
+            "size": 4
+          }
+        ],
+        "bcc": [
+          {
+            "email": "carla@client.example",
+            "name": null
+          }
+        ],
+        "body": "See you there.\n\nRobin",
+        "cc": [
+          {
+            "email": "ben@client.example",
+            "name": null
+          }
+        ],
+        "id": 0,
+        "kind": "replyAll",
+        "sourceMessageId": 1,
+        "subject": "Tomorrow",
+        "to": [
+          {
+            "email": "anna@cafe.example",
+            "name": null
+          }
+        ],
+        "updatedAt": 0,
+        "writtenBy": null
+      },
+      "error": null,
+      "id": 2,
+      "sendAt": 1790060000000,
+      "status": "waiting"
+    }
+  ],
+  "rules": [
+    {
+      "categoryId": "cat-4ebca80454e9c5cf",
+      "enabled": true,
+      "field": "senderDomain",
+      "id": 1,
+      "op": "is",
+      "position": 0,
+      "value": "cafe.example"
+    },
+    {
+      "categoryId": "money",
+      "enabled": false,
+      "field": "subject",
+      "id": 2,
+      "op": "startsWith",
+      "position": 1,
+      "value": "Invoice"
+    }
+  ],
+  "settings": {
+    "automaticUpdateChecks": true,
+    "confirmLinks": false,
+    "defaultAiProvider": "anthropic",
+    "density": "compact",
+    "listHeight": 320,
+    "listWidth": 480,
+    "loadRemoteImages": true,
+    "notifications": false,
+    "readingPane": "hidden",
+    "redactBeforeAi": false,
+    "sidebarHidden": true,
+    "sidebarWidth": 260,
+    "singleKeyShortcuts": false,
+    "syncDays": 365,
+    "theme": "dark",
+    "undoSendSeconds": 30
+  }
+}
