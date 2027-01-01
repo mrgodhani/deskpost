@@ -5,6 +5,7 @@ import { useBackend } from '@/lib/api'
 import { restoreFocus } from '@/lib/focus'
 import { relative } from '@/lib/format'
 import type { Account, AccountPatch } from '@/lib/types'
+import { useCompose } from '@/stores/compose'
 import { useMail } from '@/stores/mail'
 import { useUi } from '@/stores/ui'
 import Btn from '../ui/Btn.vue'
@@ -15,6 +16,7 @@ import Section from './Section.vue'
 const AddAccount = defineAsyncComponent(() => import('./AddAccount.vue'))
 
 const mail = useMail()
+const compose = useCompose()
 const ui = useUi()
 const adding = ref(false)
 const addButton = ref<InstanceType<typeof Btn>>()
@@ -68,22 +70,23 @@ async function remove() {
   if (!account) return
   busy.value = true
   try {
-    await useBackend().removeAccount(account.id)
-    // Shown at once. Loading everything again can wait for a sync.
-    mail.accounts = mail.accounts.filter((a) => a.id !== account.id)
+    await compose.removing(account.id, async () => {
+      await useBackend().removeAccount(account.id)
+      mail.accounts = mail.accounts.filter((a) => a.id !== account.id)
+      if (mail.accountId === account.id) mail.accountId = null
+    })
     removing.value = null
     ui.toast(`${account.email} removed`)
-    await mail.loadBasics()
-    void mail.changed()
+    // All of that shows at once. Loading everything again can wait for a sync.
+    void mail.loadBasics().then(mail.changed).catch(ui.reportError)
+    await nextTick()
+    // The button that opened the dialog went with the account.
+    restoreFocus(addButton.value?.$el)
   } catch (error) {
     ui.reportError(error)
   } finally {
     busy.value = false
   }
-}
-/** Removing cannot be stopped once it has begun. */
-const keep = () => {
-  if (!busy.value) removing.value = null
 }
 </script>
 
@@ -148,7 +151,7 @@ const keep = () => {
               <dt class="text-ink-3">Outgoing</dt>
               <dd>{{ a.smtp.host }}, port {{ a.smtp.port }}</dd>
               <dt class="text-ink-3">Sign-in</dt>
-              <dd>Password protected by your credential store</dd>
+              <dd>Password saved on this computer, protected by your system</dd>
             </dl>
             <Btn variant="danger" class="mt-5" @click="removing = a">Remove account</Btn>
           </div>
@@ -163,13 +166,14 @@ const keep = () => {
       </div>
     </Section>
   </template>
-  <Modal v-if="removing" title="Remove this account?" @close="keep">
+  <Modal v-if="removing" title="Remove this account?" :busy="busy" @close="removing = null">
     <p class="px-5 pt-2 text-ink-2">
-      Mail from {{ removing.email }} and its saved sign-in will be erased from this computer. Drafts
-      and messages waiting to send are erased too. Nothing changes at your provider.
+      Mail from {{ removing.email }} and its saved sign-in will be erased from this computer.
+      Drafts, including one you have open, and messages waiting to send are erased too. Nothing
+      changes at your provider.
     </p>
     <div class="flex justify-end gap-2 p-5">
-      <Btn :disabled="busy" @click="keep">Keep account</Btn
+      <Btn :disabled="busy" @click="removing = null">Keep account</Btn
       ><Btn variant="danger" :loading="busy" @click="remove">Remove account</Btn>
     </div>
   </Modal>

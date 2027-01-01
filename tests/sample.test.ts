@@ -344,6 +344,7 @@ describe('agents in the sample mailbox', () => {
       listening: false,
       notListening: null,
       news: { agents: 0, name: null, read: 0, changed: 0 },
+      waitForReview: false,
     })
     await api.allowAgents(true)
     expect(await api.agentsState()).toMatchObject({ allowed: true, listening: true })
@@ -356,7 +357,14 @@ describe('agents in the sample mailbox', () => {
     const { agent, key } = await api.addAgent('  Claude Code ')
     expect(key).toMatch(/^sortwren_agent_[0-9a-f]{64}$/)
     expect(await api.agents()).toEqual([
-      { ...agent, name: 'Claude Code', access: [], inUse: false, changesStopped: null },
+      {
+        ...agent,
+        name: 'Claude Code',
+        access: [],
+        inUse: false,
+        changesStopped: null,
+        workStopped: false,
+      },
     ])
     expect(JSON.stringify(await api.agents())).not.toContain(key)
     const next = await api.renewAgentKey(agent.id)
@@ -414,6 +422,28 @@ describe('agents in the sample mailbox', () => {
     })
     await api.removeAccount('work')
     expect(await access()).toEqual([])
+  })
+
+  it('erases the drafts and the outgoing mail of an account with it', async () => {
+    vi.useFakeTimers()
+    try {
+      const api = createSampleBackend()
+      const [open] = await api.drafts()
+      const other = await api.saveDraft({ ...open!, id: 0, accountId: 'home' })
+      const later = await api.send({ ...other, id: 0 }, Date.now() + 60_000)
+      await api.send({ ...open!, id: 0 }, Date.now() + 60_000)
+      const told: string[] = []
+      await api.on('mail-changed', () => told.push('mail'))
+      await api.on('outbox-changed', () => told.push('outbox'))
+      await api.removeAccount('work')
+      expect((await api.drafts()).map((d) => d.id)).toEqual([other.id])
+      expect((await api.outbox()).map((o) => o.id)).toEqual([later.id])
+      expect((await api.counts(null)).drafts).toBe(1)
+      expect(vi.getTimerCount()).toBe(1)
+      expect(told).toEqual(['mail', 'outbox'])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('pauses and removes an agent, and knows none that is gone', async () => {

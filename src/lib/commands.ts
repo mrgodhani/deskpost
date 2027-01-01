@@ -13,8 +13,11 @@ export const COMMANDS = {
   replyAll: { label: 'Reply all', keys: 'A', group: 'Message' },
   forward: { label: 'Forward', keys: 'F', group: 'Message' },
   archive: { label: 'Archive', keys: 'E', group: 'Message' },
+  moveToInbox: { label: 'Move to Inbox', group: 'Message' },
   delete: { label: 'Delete', keys: '#', group: 'Message' },
+  deleteForGood: { label: 'Delete for good', group: 'Message' },
   junk: { label: 'Mark as junk', keys: '!', group: 'Message' },
+  bringBack: { label: 'Bring back now', group: 'Message' },
   snooze: { label: 'Snooze', keys: 'H', group: 'Message' },
   favourite: { label: 'Favourite', keys: 'S', group: 'Message' },
   unread: { label: 'Mark as unread', keys: 'U', group: 'Message' },
@@ -38,11 +41,45 @@ export const COMMANDS = {
   agentSettings: { label: 'Agent settings', group: 'App' },
   reviewAgents: { label: 'Review what agents did', group: 'App' },
   theme: { label: 'Switch between light and dark', group: 'App' },
+  readingRight: { label: 'Reading pane on the right', group: 'App' },
+  readingBelow: { label: 'Reading pane below the list', group: 'App' },
+  readingHidden: { label: 'Hide the reading pane', group: 'App' },
+  sidebar: { label: 'Show or hide the sidebar', group: 'App' },
   checkUpdates: { label: 'Check for updates', group: 'App' },
   shortcuts: { label: 'Keyboard shortcuts', keys: '?', group: 'App' },
 } as const satisfies Record<string, CommandInfo>
 
 export type CommandId = keyof typeof COMMANDS
+
+/**
+ * What is done with whole conversations, in the order in which it is offered. When each applies,
+ * and what it does, is in `src/stores/actions.ts`.
+ */
+export const CONVERSATION_COMMANDS = [
+  'archive',
+  'moveToInbox',
+  'delete',
+  'deleteForGood',
+  'junk',
+  'bringBack',
+  'snooze',
+  'favourite',
+  'unread',
+  'categorize',
+] as const satisfies readonly CommandId[]
+
+export type ConversationCommand = (typeof CONVERSATION_COMMANDS)[number]
+
+export const isConversationCommand = (id: CommandId): id is ConversationCommand =>
+  (CONVERSATION_COMMANDS as readonly CommandId[]).includes(id)
+
+const PLACE: Partial<Record<ConversationCommand, ConversationCommand>> = {
+  moveToInbox: 'archive',
+  deleteForGood: 'delete',
+  bringBack: 'snooze',
+}
+/** Some take turns in one place. The focus and the Tab stop stay there when one follows another. */
+export const placeOf = (id: ConversationCommand) => PLACE[id] ?? id
 
 export const isMac = /mac/i.test(globalThis.navigator?.platform ?? '')
 
@@ -58,6 +95,15 @@ const SEQUENCE_MS = 1000
 
 /** Keys that act without Ctrl or ⌘. A person can turn these off. */
 export const isSingleKey = (keys: string) => !keys.startsWith('Mod+')
+
+const pressed = (event: KeyboardEvent) =>
+  event.key.length === 1 ? event.key.toUpperCase() : event.key
+
+/** Whether this is the key of a command that is held with Ctrl or ⌘. */
+export const isKeyOf = (id: CommandId, event: KeyboardEvent) =>
+  (isMac ? event.metaKey : event.ctrlKey) &&
+  !event.altKey &&
+  (COMMANDS[id] as CommandInfo).keys === `Mod+${pressed(event)}`
 
 /**
  * Turns key presses into command ids. Single keys never fire while typing. What
@@ -75,9 +121,9 @@ export function createKeyReader(
   return (event: KeyboardEvent) => {
     if (event.defaultPrevented || event.isComposing) return
     const mod = isMac ? event.metaKey : event.ctrlKey
-    const key = event.key.length === 1 ? event.key.toUpperCase() : event.key
+    const key = pressed(event)
     if (mod && !event.altKey) {
-      const hit = entries.find(([, c]) => c.keys === `Mod+${key}`)
+      const hit = entries.find(([id]) => isKeyOf(id, event))
       if (hit && (!blocked() || hit[0] === 'palette') && ours(hit[0])) {
         event.preventDefault()
         run(hit[0])

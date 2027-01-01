@@ -10,6 +10,7 @@
 //! that holds what the HTML has but does not show.
 
 use serde_json::{Map, Value, json};
+use sortwren_ai::Verdict;
 use sortwren_core::LookedAt;
 use sortwren_core::model::{
     Address, AgentConversation, AgentHandedFile, AgentHandedMessage, AgentHandedOver,
@@ -20,7 +21,6 @@ use sortwren_core::model::{
 use super::given::{self, ANSWER, Given, MESSAGE_TEXT, WITHHELD};
 use super::{Arguments, Wrong, failed, hand_over, refuse};
 use crate::agents::gate::{Admitted, Kind, Refused};
-use crate::agents::marking::lets_in;
 use crate::state::{Core, now};
 
 const TOOL: AgentTool = AgentTool::Read;
@@ -90,7 +90,7 @@ pub(super) fn read(
     // From here on nothing holds the database. The conversation is looked at
     // once more, as it is about to be handed over: what is noted of it may
     // be from before Sortwren knew some of the words that tell.
-    if lets_in(&read.thread) {
+    if Verdict::of(&read.thread).kept_back() {
         // Noted, so that no search finds it. That fails when the mail has
         // changed meanwhile, and then it is looked at again anyway.
         let _ = store.note_letting_in(&[LookedAt::new(&read.thread, true, |_| true)]);
@@ -105,7 +105,7 @@ pub(super) fn read(
         returned,
         replaced: given.replaced,
     };
-    hand_over(core, read.call, &[result], answer)
+    hand_over(core, read.call, &[result], None, answer)
 }
 
 /// Up to `LISTED` of them, and how many were left out.

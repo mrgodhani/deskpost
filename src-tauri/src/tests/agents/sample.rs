@@ -6,6 +6,7 @@
 use std::path::Path;
 
 use serde_json::{Map, Value, json};
+use sortwren_ai::Verdict;
 use sortwren_core::AGENT_LIMITS;
 use sortwren_core::model::*;
 
@@ -13,7 +14,6 @@ use super::hostile::{arrive, mailbox, message, thread};
 use super::{Client, Era, desk};
 use crate::agents::gate::Refused;
 use crate::agents::listener::{already_running, not_offered};
-use crate::agents::marking::lets_in;
 use crate::agents::tools::given::{self, WITHHELD};
 use crate::agents::tools::read::handed_over;
 use crate::agents::tools::{ACTIONS, MAIL_IS_DATA, instructions};
@@ -347,6 +347,7 @@ fn stored(id: i64, thread: &Value) -> ThreadDetail {
             category_id: None,
             reason: None,
             snoozed_until: None,
+            can: ThreadCan::default(),
         },
         messages,
     }
@@ -362,7 +363,7 @@ fn mail() -> Value {
     let threads = mailbox["threads"].as_array().expect("conversations");
     let handed = threads.iter().zip(1..).map(|(thread, id)| {
         let thread = stored(id, thread);
-        if lets_in(&thread) {
+        if Verdict::of(&thread).kept_back() {
             Value::Null
         } else {
             // The sample's agent reads a conversation whole.

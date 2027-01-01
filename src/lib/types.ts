@@ -101,6 +101,19 @@ export interface ThreadSummary {
   categoryId: string | null
   reason: SortReason | null
   snoozedUntil: number | null
+  can: ThreadCan
+}
+
+/**
+ * What would change something if it were done to this conversation alone. The rest can always be
+ * done: moving to Trash, marking and choosing a category. Only "mark as unread" does nothing where
+ * the user wrote all of it.
+ */
+export interface ThreadCan {
+  archive: boolean
+  moveToInbox: boolean
+  junk: boolean
+  snooze: boolean
 }
 
 export interface Message {
@@ -135,12 +148,17 @@ export interface MessageFrame {
 
 export type View = 'inbox' | 'favourites' | 'snoozed' | 'sent' | 'archive' | 'trash' | 'junk'
 
-export interface ThreadQuery {
+/** A list as a whole. */
+export interface ThreadList {
   view: View
   accountId: string | null
   categoryId: string | null
   search: string | null
   unreadOnly: boolean
+}
+
+/** A page of one. */
+export interface ThreadQuery extends ThreadList {
   cursor: string | null
   limit: number
 }
@@ -174,7 +192,8 @@ export type ThreadAction =
 
 export interface Applied {
   undoToken: string | null
-  affected: number
+  /** The conversations it changed. For the others there was nothing to do. */
+  changed: number[]
 }
 
 export interface Category {
@@ -274,6 +293,8 @@ export interface AiProviderState {
   blockedReason: string | null
   conditions: string[]
   conditionsUrl: string
+  /** How long the provider may keep a request, in words. */
+  retention: string
   enforced: string[]
   limits: string[]
   policyUrl: string
@@ -387,6 +408,12 @@ export interface AgentsState {
   notListening: string | null
   /** What the mail window says of agents until the list of what they did is opened. */
   news: AgentNews
+  /**
+   * Every agent waits for the user to open the list of what agents did: more of its entries are
+   * new since it was last opened than it keeps. Those can be searches, drafts and refusals, which
+   * are no `news`.
+   */
+  waitForReview: boolean
 }
 
 /**
@@ -407,9 +434,15 @@ export interface AgentStatus extends Agent {
   /** A connection with its key is open now. */
   inUse: boolean
   /**
-   * Why it may not change even one conversation now, if a limit says so. It can still read.
+   * Why a limit would refuse the largest change one call can ask for now, if it would. A smaller
+   * change may still pass, and it can still read unless `workStopped`.
    */
   changesStopped: AgentStop | null
+  /**
+   * None of its searches, reads, changes and drafts is accepted until the user opens the list of
+   * what agents did: more of its entries are new since it was last opened than it keeps.
+   */
+  workStopped: boolean
 }
 
 /** The tools whose calls are listed. */
@@ -470,7 +503,7 @@ export interface AgentLogEntry {
    * put any back, or `null` when the user undid all of it.
    */
   undone: { at: number; by: string | null; count: number; byAgent: number } | null
-  /** Why the call was refused. Refusals of one kind share an entry for 10 minutes. */
+  /** Why the call was refused. Refusals of one kind share an entry for 10 minutes, or while agents wait. */
   refusal: string | null
   times: number
 }
@@ -518,6 +551,9 @@ export interface AgentHandedMessage {
   attachments: { name: string; size: number }[]
 }
 
+/** Where the conversation that is open goes. `hidden` is in place of the list. */
+export type ReadingPane = 'right' | 'below' | 'hidden'
+
 export interface Settings {
   theme: 'system' | 'light' | 'dark'
   density: 'comfortable' | 'compact'
@@ -531,6 +567,11 @@ export interface Settings {
   /** Chosen column widths in pixels. `null` is the standard width. */
   sidebarWidth: number | null
   listWidth: number | null
+  readingPane: ReadingPane
+  /** Behind the Mailboxes button, even with room for it beside the mail. */
+  sidebarHidden: boolean
+  /** The chosen height of the list above the reading pane, in pixels. `null` is the standard height. */
+  listHeight: number | null
   /** Shortcuts without Ctrl or ⌘. */
   singleKeyShortcuts: boolean
   /** `null` until the user has answered. A check by hand does not read it. */

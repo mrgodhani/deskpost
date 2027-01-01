@@ -3,13 +3,22 @@ import type * as T from '../types'
 import { createAgents, type SampleAgent } from './agent'
 import { type AddingAccounts, createFirstRun } from './firstrun'
 import { PRESETS, presetFor } from './presets'
-import { FACTS, type ProviderFacts, SAMPLE_CATEGORIES, SAMPLE_RULES, SAMPLE_THREADS } from './mail'
+import { FACTS, type ProviderFacts, SAMPLE_THREADS } from './mail'
 import { reply } from './reply'
 import { buildRequest } from './request'
-import { clone, fail, type Stored } from './shared'
+import { clone, fail, gone, type Stored } from './shared'
+import { createSorting } from './sorting'
+import { createUndo, kept, PROPERTY } from './undo'
 import { createUpdates, type SampleUpdate } from './updates'
 
 const HOUR = 3_600_000
+
+/** The first line or two, as the store keeps it for the list. */
+const snippet = (text: string) => {
+  const lines = text.split('\n').filter((line) => !line.trimStart().startsWith('>'))
+  const words = [...lines.join(' ').trim().replace(/\s+/g, ' ')]
+  return words.length > 200 ? `${words.slice(0, 200).join('').trimEnd()}…` : words.join('')
+}
 
 const PROVIDERS = Object.fromEntries(
   FACTS.providers.map((facts) => [facts.provider, facts]),
@@ -63,7 +72,7 @@ export function createSampleBackend(now = Date.now(), options: SampleOptions = {
         account('work', 'fastmail', 'sam@okafor.example'),
         account('home', 'icloud', 'sam.okafor@postbox.example'),
       ]
-  const me = (id: string) => accounts.find((a) => a.id === id)!
+  const me = (id: string) => accounts.find((a) => a.id === id) ?? gone('account')
   const syncs = new Map<string, T.SyncState>(
     accounts.map(({ id: accountId }) => [
       accountId,
@@ -76,8 +85,6 @@ export function createSampleBackend(now = Date.now(), options: SampleOptions = {
     syncs.set(accountId, state)
     emit('sync-state', { ...state })
   }
-  let categories = clone(SAMPLE_CATEGORIES)
-  let rules = clone(SAMPLE_RULES)
   let settings: T.Settings = {
     theme: 'system',
     density: 'comfortable',
@@ -90,6 +97,9 @@ export function createSampleBackend(now = Date.now(), options: SampleOptions = {
     syncDays: 90,
     sidebarWidth: null,
     listWidth: null,
+    readingPane: 'right',
+    sidebarHidden: false,
+    listHeight: null,
     singleKeyShortcuts: true,
     automaticUpdateChecks: options.update?.startsWith('question') ? null : false,
   }
@@ -97,6 +107,9 @@ export function createSampleBackend(now = Date.now(), options: SampleOptions = {
   let messageId = 1
   let attachmentId = 1
   const threads = new Map<number, Stored>()
+  const newId = () => nextId++
+  const sorting = createSorting(threads, (id) => me(id).email, newId)
+  const undos = createUndo(threads, sorting, newId)
 
   /** Stores a sample thread as mail of this account, sorted as the app sorts it. */
   const receive = (index: number, account: T.Account) => {
@@ -126,8 +139,14 @@ export function createSampleBackend(now = Date.now(), options: SampleOptions = {
         canUnsubscribe: !!s.newsletter,
       }
     })
+    // As in the store: everyone who wrote, or whom the owner wrote to when nobody else did.
+    const writers = messages.map((m) => m.from)
+    const people = writers.every((a) => a.email === owner.email)
+      ? messages.flatMap((m) => m.to)
+      : writers
     threads.set(id, {
       view: s.view ?? 'inbox',
+      chosen: sorted?.reason.source === 'you',
       html: s.html ?? null,
       detail: {
         messages,
@@ -135,8 +154,8 @@ export function createSampleBackend(now = Date.now(), options: SampleOptions = {
           id,
           accountId: account.id,
           subject: s.subject,
-          participants: s.view === 'sent' ? s.to! : [s.from],
-          snippet: messages.at(-1)!.text.replace(/\s+/g, ' ').slice(0, 160),
+          participants: [...new Map(people.map((a) => [a.email, a])).values()],
+          snippet: snippet(messages.at(-1)!.text),
           lastDate: last,
           messageCount: messages.length,
           unread: !!s.unread,
@@ -155,7 +174,7 @@ export function createSampleBackend(now = Date.now(), options: SampleOptions = {
     {
       accounts: () => accounts,
       add: (added) => void (accounts = [...accounts, added]),
-      newId: () => `account-${nextId++}`,
+      newId: () => `account-${newId()}`,
       receive,
       mailChanged: () => emit('mail-changed', null),
       report,
@@ -200,6 +219,25 @@ export function createSampleBackend(now = Date.now(), options: SampleOptions = {
         },
         ...fromAgent(),
       ]
+  /** Stores a draft, under its own id when it has one. */
+  const keep = (draft: T.Draft, writtenBy: string | null = null): T.Draft => {
+    const { sourceMessageId } = draft
+    // The message it answers may be gone by now.
+    const source = [...threads.values()]
+      .flatMap((s) => s.detail.messages)
+      .find((m) => m.id === sourceMessageId)
+    const saved: T.Draft = {
+      ...clone(draft),
+      id: draft.id || newId(),
+      sourceMessageId: source?.id ?? null,
+      updatedAt: Date.now(),
+      writtenBy,
+    }
+    drafts = [saved, ...drafts.filter((d) => d.id !== saved.id)].sort(
+      (a, b) => b.updatedAt - a.updatedAt || b.id - a.id,
+    )
+    return clone(saved)
+  }
   let outbox: T.OutboxItem[] = []
   const timers = new Map<number, ReturnType<typeof setTimeout>>()
   /** Still within its undo time, so a restart has to wait for it. */
@@ -208,7 +246,6 @@ export function createSampleBackend(now = Date.now(), options: SampleOptions = {
     hasUnsent: () => outbox.some(soon),
     tell: (state) => emit('update-state', state),
   })
-  const undos = new Map<string, () => void>()
   const keys = new Map<T.AiProvider, string>()
   const aiSettings = new Map(
     FACTS.providers.map(
@@ -236,7 +273,7 @@ export function createSampleBackend(now = Date.now(), options: SampleOptions = {
 
   const inView = (s: Stored, view: T.View) => {
     const { summary } = s.detail
-    const snoozed = summary.snoozedUntil !== null
+    const snoozed = summary.snoozedUntil !== null && summary.snoozedUntil > Date.now()
     if (view === 'favourites') return summary.favourite && s.view !== 'trash' && s.view !== 'junk'
     if (view === 'snoozed') return snoozed
     return s.view === view && !(view === 'inbox' && snoozed)
@@ -264,14 +301,61 @@ export function createSampleBackend(now = Date.now(), options: SampleOptions = {
         return hay.includes(word)
       })
   }
-  const get = (id: number) =>
-    threads.get(id) ?? fail('not_found', 'This conversation is no longer in the mailbox.')
+  const inList = (list: T.ThreadList) => (s: Stored) => {
+    const { summary } = s.detail
+    // A search from the inbox covers all mail but Trash and Junk. Any other stays in its list.
+    const everywhere = !!list.search && list.view === 'inbox'
+    return (
+      (everywhere ? !inBin(s) : inView(s, list.view)) &&
+      (!list.search || matches(s, list.search)) &&
+      (!list.accountId || summary.accountId === list.accountId) &&
+      (!list.categoryId || summary.categoryId === list.categoryId) &&
+      (!list.unreadOnly || summary.unread)
+    )
+  }
+  const get = (id: number) => threads.get(id) ?? gone('conversation')
 
-  const act = (s: Stored, action: T.ThreadAction) => {
+  const inBin = (s: Stored) => s.view === 'trash' || s.view === 'junk'
+  /** The newest message that someone else wrote, or the owner to themselves. */
+  const received = ({ detail: { summary, messages } }: Stored) => {
+    const { email } = me(summary.accountId)
+    return messages.findLast((m) => m.from.email !== email || m.to.some((a) => a.email === email))
+  }
+  /** What would change something, by the rules of `moves.rs` in the store. */
+  const can = (s: Stored): T.ThreadCan => ({
+    archive: s.view === 'inbox' || inBin(s),
+    moveToInbox:
+      s.detail.summary.snoozedUntil !== null || inBin(s) || (s.view === 'archive' && !!received(s)),
+    junk: s.view !== 'junk' && !!received(s),
+    snooze: s.view === 'inbox',
+  })
+  const summaryOf = (s: Stored): T.ThreadSummary => clone({ ...s.detail.summary, can: can(s) })
+
+  /** Returns whether it changed anything. */
+  const act = (s: Stored, action: T.ThreadAction): boolean => {
     const { summary, messages } = s.detail
     const read = (unread: boolean) => {
+      const newest = received(s)
+      if (summary.unread === unread || (unread && !newest)) return false
       summary.unread = unread
-      messages.forEach((m, i) => (m.unread = unread && i === messages.length - 1))
+      messages.forEach((m) => (m.unread = unread && m === newest))
+      return true
+    }
+    const favourite = (on: boolean) => {
+      if (summary.favourite === on) return false
+      summary.favourite = on
+      return true
+    }
+    const snooze = (until: number | null) => {
+      if (summary.snoozedUntil === until) return false
+      summary.snoozedUntil = until
+      return true
+    }
+    /** What is filed or brought back is no longer waiting. */
+    const move = (to: T.View) => {
+      s.view = to
+      summary.snoozedUntil = null
+      return true
     }
     switch (action.type) {
       case 'markRead':
@@ -279,47 +363,30 @@ export function createSampleBackend(now = Date.now(), options: SampleOptions = {
       case 'markUnread':
         return read(true)
       case 'favourite':
-        summary.favourite = true
-        return
+        return favourite(true)
       case 'unfavourite':
-        summary.favourite = false
-        return
+        return favourite(false)
+      // What the owner wrote goes back from Trash to Sent.
       case 'archive':
-        s.view = 'archive'
-        return
-      case 'delete':
-        s.view = 'trash'
-        return
-      case 'junk':
-        s.view = 'junk'
-        return
+        return can(s).archive && move(inBin(s) && !received(s) ? 'sent' : 'archive')
       case 'moveToInbox':
-        s.view = 'inbox'
-        return
+        return can(s).moveToInbox && move(inBin(s) && !received(s) ? 'sent' : 'inbox')
+      case 'delete':
+        return s.view !== 'trash' && move('trash')
+      case 'junk':
+        return can(s).junk && move('junk')
       case 'snooze':
-        summary.snoozedUntil = action.until
-        return
+        return can(s).snooze && snooze(action.until)
       case 'unsnooze':
-        summary.snoozedUntil = null
-        return
+        return snooze(null)
       case 'deleteForever':
-        threads.delete(summary.id)
-        return
-      case 'categorize':
-        summary.categoryId = action.categoryId
-        summary.reason = action.categoryId
-          ? { source: 'you', text: 'you chose it', ruleId: null }
-          : null
-        if (action.learn && action.categoryId)
-          rules.push({
-            id: nextId++,
-            field: 'sender',
-            op: 'is',
-            value: messages[0]!.from.email,
-            categoryId: action.categoryId,
-            enabled: true,
-            position: rules.length,
-          })
+        return threads.delete(summary.id)
+      case 'categorize': {
+        const { categoryId } = action
+        const reason = { source: 'you', text: 'you chose it', ruleId: null } as const
+        sorting.file(s, categoryId ? { categoryId, reason } : null, true)
+        return true
+      }
     }
   }
 
@@ -328,7 +395,8 @@ export function createSampleBackend(now = Date.now(), options: SampleOptions = {
       now,
       pace: options.pace ?? 0,
       accounts: () => accounts,
-      categories: () => categories,
+      categories: sorting.categories,
+      file: sorting.file,
       threads,
       act,
       tell: emit,
@@ -339,12 +407,21 @@ export function createSampleBackend(now = Date.now(), options: SampleOptions = {
   const providerState = (provider: T.AiProvider): T.AiProviderState => {
     const key = keys.get(provider)
     const current = aiSettings.get(provider)!
-    const { name, conditions, conditionsUrl, enforced, limits, policyUrl, keysUrl } =
+    const { name, conditions, conditionsUrl, retention, enforced, limits, policyUrl, keysUrl } =
       PROVIDERS[provider]
     const blocked =
       key && !current.conditionsConfirmed ? `Confirm ${name}'s conditions for this key.` : null
     return {
-      ...clone({ name, conditions, conditionsUrl, enforced, limits, policyUrl, keysUrl }),
+      ...clone({
+        name,
+        conditions,
+        conditionsUrl,
+        retention,
+        enforced,
+        limits,
+        policyUrl,
+        keysUrl,
+      }),
       settings: clone(current),
       hasKey: !!key,
       ready: !!key && !blocked,
@@ -372,7 +449,13 @@ export function createSampleBackend(now = Date.now(), options: SampleOptions = {
       log = log.filter((l) => l.accountId !== id)
       agents.accountRemoved(id)
       for (const [key, s] of threads) if (s.detail.summary.accountId === id) threads.delete(key)
+      drafts = drafts.filter((d) => d.accountId !== id)
+      for (const o of outbox) if (o.draft.accountId === id) clearTimeout(timers.get(o.id))
+      outbox = outbox.filter((o) => o.draft.accountId !== id)
+      // To a restart that waits, a message that is gone from the outbox has left.
+      updates.messageLeft()
       emit('mail-changed', null)
+      emit('outbox-changed', null)
     },
     syncNow: async () => {
       // An account that is still being read says so itself when it is done.
@@ -395,125 +478,112 @@ export function createSampleBackend(now = Date.now(), options: SampleOptions = {
         inboxUnread: unread.length,
         favourites: all.filter((s) => inView(s, 'favourites')).length,
         snoozed: all.filter((s) => inView(s, 'snoozed')).length,
-        drafts: drafts.length,
+        drafts: drafts.filter((d) => !accountId || d.accountId === accountId).length,
         categories: byCategory,
       }
     },
     threads: async (q) => {
+      const [date, id] = q.cursor?.split(':').map(Number) ?? [Infinity, 0]
       const items = [...threads.values()]
-        .filter((s) =>
-          q.search
-            ? s.view !== 'trash' && s.view !== 'junk' && matches(s, q.search)
-            : inView(s, q.view),
-        )
-        .map((s) => s.detail.summary)
-        .filter(
-          (t) =>
-            (!q.accountId || t.accountId === q.accountId) &&
-            (!q.categoryId || t.categoryId === q.categoryId) &&
-            (!q.unreadOnly || t.unread),
-        )
-        .sort((a, b) => b.lastDate - a.lastDate)
-      const start = q.cursor ? Number(q.cursor) : 0
-      const end = start + q.limit
+        .filter(inList(q))
+        .map(summaryOf)
+        .sort((a, b) => b.lastDate - a.lastDate || b.id - a.id)
+        // What was above the end of the last page may be gone, so it is not counted.
+        .filter((t) => t.lastDate < date! || (t.lastDate === date && t.id < id!))
+      const page = items.slice(0, q.limit)
+      const last = page.at(-1)
       return {
-        items: clone(items.slice(start, end)),
-        nextCursor: end < items.length ? String(end) : null,
+        items: page,
+        nextCursor: last && page.length < items.length ? `${last.lastDate}:${last.id}` : null,
       }
     },
-    thread: async (id) => clone(get(id).detail),
+    listed: async (list, ids) => {
+      const there = inList(list)
+      return ids.filter((id) => threads.has(id) && there(threads.get(id)!))
+    },
+    thread: async (id) => {
+      const s = get(id)
+      return { summary: summaryOf(s), messages: clone(s.detail.messages) }
+    },
     messageFrame: async (id) => {
       const s = [...threads.values()].find((t) => t.detail.messages.some((m) => m.id === id))
       return { url: null, html: s?.html ?? null, blockedRemote: 0 }
     },
     saveAttachment: async () => fail('sample', 'Sample attachments have no file behind them.'),
+    // The commands for changes send no event. Who asked for one loads again what it shows.
     apply: async (ids, action) => {
-      const before = ids.flatMap((id) =>
-        threads.has(id) ? [[id, clone(threads.get(id)!)] as const] : [],
-      )
-      if (
-        action.type === 'deleteForever' &&
-        before.some(([, s]) => s.view !== 'trash' && s.view !== 'junk')
-      )
+      const asked = [...new Set(ids)].sort((a, b) => a - b)
+      const found = asked.flatMap((id) => threads.get(id) ?? [])
+      if (asked.length && !found.length) gone('conversation')
+      if (action.type === 'deleteForever' && !found.every(inBin))
         fail(
           'not_in_trash',
           'Mail can only be deleted for good from Trash or Junk. Nothing was deleted. Move it to Trash first.',
         )
-      const beforeRules = clone(rules)
-      before.forEach(([id]) => act(threads.get(id)!, action))
-      emit('mail-changed', null)
-      if (action.type === 'deleteForever') return { undoToken: null, affected: before.length }
-      const token = `undo-${nextId++}`
-      undos.set(token, () => {
-        before.forEach(([id, s]) => threads.set(id, s))
-        rules = beforeRules
-      })
-      return { undoToken: token, affected: before.length }
+      if (action.type === 'snooze' && action.until <= Date.now())
+        fail('invalid_snooze', 'That time has already passed. Choose a later time.')
+      if (action.type === 'snooze' && found.length && !found.some((s) => can(s).snooze))
+        fail('not_in_inbox', 'Only mail in the inbox can be snoozed. Move it to the inbox first.')
+      if (action.type === 'categorize' && action.categoryId)
+        if (!sorting.categories().some((c) => c.id === action.categoryId)) gone('category')
+      const property = PROPERTY[action.type]
+      const before = new Map<number, string>()
+      for (const s of found) {
+        const was = property ? kept(s, property) : ''
+        if (act(s, action)) before.set(s.detail.summary.id, was)
+      }
+      const changed = [...before.keys()]
+      if (!changed.length || !property) return { undoToken: null, changed }
+      const learns = action.type === 'categorize' && action.learn
+      const learned = learns ? found.map((s) => sorting.learn(s, action.categoryId)) : []
+      const rules = learned.filter((rule) => rule !== null)
+      return { undoToken: undos.note(property, before, rules), changed }
     },
-    undo: async (token) => {
-      const revert = undos.get(token) ?? fail('undo_gone', 'This can no longer be undone.')
-      undos.delete(token)
-      revert()
-      emit('mail-changed', null)
-    },
+    undo: async (token) => undos.undo(token),
     unsubscribe: async () => fail('sample', 'Sample newsletters have no unsubscribe address.'),
 
-    categories: async () => clone(categories),
-    saveCategory: async (category) => {
-      const saved = { ...category, id: category.id || `category-${nextId++}` }
-      categories = categories.some((c) => c.id === saved.id)
-        ? categories.map((c) => (c.id === saved.id ? saved : c))
-        : [...categories, saved]
-      return clone(saved)
-    },
-    deleteCategory: async (id) => {
-      categories = categories.filter((c) => c.id !== id)
-      rules = rules.filter((r) => r.categoryId !== id)
-      for (const { detail } of threads.values())
-        if (detail.summary.categoryId === id)
-          Object.assign(detail.summary, { categoryId: null, reason: null })
-      emit('mail-changed', null)
-    },
-    rules: async () => clone(rules),
-    saveRule: async (rule) => {
-      const saved = { ...rule, id: rule.id || nextId++ }
-      rules = rules.some((r) => r.id === saved.id)
-        ? rules.map((r) => (r.id === saved.id ? saved : r))
-        : [...rules, saved]
-      return clone(saved)
-    },
-    deleteRule: async (id) => {
-      rules = rules.filter((r) => r.id !== id)
-    },
-    resort: async () => 0,
+    ...sorting.calls,
 
     reply: async (message, kind, body) =>
       clone(reply(me(get(message.threadId).detail.summary.accountId), message, kind, body)),
     drafts: async () => clone(drafts),
     saveDraft: async (draft) => {
-      const saved = { ...clone(draft), id: draft.id || nextId++, updatedAt: Date.now() }
-      drafts = [saved, ...drafts.filter((d) => d.id !== saved.id)]
-      emit('mail-changed', null)
-      return clone(saved)
+      me(draft.accountId)
+      const before = drafts.find((d) => d.id === draft.id)
+      if (draft.id && !before)
+        fail('not_found', 'That draft has already been sent or deleted, so it was not saved again.')
+      return keep(draft, before?.writtenBy)
     },
     // No agent is connected to the sample mailbox, so nothing changes a draft behind the list.
-    openDraft: async (id) =>
-      clone(drafts.find((d) => d.id === id) ?? fail('not_found', 'That draft no longer exists.')),
+    openDraft: async (id) => clone(drafts.find((d) => d.id === id) ?? gone('draft')),
     deleteDraft: async (id) => {
       drafts = drafts.filter((d) => d.id !== id)
-      emit('mail-changed', null)
     },
     send: async (draft, sendAt) => {
+      const everyone = [...draft.to, ...draft.cc, ...draft.bcc]
+      if (!everyone.length) fail('no_recipients', 'Add at least one recipient before sending.')
+      if (!everyone.every(({ email }) => /^[^@]+@./.test(email.trim())))
+        fail(
+          'invalid_recipient',
+          'One of the addresses is not complete. Correct it and send again.',
+        )
+      me(draft.accountId)
+      const before = drafts.find((d) => d.id === draft.id)
+      if (draft.id && !before)
+        fail(
+          'not_found',
+          'That draft has already been sent or deleted. Check the outbox and Sent before sending again.',
+        )
       drafts = drafts.filter((d) => d.id !== draft.id)
       const at = sendAt ?? Date.now() + settings.undoSendSeconds * 1000
       const item: T.OutboxItem = {
-        id: nextId++,
-        draft: clone(draft),
+        id: newId(),
+        draft: { ...clone(draft), writtenBy: before?.writtenBy ?? null },
         sendAt: at,
         status: 'waiting',
         error: null,
       }
-      outbox.push(item)
+      outbox = [...outbox, item].sort((a, b) => a.sendAt - b.sendAt || a.id - b.id)
       timers.set(
         item.id,
         setTimeout(
@@ -530,22 +600,20 @@ export function createSampleBackend(now = Date.now(), options: SampleOptions = {
     },
     outbox: async () => clone(outbox),
     cancelSend: async (id) => {
-      const item =
-        outbox.find((o) => o.id === id) ??
-        fail('already_sent', 'This message has already been sent.')
+      const item = outbox.find((o) => o.id === id) ?? gone('outgoing message')
       clearTimeout(timers.get(id))
       outbox = outbox.filter((o) => o.id !== id)
-      const draft = { ...item.draft, id: nextId++, updatedAt: Date.now() }
-      drafts = [draft, ...drafts]
+      const draft = keep(item.draft, item.draft.writtenBy)
       if (soon(item)) updates.endWait()
       emit('outbox-changed', null)
-      return clone(draft)
+      return draft
     },
     pickAttachments: async () => [],
     contacts: async (prefix) => {
       const seen = new Map<string, T.Address>()
       for (const { detail } of threads.values())
-        for (const a of detail.summary.participants) seen.set(a.email, a)
+        for (const a of detail.summary.participants)
+          if (a.email !== me(detail.summary.accountId).email) seen.set(a.email, a)
       const q = prefix.toLowerCase()
       return [...seen.values()]
         .filter((a) => `${a.name} ${a.email}`.toLowerCase().includes(q))
@@ -599,11 +667,11 @@ export function createSampleBackend(now = Date.now(), options: SampleOptions = {
           task: ask.task,
           instruction: ask.instruction ?? null,
           messages: detail.messages,
-          categories,
+          categories: sorting.categories(),
           redact: settings.redactBeforeAi,
           now,
         }),
-        token: `ai-${nextId++}`,
+        token: `ai-${newId()}`,
         task: ask.task,
         provider,
         providerName: facts.name,
@@ -622,7 +690,7 @@ export function createSampleBackend(now = Date.now(), options: SampleOptions = {
       const { preview, threadId } = waiting
       const { detail } = get(threadId)
       const entry: T.AiLogEntry = {
-        id: nextId++,
+        id: newId(),
         at: Date.now(),
         provider: preview.provider,
         model: preview.model,

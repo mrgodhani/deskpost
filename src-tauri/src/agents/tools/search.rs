@@ -1,18 +1,19 @@
 //! The `search` tool. The store checks the agent's access and the limit,
 //! reads the page and lists the search, all in one transaction. Then the
 //! details are replaced here, outside the database. Then the entries get how
-//! much was returned and replaced, and only then the answer leaves.
+//! much was returned and replaced and let go of the conversations that did
+//! not fit in the answer, and only then the answer leaves.
 
 use std::collections::BTreeMap;
 
 use serde_json::{Map, Value, json};
 use sortwren_core::model::{
     AccountId, AgentFound, AgentLogResult, AgentPlace, AgentRefused, AgentSearch,
-    AgentSearchFilters, AgentSearched, AgentTool,
+    AgentSearchFilters, AgentSearched, AgentTool, ThreadId,
 };
 
 use super::given::{self, ANSWER, Given, WITHHELD};
-use super::{Arguments, Wrong, failed, hand_over, holds_key, refuse};
+use super::{Arguments, Wrong, ends_line, failed, hand_over, holds_key, refuse, seen};
 use crate::agents::gate::{Admitted, Kind, Refused};
 use crate::state::{Core, now};
 
@@ -22,10 +23,17 @@ const TOOL: AgentTool = AgentTool::Search;
 fn asked(call: &Admitted, arguments: &Map<String, Value>) -> Result<AgentSearch, Refused> {
     let mut arguments = Arguments::new(arguments);
     let query = arguments.text("query").map_err(|_| Wrong::Query)?;
-    let query = query.ok_or(Wrong::Query)?.to_owned();
-    // The words of a search are kept in the list of what agents did.
+    // A tab is a space to the search, and a space is what is kept: the one
+    // character that is changed and not refused.
+    let query = query.ok_or(Wrong::Query)?.replace('\t', " ");
+    // The words of a search are kept in the list of what agents did, and
+    // shown there to the person. So they hold no key, and they are one line
+    // of which the person sees all: such a search is refused, not tidied.
     if holds_key(&query) {
         return Err(Wrong::Key.into());
+    }
+    if query.chars().any(ends_line) || !seen(&query) {
+        return Err(Wrong::QueryUnseen.into());
     }
     let account = arguments.text("account").map_err(|_| Wrong::Account)?;
     let account_id = match account {
@@ -121,11 +129,11 @@ pub(super) fn search(
     };
 
     // From here on nothing holds the database.
-    let mut conversations: Vec<(AccountId, u32, Value)> = Vec::new();
+    let mut conversations: Vec<(&AgentFound, u32, Value)> = Vec::new();
     for found in &page.items {
         let mut given = Given::default();
         let conversation = conversation(&mut given, &call.mark, found);
-        conversations.push((found.account_id.clone(), given.replaced, conversation));
+        conversations.push((found, given.replaced, conversation));
     }
     let answer = loop {
         // What does not fit waits for the next page, which begins after the
@@ -162,14 +170,17 @@ pub(super) fn search(
             (account.clone(), nothing)
         })
         .collect();
-    for (account, replaced, _) in &conversations {
-        if let Some(result) = results.get_mut(account) {
+    for (found, replaced, _) in &conversations {
+        if let Some(result) = results.get_mut(&found.account_id) {
             result.returned += 1;
             result.replaced = result.replaced.saturating_add(*replaced);
         }
     }
     let results: Vec<AgentLogResult> = results.into_values().collect();
-    hand_over(core, page.call, &results, answer)
+    // The list keeps the conversations that leave, not those that were found
+    // and did not fit: they are listed with the page that gives them.
+    let given: Vec<ThreadId> = conversations.iter().map(|found| found.0.id).collect();
+    hand_over(core, page.call, &results, Some(&given), answer)
 }
 
 fn conversation(given: &mut Given, mark: &str, found: &AgentFound) -> Value {

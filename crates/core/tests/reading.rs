@@ -229,6 +229,84 @@ fn list_filters_combine() {
 }
 
 #[test]
+fn listed_agrees_with_the_list() {
+    let store = store();
+    add_account(&store, "b", "b@studio.example", MailProvider::Custom);
+    let mut messages: Vec<_> = (1..=12)
+        .map(|uid| {
+            let mut message = mail(uid, "a@x.example", ["Lease", "Lunch"][uid as usize % 2]);
+            (message.seen, message.flagged) = (uid % 3 == 0, uid % 4 == 0);
+            message
+        })
+        .collect();
+    messages.extend((1..=3).map(|uid| sent(uid, "bo@client.example", "Lease")));
+    messages.push(IncomingMessage {
+        account_id: "b".into(),
+        ..mail(20, "c@x.example", "Lease")
+    });
+    let all = ingest(&store, messages);
+    let until = NOW + MINUTE;
+    for (id, action) in all.iter().zip([
+        ThreadAction::Archive,
+        ThreadAction::Archive,
+        ThreadAction::Delete,
+        ThreadAction::Junk,
+        ThreadAction::Snooze { until },
+        ThreadAction::Categorize {
+            category_id: Some("clients".into()),
+            learn: false,
+        },
+    ]) {
+        act(&store, *id, action);
+    }
+    let asked: Vec<ThreadId> = (1..=40).collect();
+    let mut found = 0;
+    for view in [
+        View::Inbox,
+        View::Favourites,
+        View::Snoozed,
+        View::Sent,
+        View::Archive,
+        View::Trash,
+        View::Junk,
+    ] {
+        for search in [None, Some("lease"), Some("is:unread lunch"), Some("\"")] {
+            for account_id in [None, Some("a"), Some("b")] {
+                for category_id in [None, Some("clients")] {
+                    for unread_only in [false, true] {
+                        let query = ThreadQuery {
+                            account_id: account_id.map(Into::into),
+                            category_id: category_id.map(Into::into),
+                            search: search.map(Into::into),
+                            unread_only,
+                            ..query(view)
+                        };
+                        for now in [NOW, until] {
+                            let page = store.threads(&query, now).expect("lists");
+                            let mut shown: Vec<_> = page.items.iter().map(|t| t.id).collect();
+                            let mut listed = store
+                                .listed(&query.list(), &asked, now)
+                                .expect("looks them up");
+                            shown.sort_unstable();
+                            listed.sort_unstable();
+                            assert_eq!(listed, shown, "{query:?}");
+                            found += listed.len();
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(found > 100, "the lists are not all empty");
+
+    let inbox = query(View::Inbox).list();
+    let listed = |ids: &[ThreadId]| store.listed(&inbox, ids, NOW).expect("looks them up");
+    let there = list(&store, View::Inbox)[0];
+    assert_eq!(listed(&[there, 999, there]), [there]);
+    assert!(listed(&[]).is_empty());
+}
+
+#[test]
 fn html_attachments_and_images_are_served_safely() {
     let store = store();
     let mut message = mail(1, "news@press.example", "Pictures");

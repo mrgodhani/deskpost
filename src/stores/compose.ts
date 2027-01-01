@@ -28,6 +28,8 @@ export const useCompose = defineStore('compose', () => {
   let chain: Promise<unknown> = Promise.resolve()
   /** The last Send. True once the message is in the outbox. */
   let queued: Promise<boolean> = Promise.resolve(true)
+  /** The message that closed because its account was removed. What waited for that lets it go. */
+  let dropped: Draft | null = null
 
   const scheduled = computed(() => outbox.value.filter((o) => o.status !== 'sending'))
   const failed = computed(() => outbox.value.filter((o) => o.status === 'failed'))
@@ -169,7 +171,7 @@ export const useCompose = defineStore('compose', () => {
 
   /**
    * Saves run one after another so a slow first save cannot create two drafts.
-   * False when this one failed.
+   * False when this one failed. A message that went with its account has nothing to save.
    */
   function save(): Promise<boolean> {
     clearTimeout(timer)
@@ -177,12 +179,16 @@ export const useCompose = defineStore('compose', () => {
     if (!current || isEmpty(current)) return Promise.resolve(true)
     saved.value = 'saving'
     const job = chain.then(async () => {
+      if (current === dropped) return true
       try {
+        const isNew = !current.id
         const result = await useBackend().saveDraft({ ...current, id: current.id })
         current.id = result.id
         // So that the list never opens an older copy than the one just saved.
         drafts.value = drafts.value.map((d) => (d.id === result.id ? result : d))
         saved.value = 'saved'
+        // Nothing else says that there is one more, for the list and the count in the sidebar.
+        if (isNew) await load()
         return true
       } catch (error) {
         saved.value = 'failed'
@@ -206,6 +212,28 @@ export const useCompose = defineStore('compose', () => {
     draft.value = null
     await load()
     return true
+  }
+
+  /**
+   * Runs the removal of an account between two saves, so that none is refused because of it.
+   * Afterwards the open message is closed if it would be sent from that account, without saving
+   * and without Undo: the person agreed to erase it. If the removal fails, it stays.
+   */
+  function removing(accountId: string, removal: () => Promise<void>): Promise<void> {
+    const job = Promise.all([chain, queued]).then(async () => {
+      const before = drafts.value
+      await removal()
+      const current = draft.value
+      if (current?.accountId === accountId) {
+        clearTimeout(timer)
+        dropped = current
+        draft.value = null
+      } else if (current && before.some((d) => d.id === current.id && d.accountId === accountId))
+        // Another sender was chosen since the last save, so only the stored copy is gone.
+        current.id = 0
+    })
+    chain = job.catch(() => {})
+    return job
   }
 
   /** Offered again when the message now open cannot make room for it. */
@@ -243,6 +271,7 @@ export const useCompose = defineStore('compose', () => {
     sending.value = true
     try {
       await save()
+      if (current === dropped) return false
       const item = await useBackend().send(current, sendAt)
       draft.value = null
       const wait = Math.max(0, item.sendAt - Date.now())
@@ -324,6 +353,7 @@ export const useCompose = defineStore('compose', () => {
     save,
     close,
     discard,
+    removing,
     send,
     settle,
     cancel,

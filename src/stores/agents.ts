@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef, watch } from 'vue'
 import { useBackend } from '@/lib/api'
+import { oneAtATime } from '@/lib/questions'
 import type { AgentNews, AgentsState } from '@/lib/types'
 
 const conversations = (count: number) =>
@@ -15,37 +16,35 @@ export function newsText({ agents, name, read, changed }: AgentNews): string {
   return `${who} read ${read.toLocaleString()} and changed ${conversations(changed)}`
 }
 
-/** What the mail window knows of agents: whether they may connect, and what they did. */
+/** What the mail window says while every agent waits for the list to be opened. */
+export const STOPPED = 'Agents are stopped until you review what they did'
+
+/**
+ * What the window knows of agents: whether they may connect, and what they did. Only this asks for
+ * it, for the mail window and for the settings.
+ */
 export const useAgents = defineStore('agents', () => {
   const state = shallowRef<AgentsState | null>(null)
   /** What agents did since the person last opened the list of it. Empty when that is nothing. */
   const line = computed(() => (state.value ? newsText(state.value.news) : ''))
-  /** Read out once, when the line appears. Its count then goes up without a word. */
+  /**
+   * Every agent waits for the person to open the list: it holds more new entries than it keeps.
+   * Those can be searches, drafts and refusals, of which `line` says nothing.
+   */
+  const stopped = computed(() => (state.value?.waitForReview ? STOPPED : ''))
+  /**
+   * Read out once, when the line appears. Its count then goes up without a word. The stop is
+   * read out when it begins, also beside a line that stands already.
+   */
   const said = ref('')
-  watch(line, (now, was) => {
-    if (!now || !was) said.value = now
+  watch([stopped, line], ([stop, now], [stopBefore, was]) => {
+    if (stop !== stopBefore) said.value = stop || now
+    else if (!stop && (!now || !was)) said.value = now
   })
-  let asking: Promise<void> | null = null
-  let again = false
 
-  /** One question at a time: an agent at work is answered many times a second. */
-  function load(): Promise<void> {
-    if (asking) {
-      again = true
-      return asking
-    }
-    asking = (async () => {
-      try {
-        do {
-          again = false
-          state.value = await useBackend().agentsState()
-        } while (again)
-      } finally {
-        asking = null
-      }
-    })()
-    return asking
-  }
+  const load = oneAtATime(async () => {
+    state.value = await useBackend().agentsState()
+  })
 
-  return { state, line, said, load }
+  return { state, line, stopped, said, load }
 })

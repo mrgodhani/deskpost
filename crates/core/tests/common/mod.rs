@@ -71,14 +71,22 @@ pub fn opened(path: &std::path::Path) -> rusqlite::Connection {
 
 /// Every page of a file made with `file_key(n)`, without the encryption. Pages
 /// that are no longer in use are among them, which a copy made with SQL would
-/// leave out.
+/// leave out. SQLCipher keeps random bytes at the end of each page, where any short
+/// word can turn up by chance, so they are cleared.
 pub fn decrypted(path: &Path, n: u8) -> Vec<u8> {
     let mut connection = rusqlite::Connection::open(path).expect("opens");
     let digits = format!("{n:02x}").repeat(48);
     connection
         .pragma_update(None, "key", format!("x'{digits}'"))
         .expect("takes the key");
-    connection.serialize("main").expect("reads").to_vec()
+    let mut file = connection.serialize("main").expect("reads").to_vec();
+    // The header of the file says how many there are. Mail is never stored in them.
+    let random = usize::from(file[20]);
+    assert_ne!(random, 0, "the file is encrypted");
+    for page in file.as_chunks_mut::<4096>().0 {
+        page[4096 - random..].fill(0);
+    }
+    file
 }
 
 pub fn contains(bytes: &[u8], word: &[u8]) -> bool {
@@ -222,7 +230,7 @@ pub fn summary(store: &Store, id: ThreadId) -> ThreadSummary {
 
 pub fn act(store: &Store, id: ThreadId, action: ThreadAction) -> String {
     let applied = store.apply(&[id], &action, NOW).expect("applies");
-    assert_eq!(applied.affected, 1, "{action:?} changes the thread");
+    assert_eq!(applied.changed, [id], "{action:?} changes the thread");
     applied.undo_token.expect("can be undone")
 }
 

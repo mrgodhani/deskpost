@@ -48,6 +48,7 @@ impl Core {
             ready: key.is_some() && !blocked,
             conditions: info.conditions,
             conditions_url: info.conditions_url,
+            retention: info.retention,
             enforced: info.enforced,
             limits: info.limits,
             policy_url: info.policy_url,
@@ -322,6 +323,7 @@ impl Core {
                 return Ok(());
             }
             let thread = self.store.thread(*thread_id)?;
+            // Narrower than what is kept from agents: see `lets_someone_in`.
             if lets_someone_in(&thread) {
                 continue;
             }

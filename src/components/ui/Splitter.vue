@@ -1,30 +1,36 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount } from 'vue'
-import type { Pane } from '@/lib/panes'
+import type { Size } from '@/lib/panes'
 import { usePanes } from '@/stores/panes'
 
-/** The line on the right of a column. Drag it, or focus it and use the arrow keys. */
-const props = defineProps<{ pane: Pane; label: string; controls: string }>()
+/**
+ * The line on the right of a column, or under the list when the reading pane is below it. Drag it,
+ * or focus it and use the arrow keys.
+ */
+const props = defineProps<{ size: Size; label: string; controls: string }>()
 const panes = usePanes()
-const width = computed(() => panes.widths[props.pane])
-const limits = computed(() => panes.limits(props.pane))
+/** The line lies flat, and moves up and down. */
+const flat = computed(() => props.size === 'listHeight')
+const pixels = computed(() => panes.drawn(props.size))
+const limits = computed(() => panes.limits(props.size))
 const STEP = 16
-let from: { x: number; width: number } | null = null
+const along = (event: PointerEvent) => (flat.value ? event.clientY : event.clientX)
+let from: { at: number; pixels: number } | null = null
 
 function start(event: PointerEvent) {
   if (event.button !== 0) return
   ;(event.currentTarget as Element).setPointerCapture(event.pointerId)
-  from = { x: event.clientX, width: width.value }
-  panes.dragging = true
+  from = { at: along(event), pixels: pixels.value }
+  panes.dragging = props.size
 }
 
 function move(event: PointerEvent) {
-  if (from) panes.resize(props.pane, from.width + event.clientX - from.x)
+  if (from) panes.resize(props.size, from.pixels + along(event) - from.at)
 }
 
 function stop(keep: boolean) {
   from = null
-  panes.dragging = false
+  panes.dragging = null
   if (keep) void panes.commit()
   else panes.cancel()
 }
@@ -35,13 +41,13 @@ function keys(event: KeyboardEvent) {
   else {
     const step = event.shiftKey ? STEP * 4 : STEP
     const next: Record<string, number> = {
-      ArrowLeft: width.value - step,
-      ArrowRight: width.value + step,
+      [flat.value ? 'ArrowUp' : 'ArrowLeft']: pixels.value - step,
+      [flat.value ? 'ArrowDown' : 'ArrowRight']: pixels.value + step,
       Home: limits.value.min,
       End: limits.value.max,
     }
     if (from || !(event.key in next)) return
-    panes.resize(props.pane, next[event.key]!)
+    panes.resize(props.size, next[event.key]!)
   }
   event.preventDefault()
   event.stopPropagation()
@@ -51,31 +57,37 @@ onBeforeUnmount(() => from && stop(false))
 </script>
 
 <template>
-  <div class="relative z-10 w-0 shrink-0">
+  <div class="relative z-10 shrink-0" :class="flat ? 'h-0' : 'w-0'">
     <div
       role="separator"
       tabindex="0"
-      aria-orientation="vertical"
+      :aria-orientation="flat ? 'horizontal' : 'vertical'"
       :aria-label="label"
       :aria-controls="controls"
-      :aria-valuenow="width"
+      :aria-valuenow="pixels"
       :aria-valuemin="limits.min"
       :aria-valuemax="limits.max"
-      :aria-valuetext="`${width} pixels`"
-      class="group absolute inset-y-0 -left-1 w-2 cursor-col-resize touch-none outline-none"
+      :aria-valuetext="`${pixels} pixels`"
+      class="group absolute touch-none outline-none"
+      :class="
+        flat ? 'inset-x-0 -top-1 h-2 cursor-row-resize' : 'inset-y-0 -left-1 w-2 cursor-col-resize'
+      "
       @pointerdown="start"
       @pointermove="move"
       @pointerup="from && stop(true)"
       @pointercancel="from && stop(false)"
-      @dblclick="panes.save(pane, null)"
+      @dblclick="panes.save(size, null)"
       @keydown="keys"
       @keyup="!from && panes.commit()"
       @blur="!from && panes.commit()"
     >
       <!-- Waits a moment, so the line does not flash when the pointer only passes over it. -->
       <span
-        class="absolute inset-y-0 left-0.75 w-0.5 transition-colors group-hover:bg-field-line group-hover:delay-100 group-focus-visible:bg-accent-ink"
-        :class="panes.dragging && from && 'bg-accent-ink!'"
+        class="absolute transition-colors group-hover:bg-field-line group-hover:delay-100 group-focus-visible:bg-accent-ink"
+        :class="[
+          flat ? 'inset-x-0 top-0.75 h-0.5' : 'inset-y-0 left-0.75 w-0.5',
+          panes.dragging === size && 'bg-accent-ink!',
+        ]"
       />
     </div>
   </div>

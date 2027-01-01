@@ -171,7 +171,7 @@ async function connect() {
           :aria-describedby="`${id}-kept`"
         />
         <p :id="`${id}-kept`" class="mt-1.5 text-ink-3">
-          Protected by your computer's credential store.
+          Saved on this computer, protected by your system.
         </p>
         <!-- There from the start, because a region that arrives already filled is often not read out. -->
         <div role="alert">

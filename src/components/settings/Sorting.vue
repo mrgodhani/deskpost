@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Plus, Trash2 } from '@lucide/vue'
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useBackend } from '@/lib/api'
 import { plural } from '@/lib/format'
 import { CATEGORY_COLORS, type Category, type Rule, type RuleField, type RuleOp } from '@/lib/types'
@@ -19,7 +19,11 @@ const rules = ref<Rule[]>([])
 const editing = ref<Category | null>(null)
 const removing = ref<Category | null>(null)
 const rule = ref<Rule | null>(null)
-const busy = ref(false)
+/** How much of what this page asked for still runs, with loading everything again. */
+const running = ref(0)
+const busy = computed(() => running.value > 0)
+/** Only the save or delete of the open dialog. Nothing else holds a dialog. */
+const saving = ref(false)
 
 const FIELDS: Record<RuleField, string> = {
   sender: 'Sender address',
@@ -41,7 +45,7 @@ const load = async () =>
 onMounted(() => load().catch(ui.reportError))
 
 async function attempt(work: () => Promise<unknown>) {
-  busy.value = true
+  running.value++
   try {
     await work()
     await Promise.all([mail.loadBasics(), load()])
@@ -49,23 +53,34 @@ async function attempt(work: () => Promise<unknown>) {
   } catch (error) {
     ui.reportError(error)
   } finally {
-    busy.value = false
+    running.value--
   }
 }
 
-const saveCategory = () =>
+const fromDialog = (work: () => Promise<void>) =>
   attempt(async () => {
+    saving.value = true
+    try {
+      await work()
+    } finally {
+      saving.value = false
+    }
+  })
+
+const saveCategory = () =>
+  fromDialog(async () => {
     await useBackend().saveCategory({ ...editing.value!, name: editing.value!.name.trim() })
     editing.value = null
   })
 const removeCategory = () =>
-  attempt(async () => {
-    await useBackend().deleteCategory(removing.value!.id)
-    if (mail.categoryId === removing.value!.id) mail.categoryId = null
+  fromDialog(async () => {
+    const { id } = removing.value!
+    await useBackend().deleteCategory(id)
+    if (mail.categoryId === id) mail.categoryId = null
     removing.value = null
   })
 const saveRule = () =>
-  attempt(async () => {
+  fromDialog(async () => {
     await useBackend().saveRule({ ...rule.value!, value: rule.value!.value.trim() })
     rule.value = null
   })
@@ -107,7 +122,7 @@ const newRule = () =>
 <template>
   <Section
     title="Categories"
-    note="Mail is sorted on this computer. Your own choice always wins, then your rules, then Sortwren's built-in checks."
+    note="Your own choice always wins, then your rules, then Sortwren’s built-in checks."
   >
     <template #action
       ><Btn @click="newCategory"><Plus aria-hidden="true" />New category</Btn></template
@@ -170,6 +185,7 @@ const newRule = () =>
   <Modal
     v-if="editing"
     :title="editing.id ? 'Edit category' : 'New category'"
+    :busy="saving"
     @close="editing = null"
   >
     <form class="p-5 pt-4" @submit.prevent="saveCategory">
@@ -207,18 +223,28 @@ const newRule = () =>
         A plain sentence. AI reads it too when it sorts mail or suggests a category.
       </p>
       <div class="mt-5 flex gap-2">
-        <Btn v-if="editing.id" variant="danger" @click="((removing = editing), (editing = null))"
+        <Btn
+          v-if="editing.id"
+          variant="danger"
+          :disabled="saving"
+          @click="((removing = editing), (editing = null))"
           >Delete</Btn
         >
-        <Btn class="ml-auto" @click="editing = null">Cancel</Btn
-        ><Btn type="submit" variant="primary" :loading="busy" :disabled="!editing.name.trim()"
+        <Btn class="ml-auto" :disabled="saving" @click="editing = null">Cancel</Btn
+        ><Btn type="submit" variant="primary" :loading="saving" :disabled="!editing.name.trim()"
           >Save category</Btn
         >
       </div>
     </form>
   </Modal>
 
-  <Modal v-if="rule" :title="rule.id ? 'Edit rule' : 'New rule'" width="34rem" @close="rule = null">
+  <Modal
+    v-if="rule"
+    :title="rule.id ? 'Edit rule' : 'New rule'"
+    width="34rem"
+    :busy="saving"
+    @close="rule = null"
+  >
     <form class="p-5 pt-4" @submit.prevent="saveRule">
       <div class="grid grid-cols-[10rem_7.5rem_1fr] gap-2 max-sm:grid-cols-1">
         <select v-model="rule.field" class="field" aria-label="Part of the message">
@@ -241,21 +267,26 @@ const newRule = () =>
         <option v-for="c in mail.categories" :key="c.id" :value="c.id">{{ c.name }}</option>
       </select>
       <div class="mt-5 flex justify-end gap-2">
-        <Btn @click="rule = null">Cancel</Btn
-        ><Btn type="submit" variant="primary" :loading="busy" :disabled="!rule.value.trim()"
+        <Btn :disabled="saving" @click="rule = null">Cancel</Btn
+        ><Btn type="submit" variant="primary" :loading="saving" :disabled="!rule.value.trim()"
           >Save rule</Btn
         >
       </div>
     </form>
   </Modal>
 
-  <Modal v-if="removing" :title="`Delete ${removing.name}?`" @close="removing = null">
+  <Modal
+    v-if="removing"
+    :title="`Delete ${removing.name}?`"
+    :busy="saving"
+    @close="removing = null"
+  >
     <p class="px-5 pt-2 text-ink-2">
       Its rules are deleted too, and its conversations become unsorted. No mail is deleted.
     </p>
     <div class="flex justify-end gap-2 p-5">
-      <Btn @click="removing = null">Keep</Btn
-      ><Btn variant="danger" :loading="busy" @click="removeCategory">Delete category</Btn>
+      <Btn :disabled="saving" @click="removing = null">Keep</Btn
+      ><Btn variant="danger" :loading="saving" @click="removeCategory">Delete category</Btn>
     </div>
   </Modal>
 </template>

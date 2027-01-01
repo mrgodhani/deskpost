@@ -10,6 +10,7 @@ import { useUi } from '@/stores/ui'
 import Btn from '../ui/Btn.vue'
 import Modal from '../ui/Modal.vue'
 import Switch from '../ui/Switch.vue'
+import Fold from './Fold.vue'
 import Row from './Row.vue'
 import Section from './Section.vue'
 
@@ -96,6 +97,7 @@ async function change(p: AiProviderState, patch: Partial<AiProviderSettings>) {
   }
 }
 
+const agreeing = ref(false)
 function ask(account: { id: string; email: string }) {
   if (!ai.active) return
   const { settings: chosen, name } = ai.active
@@ -110,10 +112,18 @@ async function autoSort(id: string, provider: AiProvider | null) {
       aiAutoSortProvider: provider,
     })
     mail.accounts = mail.accounts.map((a) => (a.id === id ? next : a))
-    optIn.value = null
+    return true
   } catch (error) {
     ui.reportError(error)
+    return false
   }
+}
+async function agree() {
+  const asked = optIn.value
+  if (!asked) return
+  agreeing.value = true
+  if ((await autoSort(asked.id, asked.provider)) && optIn.value?.id === asked.id) optIn.value = null
+  agreeing.value = false
 }
 const visit = (url: string) => void useBackend().openExternal(url).catch(ui.reportError)
 </script>
@@ -121,7 +131,7 @@ const visit = (url: string) => void useBackend().openExternal(url).catch(ui.repo
 <template>
   <Section
     title="Your keys"
-    note="Sortwren’s own AI is off until you add a key. Its requests go straight from this computer to the provider, on your own account. Sortwren never trains on your mail. An agent you add does not use these keys, and what it reads goes to its own company: see Agents."
+    note="Sortwren’s own AI is off until you add a key. Its requests go straight from this computer to the provider, on your own account. Agents do not use these keys."
   >
     <ul class="border-t border-line">
       <li v-for="p in ai.providers" :key="p.settings.provider" class="border-b border-line">
@@ -181,7 +191,7 @@ const visit = (url: string) => void useBackend().openExternal(url).catch(ui.repo
             {{ problem[p.settings.provider] }}
           </p>
           <p class="mt-1.5 text-ink-3">
-            Protected by your computer's credential store.
+            Saved on this computer, protected by your system.
             <button type="button" class="link" @click="visit(p.keysUrl)">
               Get a key from {{ p.name }}
             </button>
@@ -224,32 +234,6 @@ const visit = (url: string) => void useBackend().openExternal(url).catch(ui.repo
             </button>
           </div>
 
-          <div class="mt-5 grid grid-cols-2 gap-x-8 gap-y-4 max-lg:grid-cols-1">
-            <div>
-              <h3 class="font-medium">What Sortwren sets on every request</h3>
-              <ul class="mt-1.5 space-y-1.5 text-ink-2">
-                <li v-for="e in p.enforced" :key="e" class="flex gap-2">
-                  <Check class="mt-0.75 size-4 shrink-0 text-ok" aria-hidden="true" />{{ e }}
-                </li>
-              </ul>
-            </div>
-            <div>
-              <h3 class="font-medium">What depends on {{ p.name }}</h3>
-              <ul class="mt-1.5 space-y-1.5 text-ink-2">
-                <li v-for="l in p.limits" :key="l" class="flex gap-2">
-                  <Info class="mt-0.75 size-4 shrink-0 text-ink-3" aria-hidden="true" />{{ l }}
-                </li>
-              </ul>
-              <button
-                type="button"
-                class="link mt-2 inline-flex items-center gap-1"
-                @click="visit(p.policyUrl)"
-              >
-                Read their data policy<ExternalLink class="size-3.5" aria-hidden="true" />
-              </button>
-            </div>
-          </div>
-
           <div v-if="p.hasKey" class="mt-5 grid max-w-xl grid-cols-2 gap-4">
             <div
               v-for="m in [
@@ -278,6 +262,36 @@ const visit = (url: string) => void useBackend().openExternal(url).catch(ui.repo
               <option v-for="name in models[p.settings.provider]" :key="name" :value="name" />
             </datalist>
           </div>
+
+          <h3 class="mt-5 font-medium">Mail you send to {{ p.name }}</h3>
+          <p class="mt-0.5 max-w-[68ch] text-pretty text-ink-2">{{ p.retention }}</p>
+          <Fold class="mt-2" title="Privacy details">
+            <div class="grid grid-cols-2 gap-x-8 gap-y-4 max-lg:grid-cols-1">
+              <div>
+                <h4 class="font-medium">What Sortwren sets on every request</h4>
+                <ul class="mt-1.5 space-y-1.5 text-ink-2">
+                  <li v-for="e in p.enforced" :key="e" class="flex gap-2">
+                    <Check class="mt-0.75 size-4 shrink-0 text-ok" aria-hidden="true" />{{ e }}
+                  </li>
+                </ul>
+              </div>
+              <div>
+                <h4 class="font-medium">What depends on {{ p.name }}</h4>
+                <ul class="mt-1.5 space-y-1.5 text-ink-2">
+                  <li v-for="l in p.limits" :key="l" class="flex gap-2">
+                    <Info class="mt-0.75 size-4 shrink-0 text-ink-3" aria-hidden="true" />{{ l }}
+                  </li>
+                </ul>
+                <button
+                  type="button"
+                  class="link mt-2 inline-flex items-center gap-1"
+                  @click="visit(p.policyUrl)"
+                >
+                  Read their data policy<ExternalLink class="size-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+          </Fold>
         </div>
       </li>
     </ul>
@@ -304,7 +318,7 @@ const visit = (url: string) => void useBackend().openExternal(url).catch(ui.repo
     </Row>
     <Row
       label="Remove contact details first"
-      note="Email addresses and phone numbers are replaced on this computer before a request is sent. Card numbers, bank accounts, identity numbers, dates of birth, passwords, keys and sign-in codes are always replaced when Sortwren recognises them. Names and everything else in the message stay."
+      note="Replaces email addresses and phone numbers. Card numbers, passwords, sign-in codes and the like are always replaced where Sortwren recognises them. It can miss some. Names and everything else are sent."
     >
       <Switch
         label="Remove contact details first"
@@ -316,7 +330,7 @@ const visit = (url: string) => void useBackend().openExternal(url).catch(ui.repo
 
   <Section
     title="Automatic AI sorting"
-    note="Off by default. When on, mail that arrives and that your rules leave unsorted is sent to the provider you agree to, without asking each time. Earlier messages in the same conversation can go with it. Mail that Sortwren recognises as being about sign-in codes or passwords is left out. Each request is listed under Privacy."
+    note="Off by default. When on, new mail that is still unsorted is sent to the provider you agree to, without asking each time. Each request is listed under Privacy and data."
   >
     <Row
       v-for="a in mail.accounts"
@@ -340,12 +354,18 @@ const visit = (url: string) => void useBackend().openExternal(url).catch(ui.repo
     </p>
   </Section>
 
-  <Modal v-if="optIn" title="Send new mail to AI automatically?" @close="optIn = null">
+  <Modal
+    v-if="optIn"
+    title="Send new mail to AI automatically?"
+    :busy="agreeing"
+    @close="optIn = null"
+  >
     <div class="space-y-3 px-5 pt-2 text-ink-2">
       <p>
-        When mail arrives in {{ optIn.email }} and your rules do not sort it, Sortwren sends it to
+        When mail arrives in {{ optIn.email }} and is still unsorted, Sortwren sends it to
         {{ optIn.name }} without showing you the request first. Earlier messages in the same
-        conversation can go with it.
+        conversation can go with it. Mail about sign-in codes or passwords is left out where
+        Sortwren recognises it. It can miss some.
       </p>
       <p>
         This may include confidential mail and other people's information. Turn it on only if you
@@ -353,10 +373,8 @@ const visit = (url: string) => void useBackend().openExternal(url).catch(ui.repo
       </p>
     </div>
     <div class="flex justify-end gap-2 p-5">
-      <Btn @click="optIn = null">Keep it off</Btn
-      ><Btn variant="primary" @click="autoSort(optIn.id, optIn.provider)"
-        >Turn on for this account</Btn
-      >
+      <Btn :disabled="agreeing" @click="optIn = null">Keep it off</Btn
+      ><Btn variant="primary" :loading="agreeing" @click="agree">Turn on for this account</Btn>
     </div>
   </Modal>
 </template>

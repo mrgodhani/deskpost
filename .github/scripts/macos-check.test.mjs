@@ -241,6 +241,41 @@ test('refuses an app without the helper, or with one that cannot start', (t) => 
   }
 })
 
+test('refuses any other file beside the two programs, and names it', (t) => {
+  for (const [folder, where] of [
+    ['image', 'app in the disk image'],
+    ['archived', 'app in the update archive'],
+  ]) {
+    const { status, problems, calls } = finished(t, {
+      change: ({ write }) => {
+        for (const name of ['sortwren-new', 'another']) {
+          write(`${folder}/Sortwren.app/Contents/MacOS/${name}`, 'program')
+        }
+      },
+    })
+    assert.equal(status, 1)
+    const stranger = (name) =>
+      new RegExp(
+        `^The ${where}: ${name} does not belong beside the program\\. ` +
+          'Expected: sortwren and sortwren-mcp\\.$',
+      )
+    assertOnly(problems, [stranger('another'), stranger('sortwren-new'), /not the same/], folder)
+    // It is named, and nothing asks Apple's tools about it.
+    assert.deepEqual(
+      calls.filter((call) => /\/(another|sortwren-new)$/.test(call)),
+      [],
+    )
+  }
+
+  const unsigned = finished(t, {
+    files: [UNSIGNED],
+    team: '',
+    change: (made) => made.write('image/Sortwren.app/Contents/MacOS/another', 'program'),
+  })
+  assert.equal(unsigned.status, 1)
+  assertOnly(unsigned.problems, [/disk image: another does not belong beside the program\./])
+})
+
 test('says which app and which architecture is wrong', (t) => {
   const { problems } = finished(t, {
     fault: `case "$tool $*" in

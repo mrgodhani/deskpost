@@ -293,7 +293,7 @@ fn delete_forever_works_only_in_trash_and_junk() {
     let applied = store
         .apply(&threads[..1], &ThreadAction::DeleteForever, NOW)
         .expect("deletes");
-    assert!(applied.undo_token.is_none() && applied.affected == 1);
+    assert!(applied.undo_token.is_none() && applied.changed == threads[..1]);
     assert!(store.thread(threads[0]).is_err() && search(&store, "zebra").is_empty());
 
     // The server still has to move it before it can be removed there.
@@ -439,11 +439,11 @@ fn actions_that_change_nothing_say_so() {
     let applied = store
         .apply(&[id, id, 999], &ThreadAction::Unfavourite, NOW)
         .expect("applies");
-    assert!(applied.affected == 0 && applied.undo_token.is_none());
+    assert!(applied.changed.is_empty() && applied.undo_token.is_none());
     let twice = store
         .apply(&[id, id], &ThreadAction::MarkRead, NOW)
         .expect("applies");
-    assert_eq!(twice.affected, 1);
+    assert_eq!(twice.changed, [id]);
     assert_eq!(
         store
             .apply(&[999], &ThreadAction::Archive, NOW)
@@ -451,13 +451,8 @@ fn actions_that_change_nothing_say_so() {
             .code,
         "not_found"
     );
-    assert_eq!(
-        store
-            .apply(&[], &ThreadAction::Archive, NOW)
-            .expect("nothing to do")
-            .affected,
-        0
-    );
+    let nothing = store.apply(&[], &ThreadAction::Archive, NOW);
+    assert!(nothing.expect("nothing to do").changed.is_empty());
     let bad = ThreadAction::Categorize {
         category_id: Some("nope".into()),
         learn: false,
@@ -470,6 +465,191 @@ fn actions_that_change_nothing_say_so() {
         store.undo("made-up", NOW).expect_err("unknown").code,
         "undo_expired"
     );
+}
+
+/// Who wrote a message, for `mailbox_of`.
+#[derive(Clone, Copy)]
+enum By {
+    Someone,
+    Me,
+    MeToMe,
+}
+
+/// A store with one conversation: who wrote each message and the folders it is in.
+fn mailbox_of(provider: MailProvider, messages: &[(By, &[&str])], snoozed: bool) -> Store {
+    let store = store_with(provider);
+    open(&store, "a", "Drafts", FolderRole::Drafts, 1);
+    let mut uid = 0;
+    for (n, (by, folders)) in (1..).zip(messages) {
+        let mut message = match by {
+            By::Someone => mail(n, "anna@client.example", "Hello"),
+            By::Me => sent(n, "anna@client.example", "Hello"),
+            By::MeToMe => sent(n, ME, "Hello"),
+        };
+        if n > 1 {
+            message.references = vec!["<first@mail.example>".into()];
+        } else {
+            message.message_id = Some("<first@mail.example>".into());
+        }
+        for folder in *folders {
+            uid += 1;
+            ingest(&store, vec![in_folder(message.clone(), folder, uid)]);
+        }
+    }
+    if snoozed {
+        let until = NOW + 10 * MINUTE;
+        act(&store, only_thread(&store), ThreadAction::Snooze { until });
+    }
+    store
+}
+
+fn only_thread(store: &Store) -> ThreadId {
+    let views = [
+        View::Inbox,
+        View::Snoozed,
+        View::Sent,
+        View::Archive,
+        View::Trash,
+        View::Junk,
+    ];
+    let mut found: Vec<_> = views.into_iter().flat_map(|v| list(store, v)).collect();
+    // Mail to oneself that was archived is in no list, and only a search finds it.
+    found.extend(search(store, "hello"));
+    found.sort_unstable();
+    found.dedup();
+    assert_eq!(found.len(), 1, "one conversation");
+    found[0]
+}
+
+#[test]
+fn a_conversation_says_what_can_be_done_exactly_when_that_changes_something() {
+    use By::{Me, MeToMe, Someone};
+    const INBOX: &str = "INBOX";
+    // What can be done: archive, move to the inbox, mark as junk, snooze.
+    type Case = (&'static [(By, &'static [&'static str])], bool, &'static str);
+    let cases: &[Case] = &[
+        (&[(Someone, &[INBOX])], false, "archive junk snooze"),
+        (&[(Someone, &[INBOX])], true, "archive inbox junk snooze"),
+        (&[(Someone, &["Archive"])], false, "inbox junk"),
+        (&[(Someone, &["Projects"])], false, "inbox junk"),
+        (&[(Someone, &["Trash"])], false, "archive inbox junk"),
+        (&[(Someone, &["Junk"])], false, "archive inbox"),
+        // Labels: one message in several folders.
+        (
+            &[(Someone, &["Archive", INBOX])],
+            false,
+            "archive junk snooze",
+        ),
+        (&[(Someone, &["Archive", "Projects"])], false, "inbox junk"),
+        (&[(Someone, &["Archive", "Sent"])], false, ""),
+        // What the user wrote.
+        (&[(Me, &["Sent"])], false, ""),
+        (&[(Me, &["Archive"])], false, ""),
+        (&[(Me, &["Archive", "Sent"])], false, ""),
+        (&[(Me, &[INBOX])], false, "archive snooze"),
+        (&[(Me, &["Trash"])], false, "archive inbox"),
+        (&[(Me, &["Junk"])], false, "archive inbox"),
+        (&[(MeToMe, &["Sent"])], false, ""),
+        (&[(MeToMe, &["Sent", INBOX])], false, "archive snooze"),
+        (&[(MeToMe, &[INBOX])], false, "archive junk snooze"),
+        (&[(MeToMe, &["Archive"])], false, "inbox junk"),
+        (&[(MeToMe, &["Trash"])], false, "archive inbox junk"),
+        // Conversations with messages in different places.
+        (
+            &[(Someone, &[INBOX]), (Me, &["Sent"])],
+            false,
+            "archive junk snooze",
+        ),
+        (
+            &[(Someone, &[INBOX]), (Me, &["Sent"])],
+            true,
+            "archive inbox junk snooze",
+        ),
+        (
+            &[(Someone, &["Archive"]), (Me, &["Sent"])],
+            false,
+            "inbox junk",
+        ),
+        (
+            &[(Someone, &["Trash"]), (Me, &["Sent"])],
+            false,
+            "archive inbox junk",
+        ),
+        (
+            &[(Me, &["Trash"]), (Someone, &["Archive"])],
+            false,
+            "archive inbox junk",
+        ),
+        (
+            &[(Someone, &["Trash"]), (Someone, &[INBOX])],
+            false,
+            "archive inbox junk snooze",
+        ),
+        (
+            &[(Someone, &["Junk"]), (Someone, &[INBOX])],
+            false,
+            "archive inbox junk snooze",
+        ),
+        (
+            &[(Someone, &["Junk"]), (Me, &["Sent"])],
+            false,
+            "archive inbox",
+        ),
+        // A draft's copy that the server keeps is not part of it.
+        (&[(Me, &["Sent"]), (Me, &["Drafts"])], false, ""),
+        (
+            &[(Someone, &["Archive"]), (Me, &["Drafts"])],
+            false,
+            "inbox junk",
+        ),
+    ];
+    let until = NOW + 60 * MINUTE;
+    for provider in [MailProvider::Custom, MailProvider::Gmail] {
+        for (n, (messages, snoozed, expected)) in cases.iter().enumerate() {
+            let fresh = || {
+                let store = mailbox_of(provider, messages, *snoozed);
+                let id = only_thread(&store);
+                (store, id)
+            };
+            let (store, id) = fresh();
+            let can = summary(&store, id).can;
+            let mut changing = Vec::new();
+            for (name, action, said) in [
+                ("archive", ThreadAction::Archive, can.archive),
+                ("inbox", ThreadAction::MoveToInbox, can.move_to_inbox),
+                ("junk", ThreadAction::Junk, can.junk),
+                ("snooze", ThreadAction::Snooze { until }, can.snooze),
+            ] {
+                let (store, id) = fresh();
+                let changes = match store.apply(&[id], &action, NOW) {
+                    Ok(applied) => !applied.changed.is_empty(),
+                    Err(error) => {
+                        assert_eq!(error.code, "not_in_inbox");
+                        false
+                    }
+                };
+                assert_eq!(said, changes, "{provider:?}, case {n}, {name}");
+                changing.extend(changes.then_some(name));
+            }
+            assert_eq!(changing.join(" "), *expected, "{provider:?}, case {n}");
+        }
+    }
+}
+
+#[test]
+fn only_the_conversations_that_changed_are_named() {
+    let store = store();
+    let id = ingest_one(&store, mail(1, "anna@client.example", "Hello"));
+    ingest(&store, vec![sent(1, "bo@client.example", "Lunch")]);
+    let only_sent = list(&store, View::Sent)[0];
+    let both = store
+        .apply(&[only_sent, id], &ThreadAction::Archive, NOW)
+        .expect("applies");
+    assert_eq!(both.changed, [id]);
+    let none = store
+        .apply(&[only_sent], &ThreadAction::Junk, NOW)
+        .expect("applies");
+    assert!(none.changed.is_empty() && none.undo_token.is_none());
 }
 
 #[test]

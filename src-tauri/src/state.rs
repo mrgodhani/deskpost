@@ -86,6 +86,11 @@ pub struct Core {
     /// switch is on and the background work runs, and never while they are
     /// kept out for an update's install or for closing.
     agents: Mutex<Door>,
+    /// Held from the read or the write of the stored switch until the
+    /// listener is as the switch says, so that two who do this at once
+    /// leave the two agreed. Not the door's own lock, which the settings
+    /// take to show what listens: they do not wait for a write.
+    switching: Mutex<()>,
     /// What the calls of agents share: whose turn it is, and how often a key
     /// was refused.
     #[cfg(any(unix, test))]
@@ -120,6 +125,7 @@ impl Core {
             sender: Mutex::default(),
             marker: Mutex::default(),
             agents: Mutex::default(),
+            switching: Mutex::default(),
             #[cfg(any(unix, test))]
             gate: Gate::default(),
             me: me.clone(),
@@ -174,18 +180,29 @@ impl Core {
     /// a crash left behind. The mail does not depend on any of this, so a
     /// failure is told to the user and nothing else stops: the switch stays
     /// on, and the settings say that nothing listens and why. This also ends
-    /// what `keep_agents_out` began.
+    /// what `keep_agents_out` began, whatever the read of the switch says:
+    /// when it fails nothing listens, and agents are kept out no longer, so
+    /// the switch lets them in once the mail file answers again. Otherwise
+    /// only a restart would.
     pub(crate) fn admit_agents(&self) {
-        let admitted = self
-            .agents_wanted()
-            .and_then(|wanted| lock(&self.agents).admit(wanted, &self.me));
-        if let Err(error) = admitted {
+        let _one = self.switching();
+        let wanted = self.agents_wanted();
+        let unread = wanted.as_ref().err().cloned();
+        let admitted = lock(&self.agents).admit(wanted.unwrap_or(false), &self.me);
+        if let Some(error) = unread.or(admitted.err()) {
             self.emit(Event::Notice(error.message));
         }
     }
 
+    /// One at a time may read or change the stored switch and then make the
+    /// listener follow it. Whoever does both keeps this until both are done.
+    pub(crate) fn switching(&self) -> MutexGuard<'_, ()> {
+        lock(&self.switching)
+    }
+
     /// Listens if the stored switch is on and no damage is noted, and ends
-    /// the listening if not. Nothing starts while agents are kept out.
+    /// the listening if not. Nothing starts while agents are kept out. The
+    /// caller holds `switching`.
     pub(crate) fn open_to_agents(&self) -> Result<(), AppError> {
         let wanted = self.agents_wanted()?;
         lock(&self.agents).open(wanted, &self.me)

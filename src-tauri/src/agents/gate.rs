@@ -1,7 +1,8 @@
 //! The first step every call of an agent passes, outside any transaction:
-//! the key is shaped like one, agent access is on, the key is known, the
-//! agent is not paused, no damage to the mail file is noted, and every id in
-//! the call is of this mailbox. What is not shaped like a key is refused
+//! the key is shaped like one, the listener that the connection came
+//! through still listens, agent access is on, the key is known, the agent is
+//! not paused, no damage to the mail file is noted, and every id in the call
+//! is of this mailbox. What is not shaped like a key is refused
 //! before the mail file is asked anything. What is refused here leaves no
 //! entry in the list of what agents did.
 //!
@@ -10,7 +11,7 @@
 //! the level in each account, the conversations and the limits.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 
 use serde_json::{Map, Value};
@@ -27,7 +28,8 @@ pub(crate) const WAITING: usize = 8;
 /// anything of the mail.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Refused {
-    /// Agent access was turned off, or the mail is closed.
+    /// Agent access was turned off, the mail is closed, or the listener
+    /// that the connection came through has stopped.
     NotOpen,
     /// The key is not one of an agent.
     NoKey,
@@ -69,7 +71,7 @@ fn again(stop: AgentStop, work: &str, doing: &str) -> String {
             given::time(at)
         ),
         AgentStop::Review => {
-            "Sortwren has stopped this agent until the person has looked at what it did, in Settings, Agents.".into()
+            "Sortwren has stopped this agent until the person has opened the list of what agents did, in Settings, Agents.".into()
         }
     }
 }
@@ -255,6 +257,27 @@ fn mark_of(id: &str) -> Option<&str> {
     Some(mark)
 }
 
+/// The way a connection came in. It is open for as long as the listener
+/// that accepted the connection listens, and never again once that one has
+/// stopped: for the switch, the install of an update, closing, erasing or
+/// noted damage. A connection that no listener accepted, as in a test, has
+/// one that nobody shuts.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Way {
+    shut: Arc<AtomicBool>,
+}
+
+impl Way {
+    /// From here on the first step refuses every call that came this way.
+    pub(crate) fn shut(&self) {
+        self.shut.store(true, Ordering::SeqCst);
+    }
+
+    pub(crate) fn is_shut(&self) -> bool {
+        self.shut.load(Ordering::SeqCst)
+    }
+}
+
 /// A call that passed the first step.
 #[derive(Debug, Clone)]
 pub(crate) struct Admitted {
@@ -431,12 +454,23 @@ impl Core {
 
     /// The first step of the gate. It reads, and it changes nothing but the
     /// count of keys that no agent has.
-    pub(crate) fn admits(&self, key: &AgentKey, ids: &[String]) -> Result<Admitted, Refused> {
+    pub(crate) fn admits(
+        &self,
+        key: &AgentKey,
+        way: &Way,
+        ids: &[String],
+    ) -> Result<Admitted, Refused> {
         // Before the first read: what is not shaped like a key is no
         // agent's, whatever the mail file says.
         if !key.well_formed() {
             self.gate.without_key.fetch_add(1, Ordering::SeqCst);
             return Err(Refused::NoKey);
+        }
+        // The listener has stopped, whatever the stored switch says: it
+        // stays on while an update is installed. A call that was read
+        // before the connection ended gets no further than this.
+        if way.is_shut() {
+            return Err(Refused::NotOpen);
         }
         // A file with damage may refuse every read. That is said as what it
         // is, whichever read met it.
@@ -473,7 +507,7 @@ impl Core {
 
     /// Answers one call of a tool: the first step, the agent's turn, the
     /// first step again, since access may have changed while it waited, and
-    /// then the work.
+    /// then the work. `way` is how the call's connection came in.
     ///
     /// `place` is the call's place among those its connection has under way.
     /// It goes along with whatever runs aside, so it is given back when that
@@ -483,6 +517,7 @@ impl Core {
     pub(crate) async fn agent_calls(
         self: &Arc<Self>,
         key: &AgentKey,
+        way: &Way,
         offer: &'static Offer,
         arguments: &Map<String, Value>,
         place: OwnedSemaphorePermit,
@@ -490,8 +525,9 @@ impl Core {
         // Asked first, and judged only after the key.
         let ids = offer.ids_in(arguments);
         let named = ids.clone().unwrap_or_default();
+        let came = way.clone();
         let first = self.aside(key, move |core, key| {
-            let admitted = core.admits(key, &named)?;
+            let admitted = core.admits(key, &came, &named)?;
             Ok((admitted.agent, place))
         });
         let (agent, place) = first.await?;
@@ -499,12 +535,12 @@ impl Core {
         let Some(turn) = self.gate.turn(agent).await else {
             return Err(Refused::Busy);
         };
-        let arguments = arguments.clone();
+        let (arguments, came) = (arguments.clone(), way.clone());
         let answer = self.aside(key, move |core, key| {
             // The turn ends with the work, also when nobody waits for the
             // answer any more. The place comes back just before it.
             let (_turn, _place) = (turn, place);
-            let call = core.admits(key, &ids)?;
+            let call = core.admits(key, &came, &ids)?;
             // The agent went in this moment.
             let gone = |_: AppError| Refused::NoAccess;
             core.store.agent_used(call.agent, now()).map_err(gone)?;

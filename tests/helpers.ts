@@ -1,7 +1,7 @@
 import { flushPromises, mount, type DOMWrapper, type VueWrapper } from '@vue/test-utils'
 import { createPinia, disposePinia, setActivePinia } from 'pinia'
 import { DOMWrapper as Wrapper } from '@vue/test-utils'
-import { onTestFinished } from 'vitest'
+import { onTestFinished, vi } from 'vitest'
 import App from '@/App.vue'
 // Loaded here already, as the app loads them only when they are needed.
 import '@/components/CannotOpen.vue'
@@ -10,12 +10,24 @@ import '@/components/settings/About.vue'
 import '@/components/settings/AddAccount.vue'
 import '@/components/settings/Agents.vue'
 import '@/components/settings/AiProviders.vue'
-import { setBackend, type Backend } from '@/lib/api'
+import { setBackend, type Backend, type BackendEvents } from '@/lib/api'
 import { createSampleBackend, type SampleOptions } from '@/lib/sample/backend'
+import type { ThreadAction } from '@/lib/types'
+
+/** What the app does when it hears that a sync stored something. */
+let synced = () => {}
 
 /** Mounts the whole app on the sample mailbox. Single calls can be replaced. */
 export async function start(replace: Partial<Backend> = {}, options: SampleOptions = {}) {
   const api = { ...createSampleBackend(Date.now(), options), ...replace } as Backend
+  const { on } = api
+  api.on = async <K extends keyof BackendEvents>(
+    event: K,
+    handler: (payload: BackendEvents[K]) => void,
+  ) => {
+    if (event === 'mail-changed') synced = () => handler(null as BackendEvents[K])
+    return on(event, handler)
+  }
   setBackend(api)
   const pinia = createPinia()
   // A timer left over could make it the active one again in the middle of a later test.
@@ -26,10 +38,43 @@ export async function start(replace: Partial<Backend> = {}, options: SampleOptio
   return { app, api }
 }
 
+/**
+ * Changes mail as another device does. A sync brings that in and says so, unlike a command, which
+ * only answers.
+ */
+export async function elsewhere(api: Backend, ids: number[], action: ThreadAction) {
+  await api.apply(ids, action)
+  synced()
+}
+
 export async function settle() {
   await flushPromises()
   await new Promise((done) => setTimeout(done, 0))
   await flushPromises()
+}
+
+/** Holds the calls back until the test lets them go, and then really makes them. */
+export function held<A extends unknown[], R>(real: (...args: A) => Promise<R>) {
+  const waiting: (() => void)[] = []
+  const call = vi.fn(async (...args: A) => {
+    await new Promise<void>((go) => waiting.push(go))
+    return real(...args)
+  })
+  const go = async () => {
+    waiting.splice(0).forEach((next) => next())
+    await settle()
+  }
+  return { call, go }
+}
+
+export const dialog = () => document.querySelector('dialog')
+
+/** Every way to leave a dialog but its own buttons: Close, a click beside it, and Escape. */
+export async function leave(at: HTMLDialogElement) {
+  await click('Close', at)
+  at.click()
+  at.dispatchEvent(new Event('cancel', { cancelable: true }))
+  await settle()
 }
 
 export const body = () => new Wrapper(document.body)
@@ -78,3 +123,25 @@ export const region = (label: string) => {
 }
 
 export type { VueWrapper }
+
+/**
+ * What Rust says in the background, said by the test. As in the app, everything that listens to
+ * an event hears it, until it stops listening.
+ */
+export function announcer(sample: Backend) {
+  const listening = new Map<string, Set<(payload: never) => void>>()
+  const on: Backend['on'] = async (event, handler) => {
+    const handlers = listening.get(event) ?? new Set()
+    listening.set(event, handlers.add(handler as never))
+    const stop = await sample.on(event, handler)
+    return () => {
+      handlers.delete(handler as never)
+      stop()
+    }
+  }
+  const tell = async <K extends keyof BackendEvents>(event: K, payload: BackendEvents[K]) => {
+    listening.get(event)?.forEach((handler) => handler(payload as never))
+    await settle()
+  }
+  return { on, tell }
+}

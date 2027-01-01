@@ -2,11 +2,16 @@
 //! before the user has looked at the list of what agents did. Counted in the
 //! database, apart from that list, so that neither a restart nor clearing the
 //! list resets a limit.
+//!
+//! One limit is read from the list itself: how many of its entries are new
+//! since the user last opened it. None of those is dropped, so past the most
+//! the list keeps the agents wait for the user.
 
 use rusqlite::{Connection, Transaction, params};
 use serde::Serialize;
 
 use super::TEN_MINUTES;
+use super::change::MOST as MOST_CHANGED;
 use super::log::ENTRIES;
 use crate::error::{Result, not_found};
 use crate::model::{AgentCounts, AgentId, AgentStop, AgentTool, Millis};
@@ -42,7 +47,8 @@ pub struct AgentLimits {
     pub changes_before_review: u32,
     /// How long a change can be undone.
     pub undo_hours: Millis,
-    /// How many entries the list keeps.
+    /// How many entries the list keeps, and how many that the user has not
+    /// seen it may hold before every agent waits for the user.
     pub listed: i64,
 }
 
@@ -69,6 +75,18 @@ fn counted(tool: AgentTool) -> Option<(&'static str, u32)> {
     }
 }
 
+/// Finds an entry only when more than `?1` are newer than the user's last look
+/// at the list. It walks the list in its own order and no further than that.
+pub(super) const UNSEEN: &str = "SELECT 1 FROM agent_log
+     WHERE id > (SELECT reviewed FROM agent_access) ORDER BY id LIMIT 1 OFFSET ?1";
+
+/// Whether more entries are new since the list was last opened than it keeps.
+/// They are the entries of all agents: the list is one, and one look at it
+/// ends the wait for all.
+pub(super) fn too_many_new(connection: &Connection) -> Result<bool> {
+    exists(connection, UNSEEN, [ENTRIES])
+}
+
 fn unreviewed(connection: &Connection, agent: AgentId) -> Result<u32> {
     let sql = "SELECT changed FROM agent_reviews WHERE agent_id = ?1";
     Ok(first(connection, sql, [agent], |row| Ok(row.get(0)?))?.unwrap_or(0))
@@ -87,7 +105,10 @@ pub(in crate::store) fn stop(
     let Some((kind, limit)) = counted(tool) else {
         return Ok(None);
     };
-    // Named first, because waiting does not end it.
+    // Named first, because waiting does not end them.
+    if too_many_new(connection)? {
+        return Ok(Some(AgentStop::Review));
+    }
     if tool == AgentTool::Change
         && u64::from(unreviewed(connection, agent)?) + u64::from(amount) > u64::from(UNREVIEWED)
     {
@@ -176,6 +197,24 @@ impl Store {
         self.read(|c| stop(c, id, tool, amount, now))
     }
 
+    /// Why the largest change one call can ask for would not be accepted from
+    /// the agent now, if it would not. That is what the settings show: an
+    /// agent is refused a call that would pass a limit, so it can be held
+    /// back while a smaller change would still pass. A time is the one from
+    /// which a change of any size is accepted. Counts nothing.
+    pub fn agent_changes_stop(&self, id: AgentId, now: Millis) -> Result<Option<AgentStop>> {
+        let most = u32::try_from(MOST_CHANGED).unwrap_or(u32::MAX);
+        self.read(|c| stop(c, id, AgentTool::Change, most, now))
+    }
+
+    /// Whether every agent waits for the user's look at the list of what
+    /// agents did: it holds more entries that are new since it was last opened
+    /// than it keeps, and none of them may go. Then no search, read, change or draft
+    /// is accepted.
+    pub fn agents_wait_for_review(&self) -> Result<bool> {
+        self.read(too_many_new)
+    }
+
     /// Counts `amount` of a tool's work towards the agent's limits: one for a
     /// search, a read or a draft, and the number of conversations for a change.
     /// When a limit refuses it, nothing is counted and the answer says why.
@@ -215,9 +254,10 @@ impl Store {
         })
     }
 
-    /// The user has opened the list of what agents did: every agent may change
-    /// mail again, as far as 10 minutes allow, and what the list holds now is
-    /// no news any more.
+    /// The user has opened the list of what agents did: every agent may work
+    /// and change mail again, as far as 10 minutes allow, and what the list
+    /// holds now is no news any more and may make room. All of it counts as
+    /// seen from here on, whatever part of the list is shown.
     pub fn agents_reviewed(&self) -> Result<()> {
         self.write(|tx| {
             run(tx, "DELETE FROM agent_reviews", [])?;

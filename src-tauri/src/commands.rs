@@ -100,6 +100,16 @@ pub fn threads_list(core: Shared<'_>, query: ThreadQuery) -> Answer<ThreadPage> 
     core.store.threads(&query, now())
 }
 
+/// Which of these conversations are in this list now.
+#[tauri::command(async)]
+pub fn threads_listed(
+    core: Shared<'_>,
+    list: ThreadList,
+    ids: Vec<ThreadId>,
+) -> Answer<Vec<ThreadId>> {
+    core.store.listed(&list, &ids, now())
+}
+
 #[tauri::command(async)]
 pub fn thread_get(core: Shared<'_>, id: ThreadId) -> Answer<ThreadDetail> {
     core.store.thread(id)

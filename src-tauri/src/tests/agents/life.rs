@@ -72,7 +72,7 @@ mod sockets {
     use super::{HERE, desk, told};
     use crate::agents::listener::Place;
     use crate::opening::Mailbox;
-    use crate::state::{lock, now};
+    use crate::state::{Event, lock, now};
     use crate::vault::Vault;
 
     fn listens(place: &Place) -> bool {
@@ -179,7 +179,8 @@ mod sockets {
         app.core.close().unwrap();
     }
 
-    /// Also a call that waits for its turn is not answered afterwards.
+    /// Also a call that waits for its turn is not answered afterwards, and
+    /// does no work: it writes no use and the window hears of none.
     #[tokio::test]
     async fn agents_connections_end_within_a_second_of_being_turned_away() {
         let (app, place, _parent) = desk(HERE);
@@ -211,7 +212,52 @@ mod sockets {
             started.elapsed()
         );
         assert!(!place.socket().exists());
+
+        // The call that waited gets its turn now, if it is still there.
         drop(turn);
+        let started = Instant::now();
+        while app.core.gate.waiting(id) != 0 {
+            assert!(started.elapsed() < Duration::from_secs(10), "it waits on");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        // Whatever took the turn has ended its work by the time it is free.
+        let turn = app.core.gate.turn(id).await.unwrap();
+        let agents = app.core.store.agents().unwrap();
+        assert_eq!(agents[0].last_used_at, None, "no use was written");
+        assert!(app.core.store.agent_log(None, 10).unwrap().is_empty());
+        let activity = |event: &&Event| matches!(event, Event::AgentActivity);
+        assert_eq!(lock(&app.events).iter().filter(activity).count(), 0);
+        drop(turn);
+        app.core.close().unwrap();
+    }
+
+    /// Turning agents away does not return before their connections have
+    /// ended. Nothing waits here for the listener's tasks: each connection
+    /// is at its end the moment the call is back, with or without a key.
+    #[tokio::test]
+    async fn every_connection_has_ended_by_the_time_agents_were_turned_away() {
+        let (app, place, _parent) = desk(HERE);
+        app.core.store.allow_agents(true).unwrap();
+        let (_, key) = agent(&app.core.store);
+        app.core.start().unwrap();
+        let mut open: Vec<Line> = (0..24).map(|_| Line::known(&place, &key)).collect();
+        for _ in 0..4 {
+            let write = UnixStream::connect(place.socket()).unwrap();
+            let read = BufReader::new(write.try_clone().unwrap());
+            let mut line = Line { read, write };
+            assert!(line.hear().unwrap()["sortwren"].is_string());
+            open.push(line);
+        }
+
+        app.core.turn_agents_away();
+
+        for (which, line) in open.iter_mut().enumerate() {
+            // Whatever is not there yet is not waited for.
+            line.write.set_nonblocking(true).unwrap();
+            let mut rest = String::new();
+            let read = line.read.read_line(&mut rest).map_err(|error| error.kind());
+            assert_eq!((read, rest.as_str()), (Ok(0), ""), "connection {which}");
+        }
         app.core.close().unwrap();
     }
 
@@ -259,6 +305,32 @@ mod sockets {
         assert!(told(&app).is_empty());
     }
 
+    /// The command runs on any thread, so the switch can be turned twice at
+    /// once. Whichever comes last, what is stored and what listens agree.
+    #[tokio::test]
+    async fn the_switch_turned_both_ways_at_once_leaves_what_is_stored_and_what_listens_agreed() {
+        let (app, place, _parent) = desk(HERE);
+        app.core.start().unwrap();
+        for round in 0..300 {
+            let together = std::sync::Barrier::new(2);
+            std::thread::scope(|both| {
+                for allowed in [true, false] {
+                    let (core, together) = (&app.core, &together);
+                    both.spawn(move || {
+                        together.wait();
+                        core.allow_agents(allowed).unwrap();
+                    });
+                }
+            });
+
+            let state = app.core.agents_state().unwrap();
+            assert_eq!(state.allowed, state.listening, "round {round}");
+            assert_eq!(state.not_listening, None, "round {round}");
+            assert_eq!(listens(&place), state.allowed, "round {round}");
+        }
+        app.core.close().unwrap();
+    }
+
     /// Nothing listens while the background work is stopped. Whatever starts
     /// it again reads the switch.
     #[tokio::test]
@@ -303,6 +375,37 @@ mod sockets {
         assert!(state.listening);
         assert_eq!(state.not_listening, None);
         assert!(told(&app).is_empty());
+        app.core.close().unwrap();
+        assert!(!listens(&place));
+    }
+
+    /// Agents are let in again whatever the read of the switch says, also
+    /// when it fails: nothing listens then, the user is told, and the
+    /// switch starts the listening as soon as the mail file answers again.
+    /// Nobody is kept out until the next restart.
+    #[tokio::test]
+    async fn a_switch_that_cannot_be_read_when_agents_are_let_in_keeps_nobody_out_for_good() {
+        let (app, place, _parent) = desk(HERE);
+        app.core.start().unwrap();
+        app.core.keep_agents_out();
+        app.core.store.close().unwrap();
+
+        app.core.admit_agents();
+
+        // The background work may have met the closed file too.
+        assert!(!app.notices().is_empty(), "the user is told");
+        assert!(!place.folder().exists(), "nothing listens");
+        // The mail file answers again.
+        let other = Store::open_in_memory().unwrap();
+        other.insert_account(&account("a")).unwrap();
+        app.core.store.take_over(other);
+        let state = app.core.agents_state().unwrap();
+        assert!(!state.allowed && !state.listening);
+        app.core.allow_agents(true).unwrap();
+        assert!(listens(&place));
+        let state = app.core.agents_state().unwrap();
+        assert!(state.allowed && state.listening);
+        assert_eq!(state.not_listening, None);
         app.core.close().unwrap();
         assert!(!listens(&place));
     }
@@ -456,6 +559,36 @@ mod sockets {
         app.core.start().unwrap();
         app.core.admit_agents();
         assert!(!place.socket().exists());
+        app.core.close().unwrap();
+    }
+
+    /// As when the disk is full. Nothing was erased, so all goes on.
+    #[tokio::test]
+    async fn agents_can_connect_again_when_nothing_could_be_erased() {
+        let (app, place, _parent) = desk(HERE);
+        app.core.store.allow_agents(true).unwrap();
+        app.core.start().unwrap();
+        app.core.store.refuse_writes().unwrap();
+
+        app.core.erase_all().await.unwrap_err();
+
+        assert!(listens(&place));
+        app.core.close().unwrap();
+    }
+
+    /// Quitting keeps agents out and then sends the last message, which can
+    /// take a while. The window is still there, and erasing can fail.
+    #[tokio::test]
+    async fn agents_stay_out_when_nothing_could_be_erased_while_sortwren_closes() {
+        let (app, place, _parent) = desk(HERE);
+        app.core.store.allow_agents(true).unwrap();
+        app.core.start().unwrap();
+        app.core.keep_agents_out();
+        app.core.store.refuse_writes().unwrap();
+
+        app.core.erase_all().await.unwrap_err();
+
+        assert!(!listens(&place), "an agent can connect while it closes");
         app.core.close().unwrap();
     }
 

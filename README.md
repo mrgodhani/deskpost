@@ -12,18 +12,19 @@
 <h3>Mail that sorts itself, on your computer.</h3>
 
 <p>
-A free, open-source mail app for macOS, Windows and Linux.<br>
+A free, open-source mail app for macOS and Linux.<br>
 It says why each message is where it is, and shows you each request of its own AI before it is sent.
 </p>
 
 <p>
   <a href="https://github.com/mrgodhani/sortwren/actions/workflows/ci.yml"><img src="https://github.com/mrgodhani/sortwren/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-5b5fc7" alt="Licence: MIT"></a>
-  <img src="https://img.shields.io/badge/status-in_development-b47a00" alt="Status: in development">
+  <a href="https://github.com/mrgodhani/sortwren/releases/latest"><img src="https://img.shields.io/github/v/release/mrgodhani/sortwren?label=release&color=2e7d4f" alt="Latest release"></a>
 </p>
 
 <p>
   <a href="https://sortwren.email"><b>Website</b></a> ·
+  <a href="#download"><b>Download</b></a> ·
   <a href="#try-it"><b>Try it</b></a> ·
   <a href="#where-your-mail-goes"><b>Where your mail goes</b></a> ·
   <a href="#build-it"><b>Build it</b></a> ·
@@ -44,7 +45,20 @@ It says why each message is where it is, and shows you each request of its own A
 <br>
 
 > [!NOTE]
-> Sortwren is in early development and has not been released. You can [try the interface](#try-it) in a browser, or [build the app](#build-it) yourself.
+> Sortwren is new, and its first version is out for Mac, Debian and Ubuntu. [Download it](#download), or [try the interface](#try-it) in a browser first. There is no version for Windows yet.
+
+## Download
+
+Get the file for your computer from the [latest release](https://github.com/mrgodhani/sortwren/releases/latest).
+
+| Computer | File | Needs |
+| --- | --- | --- |
+| Mac, Apple silicon or Intel | ends in `.dmg` | macOS 13.3 or later |
+| Debian or Ubuntu, 64-bit Intel or AMD | ends in `.deb` | Ubuntu 22.04 or later, with GNOME Keyring or KWallet. On Ubuntu 22.04 it has to be GNOME Keyring |
+
+There is no version for Windows yet. You do not need the other files there. `SHA256SUMS` lets you check a download.
+
+On a Mac, Sortwren can install new versions itself, and asks once whether it may check for them. On Linux it only tells you that there is one. The [changelog](CHANGELOG.md) says what each version brings.
 
 ## What it does
 
@@ -99,7 +113,7 @@ Some providers ask you to create an app password. Proton needs Proton Mail Bridg
 
 ## Try it
 
-This runs the interface in your browser on a sample mailbox. It needs no mail account and no Rust, only Node 26 and pnpm 12.
+To look around before you install the app, run the interface in your browser on a sample mailbox. It needs no mail account and no Rust, only Node 26 and pnpm 12.
 
 ```sh
 git clone https://github.com/mrgodhani/sortwren.git

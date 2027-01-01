@@ -2,11 +2,13 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { AGENT_LOG_PAGE, toAppError, useBackend } from '@/lib/api'
 import type { AgentLogEntry } from '@/lib/types'
+import { useAgents } from '@/stores/agents'
 import { useUi } from '@/stores/ui'
 import Btn from '../ui/Btn.vue'
 import Modal from '../ui/Modal.vue'
 import { listed, LISTED, outcome, UNDO_HOURS, type Listed, type Settled } from './agents/log'
 import LogRow from './agents/LogRow.vue'
+import Fold from './Fold.vue'
 import Section from './Section.vue'
 
 /**
@@ -29,6 +31,7 @@ const emit = defineEmits<{
 
 const ANCHOR = 'what-agents-did'
 const ui = useUi()
+const known = useAgents()
 const section = ref<InstanceType<typeof Section>>()
 const list = ref<HTMLElement>()
 const start = ref<InstanceType<typeof Btn>>()
@@ -69,6 +72,15 @@ const rows = computed<Listed[]>(() => {
 /** Whether any row is a change: then room for Undo is kept beside all of them. */
 const aligned = computed(() => rows.value.some(({ first }) => first.tool === 'change'))
 
+/**
+ * The app has counted a look at the list. The page asks again what holds. When the person has left
+ * it meanwhile, nothing hears this, and the line in the sidebar still has to go.
+ */
+function looked() {
+  if (gone) void known.load().catch(() => {})
+  else emit('looked')
+}
+
 /** Reads the list from the top, as far as it was shown. The first page is a look at the list. */
 async function read(count: number) {
   const mine = ++asked
@@ -77,8 +89,8 @@ async function read(count: number) {
   let full = true
   while (full && all.length < Math.max(count, 1)) {
     const page = await api.agentLog(all.at(-1)?.id ?? null)
+    if (!all.length) looked()
     if (gone || mine !== asked) return false
-    if (!all.length) emit('looked')
     all.push(...page)
     full = page.length === AGENT_LOG_PAGE
   }
@@ -180,6 +192,8 @@ async function clear() {
   try {
     await useBackend().clearAgentLog()
     asked++
+    // An empty list ends the wait for a review, so the page asks again what holds.
+    looked()
     entries.value = []
     more.value = false
     stale.value = false
@@ -194,9 +208,6 @@ async function clear() {
   } finally {
     busy.value = false
   }
-}
-const keep = () => {
-  if (!busy.value) clearing.value = false
 }
 
 const heading = () => (section.value?.$el as HTMLElement | undefined)?.querySelector('h2')
@@ -266,12 +277,20 @@ onBeforeUnmount(() => {
     ref="section"
     :anchor="ANCHOR"
     title="What agents did"
-    :note="`Every search, read, change and draft of an agent, and the calls that Sortwren refused it, until you clear this list or remove the account. The list is stored only on this computer and keeps about ${LISTED.toLocaleString()} entries. A change can be undone here for ${UNDO_HOURS} hours, as far as the mail has not changed again since.`"
+    :note="`Every search, read, change and draft of an agent, and most calls that Sortwren refused it. The list is stored only on this computer. A change can be undone for ${UNDO_HOURS} hours, as far as the mail has not changed since.`"
   >
     <template #action
       ><Btn v-if="entries?.length" @click="clearing = true">Clear list</Btn></template
     >
     <p class="sr-only" role="status">{{ said }}</p>
+    <Fold class="mb-3" title="About this list">
+      <p class="max-w-[68ch] text-ink-2">
+        Some refused calls leave no entry: one from a paused agent, one with a wrong key, and one
+        that asks for its accounts or categories. The list keeps about
+        {{ LISTED.toLocaleString() }} entries, and older ones drop out. You can clear it, and
+        removing an account removes its entries.
+      </p>
+    </Fold>
     <Btn v-if="!seen" ref="start" @click="see" @focus="pass">Show the list</Btn>
     <div v-else-if="problem">
       <p class="max-w-[68ch] text-ink-2" role="alert">
@@ -282,10 +301,8 @@ onBeforeUnmount(() => {
     <p v-else-if="!entries" class="text-ink-3" role="status">
       {{ slow ? 'Loading the list' : '' }}
     </p>
-    <p v-else-if="!entries.length" class="border-y border-line py-3 text-ink-3">
-      Nothing is listed. What agents search for, read and change appears here.
-    </p>
     <template v-else>
+      <!-- Also over an empty list: one that was loaded empty or cleared can have filled since. -->
       <p v-if="stale" class="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-ink-2">
         Agents have done more since this list was loaded.
         <button
@@ -296,7 +313,8 @@ onBeforeUnmount(() => {
           Show what is new
         </button>
       </p>
-      <ul ref="list" class="border-t border-line">
+      <p v-if="!entries.length" class="border-y border-line py-3 text-ink-3">Nothing is listed.</p>
+      <ul v-else ref="list" class="border-t border-line">
         <LogRow
           v-for="row in rows"
           :key="row.call"
@@ -315,7 +333,12 @@ onBeforeUnmount(() => {
       >
     </template>
 
-    <Modal v-if="clearing" title="Clear the list of what agents did?" @close="keep">
+    <Modal
+      v-if="clearing"
+      title="Clear the list of what agents did?"
+      :busy="busy"
+      @close="clearing = false"
+    >
       <div class="space-y-3 px-5 pt-2 text-ink-2">
         <p>
           This removes every entry, for all agents. It undoes nothing, and no change in the list can
@@ -324,7 +347,7 @@ onBeforeUnmount(() => {
         <p>Your mail stays as it is, and so does what each agent may do.</p>
       </div>
       <div class="flex flex-wrap justify-end gap-2 p-5">
-        <Btn :disabled="busy" @click="keep">Keep the list</Btn
+        <Btn :disabled="busy" @click="clearing = false">Keep the list</Btn
         ><Btn variant="danger" :loading="busy" @click="clear">Clear list</Btn>
       </div>
     </Modal>

@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
+import { localInput } from '@/lib/snooze'
 import { useActions } from '@/stores/actions'
 import { useAi } from '@/stores/ai'
 import { useCompose } from '@/stores/compose'
 import { useMail } from '@/stores/mail'
 import { useSettings } from '@/stores/settings'
 import { useUi } from '@/stores/ui'
-import { click, control, press, region, settle, start, text } from './helpers'
+import { click, control, elsewhere, press, region, settle, start, text } from './helpers'
 
 const DAY = 86_400_000
 
@@ -167,7 +168,8 @@ describe('the actions for a selection', () => {
 
   it.each([
     ['inbox', ['Archive', 'Delete', 'Mark as junk', 'Snooze']],
-    ['archive', ['Move to Inbox', 'Delete', 'Mark as junk', 'Snooze']],
+    // Only mail in the inbox can be snoozed.
+    ['archive', ['Move to Inbox', 'Delete', 'Mark as junk']],
     ['trash', ['Move to Inbox', 'Delete for good']],
     ['junk', ['Move to Inbox', 'Delete for good']],
   ] as const)('are in the list and nowhere else (%s)', async (place, first) => {
@@ -378,7 +380,7 @@ describe('the command palette', () => {
     await mail.open(mail.threads[0]!.id)
     await settle()
     await press('k', { ctrlKey: true, metaKey: true })
-    await api.apply(ids, { type: 'archive' })
+    await elsewhere(api, ids, { type: 'archive' })
     await vi.waitFor(() => expect(mail.checked.size).toBe(0))
     await settle()
     expect(useUi().palette).toBe(false)
@@ -417,8 +419,9 @@ describe('undo of an action on a selection', () => {
     }
     api.apply = async (ids) => {
       ids.forEach((id) => inbox.delete(id))
-      return { undoToken: 'undo', affected: ids.length }
+      return { undoToken: 'undo', changed: ids }
     }
+    api.listed = async (_list, ids) => ids.filter((id) => inbox.has(id))
     api.undo = async () => Array.from({ length: 200 }, (_, i) => inbox.add(1000 + i)) && undefined
     mail.go('inbox')
     await settle()
@@ -546,18 +549,6 @@ describe('an action on the open conversation', () => {
   })
 })
 
-describe('what is offered', () => {
-  it('depends on the conversations asked about, not on the selection', async () => {
-    const { mail } = await select(1)
-    const { offer } = useActions()
-    const plain = mail.threads.find((t) => !t.favourite && !t.unread)!
-    const star = mail.threads.find((t) => t.favourite)!
-    expect(offer([plain.id])).toEqual({ favourite: false, unread: false, snoozed: false })
-    expect(offer([star.id]).favourite).toBe(true)
-    expect(offer([99_999])).toEqual({ favourite: false, unread: false, snoozed: false })
-  })
-})
-
 describe('a menu', () => {
   const menus = [
     ['h', () => click(/^Tomorrow morning/), 'snooze'],
@@ -569,12 +560,28 @@ describe('a menu', () => {
     const { api, mail, ids } = await select(2, 1)
     await press(key)
     // One of them is moved on another device while the menu is open.
-    await api.apply([ids[0]!], { type: 'archive' })
+    await elsewhere(api, [ids[0]!], { type: 'archive' })
     await vi.waitFor(() => expect([...mail.checked]).toEqual([ids[1]]))
     await settle()
     const apply = vi.spyOn(api, 'apply')
     await pick()
     expect(apply.mock.calls.map(([which, a]) => [which, a.type])).toEqual([[ids, type]])
+  })
+  it.each(['toolbar', 'bar'])("snoozes until a time of one's own (from the %s)", async (where) => {
+    const { api, mail, ids } = await select(where === 'bar' ? 2 : 0)
+    const open = mail.threads[0]!.id
+    if (where === 'toolbar') await mail.open(open)
+    await settle()
+    await press('h')
+    const until = new Date(Date.now() + 2 * DAY).setSeconds(0, 0)
+    await control('Choose a date and time').setValue(localInput(until))
+    const apply = vi.spyOn(api, 'apply')
+    region('Snooze until').querySelector('form')!.dispatchEvent(new Event('submit'))
+    await settle()
+    const wanted = where === 'bar' ? ids : [open]
+    // With one open, the next one is opened and read.
+    expect(apply.mock.calls[0]).toEqual([wanted, { type: 'snooze', until }])
+    expect(shown()).toBeNull()
   })
   it.each([
     ['h', true],
@@ -587,7 +594,7 @@ describe('a menu', () => {
     await settle()
     await press(key)
     expect(shown()!.contains(document.activeElement)).toBe(true)
-    await api.apply(ids, { type: 'archive' })
+    await elsewhere(api, ids, { type: 'archive' })
     await vi.waitFor(() => expect(mail.checked.size).toBe(0))
     await settle()
     expect(shown()).toBeNull()
@@ -607,7 +614,7 @@ describe('a menu', () => {
     ;[a, b].forEach(mail.toggle)
     await settle()
     await press('h')
-    await api.apply([b], { type: 'delete' })
+    await elsewhere(api, [b], { type: 'delete' })
     await vi.waitFor(() => expect([...mail.checked]).toEqual([a]))
     await settle()
     expect(shown()).not.toBeNull()
@@ -1035,7 +1042,7 @@ describe('a range', () => {
   })
   it('covers what a refresh brought in between', async () => {
     const { api, mail, ids } = await picked(1)
-    await api.apply([ids[3]!], { type: 'archive' })
+    await elsewhere(api, [ids[3]!], { type: 'archive' })
     await vi.waitFor(() => expect(mail.threads.some((t) => t.id === ids[3])).toBe(false))
     await settle()
     await shiftClick(row(ids[5]!))

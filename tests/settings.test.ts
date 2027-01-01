@@ -1,3 +1,4 @@
+import { flushPromises } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 import type { Backend } from '@/lib/api'
 import { FACTS } from '@/lib/sample/mail'
@@ -7,7 +8,7 @@ import { useCompose } from '@/stores/compose'
 import { useMail } from '@/stores/mail'
 import { useSettings } from '@/stores/settings'
 import { useUi, type SettingsSection } from '@/stores/ui'
-import { click, control, fill, press, settle, start, text } from './helpers'
+import { click, control, dialog, fill, held, leave, press, settle, start, text } from './helpers'
 
 vi.mock('@/lib/support', async (original) => ({
   ...(await original<object>()),
@@ -36,6 +37,13 @@ const addKey = async (name: string, key?: string) => {
   await enterKey(name, key)
   await confirm()
 }
+/** Opens the question in the account's row. */
+const askToRemove = async (email = /sam@okafor\.example/) => {
+  await show('accounts')
+  await click(email)
+  await click('Remove account')
+}
+const remove = () => click('Remove account', document.querySelector('dialog')!)
 const panel = () => document.querySelector('section[aria-label="Ask AI"]')!
 const askAi = async () => {
   useUi().screen = 'mail'
@@ -291,11 +299,18 @@ describe('AI consent', () => {
     await start()
     await show('ai')
     expect(text()).toContain(
-      'Email addresses and phone numbers are replaced on this computer before a request is sent. Card numbers, bank accounts, identity numbers, dates of birth, passwords, keys and sign-in codes are always replaced when Sortwren recognises them. Names and everything else in the message stay.',
+      'Replaces email addresses and phone numbers. Card numbers, passwords, sign-in codes and the like are always replaced where Sortwren recognises them. It can miss some. Names and everything else are sent.',
     )
-    expect(text()).toContain(
-      'Mail that Sortwren recognises as being about sign-in codes or passwords is left out.',
-    )
+  })
+  it('says how long a provider may keep mail, and folds the rest of what depends on it', async () => {
+    const { api } = await start()
+    await show('ai')
+    await click(/^OpenAI/)
+    const openai = (await api.aiProviders()).find((p) => p.settings.provider === 'openai')!
+    expect(text()).toContain(openai.retention)
+    for (const line of [...openai.enforced, ...openai.limits]) expect(text()).not.toContain(line)
+    await click('Privacy details')
+    for (const line of [...openai.enforced, ...openai.limits]) expect(text()).toContain(line)
   })
   it('sorts automatically only with the provider that was agreed to', async () => {
     const { api } = await start()
@@ -304,6 +319,9 @@ describe('AI consent', () => {
     const dialog = document.querySelector('[role="dialog"], dialog')!.textContent!
     expect(dialog).toContain('Sortwren sends it to OpenAI without showing you the request first')
     expect(dialog).toContain('Earlier messages in the same conversation can go with it')
+    expect(dialog.replace(/\s+/g, ' ')).toContain(
+      'Mail about sign-in codes or passwords is left out where Sortwren recognises it. It can miss some.',
+    )
     expect(dialog).toContain('only if you are allowed to share that with OpenAI')
     expect((await api.accounts())[0]!.aiAutoSort).toBe(false)
     await click('Turn on for this account')
@@ -322,6 +340,39 @@ describe('AI consent', () => {
     await click('Remove')
     expect(useMail().accounts[0]).toMatchObject({ aiAutoSort: false, aiAutoSortProvider: null })
     expect(useSettings().values.defaultAiProvider).toBe('openrouter')
+  })
+  it('cannot be kept off once it is being turned on', async () => {
+    const { api } = await start()
+    await addKey('OpenAI')
+    const update = held(api.updateAccount)
+    api.updateAccount = update.call
+    await click('Automatic AI sorting for sam@okafor.example')
+    await click('Turn on for this account')
+    await click('Keep it off')
+    await leave(dialog()!)
+    expect(dialog()).not.toBeNull()
+    await update.go()
+    expect(dialog()).toBeNull()
+    expect(update.call).toHaveBeenCalledTimes(1)
+    expect(useMail().accounts[0]!.aiAutoSort).toBe(true)
+  })
+  it('keeps the question about one account when another is turned off meanwhile', async () => {
+    const { api } = await start()
+    await addKey('OpenAI')
+    await click('Automatic AI sorting for sam@okafor.example')
+    await click('Turn on for this account')
+    const other = useMail().accounts[1]!.email
+    const update = held(api.updateAccount)
+    api.updateAccount = update.call
+    await click('Automatic AI sorting for sam@okafor.example')
+    await click(`Automatic AI sorting for ${other}`)
+    await update.go()
+    expect(useMail().accounts[0]!.aiAutoSort).toBe(false)
+    expect(dialog()?.textContent ?? 'closed').toContain(`When mail arrives in ${other}`)
+    // Turning one off holds no question about another.
+    await click('Automatic AI sorting for sam@okafor.example')
+    await click('Keep it off')
+    expect(dialog()).toBeNull()
   })
   it('stops using a provider when the confirmation is taken back', async () => {
     await start()
@@ -353,9 +404,8 @@ describe('AI consent', () => {
     await start()
     await show('ai')
     expect(text()).toContain(
-      'Off by default. When on, mail that arrives and that your rules leave unsorted is sent',
+      'Off by default. When on, new mail that is still unsorted is sent to the provider you agree to, without asking each time.',
     )
-    expect(text()).toContain('Earlier messages in the same conversation can go with it.')
     await show('sorting')
     await click('New category')
     expect(text()).toContain('AI reads it too when it sorts mail or suggests a category.')
@@ -376,7 +426,7 @@ describe('AI consent', () => {
     expect(await api.aiLog(null)).toHaveLength(0)
     // Something was sent, so an empty list must not deny it.
     expect(text()).not.toContain('Nothing has been sent')
-    expect(text()).toContain('Nothing is listed. Requests that send mail to AI appear here.')
+    expect(text()).toContain('Nothing is listed.')
     expect(text()).toContain('until you clear this list or remove the account')
   })
 })
@@ -629,7 +679,7 @@ describe('accounts', () => {
     await start()
     await show('accounts')
     await click(/sam@okafor\.example/)
-    expect(text()).toContain('Password protected by your credential store')
+    expect(text()).toContain('Password saved on this computer, protected by your system')
   })
   it('promises only what can be connected when there is no account yet', async () => {
     await start()
@@ -667,12 +717,207 @@ describe('accounts', () => {
     await click('Remove account', dialog)
     await click('Close', dialog)
     expect(document.querySelector('dialog')).not.toBeNull()
+    expect(dialog.getAttribute('closedby')).toBe('none')
     expect(mail.accounts).toHaveLength(2)
     done()
     await settle()
     expect(document.querySelector('dialog')).toBeNull()
     expect(mail.accounts).toHaveLength(1)
     expect(text()).toContain('sam@okafor.example removed')
+  })
+  it('writes from an account that is there while it loads again after a removal', async () => {
+    const { api } = await start()
+    useMail().go('inbox', { account: 'work' })
+    await askToRemove()
+    vi.spyOn(api, 'accounts').mockReturnValue(new Promise(() => {}))
+    await remove()
+    await useCompose().create()
+    expect(useCompose().draft?.accountId).toBe('home')
+  })
+  it('keeps the focus in Settings, as the button that asked goes with its account', async () => {
+    await start()
+    await show('accounts')
+    await click(/sam@okafor\.example/)
+    ;(control('Remove account').element as HTMLElement).focus()
+    await click('Remove account')
+    await remove()
+    expect(document.activeElement).toBe(control('Add account').element)
+  })
+  it('says that a message that is open is erased too', async () => {
+    await start()
+    await askToRemove()
+    expect(document.querySelector('dialog')!.textContent).toMatch(/including one\s+you have open/)
+  })
+  it('can remove a second account while it loads again after the first', async () => {
+    const { api } = await start()
+    await askToRemove()
+    vi.spyOn(api, 'accounts').mockReturnValue(new Promise(() => {}))
+    await remove()
+    await askToRemove(/sam\.okafor@postbox\.example/)
+    await remove()
+    expect(useMail().accounts).toEqual([])
+    expect(document.querySelector('dialog')).toBeNull()
+  })
+})
+
+describe('a message that is open when an account is removed', () => {
+  /** Opens the draft from the sample mailbox, which is in the account `work`. */
+  const opened = async (replace: Partial<Backend> = {}) => {
+    const { api } = await start(replace)
+    const compose = useCompose()
+    await compose.open((await api.drafts()).find((d) => d.id === 900)!)
+    await settle()
+    const report = vi.spyOn(useUi(), 'reportError')
+    return { api, compose, report }
+  }
+  const composer = () => document.querySelector('[role=dialog][aria-label="New message"]')
+
+  it('closes with the account, unsaved and without Undo or an error', async () => {
+    const { api, compose, report } = await opened()
+    const save = vi.spyOn(api, 'saveDraft')
+    await askToRemove()
+    await fill('Subject', 'Not saved yet')
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      compose.touch()
+      await control('Remove account', document.querySelector('dialog')!).trigger('click')
+      await flushPromises()
+      expect(composer()).toBeNull()
+      await vi.advanceTimersByTimeAsync(2000)
+    } finally {
+      vi.useRealTimers()
+    }
+    await settle()
+    expect(compose.draft).toBeNull()
+    expect(save).not.toHaveBeenCalled()
+    expect(report).not.toHaveBeenCalled()
+    expect(useUi().lastUndo).toBeNull()
+    expect(compose.drafts).toEqual([])
+    expect(document.querySelector('main')!.contains(document.activeElement)).toBe(true)
+    // Another one can be opened.
+    await compose.create()
+    expect(compose.draft).toMatchObject({ accountId: 'home', id: 0 })
+  })
+  it('lets a save that is under way end first', async () => {
+    const { api, compose, report } = await opened()
+    const { saveDraft } = api
+    let go = () => {}
+    api.saveDraft = async (draft) => {
+      await new Promise<void>((ok) => (go = ok))
+      return saveDraft(draft)
+    }
+    await fill('Subject', 'On its way')
+    const first = compose.save()
+    await settle()
+    await askToRemove()
+    await remove()
+    // Asked for while the removal waits. It has nothing to save afterwards.
+    const second = compose.save()
+    go()
+    await settle()
+    expect(await first).toBe(true)
+    expect(await second).toBe(true)
+    expect(compose.draft).toBeNull()
+    expect(compose.drafts).toEqual([])
+    expect(await api.drafts()).toEqual([])
+    expect(report).not.toHaveBeenCalled()
+  })
+  it('lets a message that is being sent leave first', async () => {
+    const { api, compose, report } = await opened()
+    const { send } = api
+    let go = () => {}
+    api.send = async (draft, at) => {
+      await new Promise<void>((ok) => (go = ok))
+      return send(draft, at)
+    }
+    const sent = compose.send()
+    await settle()
+    await askToRemove()
+    await remove()
+    go()
+    await settle()
+    expect(await sent).toBe(true)
+    expect(useMail().accounts.map((a) => a.id)).toEqual(['home'])
+    expect(report).not.toHaveBeenCalled()
+  })
+  it('makes room for another and is not sent, when asked while the account goes', async () => {
+    const { api, compose, report } = await opened()
+    const { removeAccount } = api
+    let go = () => {}
+    api.removeAccount = async (id) => {
+      await new Promise<void>((ok) => (go = ok))
+      return removeAccount(id)
+    }
+    const send = vi.spyOn(api, 'send')
+    await askToRemove()
+    await remove()
+    const sent = compose.send()
+    const written = compose.write([], 'Another', '', 'home')
+    go()
+    await settle()
+    expect(await sent).toBe(false)
+    expect(await written).toBe(true)
+    expect(send).not.toHaveBeenCalled()
+    expect(compose.draft).toMatchObject({ accountId: 'home', subject: 'Another' })
+    expect(report).not.toHaveBeenCalled()
+  })
+  it('stays when it is from another account, and is still saved', async () => {
+    const { api, compose, report } = await opened()
+    await compose.create()
+    compose.draft!.accountId = 'home'
+    await fill('Subject', 'From home')
+    await askToRemove()
+    await remove()
+    expect(composer()).not.toBeNull()
+    expect(await compose.close()).toBe(true)
+    expect(await api.drafts()).toMatchObject([{ subject: 'From home', accountId: 'home' }])
+    expect(report).not.toHaveBeenCalled()
+  })
+  it('stays when its sender was changed to another account, though its copy goes', async () => {
+    const { api, compose, report } = await opened()
+    await askToRemove()
+    // Not saved yet, so the copy on this computer is still in the account that goes.
+    await fill('From', 'home')
+    await remove()
+    expect(compose.draft).toMatchObject({ accountId: 'home', subject: 'Phase two, a rough range' })
+    expect(await compose.close()).toBe(true)
+    expect(await api.drafts()).toMatchObject([
+      { accountId: 'home', subject: 'Phase two, a rough range' },
+    ])
+    expect(report).not.toHaveBeenCalled()
+  })
+  it('closes when its sender was changed to the account that goes', async () => {
+    const { api, compose, report } = await opened()
+    const kept = await api.saveDraft({ ...compose.draft!, id: 0, accountId: 'home' })
+    await compose.open(kept)
+    await compose.load()
+    await askToRemove()
+    await fill('From', 'work')
+    await remove()
+    expect(compose.draft).toBeNull()
+    // As it was last saved, in the account that stays.
+    expect(await api.drafts()).toMatchObject([{ id: kept.id, accountId: 'home' }])
+    expect(report).not.toHaveBeenCalled()
+  })
+  it('stays when the removal fails, and is still saved', async () => {
+    const { api, compose, report } = await opened({ removeAccount: () => Promise.reject(refused) })
+    await fill('Subject', 'Still here')
+    await askToRemove()
+    await remove()
+    expect(report).toHaveBeenCalledExactlyOnceWith(refused)
+    expect(composer()).not.toBeNull()
+    expect(await compose.close()).toBe(true)
+    expect((await api.drafts()).map((d) => d.subject)).toContain('Still here')
+  })
+  it('stays when the accounts are loaded again, also when none is known yet', async () => {
+    const { compose } = await opened()
+    const mail = useMail()
+    mail.accounts = []
+    await settle()
+    expect(compose.draft?.id).toBe(900)
+    await mail.loadBasics()
+    await settle()
+    expect(compose.draft?.id).toBe(900)
   })
 })
 
@@ -712,7 +957,96 @@ describe('sorting', () => {
     await click('Undo')
     expect(await api.rules()).toHaveLength(before + 1)
     await click('Sort the inbox again')
-    expect(text()).toContain('0 conversations moved')
+    // The deleted one came back as a new rule, which is a new reason for the two it sorts.
+    expect(text()).toContain('2 conversations moved')
+  })
+  const edit = (n: number) =>
+    click(
+      'Edit',
+      [...document.querySelectorAll('li')].filter((li) => /Edit$/.test(li.textContent!))[n],
+    )
+
+  it('stays with a category until it is saved, so that no other form is lost', async () => {
+    const { api } = await start()
+    const save = held(api.saveCategory)
+    api.saveCategory = save.call
+    await show('sorting')
+    await edit(0)
+    await fill('Name', 'Customers')
+    await control('Name').element.closest('form')!.requestSubmit()
+    await settle()
+    await click('Cancel')
+    await click('Delete')
+    await leave(dialog()!)
+    expect(dialog()?.textContent ?? 'closed').toContain('Edit category')
+
+    // The list is loaded again behind the next form, which can be used and closed meanwhile.
+    const categories = held(api.categories)
+    api.categories = categories.call
+    await save.go()
+    expect(dialog()).toBeNull()
+    await edit(1)
+    await fill('Name', 'Second')
+    expect(control('Save category').attributes('disabled')).toBeUndefined()
+    await categories.go()
+    expect(useMail().categories[0]!.name).toBe('Customers')
+    expect((control('Name').element as HTMLInputElement).value).toBe('Second')
+    await click('Cancel')
+    expect(dialog()).toBeNull()
+  })
+  it('stays with a category until it is deleted, and then no longer lists it', async () => {
+    const { api } = await start()
+    const remove = held(api.deleteCategory)
+    api.deleteCategory = remove.call
+    const report = vi.spyOn(useUi(), 'reportError')
+    const { id } = useMail().categories[0]!
+    await show('sorting')
+    await edit(0)
+    await click('Delete')
+    await click('Delete category')
+    await click('Keep')
+    await leave(dialog()!)
+    await remove.go()
+    expect(report).not.toHaveBeenCalled()
+    expect(useMail().categories.some((c) => c.id === id)).toBe(false)
+    expect(dialog()).toBeNull()
+  })
+  it('stays with a rule until it is saved', async () => {
+    const { api } = await start()
+    const save = held(api.saveRule)
+    api.saveRule = save.call
+    await show('sorting')
+    await click('New rule')
+    await fill('Text to match', 'school.example')
+    await control('Text to match').element.closest('form')!.requestSubmit()
+    await settle()
+    await click('Cancel')
+    await leave(dialog()!)
+    expect(dialog()).not.toBeNull()
+    await save.go()
+    expect(dialog()).toBeNull()
+  })
+  it('can be used, and closed, while the inbox is being sorted', async () => {
+    const { api } = await start()
+    const resort = held(api.resort)
+    api.resort = resort.call
+    await show('sorting')
+    await click('Sort the inbox again')
+    await click('New rule')
+    await click('Cancel')
+    expect(dialog()).toBeNull()
+    await click('New rule')
+    await leave(dialog()!)
+    expect(dialog()).toBeNull()
+    await click('New rule')
+    await fill('Text to match', 'school.example')
+    await control('Text to match').element.closest('form')!.requestSubmit()
+    await settle()
+    expect(dialog()).toBeNull()
+    // It still sorts, whatever was saved meanwhile.
+    expect(control('Sort the inbox again').attributes('aria-busy')).toBe('true')
+    await resort.go()
+    expect(control('Sort the inbox again').attributes('aria-busy')).toBeUndefined()
   })
   it('keeps the form open when saving fails', async () => {
     await start({ saveCategory: () => Promise.reject({ ...refused, message: 'Name is taken.' }) })
@@ -747,7 +1081,9 @@ describe('general and privacy', () => {
   it('says that mail is encrypted, and what that does not cover', async () => {
     await start()
     await show('privacy')
-    expect(text()).toContain('Mail is stored in one encrypted file.')
+    expect(text()).toContain(
+      'Mail is stored in one encrypted file, so a copy of it alone cannot be read.',
+    )
     expect(text()).toContain('Anyone who can use this computer as you can still open Sortwren.')
     expect(text()).toContain('Attachments you save are ordinary files.')
   })
@@ -796,6 +1132,7 @@ describe('general and privacy', () => {
     dialog.dispatchEvent(new Event('cancel', { cancelable: true }))
     await settle()
     expect(document.querySelector('dialog')).toBe(dialog)
+    expect(dialog.getAttribute('closedby')).toBe('none')
 
     const message = 'Your mail and settings were erased, but a saved password or key was not.'
     fail({ code: 'erase_incomplete', message, retryable: false })

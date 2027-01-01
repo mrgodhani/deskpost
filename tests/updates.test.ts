@@ -190,13 +190,23 @@ describe('restarting the sample mailbox with a message on its way', () => {
     expect(kinds()).toEqual(['waiting', 'ready', 'waiting', 'ready'])
   })
 
+  it('waits no longer for a message that is erased with its account', async () => {
+    const { api, answer } = await sending()
+    await api.removeAccount('home')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(answer).not.toHaveBeenCalled()
+    await api.removeAccount('work')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(answer).toHaveBeenCalledExactlyOnceWith('save')
+  })
+
   it('starts over for a message that comes late, and not for one for tomorrow', async () => {
     const { api, told } = await sample('ready')
     const [draft] = await api.drafts()
     const tomorrow = await api.send(draft!, Date.now() + 24 * HOUR)
     expect(await api.restartToUpdate(false)).toBe('save')
     expect(told).toEqual([])
-    await api.send(draft!, null)
+    await api.send({ ...draft!, id: 0 }, null)
     expect(await api.restartToUpdate(true)).toBe('again')
     const answer = vi.fn()
     void api.restartToUpdate(false).then(answer)
@@ -415,7 +425,7 @@ describe('the line in the sidebar', () => {
     narrow(800)
     await start({ restartToUpdate: () => new Promise(() => {}) }, { update: 'ready' })
     expect(line).toThrow()
-    await click('Mailboxes')
+    await click('Mailboxes, update ready')
     await click(RESTART, line())
     expect(line()).toBeTruthy()
     // Above the foot, so that Undo and "Do not restart" can both be reached.

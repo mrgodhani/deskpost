@@ -126,6 +126,7 @@ fn the_switch_is_refused_where_the_package_does_not_offer_agent_access() {
                 "listening": false,
                 "notListening": null,
                 "news": { "agents": 0, "name": null, "read": 0, "changed": 0 },
+                "waitForReview": false,
             })
         );
         // Off is where it is, and saying so again is no error.
@@ -183,6 +184,7 @@ fn a_new_agent_has_no_access_and_its_key_is_in_that_one_answer() {
             "access": [],
             "inUse": false,
             "changesStopped": null,
+            "workStopped": false,
         }])
     );
     let state = serde_json::to_string(&app.core.agents_state().unwrap()).unwrap();
@@ -369,6 +371,87 @@ async fn removing_an_agent_ends_its_key_its_connections_and_its_access() {
         app.core.pause_agent(id, true).unwrap_err().code,
         "not_found"
     );
+}
+
+/// C15: 480 conversations changed and a call for 21 more. The agent is
+/// refused, so the settings show it, though one conversation more would
+/// still pass: they ask for the largest change a call can make. The time
+/// they name is the one from which a change of any size is accepted.
+#[test]
+fn an_agent_refused_short_of_the_limit_of_10_minutes_is_listed_as_held_back() {
+    let (app, id, _) = with_agent("Claude Code");
+    let store = &app.core.store;
+    let start = now();
+    let ten_minutes = 10 * 60 * 1000;
+    for call in 0..9 {
+        let counted = store.count_agent_work(id, AgentTool::Change, 50, start + call);
+        assert_eq!(counted.unwrap(), None);
+    }
+    assert_eq!(
+        listed(&app, id).changes_stopped,
+        None,
+        "at 450 a call of 50 still passes"
+    );
+    let counted = store.count_agent_work(id, AgentTool::Change, 30, start + 9);
+    assert_eq!(counted.unwrap(), None);
+
+    // What the agent meets: 21 more are refused whole, one more is not.
+    let asks = |amount| {
+        store
+            .agent_stop(id, AgentTool::Change, amount, now())
+            .unwrap()
+    };
+    assert!(matches!(asks(21), Some(AgentStop::Until { .. })));
+    assert_eq!(asks(1), None);
+
+    let Some(AgentStop::Until { at }) = listed(&app, id).changes_stopped else {
+        panic!("the settings show no stop at 480");
+    };
+    assert_eq!(
+        at,
+        start + ten_minutes,
+        "when the first 50 are 10 minutes old"
+    );
+    let then = |amount, at| store.agent_stop(id, AgentTool::Change, amount, at).unwrap();
+    assert_eq!(then(50, at), None, "from then on every call passes");
+    assert!(then(50, at - 1).is_some());
+    assert!(!listed(&app, id).work_stopped, "it can still read");
+}
+
+/// C15: 1,980 conversations changed since the user's last look, and a call
+/// for 30 more. The agent is told to wait for the user, so the settings say
+/// that the user is waited for.
+#[test]
+fn an_agent_refused_short_of_the_limit_before_a_review_is_listed_as_waiting() {
+    let (app, id, _) = with_agent("Claude Code");
+    let store = &app.core.store;
+    let minute = 60 * 1000;
+    let long_ago = now() - 10 * 60 * minute;
+    let change = |amount, call: i64| {
+        // Far enough apart that 10 minutes never hold more than one.
+        let at = long_ago + call * 11 * minute;
+        let counted = store.count_agent_work(id, AgentTool::Change, amount, at);
+        assert_eq!(counted.unwrap(), None);
+    };
+    for call in 0..39 {
+        change(50, call);
+    }
+    assert_eq!(listed(&app, id).changes_stopped, None, "at 1,950");
+    change(30, 39);
+
+    let asks = |amount| {
+        store
+            .agent_stop(id, AgentTool::Change, amount, now())
+            .unwrap()
+    };
+    assert_eq!(asks(30), Some(AgentStop::Review), "what the agent meets");
+    assert_eq!(asks(20), None);
+    let status = listed(&app, id);
+    assert_eq!(status.changes_stopped, Some(AgentStop::Review));
+    assert!(!status.work_stopped, "it can still read");
+
+    app.core.agent_log(None).unwrap();
+    assert_eq!(listed(&app, id).changes_stopped, None);
 }
 
 /// C15: the settings name the time of the next change.

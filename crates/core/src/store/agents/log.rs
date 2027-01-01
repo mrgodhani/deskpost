@@ -5,18 +5,21 @@
 
 use rusqlite::{Connection, Row, Transaction, params};
 
+use super::limits::too_many_new;
 use super::{TEN_MINUTES, name_of};
 use crate::error::{Result, not_found};
 use crate::model::{
     AccountId, AgentId, AgentLogEntry, AgentLogResult, AgentLogThread, AgentNews, AgentTool,
-    AgentUndone, AppError, Millis, NewAgentLogEntry,
+    AgentUndone, AppError, Millis, NewAgentLogEntry, ThreadId,
 };
 use crate::store::undo::KEEP;
 use crate::store::wipe::clear_unused;
 use crate::store::{Store, collect, enum_from, enum_text, exists, first, run};
 
 /// How many entries the list keeps. Past that the oldest go, but for changes
-/// that can still be undone.
+/// that can still be undone and for what is new since the list was last
+/// opened. It is also how many new entries the agents may leave before they
+/// wait for the user.
 pub(super) const ENTRIES: i64 = 10_000;
 
 /// The tables of the list.
@@ -44,21 +47,27 @@ fn first_of_its_call(tx: &Transaction<'_>, id: i64) -> Result<()> {
     run(tx, "UPDATE agent_log SET call_id = ?1 WHERE id = ?1", [id]).map(drop)
 }
 
-/// Drops the oldest entries past the most the list keeps. A change stays while
-/// its Undo is offered: until it is undone or a day old. So does what the call
-/// has just written, from its entry `first` on: when nothing older may go, the
-/// list is longer for a while.
+/// Deletes the oldest entries past the most the list keeps, `?2`, that may
+/// go. They are found in the list's own order, from the oldest up to the last
+/// one that counts as seen, so nothing is sorted and nothing newer is read:
+/// the two ends are one bound, or the new entries would be read to be passed.
+/// "Seen" is a marker and no look: opening the list counts every entry up to
+/// then as seen, whatever part of it was shown.
+pub(super) const OLDEST_SEEN: &str = "DELETE FROM agent_log WHERE id IN (
+       SELECT id FROM agent_log
+       WHERE id < min(?3, (SELECT reviewed FROM agent_access) + 1)
+         AND (undo_token IS NULL OR undone_at IS NOT NULL OR at < ?1)
+       ORDER BY id
+       LIMIT max((SELECT COUNT(*) FROM agent_log) - ?2, 0))";
+
+/// Drops the oldest entries past the most the list keeps, but never one that
+/// is new since the list was last opened. A change stays as well while its
+/// Undo is offered: until it is undone or a day old. So does what the call
+/// has just written, from its entry `first` on. When nothing older may go,
+/// the list is longer for a while; the limits stop the agents once more
+/// entries are new than the list keeps.
 fn drop_oldest(tx: &Transaction<'_>, now: Millis, first: i64) -> Result<()> {
-    run(
-        tx,
-        "DELETE FROM agent_log WHERE id IN (
-           SELECT id FROM agent_log
-           WHERE id < ?3 AND (undo_token IS NULL OR undone_at IS NOT NULL OR at < ?1)
-           ORDER BY id
-           LIMIT max((SELECT COUNT(*) FROM agent_log) - ?2, 0))",
-        params![now - KEEP, ENTRIES, first],
-    )
-    .map(drop)
+    run(tx, OLDEST_SEEN, params![now - KEEP, ENTRIES, first]).map(drop)
 }
 
 /// Lists what a call did, with an entry for each account it touched, and gives
@@ -135,6 +144,11 @@ pub(in crate::store) fn write(
 /// call names no account the agent may use. Refusals of one kind, which is the
 /// same agent, account, tool and reason, share an entry for 10 minutes from
 /// the first of them.
+///
+/// While the agents wait for the list to be opened, none of its new entries
+/// may go, and an agent that asks again must not make it longer each time.
+/// So then a refusal is counted on the newest entry of its kind whatever its
+/// age, and the list grows by no more than one entry for each kind.
 pub(in crate::store) fn refuse(
     tx: &Transaction<'_>,
     agent: AgentId,
@@ -148,13 +162,18 @@ pub(in crate::store) fn refuse(
         has_account(tx, account_id)?;
     }
     let tool = enum_text(&tool)?;
+    let since = if too_many_new(tx)? {
+        Millis::MIN
+    } else {
+        now - TEN_MINUTES
+    };
     let folded = run(
         tx,
-        "UPDATE agent_log SET times = times + 1 WHERE id = (
+        "UPDATE agent_log SET times = min(times + 1, 4294967295) WHERE id = (
            SELECT id FROM agent_log
            WHERE agent_id = ?1 AND at > ?5 AND refusal = ?4 AND account_id IS ?2 AND tool = ?3
            ORDER BY id DESC LIMIT 1)",
-        params![agent, account_id, tool, reason, now - TEN_MINUTES],
+        params![agent, account_id, tool, reason, since],
     )?;
     if folded > 0 {
         return Ok(());
@@ -222,6 +241,23 @@ pub(in crate::store) fn settle(tx: &Transaction<'_>, call: i64, now: Millis) -> 
     .map(drop)
 }
 
+/// Adds to the entries of a call what can be told only when the answer is
+/// ready to leave. Fails when an entry is gone.
+fn finish(tx: &Transaction<'_>, call: i64, results: &[AgentLogResult]) -> Result<()> {
+    for result in results {
+        let finished = run(
+            tx,
+            "UPDATE agent_log SET returned = ?3, replaced = ?4
+             WHERE call_id = ?1 AND account_id = ?2",
+            params![call, result.account_id, result.returned, result.replaced],
+        )?;
+        if finished == 0 {
+            return Err(not_found("entry"));
+        }
+    }
+    Ok(())
+}
+
 fn read_entry(connection: &Connection, row: &Row<'_>) -> Result<AgentLogEntry> {
     let id: i64 = row.get(0)?;
     let threads = collect(
@@ -283,7 +319,8 @@ impl Store {
 
     /// Lists that a call of the agent was refused, and why: in an account, or
     /// in none when the call names no account the agent may use. Refusals of
-    /// one kind share an entry for 10 minutes, which counts them.
+    /// one kind share an entry for 10 minutes, which counts them, and for as
+    /// long as the agents wait for the list to be opened.
     pub fn log_agent_refusal(
         &self,
         id: AgentId,
@@ -299,19 +336,30 @@ impl Store {
     /// were replaced. This is the last step before an answer leaves, so it
     /// fails when an entry is gone: nothing is handed over that is not listed.
     pub fn finish_agent_log(&self, call: i64, results: &[AgentLogResult]) -> Result<()> {
+        self.write(|tx| finish(tx, call, results))
+    }
+
+    /// As `finish_agent_log`, for a search: of the page it found, only what
+    /// fits in the answer leaves. `given` are the conversations that do, and
+    /// in the same write the entries of the call let go of every other one,
+    /// so the list names what the agent was given, not what was found. What
+    /// did not fit is listed with the page that gives it.
+    pub fn finish_agent_search(
+        &self,
+        call: i64,
+        results: &[AgentLogResult],
+        given: &[ThreadId],
+    ) -> Result<()> {
+        let given = serde_json::to_string(given)?;
         self.write(|tx| {
-            for result in results {
-                let finished = run(
-                    tx,
-                    "UPDATE agent_log SET returned = ?3, replaced = ?4
-                     WHERE call_id = ?1 AND account_id = ?2",
-                    params![call, result.account_id, result.returned, result.replaced],
-                )?;
-                if finished == 0 {
-                    return Err(not_found("entry"));
-                }
-            }
-            Ok(())
+            run(
+                tx,
+                "DELETE FROM agent_log_threads
+                 WHERE entry_id IN (SELECT id FROM agent_log WHERE call_id = ?1)
+                   AND thread_id NOT IN (SELECT value FROM json_each(?2))",
+                params![call, given],
+            )?;
+            finish(tx, call, results)
         })
     }
 

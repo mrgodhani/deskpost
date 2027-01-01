@@ -25,9 +25,15 @@ import Toasts from './components/ui/Toasts.vue'
 import Tooltip from './components/ui/Tooltip.vue'
 import UpdateQuestion from './components/UpdateQuestion.vue'
 import { isDesktop, toAppError, useBackend } from './lib/api'
-import { createKeyReader, isMac, type CommandId } from './lib/commands'
-import { restoreFocus } from './lib/focus'
-import { readMailto } from './lib/format'
+import {
+  createKeyReader,
+  isConversationCommand,
+  isMac,
+  type CommandId,
+  type ConversationCommand,
+} from './lib/commands'
+import { isFocusFree, restoreFocus } from './lib/focus'
+import { participants, readMailto } from './lib/format'
 import type { AppError } from './lib/types'
 import { useActions } from './stores/actions'
 import { useAgents } from './stores/agents'
@@ -60,15 +66,40 @@ const sample = ref(false)
 /** Whether to check for updates automatically. Not asked during the first run. */
 const asking = ref(false)
 const list = ref<InstanceType<typeof ThreadList>>()
-const reader = ref<InstanceType<typeof Reader>>()
 const overlay = isDesktop() && isMac
-/** With one column, the list and the open conversation take turns. */
-const single = computed(() => panes.layout === 'one' && mail.listPlace)
-/** While selecting, the list keeps that one column. */
+/** Settings has its sections there, also while the sidebar of the mail is hidden. */
+const sidebarWidth = computed(() =>
+  panes.sidebarBeside || ui.screen === 'settings' ? panes.widths.sidebar : 0,
+)
+/** The list and the open conversation take turns in one place. */
+const single = computed(() => panes.reading === 'turns' && mail.listPlace)
+/** While selecting, the list keeps that place. */
 const reading = computed(() => mail.openId !== null && !mail.checked.size)
 const covered = computed(() => single.value && reading.value)
-/** There the keys move through the list and select, as nothing can be opened beside it. */
-const picking = computed(() => single.value && actions.bulk)
+/** Settings, Drafts and Outbox have the whole window, whatever the layout. */
+const mailShown = computed(() => phase.value === 'ready' && ui.screen === 'mail' && mail.listPlace)
+/** There J and K only move through the list, so that a step on the way opens and reads nothing. */
+const moving = computed(() => single.value && !covered.value)
+/**
+ * What a screen reader hears when another conversation comes up in the place of the list: with no
+ * row to go to, the focus stays where it is.
+ */
+const said = ref('')
+let saying: ReturnType<typeof setTimeout> | undefined
+watch([covered, () => mail.openId, () => ui.toasts], ([now, id, toasts], [was, before, old]) => {
+  if (now === was && id === before) return
+  clearTimeout(saying)
+  // Emptied first, or the same words again would not be read out.
+  said.value = ''
+  if (!now || !was) return
+  const say = () => {
+    const summary = mail.detail?.summary ?? mail.threads.find((t) => t.id === id)
+    if (summary)
+      said.value = `${participants(summary.participants)}, ${summary.subject.trim() || 'No subject'}`
+  }
+  // Only the last of several steps, and after the message about the action that led here.
+  saying = setTimeout(say, toasts === old ? 300 : 2000)
+})
 let stops: (() => void)[] = []
 
 const linkHost = computed(() => {
@@ -155,24 +186,15 @@ function checkUpdates() {
   updates.check()
 }
 
-/** Where the buttons are for what an action is for. */
-const shown = () => (actions.bulk ? list.value : reader.value)
-
-const run: Record<CommandId, () => unknown> = {
+/** What is done with conversations comes with its offer, from the actions store. */
+const run: Record<Exclude<CommandId, ConversationCommand>, () => unknown> = {
   reply: () => compose.respond('reply'),
   replyAll: () => compose.respond('replyAll'),
   forward: () => compose.respond('forward'),
-  archive: () => mail.apply({ type: 'archive' }),
-  delete: () => mail.apply({ type: 'delete' }),
-  junk: () => mail.apply({ type: 'junk' }),
-  snooze: () => shown()?.snooze(),
-  favourite: () => actions.flipFavourite(),
-  unread: () => actions.flipUnread(),
-  categorize: () => shown()?.categorize(),
   askAi: () => mail.openId !== null && ai.open(mail.openId),
   undo: () => ui.undo(),
-  next: () => (picking.value ? list.value?.move(1) : mail.step(1)),
-  previous: () => (picking.value ? list.value?.move(-1) : mail.step(-1)),
+  next: () => (moving.value ? list.value?.move(1) : mail.step(1)),
+  previous: () => (moving.value ? list.value?.move(-1) : mail.step(-1)),
   select: () => {
     const id = list.value?.focusedId() ?? mail.openId
     if (id !== null) mail.toggle(id)
@@ -201,10 +223,17 @@ const run: Record<CommandId, () => unknown> = {
     settings.update({
       theme: document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark',
     }),
+  readingRight: () => settings.update({ readingPane: 'right' }),
+  readingBelow: () => settings.update({ readingPane: 'below' }),
+  readingHidden: () => settings.update({ readingPane: 'hidden' }),
+  sidebar: () => settings.update({ sidebarHidden: !settings.values.sidebarHidden }),
   checkUpdates,
   shortcuts: () => (ui.shortcuts = true),
 }
-const execute = (id: CommandId) => void (actions.can(id) && run[id]())
+function execute(id: CommandId) {
+  if (isConversationCommand(id)) actions.offerOf(id)?.run()
+  else if (actions.can(id)) run[id]()
+}
 /** The palette goes first, so that the command finds the focus where it was before. */
 async function choose(id: CommandId) {
   ui.palette = false
@@ -263,9 +292,14 @@ watch(
   { once: true },
 )
 
+watch([() => panes.room, () => panes.sidebarBeside], () => (ui.drawer = false))
+/**
+ * The sidebar, and the button that stands in for it, take the focus along when they go. The list
+ * may give it a better place first.
+ */
 watch(
-  () => panes.layout,
-  () => (ui.drawer = false),
+  () => panes.sidebarBeside,
+  () => void (isFocusFree() || setTimeout(() => restoreFocus())),
 )
 
 onMounted(async () => {
@@ -277,6 +311,7 @@ onMounted(async () => {
   void boot()
 })
 onBeforeUnmount(() => {
+  clearTimeout(saying)
   removeEventListener('keydown', swallow, true)
   removeEventListener('keydown', onKey)
   removeEventListener('resize', panes.measure)
@@ -289,10 +324,13 @@ onBeforeUnmount(() => {
     class="flex h-full flex-col"
     :inert="ui.blocked"
     :data-overlay="overlay || undefined"
+    :data-short="panes.short || undefined"
     :data-resizing="panes.dragging || undefined"
     :style="{
-      '--sidebar-width': `${panes.widths.sidebar}px`,
+      '--sidebar-width': `${sidebarWidth}px`,
       '--list-width': `${panes.widths.list}px`,
+      '--sender-width': `${panes.senderWidth}px`,
+      '--list-height': `${panes.listHeight}px`,
     }"
   >
     <!-- Here from the start, as a screen reader announces only what changes in it. -->
@@ -319,27 +357,38 @@ onBeforeUnmount(() => {
       >
         Sample mailbox. The people and messages are invented, and nothing is sent.
       </div>
-      <div class="flex min-h-0 flex-1" :class="single && 'flex-col'" :inert="ui.drawer">
+      <div class="flex min-h-0 flex-1" :inert="ui.drawer">
         <SettingsView v-if="ui.screen === 'settings'" />
         <template v-else>
-          <template v-if="panes.layout === 'three'">
+          <template v-if="panes.sidebarBeside">
             <Sidebar />
-            <Splitter pane="sidebar" label="Resize sidebar" controls="sidebar" />
+            <Splitter size="sidebar" label="Resize sidebar" controls="sidebar" />
           </template>
           <DraftList v-if="!mail.listPlace" />
-          <template v-else>
+          <!-- One box for every layout, as panes made again would load the message again. -->
+          <div
+            v-else
+            class="flex min-h-0 min-w-0 flex-1"
+            :class="panes.reading !== 'right' && 'flex-col'"
+          >
             <ThreadList v-show="!covered" ref="list" :covered="covered" />
             <Splitter
-              v-if="panes.layout === 'three'"
-              pane="list"
+              v-if="panes.room === 'three' && panes.reading === 'right'"
+              size="list"
               label="Resize conversation list"
               controls="conversations"
             />
-            <Reader v-show="!single || reading" ref="reader" :back="single" />
-          </template>
+            <Splitter
+              v-else-if="panes.reading === 'below'"
+              size="listHeight"
+              label="Resize conversation list"
+              controls="conversations"
+            />
+            <Reader v-show="!single || reading" :back="single" />
+          </div>
         </template>
       </div>
-      <Drawer v-if="ui.drawer && panes.layout !== 'three'" />
+      <Drawer v-if="ui.drawer && !panes.sidebarBeside" />
       <Composer v-if="compose.draft && !compose.docked" />
       <DeleteForever />
       <UpdateQuestion v-if="asking" @close="asking = false" />
@@ -368,13 +417,17 @@ onBeforeUnmount(() => {
         </div>
       </Modal>
     </template>
-    <Toasts />
+    <Toasts
+      :over-list="mailShown && panes.reading === 'below'"
+      :over-reader="mailShown && covered"
+    />
     <Tooltip />
   </div>
   <!--
     Always here, so that it also works in Settings, without the sidebar, without the mail and while
     nothing takes input.
   -->
+  <p id="conversation-news" class="sr-only" role="status">{{ said }}</p>
   <p id="agent-news" class="sr-only" role="status">{{ agents.said }}</p>
   <p class="sr-only" role="status">{{ updates.news }}</p>
 </template>

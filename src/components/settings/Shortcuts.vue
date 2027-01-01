@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { COMMANDS, type CommandGroup, type CommandInfo } from '@/lib/commands'
+import { COMMANDS, isMac, type CommandGroup, type CommandInfo } from '@/lib/commands'
 import { useSettings } from '@/stores/settings'
 import Keys from '../ui/Keys.vue'
 
@@ -13,7 +13,8 @@ const groups = Object.values(COMMANDS as Record<string, CommandInfo>).reduce((ma
 
 <template>
   <p v-if="!settings.values.singleKeyShortcuts" class="mb-5 text-ink-3">
-    Single-key shortcuts are turned off. You can turn them on under General in settings.
+    Single-key shortcuts are turned off. Those with {{ isMac ? '⌘' : 'Ctrl' }} still work. Turn
+    single keys on under General.
   </p>
   <div class="columns-2 gap-10 max-lg:columns-1">
     <section v-for="[group, list] in groups" :key="group" class="mb-7 break-inside-avoid">

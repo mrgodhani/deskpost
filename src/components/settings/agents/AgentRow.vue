@@ -31,9 +31,12 @@ const emit = defineEmits<{
 
 /**
  * The limits as the app has them (`AGENT_LIMITS` in `crates/core`). A test holds these to the
- * numbers recorded from the app.
+ * numbers recorded from the app. `call` is the most conversations one change takes: the app says
+ * that changes are held back from where a call of that size would pass a limit, since an agent is
+ * refused there. So the words say "more than" what is left below the limit, which is true from
+ * the first conversation at which the state shows.
  */
-const MOST = { changes: 500, minutes: 10, beforeReview: 2000 }
+const MOST = { changes: 500, minutes: 10, beforeReview: 2000, listed: 10_000, call: 50 }
 const LEVELS: { id: AgentLevel; label: string; means: string }[] = [
   { id: 'none', label: 'No access', means: 'Cannot see this account.' },
   { id: 'read', label: 'Read', means: 'Can search and read mail here. Cannot change anything.' },
@@ -57,6 +60,7 @@ const id = useId()
 const asking = ref<{ account: Account; level: AgentLevel } | null>(null)
 const renewing = ref(false)
 const removing = ref(false)
+/** Only the work of the open dialog. Nothing else holds a dialog. */
 const busy = ref(false)
 /** A key that was just made. It is gone when the row closes. */
 const fresh = ref<string | null>(null)
@@ -112,8 +116,8 @@ const use = computed(() => {
   return `Last used ${plural(Math.round(hours / 24), 'day')} ago`
 })
 
-async function run(work: () => Promise<unknown>) {
-  busy.value = true
+async function run(work: () => Promise<unknown>, dialog = false) {
+  if (dialog) busy.value = true
   try {
     await work()
     return true
@@ -121,10 +125,11 @@ async function run(work: () => Promise<unknown>) {
     ui.reportError(error)
     return false
   } finally {
-    busy.value = false
+    if (dialog) busy.value = false
     emit('changed')
   }
 }
+const fromDialog = (work: () => Promise<unknown>) => run(work, true)
 
 const allow = (on: boolean) => run(() => useBackend().pauseAgent(props.agent.id, !on))
 
@@ -136,20 +141,21 @@ function choose(account: Account, event: Event) {
   field.value = was
   if (level === was) return
   if (level !== 'none' && !agreed(account.id)) asking.value = { account, level }
-  else void set(account, level, false)
+  else void run(() => set(account, level, false))
 }
 
 const set = (account: Account, level: AgentLevel, consent: boolean) =>
-  run(() => useBackend().setAgentLevel(props.agent.id, account.id, level, consent))
+  useBackend().setAgentLevel(props.agent.id, account.id, level, consent)
 
 async function agree() {
   const asked = asking.value
-  if (asked && (await set(asked.account, asked.level, true))) asking.value = null
+  if (asked && (await fromDialog(() => set(asked.account, asked.level, true)))) asking.value = null
 }
 
 async function renew() {
   let key = ''
-  if (!(await run(async () => (key = await useBackend().renewAgentKey(props.agent.id))))) return
+  if (!(await fromDialog(async () => (key = await useBackend().renewAgentKey(props.agent.id)))))
+    return
   kind.value = kindOf(props.agent.name)
   fresh.value = key
   renewing.value = false
@@ -160,13 +166,10 @@ async function renew() {
 }
 
 async function remove() {
-  if (!(await run(() => useBackend().removeAgent(props.agent.id)))) return
+  if (!(await fromDialog(() => useBackend().removeAgent(props.agent.id)))) return
   removing.value = false
   emit('removed')
 }
-
-/** A dialog stays while its work goes on. */
-const unlessBusy = (close: () => void) => () => busy.value || close()
 </script>
 
 <template>
@@ -184,11 +187,12 @@ const unlessBusy = (close: () => void) => () => busy.value || close()
           ><span class="block text-ink-3">{{ access }}</span></span
         >
         <span v-if="agent.paused" class="text-ink-3">Paused by you</span>
+        <span v-else-if="agent.workStopped" class="text-warn">Stopped until you review</span>
         <span v-else-if="until" class="text-warn"
-          >Changes paused until
+          >Changes limited until
           <time class="tabular" :datetime="until.iso">{{ until.text }}</time></span
         >
-        <span v-else-if="stop" class="text-warn">Changes stopped until you review</span>
+        <span v-else-if="stop" class="text-warn">Changes limited until you review</span>
         <span v-else class="text-ink-2">{{ use }}</span>
       </span>
       <ChevronDown
@@ -199,27 +203,33 @@ const unlessBusy = (close: () => void) => () => busy.value || close()
     </button>
 
     <div v-if="open" :id="`${id}-panel`" class="px-1 pb-5">
-      <p v-if="until" class="mb-3 max-w-[68ch] text-ink-2">
+      <p v-if="agent.workStopped" class="mb-3 max-w-[68ch] text-ink-2">
+        <span class="text-warn">Stopped until you review.</span>
+        More than {{ MOST.listed.toLocaleString() }} entries are new since you last opened the list
+        below. Until you open it, no agent can search, read, change or draft.
+      </p>
+      <p v-else-if="until" class="mb-3 max-w-[68ch] text-ink-2">
         <span class="text-warn"
-          >Changes paused until
+          >Changes limited until
           <time class="tabular" :datetime="until.iso">{{ until.text }}</time>.</span
         >
-        It changed {{ MOST.changes.toLocaleString() }} conversations in {{ MOST.minutes }} minutes,
-        the most Sortwren allows. It can still read. Review what it did below.
+        It changed more than {{ (MOST.changes - MOST.call).toLocaleString() }} conversations in
+        {{ MOST.minutes }} minutes, close to the limit of {{ MOST.changes.toLocaleString() }}. It
+        can still read. Review what it did below.
       </p>
       <p v-else-if="stop" class="mb-3 max-w-[68ch] text-ink-2">
-        <span class="text-warn">Changes stopped until you review.</span>
-        It changed {{ MOST.beforeReview.toLocaleString() }} conversations since you last looked at
-        what agents did, the most Sortwren allows. It can still read. Review what it did below.
+        <span class="text-warn">Changes limited until you review.</span>
+        It changed more than {{ (MOST.beforeReview - MOST.call).toLocaleString() }} conversations
+        since you last opened the list below, close to the limit of
+        {{ MOST.beforeReview.toLocaleString() }}. It can still read.
       </p>
       <p
         v-if="agent.lastUsedAt === null && !agent.inUse && !fresh"
         class="mb-3 max-w-[68ch] text-ink-2"
       >
-        Never used. Run the command in a terminal to finish.
-        <template v-if="helper"
-          >If you no longer have it, make a new key to get the command again.</template
-        >
+        Never used. To finish, run its command in a terminal, or put its settings block in the
+        agent’s settings file.
+        <template v-if="helper">If you no longer have it, make a new key.</template>
       </p>
 
       <div v-if="fresh && helper" class="mb-4 border-y border-line py-4">
@@ -237,11 +247,7 @@ const unlessBusy = (close: () => void) => () => busy.value || close()
       <div>
         <Row
           :label="`Allow ${agent.name}`"
-          :note="
-            agent.paused
-              ? 'Off. It cannot connect, and every call is refused. Its access is kept.'
-              : undefined
-          "
+          :note="agent.paused ? 'Off. It cannot connect. Its access is kept.' : undefined"
         >
           <Switch
             :label="`Allow ${agent.name}`"
@@ -281,12 +287,14 @@ const unlessBusy = (close: () => void) => () => busy.value || close()
     <Modal
       v-if="asking"
       :title="`Let ${agent.name} read mail in ${asking.account.email}?`"
-      @close="unlessBusy(() => (asking = null))()"
+      :busy="busy"
+      @close="asking = null"
     >
       <div class="space-y-3 px-5 pt-2 text-ink-2">
         <p>
           Mail that {{ agent.name }} reads in this account goes to the company behind the agent,
           under that company’s terms. Sortwren cannot see where it goes and shows no preview.
+          Sortwren holds back sign-in mail it recognises, and can miss some.
         </p>
         <p>
           It may include other people’s information. The access you chose is “{{
@@ -302,22 +310,20 @@ const unlessBusy = (close: () => void) => () => busy.value || close()
     <Modal
       v-else-if="renewing"
       :title="`Make a new key for ${agent.name}?`"
-      @close="unlessBusy(() => (renewing = false))()"
+      :busy="busy"
+      @close="renewing = false"
     >
       <p class="px-5 pt-2 text-ink-2">
         The key it has now ends at once. {{ agent.name }} stops working until you run the new
-        command. Its access stays as it is.
+        command in a terminal, or put the new settings block in its settings file. Its access stays
+        as it is.
       </p>
       <div class="flex flex-wrap justify-end gap-2 p-5">
         <Btn :disabled="busy" @click="renewing = false">Keep the key</Btn
         ><Btn variant="primary" :loading="busy" @click="renew">Make a new key</Btn>
       </div>
     </Modal>
-    <Modal
-      v-else-if="removing"
-      title="Remove this agent?"
-      @close="unlessBusy(() => (removing = false))()"
-    >
+    <Modal v-else-if="removing" title="Remove this agent?" :busy="busy" @close="removing = false">
       <p class="px-5 pt-2 text-ink-2">
         {{ agent.name }} can no longer connect, and its access to your accounts ends. Nothing it did
         is undone, and its drafts stay. The key in its own settings stays behind and opens nothing.

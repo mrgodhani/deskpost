@@ -337,7 +337,31 @@ fn settings_saved_by_earlier_versions_still_load() {
     let old: Settings = serde_json::from_str(r#"{"theme":"dark","syncDays":365}"#).expect("reads");
     assert_eq!((old.theme, old.sync_days), (Theme::Dark, 365));
     assert_eq!((old.sidebar_width, old.list_width), (None, None));
+    assert_eq!(
+        (old.reading_pane, old.sidebar_hidden, old.list_height),
+        (ReadingPane::Right, false, None)
+    );
     assert_eq!(old.automatic_update_checks, None);
+}
+
+#[test]
+fn the_mail_layout_has_the_names_the_interface_uses() {
+    for (pane, name) in [
+        (ReadingPane::Right, "right"),
+        (ReadingPane::Below, "below"),
+        (ReadingPane::Hidden, "hidden"),
+    ] {
+        let settings = Settings {
+            reading_pane: pane,
+            ..Settings::default()
+        };
+        let sent = serde_json::to_value(&settings).expect("writes");
+        assert_eq!(sent["readingPane"], name);
+        assert_eq!(sent["sidebarHidden"], false);
+        assert!(sent["listHeight"].is_null());
+        let back: Settings = serde_json::from_value(sent).expect("reads");
+        assert_eq!(back.reading_pane, pane);
+    }
 }
 
 #[test]
@@ -348,6 +372,9 @@ fn settings_and_logs_round_trip() {
         theme: Theme::Dark,
         undo_send_seconds: 30,
         list_width: Some(480),
+        reading_pane: ReadingPane::Below,
+        sidebar_hidden: true,
+        list_height: Some(320),
         automatic_update_checks: Some(false),
         ..Settings::default()
     };
@@ -355,6 +382,10 @@ fn settings_and_logs_round_trip() {
     let saved = store.settings().expect("reads");
     assert_eq!(saved.theme, Theme::Dark);
     assert_eq!((saved.sidebar_width, saved.list_width), (None, Some(480)));
+    assert_eq!(
+        (saved.reading_pane, saved.sidebar_hidden, saved.list_height),
+        (ReadingPane::Below, true, Some(320))
+    );
     assert_eq!(saved.automatic_update_checks, Some(false));
     let silly = Settings {
         undo_send_seconds: 9_999,

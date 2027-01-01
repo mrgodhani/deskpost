@@ -13,6 +13,12 @@ use super::{Store, first, role_bit, run, to_u32};
 use crate::error::Result;
 use crate::model::{AppError, FolderRole, IncomingMessage, Millis};
 
+/// The error code when a folder was renumbered or went away while it was read.
+pub const FOLDER_CHANGED: &str = "folder_changed";
+/// What the user is told about that, also when the server is who noticed.
+pub const FOLDER_CHANGED_TEXT: &str =
+    "A folder changed at your provider while it was being read. It is read again in a moment.";
+
 /// A folder that is being read, under the numbering it had when it was opened.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reading {
@@ -243,10 +249,7 @@ fn still_open(connection: &Connection, reading: &Reading) -> Result<Progress> {
 }
 
 fn changed_meanwhile() -> AppError {
-    AppError::retryable(
-        "folder_changed",
-        "A folder changed at your provider while it was being read. It is read again in a moment.",
-    )
+    AppError::retryable(FOLDER_CHANGED, FOLDER_CHANGED_TEXT)
 }
 
 fn renumber(tx: &Transaction<'_>, folder: i64, old: u32, new: u32) -> Result<()> {

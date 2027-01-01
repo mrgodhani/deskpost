@@ -1,6 +1,6 @@
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Backend, BackendEvents } from '@/lib/api'
+import type { Backend } from '@/lib/api'
 import { AGENT, type SampleAgent } from '@/lib/sample/agent'
 import { createSampleBackend } from '@/lib/sample/backend'
 import {
@@ -14,25 +14,31 @@ import {
 import type { Account, AgentLogEntry, AgentsState, Draft, ThreadAction } from '@/lib/types'
 import { useMail } from '@/stores/mail'
 import { useCompose } from '@/stores/compose'
+import { useSettings } from '@/stores/settings'
 import { useUi } from '@/stores/ui'
-import { click, control, fill, region, settle, start, text } from './helpers'
+import {
+  announcer,
+  click,
+  control,
+  dialog,
+  fill,
+  held,
+  leave,
+  region,
+  settle,
+  start,
+  text,
+} from './helpers'
 
 /** The app on the sample mailbox, and a way to say what Rust says in the background. */
 async function listening(replace: Partial<Backend> = {}) {
   const sample = createSampleBackend()
-  const handlers = new Map<string, (payload: never) => void>()
+  const { on, tell } = announcer(sample)
   const { api } = await start({
     ...sample,
-    on: async (event, handler) => {
-      handlers.set(event, handler as never)
-      return sample.on(event, handler)
-    },
+    on,
     ...replace,
   })
-  const tell = async <K extends keyof BackendEvents>(event: K, payload: BackendEvents[K]) => {
-    handlers.get(event)?.(payload as never)
-    await settle()
-  }
   return { api, sample, tell }
 }
 
@@ -231,7 +237,7 @@ async function agentsPage(
   replace: (sample: Backend) => Partial<Backend> = () => ({}),
 ) {
   const sample = createSampleBackend(Date.now(), { agent })
-  const handlers = new Map<string, (payload: never) => void>()
+  const { on, tell } = announcer(sample)
   const calls = {
     allowAgents: vi.fn(sample.allowAgents),
     addAgent: vi.fn(sample.addAgent),
@@ -243,24 +249,16 @@ async function agentsPage(
   await start({
     ...sample,
     ...calls,
-    on: async (event, handler) => {
-      handlers.set(event, handler as never)
-      return sample.on(event, handler)
-    },
+    on,
     ...replace(sample),
   })
   useUi().openSettings('agents')
   await settle()
-  const tell = async <K extends keyof BackendEvents>(event: K, payload: BackendEvents[K]) => {
-    handlers.get(event)?.(payload as never)
-    await settle()
-  }
   return { sample, calls, tell }
 }
 
 const page = () => document.querySelector('main')!
 const pageText = () => page().textContent!.replace(/\s+/g, ' ')
-const dialog = () => document.querySelector('dialog')
 const dialogText = () => dialog()!.textContent!.replace(/\s+/g, ' ')
 const buttonsOf = (el: Element) =>
   [...el.querySelectorAll('button')]
@@ -337,7 +335,7 @@ describe('Settings, Agents', () => {
         'Sortwren is not waiting for agents right now, so none can connect. The folder for agents could not be made.',
       )
       expect(said.className).toContain('text-warn')
-      expect(pageText()).not.toContain('it waits for agents on this computer')
+      expect(pageText()).not.toContain('Agents can connect while Sortwren is open')
       // The words follow the switch, before the list of what no agent can do.
       expect(
         said.compareDocumentPosition(master().element) & Node.DOCUMENT_POSITION_PRECEDING,
@@ -353,7 +351,7 @@ describe('Settings, Agents', () => {
     it('says nothing of that while it waits for agents, or while the switch is off', async () => {
       await agentsPage('inUse')
       expect(pageText()).not.toContain('Sortwren is not waiting for agents')
-      expect(pageText()).toContain('While Sortwren is open, it waits for agents on this computer.')
+      expect(pageText()).toContain('Agents can connect while Sortwren is open.')
     })
 
     it('is off at first, and says what it is and what no agent can do', async () => {
@@ -363,7 +361,7 @@ describe('Settings, Agents', () => {
         'Mail that an agent reads goes to the company behind the agent, under that company’s terms. Sortwren cannot see where it goes.',
       )
       const never = [...page().querySelectorAll('h3')].find(
-        (h) => h.textContent === 'What no agent can do',
+        (h) => h.textContent!.trim() === 'What no agent can do',
       )!
       const lines = [...never.nextElementSibling!.querySelectorAll('li')]
       expect(lines.length).toBeGreaterThanOrEqual(8)
@@ -371,9 +369,6 @@ describe('Settings, Agents', () => {
       expect(lines.map((li) => li.textContent!.trim())).toContain('Send mail, or schedule it')
       expect(pageText()).toContain(
         'Sortwren also holds back sign-in mail and replaces card numbers and the like where it recognises them. It can miss some, and there is no preview.',
-      )
-      expect(pageText()).toContain(
-        'What Sortwren cannot control: what an agent’s company does with the mail it reads.',
       )
       // Nothing can be added while nothing listens.
       expect(() => control('Add an agent')).toThrow()
@@ -408,6 +403,24 @@ describe('Settings, Agents', () => {
       expect(control('Add an agent')).toBeTruthy()
     })
 
+    it('folds what no agent can do once access is on, and still says that it can miss some', async () => {
+      await agentsPage('inUse')
+      const fold = control('What no agent can do')
+      expect(fold.attributes('aria-expanded')).toBe('false')
+      expect(pageText()).not.toContain('Send mail, or schedule it')
+      expect(pageText()).toContain('It can miss some, and there is no preview.')
+      await fold.trigger('click')
+      expect(fold.attributes('aria-expanded')).toBe('true')
+      expect(document.getElementById(fold.attributes('aria-controls')!)!.textContent).toContain(
+        'Send mail, or schedule it',
+      )
+      // Turned off, it is open again: it helps to decide.
+      await fold.trigger('click')
+      await master().trigger('click')
+      await settle()
+      expect(control('What no agent can do').attributes('aria-expanded')).toBe('true')
+    })
+
     it('is turned off at once, and the agents keep what they had', async () => {
       const { calls } = await agentsPage('inUse')
       expect(rowText('Claude Code')).toContain('In use now')
@@ -418,7 +431,7 @@ describe('Settings, Agents', () => {
       expect(master().attributes('aria-checked')).toBe('false')
       expect(rowText('Claude Code')).not.toContain('In use now')
       expect(rowText('Claude Code')).toContain('Reads 2 accounts, organises 1')
-      expect(pageText()).toContain('Agent access is off, so none of these can connect.')
+      expect(pageText()).toContain('Their access is kept while agent access is off.')
       expect(() => control('Add an agent')).toThrow()
     })
 
@@ -492,8 +505,7 @@ describe('Settings, Agents', () => {
       )
       expect(pageText()).toContain('Sortwren shows it only once')
       expect(pageText()).toContain('in the terminal’s history')
-      expect(pageText()).toContain('Copy puts it on the clipboard')
-      expect(pageText()).toContain('stops working if Sortwren is moved')
+      expect(pageText()).toContain('If you move Sortwren, make a new key.')
       // The sample agent answers at once.
       expect(page().querySelector('[role=status]')!.textContent).toContain(
         'The agent reached Sortwren',
@@ -613,7 +625,9 @@ describe('Settings, Agents', () => {
       // Closed while it waits, the agent is in the list and says how to finish.
       await click('Close')
       expect(rowText('Claude Code')).toContain('Never used')
-      expect(pageText()).toContain('Run the command in a terminal to finish')
+      expect(pageText()).toContain(
+        'To finish, run its command in a terminal, or put its settings block in the agent’s settings file',
+      )
     })
 
     it('hears of the first contact from the app', async () => {
@@ -642,7 +656,7 @@ describe('Settings, Agents', () => {
       expect(rowText('Claude Code')).toContain('Never used')
       await click(/^Claude Code/, page())
       expect(pageText()).toContain(
-        'Run the command in a terminal to finish. If you no longer have it, make a new key to get the command again.',
+        'To finish, run its command in a terminal, or put its settings block in the agent’s settings file. If you no longer have it, make a new key.',
       )
     })
   })
@@ -667,16 +681,16 @@ describe('Settings, Agents', () => {
 
     it('says in warning ink, and with the time, that the limit holds changes back', async () => {
       await agentsPage('paused')
-      expect(rowText('Claude Code')).toMatch(/Changes paused until \d\d?:\d\d/)
+      expect(rowText('Claude Code')).toMatch(/Changes limited until \d\d?:\d\d/)
       const value = row('Claude Code').element.querySelector('.text-warn')!
-      expect(value.textContent).toContain('Changes paused until')
+      expect(value.textContent).toContain('Changes limited until')
       expect(value.querySelector('time')!.getAttribute('datetime')).toMatch(/^\d{4}-\d\d-\d\dT/)
 
       await click(/^Claude Code/, page())
       const { changes, minutes } = AGENT.limits
       expect(pageText()).toMatch(
         new RegExp(
-          `Changes paused until \\d\\d?:\\d\\d( [AP]M)?\\. It changed ${changes} conversations in ${minutes} minutes, the most Sortwren allows\\. It can still read\\. Review what it did below\\.`,
+          `Changes limited until \\d\\d?:\\d\\d( [AP]M)?\\. It changed more than ${changes - 50} conversations in ${minutes} minutes, close to the limit of ${changes}\\. It can still read\\. Review what it did below\\.`,
         ),
       )
     })
@@ -685,22 +699,42 @@ describe('Settings, Agents', () => {
       // Only the clock and what repeats: the page itself still loads as it does.
       vi.useFakeTimers({ now: Date.now(), toFake: ['setInterval', 'clearInterval', 'Date'] })
       await agentsPage('paused')
-      expect(rowText('Claude Code')).toContain('Changes paused until')
+      expect(rowText('Claude Code')).toContain('Changes limited until')
       await vi.advanceTimersByTimeAsync(8 * 60_000)
       await settle()
-      expect(rowText('Claude Code')).not.toContain('Changes paused')
+      expect(rowText('Claude Code')).not.toContain('Changes limited')
       expect(rowText('Claude Code')).toContain('In use now')
     })
 
     it('says that changes are stopped until the person has looked', async () => {
       await agentsPage('review')
       expect(row('Claude Code').element.querySelector('.text-warn')!.textContent).toBe(
-        'Changes stopped until you review',
+        'Changes limited until you review',
+      )
+      await click(/^Claude Code/, page())
+      const most = AGENT.limits.changesBeforeReview
+      expect(pageText()).toContain(
+        `Changes limited until you review. It changed more than ${(most - 50).toLocaleString()} conversations since you last opened the list below, close to the limit of ${most.toLocaleString()}. It can still read.`,
+      )
+    })
+
+    it('says that all of its work is stopped while more is new than the list keeps', async () => {
+      await agentsPage('changed', (sample) => ({
+        agents: async () =>
+          (await sample.agents()).map((agent) => ({
+            ...agent,
+            workStopped: true,
+            changesStopped: { type: 'review' as const },
+          })),
+      }))
+      expect(row('Claude Code').element.querySelector('.text-warn')!.textContent).toBe(
+        'Stopped until you review',
       )
       await click(/^Claude Code/, page())
       expect(pageText()).toContain(
-        `Changes stopped until you review. It changed ${AGENT.limits.changesBeforeReview.toLocaleString()} conversations since you last looked at what agents did, the most Sortwren allows. It can still read. Review what it did below.`,
+        `Stopped until you review. More than ${AGENT.limits.listed.toLocaleString()} entries are new since you last opened the list below. Until you open it, no agent can search, read, change or draft.`,
       )
+      expect(pageText()).not.toContain('It can still read')
     })
 
     it('opens one row at a time, in place', async () => {
@@ -723,6 +757,61 @@ describe('Settings, Agents', () => {
       await sample.pauseAgent(id, false)
       await tell('agent-activity', null)
       expect(rowText('Claude Code')).not.toContain('Paused by you')
+    })
+
+    it('keeps the newest answer when the app answers in another order', async () => {
+      // Each answer is what held when it was asked for, and waits until the test lets it go.
+      const waiting: (() => void)[] = []
+      let held = false
+      const { sample, tell } = await agentsPage('inUse', (sample) => ({
+        agents: async () => {
+          const answer = await sample.agents()
+          if (held) await new Promise<void>((letGo) => waiting.push(letGo))
+          return answer
+        },
+      }))
+      const { id } = (await sample.agents())[0]!
+      held = true
+      // The agent's last call, and a moment later the person's pause: two questions, or one
+      // that waits for the other.
+      await tell('agent-activity', null)
+      await sample.pauseAgent(id, true)
+      await tell('agents-changed', null)
+      expect(rowText('Claude Code')).not.toContain('Paused by you')
+      // The later question is answered first.
+      while (waiting.length) {
+        waiting.pop()!()
+        await settle()
+      }
+      expect(rowText('Claude Code')).toContain('Paused by you')
+    })
+
+    it('asks once more, not once for each call, while an agent is at work', async () => {
+      const waiting: (() => void)[] = []
+      const asked = vi.fn()
+      let held = false
+      const { sample, tell } = await agentsPage('inUse', (sample) => ({
+        agents: async () => {
+          asked()
+          const answer = await sample.agents()
+          if (held) await new Promise<void>((letGo) => waiting.push(letGo))
+          return answer
+        },
+      }))
+      const { id } = (await sample.agents())[0]!
+      asked.mockClear()
+      held = true
+      for (let call = 0; call < 20; call++) await tell('agent-activity', null)
+      expect(asked).toHaveBeenCalledTimes(1)
+      await sample.pauseAgent(id, true)
+      await tell('agent-activity', null)
+      while (waiting.length) {
+        waiting.shift()!()
+        await settle()
+      }
+      // One more, for all that happened meanwhile, and it says what holds now.
+      expect(asked).toHaveBeenCalledTimes(2)
+      expect(rowText('Claude Code')).toContain('Paused by you')
     })
 
     it('gives every control a name of its own', async () => {
@@ -813,6 +902,9 @@ describe('Settings, Agents', () => {
         'goes to the company behind the agent, under that company’s terms',
       )
       expect(dialogText()).toContain('Sortwren cannot see where it goes and shows no preview.')
+      expect(dialogText()).toContain(
+        'Sortwren holds back sign-in mail it recognises, and can miss some.',
+      )
       expect(dialogText()).toContain('It may include other people’s information.')
       expect(dialogText()).toContain('Read and organise')
       expect(buttonsOf(dialog()!)).toEqual(['Keep it off', 'Allow in this account'])
@@ -881,7 +973,7 @@ describe('Settings, Agents', () => {
       await click('Make a new key')
       expect(dialog()!.querySelector('h2')!.textContent).toBe('Make a new key for Claude Code?')
       expect(dialogText()).toContain(
-        'Claude Code stops working until you run the new command. Its access stays as it is.',
+        'Claude Code stops working until you run the new command in a terminal, or put the new settings block in its settings file. Its access stays as it is.',
       )
       expect(buttonsOf(dialog()!)).toEqual(['Keep the key', 'Make a new key'])
       await click('Keep the key')
@@ -926,6 +1018,38 @@ describe('Settings, Agents', () => {
       expect(() => row('Codex')).toThrow()
       expect(rowText('Claude Code')).toContain('Reads 2 accounts')
       expect(document.activeElement).toBe(control('Add an agent').element)
+    })
+
+    it('stays with its removal until it is done', async () => {
+      let remove = held<[number], void>(async () => {})
+      await agentsPage('changed', (sample) => {
+        remove = held(sample.removeAgent)
+        return { removeAgent: remove.call }
+      })
+      await click(/^Codex/, page())
+      await click('Remove agent')
+      await click('Remove agent', dialog()!)
+      await click('Keep agent')
+      await leave(dialog()!)
+      expect(dialog()!.getAttribute('closedby')).toBe('none')
+      await remove.go()
+      expect(dialog()).toBeNull()
+      expect(() => row('Codex')).toThrow()
+    })
+
+    it('can be kept while a change to its access still runs', async () => {
+      let pause = held<[number, boolean], void>(async () => {})
+      await agentsPage('changed', (sample) => {
+        pause = held(sample.pauseAgent)
+        return { pauseAgent: pause.call }
+      })
+      await click(/^Codex/, page())
+      await click('Allow Codex')
+      expect(pause.call).toHaveBeenCalledTimes(1)
+      await click('Remove agent')
+      await leave(dialog()!)
+      expect(dialog()).toBeNull()
+      await pause.go()
     })
 
     it('shows the name of an agent as the text it is', async () => {
@@ -1029,7 +1153,7 @@ describe('Settings, Agents, what agents did', () => {
     await agentsPage('review', (sample) => ({
       agentLog: (before) => (agentLog(before), sample.agentLog(before)),
     }))
-    expect(rowText('Claude Code')).toContain('Changes stopped until you review')
+    expect(rowText('Claude Code')).toContain('Changes limited until you review')
     // In view from the start, as in a tall window: that is not yet a look at the list.
     await seeList()
     // Nor is the Tab key passing over the button.
@@ -1038,13 +1162,13 @@ describe('Settings, Agents, what agents did', () => {
     await settle()
     expect(agentLog).not.toHaveBeenCalled()
     expect(entries()).toHaveLength(0)
-    expect(rowText('Claude Code')).toContain('Changes stopped until you review')
+    expect(rowText('Claude Code')).toContain('Changes limited until you review')
 
     await show.trigger('click')
     await settle()
     expect(agentLog).toHaveBeenCalledWith(null)
     expect(entries().length).toBeGreaterThan(10)
-    expect(rowText('Claude Code')).not.toContain('Changes stopped')
+    expect(rowText('Claude Code')).not.toContain('Changes limited')
     expect(document.activeElement).toBe(log().querySelector('h2'))
   })
 
@@ -1073,7 +1197,13 @@ describe('Settings, Agents, what agents did', () => {
     expect(UNDO_HOURS).toBe(AGENT.limits.undoHours)
     expect(LISTED).toBe(AGENT.limits.listed)
     expect(logText()).toContain(
-      'Every search, read, change and draft of an agent, and the calls that Sortwren refused it, until you clear this list or remove the account. The list is stored only on this computer and keeps about 10,000 entries. A change can be undone here for 24 hours, as far as the mail has not changed again since.',
+      'Every search, read, change and draft of an agent, and most calls that Sortwren refused it. The list is stored only on this computer. A change can be undone for 24 hours, as far as the mail has not changed since.',
+    )
+    // What few people need waits behind a line that names it.
+    expect(logText()).not.toContain('Some refused calls leave no entry')
+    await click('About this list', log())
+    expect(logText()).toContain(
+      'Some refused calls leave no entry: one from a paused agent, one with a wrong key, and one that asks for its accounts or categories. The list keeps about 10,000 entries, and older ones drop out.',
     )
   })
 
@@ -1151,9 +1281,7 @@ describe('Settings, Agents, what agents did', () => {
     ])
     expect(lines(entries()[1]!)[0]).toBe('Asked to search for ‘invoice’')
     const read = await openEntry(/^Asked to read/)
-    expect(read.textContent).toContain(
-      'Sortwren listed this before it answered, and the answer never left. Nothing was handed over.',
-    )
+    expect(read.textContent).toContain('The answer never left Sortwren. Nothing was handed over.')
     expect(read.textContent).not.toContain('Show what was handed over')
     // Nothing was handed over, so no subject leads anywhere either.
     expect(read.querySelectorAll('button')).toHaveLength(1)
@@ -1187,6 +1315,37 @@ describe('Settings, Agents, what agents did', () => {
     expect(document.activeElement!.closest('#conversations, main')).not.toBeNull()
   })
 
+  it('opens it where it can be seen, also when Drafts was left for Settings', async () => {
+    await listPage('changed')
+    useMail().go('drafts')
+    useUi().openSettings('agents')
+    await settle()
+    const marked = await openEntry('Marked 3 conversations as read')
+    await click('Draft proposal v3', marked)
+    expect(region('Reading pane').textContent).toContain('Draft proposal v3')
+  })
+
+  it('ends a selection that would keep the list in front of it, and only then', async () => {
+    await listPage('changed')
+    const { threads } = useMail()
+    const shown = () => (region('Reading pane') as HTMLElement).style.display !== 'none'
+    for (const [readingPane, selected] of [
+      ['right', 1],
+      ['hidden', 0],
+    ] as const) {
+      await useSettings().update({ readingPane })
+      useMail().checked = new Set([threads[0]!.id])
+      useUi().openSettings('agents')
+      await settle()
+      await seeList()
+      const marked = await openEntry('Marked 3 conversations as read')
+      await click('Draft proposal v3', marked)
+      expect(useMail().checked.size).toBe(selected)
+      expect(shown()).toBe(true)
+      expect(region('Reading pane').textContent).toContain('Draft proposal v3')
+    }
+  })
+
   it('shows what a read handed over, when asked, built again', async () => {
     const handedOver = vi.fn()
     await listPage('changed', (sample) => ({
@@ -1206,7 +1365,7 @@ describe('Settings, Agents, what agents did', () => {
     expect(shown.textContent).toContain(handed.messages[0]!.from.email)
     expect(shown.textContent).toMatch(/\d+ details? replaced/)
     expect(read.textContent).toContain(
-      `The agent was given ${handed.messages.length === 1 ? '1 message' : `${handed.messages.length} messages`} in this call. This is the whole conversation as it is now, built again with the details that Sortwren recognises replaced, as they were for the agent. A message that came since is in it too.`,
+      `The agent was given ${handed.messages.length === 1 ? '1 message' : `${handed.messages.length} messages`} in this call. This is the whole conversation as it is now, with recognised details replaced. It can include messages the agent did not get.`,
     )
     // The button stays and puts it away again, so the focus keeps its place.
     const hide = control('Hide what was handed over', read)
@@ -1241,7 +1400,7 @@ describe('Settings, Agents, what agents did', () => {
     const read = await openEntry(/^Read/)
     await click('Show what was handed over', read)
     expect(read.textContent).toContain(
-      'The agent was given 3 of 12 messages in this call. This is the whole conversation as it is now, built again',
+      'The agent was given 3 of 12 messages in this call. This is the whole conversation as it is now, with recognised details replaced.',
     )
     // A message has gone since: "of" would be wrong.
     said = answer(3, 2)
@@ -1332,7 +1491,7 @@ describe('Settings, Agents, what agents did', () => {
     const refused = await openEntry(/^Refused 4 times/)
     expect(refused.textContent).toContain(`Codex was told: “${AGENT.refusals.write_draft.access}”`)
     expect(refused.textContent).toContain(
-      'Refusals of one kind within 10 minutes are listed together.',
+      'Refusals of one kind are counted together. The time is that of the first.',
     )
     expect(undoOf(refused)).toBeUndefined()
   })
@@ -1486,7 +1645,11 @@ describe('Settings, Agents, what agents did', () => {
       vi.useFakeTimers({ now: Date.now(), toFake: ['setInterval', 'clearInterval', 'Date'] })
       await listPage('changed')
       expect(undoOf(entryOf('Put 1 conversation in ‘Clients’'))).toBeDefined()
-      await vi.advanceTimersByTimeAsync(2 * 3_600_000 + 60_000)
+      // The clock jumps two hours and the page's own tick notices. Letting every
+      // tick of two hours run draws the page 484 times, which took over 5 seconds
+      // in CI under coverage.
+      vi.setSystemTime(Date.now() + 2 * 3_600_000 + 45_000)
+      await vi.advanceTimersByTimeAsync(15_000)
       await settle()
       const now = entryOf('Put 1 conversation in ‘Clients’')
       expect(undoOf(now)).toBeUndefined()
@@ -1568,14 +1731,28 @@ describe('Settings, Agents, what agents did', () => {
       await click('Clear list', dialog()!)
       expect(dialog()).toBeNull()
       expect(entries()).toHaveLength(0)
-      expect(logText()).toContain(
-        'Nothing is listed. What agents search for, read and change appears here.',
-      )
+      expect(logText()).toContain('Nothing is listed.')
       expect(() => control('Clear list', log())).toThrow()
       const heading = log().querySelector('h2')!
       expect(heading.id).toBe('what-agents-did')
       expect(document.activeElement).toBe(heading)
       expect(log().querySelector('[role=status]')!.textContent).toBe('The list is cleared.')
+    })
+
+    it('stays with it until the list is cleared', async () => {
+      let clear = held(async () => {})
+      await listPage('changed', (sample) => {
+        clear = held(sample.clearAgentLog)
+        return { clearAgentLog: clear.call }
+      })
+      await click('Clear list', log())
+      await click('Clear list', dialog()!)
+      await click('Keep the list')
+      await leave(dialog()!)
+      expect(dialog()!.getAttribute('closedby')).toBe('none')
+      await clear.go()
+      expect(dialog()).toBeNull()
+      expect(entries()).toHaveLength(0)
     })
 
     it('keeps the list and says so when it could not be cleared', async () => {
@@ -1635,9 +1812,7 @@ describe('Settings, Agents, what agents did', () => {
 
   it('says that nothing is listed, and offers no Clear list', async () => {
     await listPage('neverUsed')
-    expect(logText()).toContain(
-      'Nothing is listed. What agents search for, read and change appears here.',
-    )
+    expect(logText()).toContain('Nothing is listed.')
     expect(() => control('Clear list', log())).toThrow()
   })
 
@@ -1688,6 +1863,42 @@ describe('Settings, Agents, what agents did', () => {
     expect(entries()).toHaveLength(before)
     expect(logText()).toContain('Agents have done more since this list was loaded.')
     await click('Show what is new')
+    expect(agentLog).toHaveBeenCalledWith(null)
+    expect(logText()).not.toContain('Agents have done more')
+  })
+
+  it('offers what is new when the list was loaded empty, or cleared, and agents did more', async () => {
+    let filled = false
+    const agentLog = vi.fn()
+    const { tell } = await listPage('inUse', (sample) => ({
+      agentLog: async (before) => {
+        agentLog(before)
+        return filled ? sample.agentLog(before) : []
+      },
+    }))
+    expect(logText()).toContain('Nothing is listed.')
+    expect(() => control('Show what is new', log())).toThrow()
+
+    // Agents filled the list meanwhile. Asking is a look, so the page does not ask by itself.
+    filled = true
+    agentLog.mockClear()
+    await tell('agent-activity', null)
+    expect(agentLog).not.toHaveBeenCalled()
+    expect(logText()).toContain('Nothing is listed.')
+    expect(logText()).toContain('Agents have done more since this list was loaded.')
+    await click('Show what is new', log())
+    expect(agentLog).toHaveBeenCalledWith(null)
+    expect(entries().length).toBeGreaterThan(0)
+    expect(logText()).not.toContain('Nothing is listed.')
+    expect(logText()).not.toContain('Agents have done more')
+
+    // The same after "Clear list".
+    await click('Clear list', log())
+    await click('Clear list', dialog()!)
+    expect(logText()).toContain('Nothing is listed.')
+    await tell('agent-activity', null)
+    agentLog.mockClear()
+    await click('Show what is new', log())
     expect(agentLog).toHaveBeenCalledWith(null)
     expect(logText()).not.toContain('Agents have done more')
   })

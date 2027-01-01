@@ -222,6 +222,20 @@ pub struct ThreadSummary {
     pub category_id: Option<CategoryId>,
     pub reason: Option<SortReason>,
     pub snoozed_until: Option<Millis>,
+    pub can: ThreadCan,
+}
+
+/// What would change something if it were done to this thread alone. It depends
+/// on where its messages are, which no folder's name tells. Not listed is what
+/// can always be done: moving to Trash, marking and choosing a category. Only
+/// "mark as unread" does nothing where the user wrote all of it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThreadCan {
+    pub archive: bool,
+    pub move_to_inbox: bool,
+    pub junk: bool,
+    pub snooze: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -351,6 +365,30 @@ pub struct ThreadQuery {
     pub limit: u32,
 }
 
+/// A list as a whole: a query without the page.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ThreadList {
+    pub view: View,
+    pub account_id: Option<AccountId>,
+    pub category_id: Option<CategoryId>,
+    pub search: Option<String>,
+    pub unread_only: bool,
+}
+
+impl ThreadQuery {
+    /// The list that this is a page of.
+    pub fn list(&self) -> ThreadList {
+        ThreadList {
+            view: self.view,
+            account_id: self.account_id.clone(),
+            category_id: self.category_id.clone(),
+            search: self.search.clone(),
+            unread_only: self.unread_only,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ThreadPage {
@@ -402,7 +440,8 @@ pub enum ThreadAction {
 pub struct Applied {
     /// Absent when the action cannot be undone.
     pub undo_token: Option<String>,
-    pub affected: u32,
+    /// The threads it changed. For the others there was nothing to do.
+    pub changed: Vec<ThreadId>,
 }
 
 // ---------- Sorting ----------
@@ -557,6 +596,8 @@ pub struct AiProviderState {
     /// sent, because Sortwren cannot see it.
     pub conditions: Vec<String>,
     pub conditions_url: String,
+    /// How long the provider may keep a request.
+    pub retention: String,
     /// Privacy controls Sortwren sets on every request, in plain words.
     pub enforced: Vec<String>,
     /// What Sortwren cannot control or see, in plain words.
@@ -742,6 +783,11 @@ pub struct AgentsState {
     pub not_listening: Option<String>,
     /// What the mail window says of agents until the list is opened.
     pub news: AgentNews,
+    /// Every agent waits for the user to open the list of what agents did:
+    /// more of its entries are new since it was last opened than it keeps.
+    /// Those can be searches, drafts and refusals, which are no `news`, so
+    /// the mail window is told of the wait by itself.
+    pub wait_for_review: bool,
 }
 
 /// What agents read and changed since the user last opened the list of what
@@ -766,10 +812,16 @@ pub struct AgentStatus {
     pub agent: Agent,
     /// A connection with its key is open now.
     pub in_use: bool,
-    /// Why it may not change even one conversation now, if a limit says so:
-    /// until a time, or until the user has looked at the list of what agents
-    /// did. It can still read.
+    /// Why a limit would refuse the largest change one call can ask for now,
+    /// if it would: until a time, or until the user has looked at the list of
+    /// what agents did. A smaller change may still pass, and it can still
+    /// read unless `work_stopped`.
     pub changes_stopped: Option<AgentStop>,
+    /// None of its searches, reads, changes and drafts is accepted until the
+    /// user opens the list of what agents did: more of its entries are new
+    /// since it was last opened than it keeps. Then
+    /// `changes_stopped` says the same of its changes.
+    pub work_stopped: bool,
 }
 
 /// The tools whose calls are listed. `accounts` and `categories` are not.
@@ -796,7 +848,8 @@ pub enum AgentStop {
     /// again.
     Until { at: Millis },
     /// It changed as much as is allowed before the user has looked at the list
-    /// of what agents did.
+    /// of what agents did, or that list holds more entries the user has not
+    /// seen than it keeps.
     Review,
 }
 
@@ -1143,7 +1196,8 @@ pub struct AgentLogEntry {
     pub undo_token: Option<String>,
     pub undone: Option<AgentUndone>,
     /// Why the call was refused. Refusals of one kind share an entry for 10
-    /// minutes, and `times` counts them.
+    /// minutes, or for as long as the agents wait for the list to be opened,
+    /// and `times` counts them.
     pub refusal: Option<String>,
     pub times: u32,
 }
@@ -1254,6 +1308,17 @@ pub enum Density {
     Compact,
 }
 
+/// Where an open conversation shows. The interface falls back while the window
+/// has no room for it, and the choice stays.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ReadingPane {
+    Right,
+    Below,
+    /// In place of the list.
+    Hidden,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
@@ -1267,10 +1332,15 @@ pub struct Settings {
     pub redact_before_ai: bool,
     pub default_ai_provider: Option<AiProvider>,
     pub sync_days: u32,
-    /// Chosen column widths in pixels. `None` is the standard width. The interface
-    /// fits them to the window, so any value is safe to keep.
+    pub reading_pane: ReadingPane,
+    /// Then it opens over the mail.
+    pub sidebar_hidden: bool,
+    /// Chosen sizes in pixels. `None` is the standard size. The interface fits
+    /// them to the window, so any value is safe to keep.
     pub sidebar_width: Option<u32>,
     pub list_width: Option<u32>,
+    /// Only used while the reading pane is below the list.
+    pub list_height: Option<u32>,
     /// Shortcuts without Ctrl or ⌘. People who use voice input turn them off.
     pub single_key_shortcuts: bool,
     /// Whether Sortwren may look for updates by itself. `None` until the user
@@ -1290,8 +1360,11 @@ impl Default for Settings {
             redact_before_ai: true,
             default_ai_provider: None,
             sync_days: 90,
+            reading_pane: ReadingPane::Right,
+            sidebar_hidden: false,
             sidebar_width: None,
             list_width: None,
+            list_height: None,
             single_key_shortcuts: true,
             automatic_update_checks: None,
         }

@@ -2,6 +2,8 @@ import { AGENT_LOG_PAGE, type Backend, type BackendEvents } from '../api'
 import type * as T from '../types'
 import recorded from './agent.json'
 import { clone, fail, type Stored } from './shared'
+import type { Sorting } from './sorting'
+import { kept, PROPERTY, type Property, restore } from './undo'
 
 /** What the app says and what it allows, as `agent.json` holds it. */
 export interface AgentFacts {
@@ -113,6 +115,7 @@ export interface Desk {
   pace: number
   accounts: () => T.Account[]
   categories: () => T.Category[]
+  file: Sorting['file']
   /** The mail itself, not a copy. */
   threads: Map<number, Stored>
   act: (stored: Stored, action: T.ThreadAction) => void
@@ -139,6 +142,8 @@ const folded = (name: string) => name.trim().split(/\s+/).join(' ').toLowerCase(
 const SPACE =
   '[\\t\\n\\v\\f\\r \\u0085\\u00a0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]+'
 const ENDS = new RegExp(`^${SPACE}|${SPACE}$`, 'g')
+/** The most conversations one call of `change` takes, as the app has it. */
+const CALL = 50
 /** A character that breaks the line, does not show or turns the text around, as the app has it. */
 const HIDDEN = /[\p{Cc}\u2028\u2029\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/u
 
@@ -150,35 +155,6 @@ const told = (at: number) => new Date(at).toISOString().replace(/\.\d+Z$/, 'Z')
 /** What a search was narrowed by, as the app keeps it. */
 const filters = (set: { place?: string; unread?: boolean } = {}) =>
   JSON.stringify({ place: null, categoryId: null, unread: null, after: null, before: null, ...set })
-
-/** What of a conversation a change sets, and an undo puts back unless it was set again. */
-type Property = 'read' | 'favourite' | 'place' | 'category'
-
-const PROPERTY: Record<T.ThreadAction['type'], Property | null> = {
-  markRead: 'read',
-  markUnread: 'read',
-  favourite: 'favourite',
-  unfavourite: 'favourite',
-  archive: 'place',
-  delete: 'place',
-  moveToInbox: 'place',
-  snooze: 'place',
-  unsnooze: 'place',
-  categorize: 'category',
-  // No agent can ask for these.
-  junk: null,
-  deleteForever: null,
-}
-
-const kept = ({ view, detail: { summary } }: Stored, property: Property): string =>
-  JSON.stringify(
-    {
-      read: summary.unread,
-      favourite: summary.favourite,
-      place: [view, summary.snoozedUntil],
-      category: [summary.categoryId, summary.reason],
-    }[property],
-  )
 
 /** One conversation of a change that can still be put back. */
 interface Left {
@@ -240,11 +216,14 @@ export function createAgents(
     desk.tell('agents-changed', null)
   }
 
-  /** Why the agent may not change even one conversation now, as the store works it out. */
+  /**
+   * Why the largest change of one call would be refused now, as the store works it out for the
+   * settings.
+   */
   const stopped = (agent: Known, now: number): T.AgentStop | null => {
-    if (agent.sinceReview + 1 > AGENT.limits.changesBeforeReview) return { type: 'review' }
+    if (agent.sinceReview + CALL > AGENT.limits.changesBeforeReview) return { type: 'review' }
     const recent = agent.counted.filter(({ at }) => at > now - WINDOW)
-    let wouldBe = recent.reduce((sum, { amount }) => sum + amount, 1)
+    let wouldBe = recent.reduce((sum, { amount }) => sum + amount, CALL)
     if (wouldBe <= AGENT.limits.changes) return null
     for (const { at, amount } of recent) {
       wouldBe -= amount
@@ -317,13 +296,7 @@ export function createAgents(
     for (const { threadId, accountId, before, after } of change.left) {
       const stored = desk.threads.get(threadId)
       if (!stored || kept(stored, change.property) !== after) continue
-      const { summary } = stored.detail
-      const was: unknown = JSON.parse(before)
-      if (change.property === 'read') desk.act(stored, { type: was ? 'markUnread' : 'markRead' })
-      else if (change.property === 'favourite') summary.favourite = was as boolean
-      else if (change.property === 'place')
-        [stored.view, summary.snoozedUntil] = was as [T.View, number | null]
-      else [summary.categoryId, summary.reason] = was as [string | null, T.SortReason | null]
+      restore(stored, change.property, before, desk.file)
       back.set(accountId, [...(back.get(accountId) ?? []), threadId])
     }
     change.left = []
@@ -609,6 +582,8 @@ export function createAgents(
       listening: allowed && !inTheWay,
       notListening: allowed && inTheWay ? inTheWay.message : null,
       news: news(),
+      // No scenario fills the list with more than it keeps.
+      waitForReview: false,
     }),
     allowAgents: async (on) => {
       if (on && !offered) failAs(AGENT.errors.notOffered)
@@ -622,7 +597,10 @@ export function createAgents(
         agents.map((agent): T.AgentStatus => {
           const { id, name, paused, createdAt, lastUsedAt, access, inUse } = agent
           const changesStopped = stopped(agent, Date.now())
-          return { id, name, paused, createdAt, lastUsedAt, access, inUse, changesStopped }
+          // No scenario fills the list with more than it keeps.
+          const workStopped = false
+          const status = { id, name, paused, createdAt, lastUsedAt, access, inUse }
+          return { ...status, changesStopped, workStopped }
         }),
       ),
     addAgent: async (given) => {

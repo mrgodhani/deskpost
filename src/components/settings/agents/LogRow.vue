@@ -5,6 +5,7 @@ import { restoreFocus } from '@/lib/focus'
 import { fileSize, fullDate, plural } from '@/lib/format'
 import type { Address, AgentHandedOver } from '@/lib/types'
 import { useMail } from '@/stores/mail'
+import { usePanes } from '@/stores/panes'
 import { useUi } from '@/stores/ui'
 import Btn from '../../ui/Btn.vue'
 import {
@@ -36,6 +37,7 @@ const props = defineProps<{
 const emit = defineEmits<{ toggle: []; undo: [] }>()
 
 const mail = useMail()
+const panes = usePanes()
 const ui = useUi()
 const id = useId()
 
@@ -140,6 +142,10 @@ const people = (list: Address[]) => list.map(person).join(', ')
 
 /** The conversation in the mail view, as it is now. The focus goes to the reading pane. */
 async function read(threadId: number) {
+  // Drafts and Outbox have no pane for it, and it must not be open where nobody sees it.
+  if (!mail.listPlace) mail.go('inbox')
+  // Where the two take turns, the list keeps the place for as long as something is selected.
+  if (panes.reading === 'turns') mail.checked = new Set()
   ui.screen = 'mail'
   void mail.open(threadId)
   await nextTick()
@@ -195,22 +201,17 @@ async function read(threadId: number) {
             <span class="selectable">“{{ first.refusal }}”</span>
           </p>
           <p v-if="first.times > 1" class="text-ink-3">
-            Refusals of one kind within 10 minutes are listed together. The time is that of the
-            first.
+            Refusals of one kind are counted together. The time is that of the first.
           </p>
         </template>
-        <p v-else-if="unanswered">
-          Sortwren listed this before it answered, and the answer never left. Nothing was handed
-          over.
-        </p>
+        <p v-else-if="unanswered">The answer never left Sortwren. Nothing was handed over.</p>
         <template v-else>
           <p v-if="first.tool === 'search' && filters">Only mail that is: {{ filters }}.</p>
           <p v-if="first.tool === 'search' && !row.threads.length">
             It was given nothing: no mail that it may see matched.
           </p>
           <p v-if="first.tool === 'write_draft' || first.tool === 'change_draft'">
-            The draft is in Drafts with the name of the agent, until you send or discard it. Only
-            you can send it.
+            In Drafts with the agent’s name, until you send or discard it. Only you can send it.
           </p>
           <p v-for="line in notes" :key="line">{{ line }}</p>
         </template>
@@ -239,8 +240,7 @@ async function read(threadId: number) {
           <template v-if="handed">
             <p class="pt-1 text-ink-3">
               The agent was given {{ share }} in this call. This is the whole conversation as it is
-              now, built again with the details that Sortwren recognises replaced, as they were for
-              the agent. A message that came since is in it too.
+              now, with recognised details replaced. It can include messages the agent did not get.
             </p>
             <div
               tabindex="0"

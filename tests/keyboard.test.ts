@@ -4,7 +4,7 @@ import { useCompose } from '@/stores/compose'
 import { useMail } from '@/stores/mail'
 import { useSettings } from '@/stores/settings'
 import { useUi } from '@/stores/ui'
-import { click, control, press, region, settle, start, text } from './helpers'
+import { click, control, elsewhere, press, region, settle, start, text } from './helpers'
 
 const active = () => document.activeElement as HTMLElement
 const keyOn = async (key: string, init: KeyboardEventInit = {}) => {
@@ -101,7 +101,7 @@ describe('single-key shortcuts', () => {
     await click('Single-key shortcuts')
     expect(useSettings().values.singleKeyShortcuts).toBe(false)
     await click('Shortcuts')
-    expect(text()).toContain('Single-key shortcuts are turned off')
+    expect(text()).toMatch(/Single-key shortcuts are turned off\. Those with (⌘|Ctrl) still work\./)
   })
 })
 
@@ -232,7 +232,7 @@ describe('focus while selecting', () => {
   it('goes there when a refresh drops everything selected', async () => {
     const { api, mail, ids } = await select(1, 2)
     ;(control('Snooze', bar()).element as HTMLElement).focus()
-    await api.apply(ids.slice(1, 3), { type: 'archive' })
+    await elsewhere(api, ids.slice(1, 3), { type: 'archive' })
     await vi.waitFor(() => expect(mail.checked.size).toBe(0))
     await vi.waitFor(() => expect(active()).toBe(row(ids[3]!)))
   })

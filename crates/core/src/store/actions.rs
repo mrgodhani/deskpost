@@ -7,6 +7,7 @@ use rusqlite::{Transaction, params};
 
 use super::accounts::{AccountFacts, facts, folder_for_role};
 use super::categories::{category_exists, learn_sender};
+use super::moves::{Whereabouts, is_own};
 use super::placement::{Placement, add_placement, placements, remove_placement, update_missing};
 use super::queue::{Target, enqueue};
 use super::removal::delete_messages;
@@ -16,19 +17,14 @@ use super::undo::{
     record,
 };
 use super::wipe::clear_unused;
-use super::{
-    ARCHIVE, DRAFTS, INBOX, JUNK, OTHER, SENT, Store, TRASH, collect, first, role_from_bit, run,
-};
+use super::{ARCHIVE, DRAFTS, INBOX, JUNK, SENT, Store, TRASH, collect, first, role_from_bit, run};
 use crate::error::{Result, not_found};
-use crate::model::{Address, AppError, Applied, Millis, RemoteChange, ThreadAction, ThreadId};
-use crate::text::email_key;
+use crate::model::{AppError, Applied, Millis, RemoteChange, ThreadAction, ThreadId};
 
 struct Thread {
     id: ThreadId,
     account: AccountFacts,
-    in_inbox: bool,
-    in_trash: bool,
-    in_junk: bool,
+    at: Whereabouts,
     snoozed_until: Option<Millis>,
 }
 
@@ -67,9 +63,11 @@ fn load_thread(tx: &Transaction<'_>, id: ThreadId) -> Result<Option<Thread>> {
         Ok(Thread {
             id,
             account: facts(tx, &account)?,
-            in_inbox,
-            in_trash,
-            in_junk,
+            at: Whereabouts {
+                in_inbox,
+                in_trash,
+                in_junk,
+            },
             snoozed_until,
         })
     })
@@ -85,14 +83,14 @@ fn load_mail(tx: &Transaction<'_>, thread: &Thread) -> Result<Vec<Mail>> {
         [thread.id],
         |row| {
             let id = row.get(0)?;
-            let to: Vec<Address> = serde_json::from_str(&row.get::<_, String>(3)?)?;
-            let to_self = to
-                .iter()
-                .any(|to| email_key(&to.email) == thread.account.email_key);
             Ok(Mail {
                 id,
                 key: row.get(1)?,
-                own: row.get::<_, bool>(2)? && !to_self,
+                own: is_own(
+                    row.get(2)?,
+                    &row.get::<_, String>(3)?,
+                    &thread.account.email_key,
+                )?,
                 seen: row.get(4)?,
                 flagged: row.get(5)?,
                 places: placements(tx, id)?,
@@ -173,7 +171,7 @@ impl Store {
         let change = self.write(|tx| apply(tx, threads, action, YOU_CHOSE, now))?;
         Ok(Applied {
             undo_token: change.undo_token,
-            affected: u32::try_from(change.threads.len()).unwrap_or(u32::MAX),
+            changed: change.threads,
         })
     }
 }
@@ -222,7 +220,7 @@ fn check(
             "That time has already passed. Choose a later time.",
         )),
         ThreadAction::Snooze { .. }
-            if !threads.is_empty() && !threads.iter().any(|t| t.in_inbox) =>
+            if !threads.is_empty() && !threads.iter().any(|t| t.at.in_inbox) =>
         {
             Err(AppError::new(
                 "not_in_inbox",
@@ -279,7 +277,7 @@ fn change_thread(
         ThreadAction::Junk => move_thread(tx, thread, JUNK, now, &mut undo)?,
         ThreadAction::MoveToInbox => move_thread(tx, thread, INBOX, now, &mut undo)?,
         ThreadAction::Snooze { until } => {
-            if thread.in_inbox && thread.snoozed_until != Some(*until) {
+            if thread.at.in_inbox && thread.snoozed_until != Some(*until) {
                 set_snooze(tx, thread, Some(*until), &mut undo)?;
             }
         }
@@ -442,17 +440,7 @@ struct Move {
 
 fn plan_move(thread: &Thread, mail: &Mail, target: i64) -> Option<Move> {
     let sent = mail.own || mail.has(SENT);
-    let from = match target {
-        ARCHIVE if thread.in_inbox => INBOX,
-        ARCHIVE => TRASH | JUNK,
-        TRASH => INBOX | ARCHIVE | SENT | JUNK | OTHER,
-        // The user's own replies are not junk.
-        JUNK if sent => 0,
-        JUNK => INBOX | ARCHIVE | TRASH | OTHER,
-        _ if thread.in_trash || thread.in_junk => TRASH | JUNK,
-        _ if thread.in_inbox || sent => 0,
-        _ => ARCHIVE | OTHER,
-    };
+    let from = thread.at.takes_from(sent, target);
     let matching: Vec<Placement> = mail
         .places
         .iter()
@@ -546,7 +534,7 @@ fn move_thread(
 fn delete_forever(tx: &Transaction<'_>, threads: &[Thread], now: Millis) -> Result<Change> {
     if threads
         .iter()
-        .any(|thread| !thread.in_trash && !thread.in_junk)
+        .any(|thread| !thread.at.in_trash && !thread.at.in_junk)
     {
         return Err(AppError::new(
             "not_in_trash",

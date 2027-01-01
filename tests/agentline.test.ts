@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Backend, BackendEvents } from '@/lib/api'
+import type { Backend } from '@/lib/api'
 import type { SampleAgent } from '@/lib/sample/agent'
 import { createSampleBackend } from '@/lib/sample/backend'
 import type { AgentNews, AgentsState } from '@/lib/types'
 import { newsText } from '@/stores/agents'
 import { useMail } from '@/stores/mail'
 import { useUi } from '@/stores/ui'
-import { click, control, press, settle, start, text } from './helpers'
+import { announcer, click, control, press, settle, start, text } from './helpers'
 
 /** The app on the sample mailbox with what agents did before, and a way to say what Rust says. */
 async function mailWindow(
@@ -14,19 +14,12 @@ async function mailWindow(
   replace: (sample: Backend) => Partial<Backend> = () => ({}),
 ) {
   const sample = createSampleBackend(Date.now(), { agent })
-  const handlers = new Map<string, (payload: never) => void>()
+  const { on, tell } = announcer(sample)
   await start({
     ...sample,
-    on: async (event, handler) => {
-      handlers.set(event, handler as never)
-      return sample.on(event, handler)
-    },
+    on,
     ...replace(sample),
   })
-  const tell = async <K extends keyof BackendEvents>(event: K, payload: BackendEvents[K]) => {
-    handlers.get(event)?.(payload as never)
-    await settle()
-  }
   return { sample, tell }
 }
 
@@ -231,7 +224,7 @@ describe('the sidebar foot, with agents', () => {
   it('is in the sidebar that opens over the mail too', async () => {
     vi.stubGlobal('innerWidth', 700)
     await mailWindow('inUse')
-    await click('Mailboxes')
+    await click('Mailboxes, what agents did')
     expect(lineText()).toBe('Claude Code read 2 conversations')
     await click('Review', foot())
     expect(useUi().drawer).toBe(false)
@@ -247,6 +240,142 @@ describe('the sidebar foot, with agents', () => {
     expect(line()).toBeNull()
     expect(heard()).toBe('')
     expect(footText()).toContain('Agents allowed')
+  })
+
+  it('goes also when the person leaves before the settings have loaded again', async () => {
+    const waiting: (() => void)[] = []
+    let held = false
+    await mailWindow('inUse', (sample) => ({
+      agents: async () => {
+        if (held) await new Promise<void>((letGo) => waiting.push(letGo))
+        return sample.agents()
+      },
+      agentLog: async (older) => {
+        held = true
+        return sample.agentLog(older)
+      },
+    }))
+    await click('Review', foot())
+    await click('Back to mail')
+    waiting.forEach((letGo) => letGo())
+    await settle()
+    expect(line()).toBeNull()
+    expect(heard()).toBe('')
+  })
+
+  it('goes also when the person leaves before the list is there', async () => {
+    let letGo = () => {}
+    await mailWindow('inUse', (sample) => ({
+      agentLog: async (older) => {
+        // The app has counted the look, and its answer is on its way.
+        const page = await sample.agentLog(older)
+        await new Promise<void>((resolve) => (letGo = resolve))
+        return page
+      },
+    }))
+    await click('Review', foot())
+    await click('Back to mail')
+    expect(lineText()).toBe('Claude Code read 2 conversations')
+    letGo()
+    await settle()
+    expect(line()).toBeNull()
+    expect(heard()).toBe('')
+    expect(useUi().toasts).toHaveLength(0)
+  })
+
+  it('does not come back with an answer from before the list was opened', async () => {
+    // Each answer is what held when it was asked for, and waits until the test lets it go.
+    const waiting: (() => void)[] = []
+    let held = false
+    const { sample, tell } = await mailWindow('inUse', (sample) => ({
+      agentsState: async () => {
+        const answer = await sample.agentsState()
+        if (held) await new Promise<void>((letGo) => waiting.push(letGo))
+        return answer
+      },
+    }))
+    useUi().openSettings('agents')
+    await settle()
+    held = true
+    await tell('agent-activity', null)
+    useUi().openSettings('agents', 'what-agents-did')
+    await settle()
+    expect((await sample.agentsState()).news).toMatchObject({ read: 0, changed: 0 })
+    // The later question is answered first.
+    while (waiting.length) {
+      waiting.pop()!()
+      await settle()
+    }
+    expect(heard()).toBe('')
+    await click('Back to mail')
+    expect(line()).toBeNull()
+  })
+
+  it('asks one question for a call of an agent, also while the settings are open', async () => {
+    const asked = vi.fn()
+    const { tell } = await mailWindow('inUse', (sample) => ({
+      agentsState: () => (asked(), sample.agentsState()),
+    }))
+    useUi().openSettings('agents')
+    await settle()
+    asked.mockClear()
+    await tell('agent-activity', null)
+    expect(asked).toHaveBeenCalledTimes(1)
+  })
+
+  it('says that agents are stopped until the list is opened, with Review, also without news', async () => {
+    let waits = false
+    const before = vi.fn()
+    const { tell } = await mailWindow('neverUsed', (sample) => ({
+      agentsState: async (): Promise<AgentsState> => ({
+        ...(await sample.agentsState()),
+        waitForReview: waits,
+      }),
+      agentLog: async (older) => {
+        before(older)
+        // The app counts the first page as the look that ends the wait.
+        if (older === null) waits = false
+        return sample.agentLog(older)
+      },
+    }))
+    expect(line()).toBeNull()
+
+    // Searches, drafts and refusals filled the list: no agent read or changed anything.
+    waits = true
+    await tell('agent-activity', null)
+    const stopped = 'Agents are stopped until you review what they did'
+    expect(lineText()).toBe(stopped)
+    expect(heard()).toBe(stopped)
+    expect(line()!.querySelectorAll('button')).toHaveLength(1)
+    expect(line()!.contains(document.activeElement)).toBe(false)
+    expect(useUi().toasts).toHaveLength(0)
+    // Saying it is not looking at the list.
+    expect(before).not.toHaveBeenCalled()
+
+    await click('Review', foot())
+    expect(useUi().section).toBe('agents')
+    expect(document.activeElement).toBe(heading())
+    await click('Back to mail')
+    expect(line()).toBeNull()
+    expect(heard()).toBe('')
+  })
+
+  it('says the stop first and what agents did after it, and reads the stop out', async () => {
+    let waits = false
+    const { tell } = await mailWindow('inUse', (sample) => ({
+      agentsState: async (): Promise<AgentsState> => ({
+        ...(await sample.agentsState()),
+        waitForReview: waits,
+      }),
+    }))
+    expect(lineText()).toBe('Claude Code read 2 conversations')
+    waits = true
+    await tell('agent-activity', null)
+    const stopped = 'Agents are stopped until you review what they did'
+    const parts = [...line()!.children].map((part) => part.textContent!.trim())
+    expect(parts).toEqual([`${stopped}.`, 'Claude Code read 2 conversations', 'Review'])
+    expect(heard()).toBe(stopped)
+    expect(line()!.querySelectorAll('button')).toHaveLength(1)
   })
 
   it('does not say “Agents allowed” while the switch is on and nothing waits for agents', async () => {
@@ -349,11 +478,11 @@ describe('the other texts that must stay true with agents', () => {
     expect(text()).not.toContain('Off until you add your own key')
   })
 
-  it('keeps what “Your keys” promises to Sortwren’s own requests, and points to Agents', async () => {
+  it('keeps what “Your keys” promises to Sortwren’s own requests', async () => {
     await start()
     await show('ai')
     expect(text()).toContain(
-      'Sortwren’s own AI is off until you add a key. Its requests go straight from this computer to the provider, on your own account. Sortwren never trains on your mail. An agent you add does not use these keys, and what it reads goes to its own company: see Agents.',
+      'Sortwren’s own AI is off until you add a key. Its requests go straight from this computer to the provider, on your own account. Agents do not use these keys.',
     )
   })
 
@@ -361,7 +490,7 @@ describe('the other texts that must stay true with agents', () => {
     await start()
     await show('privacy')
     expect(text()).toContain(
-      'Every request of Sortwren’s own AI that carried mail, with its full text, until you clear this list or remove the account. The list is stored only on this computer. What agents read is listed under Agents.',
+      'Every request of Sortwren’s own AI that carried mail, with its full text. Stored only on this computer, until you clear this list or remove the account. What agents read is listed under Agents.',
     )
   })
 

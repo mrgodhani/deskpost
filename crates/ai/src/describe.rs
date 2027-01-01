@@ -27,7 +27,6 @@ pub struct ProviderInfo {
     pub default_writing_model: String,
 }
 
-const DIRECT: &str = "Requests go straight from this computer to the provider, under your own key.";
 const NO_TOOLS: &str =
     "The AI gets no tools, so it cannot open links, send mail or change your mailbox.";
 
@@ -121,11 +120,7 @@ pub fn describe(provider: AiProvider) -> ProviderInfo {
         AiProvider::Gemini => (
             &["Every request tells Google not to save it, or the answer, as conversation history."],
             &[
-                "Without billing, Google may use your mail to improve its products, and people at Google may read it. No request setting turns that off.",
-                "The same goes for projects in the Gemini API Contributor Tier, also with billing.",
-                "Sortwren cannot see your project's billing or tier, so it relies on your answer.",
                 "With billing, Google says it does not use this data to improve its products. It still keeps it for 55 days to check for abuse, and Sortwren cannot switch that off.",
-                "Google's terms say you must be 18 or older, and that this service is for professional or business purposes, \"not for consumer use\".",
             ],
             "With billing, Google keeps this for 55 days to check for abuse.",
             "https://aistudio.google.com/docs/terms",
@@ -160,7 +155,7 @@ pub fn describe(provider: AiProvider) -> ProviderInfo {
         conditions_url: conditions_url.into(),
         enforced: enforced
             .iter()
-            .chain(&[DIRECT, NO_TOOLS])
+            .chain(&[NO_TOOLS])
             .map(ToString::to_string)
             .collect(),
         limits: limits.iter().map(ToString::to_string).collect(),
@@ -254,7 +249,7 @@ mod tests {
             }
         }
         // Anthropic has no request control, so none may be claimed.
-        assert_eq!(describe(AiProvider::Anthropic).enforced, [DIRECT, NO_TOOLS]);
+        assert_eq!(describe(AiProvider::Anthropic).enforced, [NO_TOOLS]);
     }
 
     #[test]
