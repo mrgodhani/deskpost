@@ -768,6 +768,27 @@ mod tests {
         assert_eq!(safe_style("position:fixed;color:red;top:0"), "color:red");
     }
 
+    /// The CSS parser gives up at 75 open brackets, and ammonia 4.2.0 to 4.2.8
+    /// panicked there (RUSTSEC-2026-0756). That cost the message its formatting.
+    #[test]
+    fn a_style_nested_too_deeply_costs_only_itself() {
+        for (open, close) in [("(", ")"), ("calc(", ")"), ("rgb(", ")"), ("[", "]")] {
+            for depth in [74, 75, 76, 500, 20_000] {
+                let value = format!("{}1px{}", open.repeat(depth), close.repeat(depth));
+                for value in [&value, &open.repeat(depth)] {
+                    let out = body(&format!(
+                        "<p style='width:{value}'>Deep</p><p style='color:red'>After</p>"
+                    ));
+                    assert!(out.contains(">Deep</p>"), "{open} {depth}");
+                    assert!(
+                        out.contains(r#"<p style="color:red">After</p>"#),
+                        "{open} {depth}"
+                    );
+                }
+            }
+        }
+    }
+
     #[test]
     fn the_document_is_complete_and_carries_the_policy() {
         let page = show("<p>Hello</p>").html;
