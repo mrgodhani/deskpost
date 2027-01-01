@@ -12,8 +12,10 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # Each push to main has a group of its own. In a shared one, GitHub drops a waiting run when
+  # the next push comes, and with it a release.
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
@@ -203,6 +205,12 @@ jobs:
         with:
           toolchain: ${{ env.RUST_VERSION }}
       - run: node --test --experimental-test-coverage --test-coverage-lines=80 .github/scripts/
+      - name: Check a release before it is merged
+        # Merging it makes a tag that can never be used again.
+        if: startsWith(github.head_ref, 'release/v')
+        env:
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+        run: node .github/scripts/check-release.mjs "${GITHUB_HEAD_REF#release/}"
 
   macos-tools:
     name: Mac release scripts
@@ -221,3 +229,34 @@ jobs:
       - run: pnpm install --frozen-lockfile --ignore-scripts
       # With Apple's real tools and Tauri, on a stub and without a certificate.
       - run: node --test .github/scripts/macos-*.test.mjs
+
+  release:
+    name: Start the release
+    # Every other job, so that nothing is tagged that fails a check.
+    needs: [frontend, licences, rustfmt, rust, speed, audit, release-check, macos-tools]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    # This job may write, so it runs no code of a package. Do not add an install or a cache.
+    permissions:
+      # To make the tag.
+      contents: write
+      # To start release.yml, and to see whether somebody has to approve it.
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Back to the commit before the push, to see whether the version is new.
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Tag a new version and start its release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          BEFORE: ${{ github.event.before }}
+        run: node .github/scripts/tag-release.mjs "$BEFORE"

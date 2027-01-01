@@ -70,6 +70,9 @@ const FILES = {
   'other/src/lib.rs': '',
 }
 
+/** Ends the notes of every stable release. */
+const DOWNLOADS = /\n\n### Which file to download\n\n[^]*without private mail in them\.$/
+
 const env = {
   ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GIT_'))),
   GIT_CONFIG_GLOBAL: '/dev/null',
@@ -92,6 +95,12 @@ for (const [path, text] of Object.entries(FILES)) {
   writeFileSync(join(template, 'clone', path), text)
 }
 mkdirSync(join(template, 'bin'))
+// Stands in for GitHub: writes down what it was asked, one argument on each line.
+writeFileSync(
+  join(template, 'bin/gh'),
+  '#!/bin/sh\nprintf "%s\\n" "$@" > "$(dirname "$0")/../asked.txt"\necho https://example.com/pull/1\n',
+  { mode: 0o755 },
+)
 for (const args of [
   ['init', '--quiet', '--bare', '-b', 'main', '../origin.git'],
   ['init', '--quiet', '-b', 'main'],
@@ -155,6 +164,8 @@ function repository(t, files = {}) {
       git('push', '--quiet', 'origin', name)
     },
     prepare: (...args) => start(process.execPath, [script, ...args]),
+    /** What GitHub was asked to open. */
+    asked: () => readFileSync(join(folder, 'asked.txt'), 'utf8'),
     /** Everything the command must leave alone when it stops, here and on origin. */
     state: () => ({
       files: Object.fromEntries(
@@ -173,50 +184,119 @@ function repository(t, files = {}) {
 const standIn = ({ bin }, name, body) =>
   writeFileSync(join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o755 })
 
-test('changes the versions and the notes, and nothing else', (t) => {
+test('opens a pull request with the versions and the notes, and nothing else', (t) => {
   const repo = repository(t, { 'CHANGELOG.md': '# Changelog\n\n## 0.1.0\n\nThe first.\n' })
   repo.tag('v0.1.0')
-  repo.commit('feat: show pictures')
+  repo.commit('feat: show pictures', 'docs: thank @someone')
   const before = repo.state()
 
   const { status, stdout, stderr } = repo.prepare()
   assert.equal(stderr, '')
   assert.equal(status, 0)
+  assert.match(stdout, /^Prepared 0\.2\.0: https:\/\/example\.com\/pull\/1\n/)
   const changelog = repo.read('CHANGELOG.md')
   assert.match(changelog, /^# Changelog\n\n## 0\.2\.0\n[^]*\n## 0\.1\.0\n\nThe first\.\n$/)
-  const files = {
+  const after = repo.state()
+  assert.deepEqual(after.files, {
     ...before.files,
     'package.json': packageJson('0.2.0'),
     'Cargo.toml': cargoToml('0.2.0'),
     'Cargo.lock': lock('0.2.0'),
     'CHANGELOG.md': changelog,
-  }
-  assert.deepEqual(repo.state(), { ...before, files })
+  })
 
-  const next = stdout.slice(stdout.indexOf('Next:'))
-  const steps = [
-    '[draft]',
-    'git switch -c release/v0.2.0',
-    'git add CHANGELOG.md Cargo.lock Cargo.toml package.json',
-    "git commit -m 'chore(release): 0.2.0'",
-    'git push -u origin release/v0.2.0',
-    'merge',
-    'git switch main && git pull --ff-only',
-    'APPLE_TEAM_ID=$(gh variable get APPLE_TEAM_ID) node .github/scripts/check-release.mjs v0.2.0 &&\n',
-    'git tag v0.2.0 &&\n',
-    'git push origin v0.2.0\n',
-  ].map((step) => next.indexOf(step))
-  assert.ok(!steps.includes(-1), next)
-  assert.deepEqual(steps, steps.toSorted((a, b) => a - b))
+  const line = '%s|%P|%D'
+  const parent = before.head.trim()
+  const refs = 'HEAD -> release/v0.2.0, origin/release/v0.2.0'
+  const head = repo.git('log', '-1', `--format=${line}`).trim()
+  assert.equal(head, `chore(release): 0.2.0|${parent}|${refs}`)
+  assert.equal(repo.git('status', '--porcelain'), '')
+  // main stays where it was, and nothing is tagged before the merge.
+  assert.equal(repo.git('rev-parse', 'main', 'origin/main'), before.head + before.head)
+  assert.equal(repo.git('tag', '--list'), 'v0.1.0\n')
+
+  const asked = repo.asked()
+  const start = 'pr\ncreate\n--base\nmain\n--head\nrelease/v0.2.0\n--title\nchore(release): 0.2.0\n'
+  assert.ok(asked.startsWith(start), asked)
+  assert.match(asked, /Merging this releases 0\.2\.0/)
+  assert.match(asked, /^- \w+ docs: thank someone$/m)
+})
+
+test('says what is left to do when the pull request cannot be opened', (t) => {
+  const repo = repository(t)
+  repo.tag('v0.1.0')
+  repo.commit('fix: a')
+  standIn(repo, 'gh', 'echo "not logged in" >&2; exit 1')
+  const { status, stderr } = repo.prepare()
+  assert.equal(status, 1)
+  assert.match(stderr, /this failed: gh pr create --base main --fill\n {2}not logged in\n/)
+  assert.match(stderr, /left to do:\n {2}gh pr create --base main --fill\n$/)
+  // The branch is on origin, so that one command is enough.
+  assert.match(repo.state().origin, /refs\/heads\/release\/v0\.1\.1/)
+})
+
+test('records the database of the last release with the code at its tag, once', (t) => {
+  const folder = 'crates/core/tests/released'
+  const repo = repository(t)
+  mkdirSync(join(repo.root, folder), { recursive: true })
+  repo.write(`${folder}/README.md`, 'Databases\n')
+  repo.git('add', '.')
+  repo.commit('test: a place for databases')
+  repo.tag('v0.1.0')
+  repo.commit('fix: a')
+  // Writes the version of the code it was started in. Everything else is the real Cargo.
+  const cargo = spawnSync('sh', ['-c', 'command -v cargo'], { encoding: 'utf8' }).stdout.trim()
+  const record =
+    `version=$(sed -n 's/^version = //p' Cargo.toml | head -1 | tr -d '"')\n` +
+    `for kind in db json; do echo "$version" > "${folder}/$version.$kind"; done`
+  standIn(repo, 'cargo', `[ "$1" = test ] || exec '${cargo}' "$@"\n${record}`)
+
+  const { status, stdout, stderr } = repo.prepare()
+  assert.equal(stderr, '')
+  assert.equal(status, 0)
+  assert.match(stdout, /^Recording the database of v0\.1\.0/)
+  const files = repo.git('show', '--name-only', '--format=', 'HEAD').trim().split('\n')
+  const databases = [`${folder}/0.1.0.db`, `${folder}/0.1.0.json`]
+  assert.deepEqual(
+    files.filter((file) => file.startsWith(folder)),
+    databases,
+  )
+  assert.equal(repo.read(databases[0]), '0.1.0\n')
+  assert.equal(repo.git('worktree', 'list').trim().split('\n').length, 1)
+
+  // The next time it is there already, and a version is never recorded again.
+  repo.git('push', '--quiet', 'origin', 'HEAD:main')
+  repo.git('switch', '--quiet', 'main')
+  repo.git('pull', '--quiet')
+  const again = repo.prepare('0.1.2')
+  assert.equal(again.status, 0, again.stderr)
+  assert.doesNotMatch(again.stdout, /Recording/)
+})
+
+test('takes the recorded database away again when a later step fails', (t) => {
+  const folder = 'crates/core/tests/released'
+  const repo = repository(t)
+  mkdirSync(join(repo.root, folder), { recursive: true })
+  repo.write(`${folder}/README.md`, 'Databases\n')
+  repo.git('add', '.')
+  repo.commit('test: a place for databases')
+  repo.tag('v0.1.0')
+  repo.commit('fix: a')
+  const record = `touch ${folder}/0.1.0.db ${folder}/0.1.0.json`
+  standIn(repo, 'cargo', `[ "$1" = test ] || exit 1\n${record}`)
+  const before = repo.state()
+  assert.equal(repo.prepare().status, 1)
+  assert.deepEqual(repo.state(), before)
 })
 
 test('the first release may keep the version, and makes the file for its notes', (t) => {
   const repo = repository(t)
   repo.commit('feat: a', 'fix: b')
-  const before = repo.state()
   assert.equal(repo.prepare('0.1.0').status, 0)
-  const notes = '# Changelog\n\n## 0.1.0\n\n- [draft] Say what Sortwren does\n'
-  assert.deepEqual(repo.state(), { ...before, files: { ...before.files, 'CHANGELOG.md': notes } })
+  assert.match(
+    repo.read('CHANGELOG.md'),
+    /^# Changelog\n\n## 0\.1\.0\n\nThe first release\.\n\n### Which/,
+  )
 })
 
 test('a pre-release is tagged on its own branch', (t) => {
@@ -273,6 +353,11 @@ test('stops for each reason and leaves every file as it was', (t) => {
     ],
     'something that is not a version': [() => {}, /not a version/, 'v0.2.0'],
     'a version that is tagged': [() => {}, /not higher/, '0.1.0'],
+    'a branch left from before': [
+      (repo) => repo.git('branch', 'release/v0.2.0'),
+      /release\/v0\.2\.0 exists already/,
+      '0.2.0',
+    ],
     'a version with notes': [() => {}, /already has a section for 0\.3\.0/, '0.3.0'],
     'no version and nothing to release': [() => {}, /Name the version/],
     'no version with --since': [() => {}, /Name the version/, '--since', 'v0.1.0'],
@@ -331,7 +416,7 @@ const notesOf = (repo, version) =>
 const hashOf = (repo, subject) =>
   repo.git('log', '--all', '--fixed-strings', `--grep=${subject}`, '--format=%h').trimEnd()
 
-test('drafts the notes from the commits, and lists the others', (t) => {
+test('writes the notes from the commits, and lists the others', (t) => {
   const repo = repository(t)
   repo.commit('feat: before the last release')
   repo.tag('v0.1.0')
@@ -348,20 +433,22 @@ test('drafts the notes from the commits, and lists the others', (t) => {
   )
   const { status, stdout } = repo.prepare()
   assert.equal(status, 0)
-  const entry = (text, subject = text) => `- [draft] ${text} (${hashOf(repo, subject)})`
+  const entry = (text, subject = text) => `- ${text} (${hashOf(repo, subject)})`
+  const notes = notesOf(repo, '0.2.0')
+  assert.match(notes, DOWNLOADS)
   assert.equal(
-    notesOf(repo, '0.2.0'),
+    notes.replace(DOWNLOADS, ''),
     [
       '### Changes you need to act on\n',
-      entry('ask first'),
-      `${entry('add your key again.', 'drop the old key')}\n`,
+      entry('Ask first', 'ask first'),
+      `${entry('Add your key again.', 'drop the old key')}\n`,
       '### New\n',
-      entry('hide pictures'),
-      `${entry('show pictures')}\n`,
+      entry('Hide pictures', 'hide pictures'),
+      `${entry('Show pictures', 'show pictures')}\n`,
       '### Fixed\n',
-      `${entry('keep the draft')}\n`,
+      `${entry('Keep the draft', 'keep the draft')}\n`,
       '### Faster\n',
-      entry('search in half the time'),
+      entry('Search in half the time', 'search in half the time'),
     ].join('\n'),
   )
   const lists = /Not in the notes:\n([^]*?)\n\n.*without a type.*\n([^]*?)\n\n/
@@ -391,9 +478,9 @@ test('goes on from the notes of a pre-release, even if its branch was never merg
 
   const { status, stdout } = repo.prepare()
   assert.equal(status, 0)
-  const later = `- [draft] turn pictures (${hashOf(repo, 'turn pictures')})`
+  const later = `- Turn pictures (${hashOf(repo, 'turn pictures')})`
   const expected = `${finished.replace('\u001b', '')}\n\n### Fixed\n\n${later}`
-  assert.equal(notesOf(repo, '0.2.0'), expected)
+  assert.equal(notesOf(repo, '0.2.0').replace(DOWNLOADS, ''), expected)
   assert.match(stdout, /start with those of v0\.2\.0-rc\.2/)
 })
 
@@ -405,7 +492,7 @@ test('says when a pre-release has no notes to go on from', (t) => {
   const { status, stdout } = repo.prepare()
   assert.equal(status, 0)
   assert.match(stdout, /v0\.2\.0-rc\.1 has no notes/)
-  assert.match(notesOf(repo, '0.2.0'), /^### New\n\n- \[draft\] show pictures \(\w+\)$/)
+  assert.match(notesOf(repo, '0.2.0'), /^### New\n\n- Show pictures \(\w+\)\n\n### Which/)
 })
 
 test('text from commits is never run, and cannot steer the terminal', (t) => {
@@ -424,8 +511,8 @@ test('text from commits is never run, and cannot steer the terminal', (t) => {
   assert.equal(stderr, '')
   assert.equal(existsSync(join(repo.root, 'x')), false)
   const changelog = repo.read('CHANGELOG.md')
-  const texts = ['$(touch x)', '`touch x`; touch x', '[2Jleft', 'one ::error::two]0;x']
-  for (const text of texts.map((text) => `- [draft] ${text} (`)) {
+  const texts = ['$(touch x)', '`touch x`; touch x', '[2Jleft', 'One ::error::two]0;x']
+  for (const text of texts.map((text) => `- ${text} (`)) {
     assert.ok(changelog.includes(text), text)
   }
   assert.ok(stdout.includes('docs: a1mb'))
@@ -435,18 +522,25 @@ test('text from commits is never run, and cannot steer the terminal', (t) => {
   }
 })
 
-test('drafted notes are refused until every [draft] is gone', (t) => {
+test('the notes can be published as they are, whatever the commits say', (t) => {
   const repo = repository(t)
   repo.tag('v0.1.0')
-  repo.commit('feat: show pictures', 'fix: keep the draft')
+  repo.commit(
+    'feat: show <b>bold</b> & ![pictures](https://example.com/a.png) (#12)',
+    'fix: thank @someone, &#64;other and a@example.com (#13)',
+    'fix: macOS asks once (#14)',
+    'fix!: ask first (#15)\n\nBREAKING CHANGE: add your key again.',
+  )
   assert.equal(repo.prepare().status, 0)
-  const drafted = repo.read('CHANGELOG.md')
-  const once = drafted.replace('[draft] ', '')
-  assert.equal(notesFor(drafted, 'v0.2.0').problems.length, 2)
-  assert.equal(notesFor(once, 'v0.2.0').problems.length, 1)
-  const { notes, problems } = notesFor(once.replace('[draft] ', ''), 'v0.2.0')
+  const { notes, problems } = notesFor(repo.read('CHANGELOG.md'), 'v0.2.0')
   assert.deepEqual(problems, [])
-  assert.match(notes, /^### New\n\n- show pictures/)
+  const entries = notes.replace(DOWNLOADS, '').match(/^- .*$/gm)
+  assert.deepEqual(entries, [
+    '- Add your key again. (#15)',
+    '- Show &lt;b>bold&lt;/b> &amp; [pictures](https://example.com/a.png) (#12)',
+    '- macOS asks once (#14)',
+    '- Thank someone, &amp;#64;other and a@example.com (#13)',
+  ])
 })
 
 test('pnpm knows the command', () => {

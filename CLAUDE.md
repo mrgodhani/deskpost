@@ -48,8 +48,8 @@ node --test --experimental-test-coverage --test-coverage-lines=80 .github/script
 - `src-tauri`: commands, credential store, sync, outbox, AI consent gate, updates. `src/agents/` is agent access: listener, gate, the eight tools. `src/bin/sortwren-mcp.rs` is the helper an agent starts. `tests/` starts that helper as a program; Cargo gives its path only to tests there.
 - `src`: Vue interface. Makes no network requests of its own.
 - `scripts/licences`: makes the list of licences. `choices.json` has what a person decided. When it stops, see `docs/release.md`. Its tests run with `node --test scripts/licences/`, not with `pnpm test`.
-- `.github/scripts`: prepare, check, draft and verify a release, see `docs/release.md`. Each script has its test beside it, which `pnpm test` does not run. Prettier skips this folder, so keep its style by hand.
-- `CHANGELOG.md`: the notes of each release, for users. `pnpm release:prepare` drafts them from the commits, so leave the file alone in other changes.
+- `.github/scripts`: prepare, tag, check, draft and verify a release, see `docs/release.md`. Each script has its test beside it, which `pnpm test` does not run. Prettier skips this folder, so keep its style by hand.
+- `CHANGELOG.md`: the notes of each release, for users. `pnpm release:prepare` writes them from the commits, so leave the file alone in other changes. The title of each `feat`, `fix` and `perf` pull request becomes a public line there: write it for users.
 - `tests`: interface tests. Rust tests sit in `crates/*/tests` and `src/tests` folders.
 
 ## Rules that must hold

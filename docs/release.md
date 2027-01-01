@@ -1,6 +1,6 @@
 # Releasing Sortwren
 
-A version tag builds a draft release in GitHub Actions. Nothing is public until you publish the draft. External facts below were checked on 26 December 2026.
+Merging the pull request of a release makes its version tag, and the tag builds a draft release in GitHub Actions. Nothing is public until you publish the draft. External facts below were checked on 26 December 2026.
 
 | Platform               | File                                      | Needs                                               |
 | ---------------------- | ----------------------------------------- | --------------------------------------------------- |
@@ -49,11 +49,9 @@ With it, no signing secret is used before you approve the run, and a version tag
    - Allow administrators to bypass configured protection rules: **off**.
    - Deployment branches and tags: only selected ones, with one rule for **tags** named `v*`, and none for branches.
 3. Put secrets only into these environments, never into the repository. `release` gets the Apple secrets, and `update-key` gets the update key. Both are described below.
-4. Under Settings > Rules > Rulesets, add two **tag** rulesets for `v*`. They have to be two, because a bypass counts for a whole ruleset:
-   - One restricts updates and deletions, with no bypass.
-   - One restricts creations, with repository admins as bypass.
+4. Under Settings > Rules > Rulesets, add a **tag** ruleset for `v*` that restricts updates and deletions, with no bypass. It must not restrict creations: the job `release` in CI makes the tag after a merge, and GitHub's own token cannot bypass a ruleset here. So whoever can merge to `main` can start a release, and so could a workflow that may write. Neither can sign without your approval.
 
-The job `check` stops a stable tag if the repository is private, or if an environment that the workflow uses is missing, has no reviewer or allows more than `v*` tags. For a pre-release it only warns. It also warns if administrators can bypass the approval. It does not look at the rulesets. It catches a forgotten setting, not an attacker: the reviewer and the rulesets are the real protection.
+The job `check` stops a stable tag if the repository is private, or if an environment that the workflow uses is missing, has no reviewer or allows more than `v*` tags. For a pre-release it only warns. It also warns if administrators can bypass the approval. It does not look at the ruleset. It catches a forgotten setting, not an attacker: the reviewer and the ruleset are the real protection.
 
 ### Secrets
 
@@ -134,7 +132,7 @@ Add these under Settings > Secrets and variables > Actions > Variables, to the *
 
 ### Merging
 
-Under Settings > General > Pull Requests, allow only squash merging, with "Pull request title and description" as the default message. Each pull request then gives one line in the drafted notes. The commit hook does not see the title of a pull request, so check it when you merge.
+Under Settings > General > Pull Requests, allow only squash merging, with "Pull request title and description" as the default message. Each pull request then gives one line in the public notes of a release, which is its title. So write the title of a `feat`, `fix` or `perf` for users. The commit hook does not see it, so CI checks that it is a Conventional Commit. It does not see a change that you make while merging.
 
 ## Make a release
 
@@ -142,18 +140,20 @@ A tag such as `v1.2.0` is a stable release. A tag with a suffix, such as `v1.2.0
 
 The first release is `v0.1.0`, without a pre-release before it. Do the rehearsal first, as a copy that cannot update itself cannot be repaired.
 
-1. On `main` with CI green, prepare the version. This changes the version files and drafts the notes in `CHANGELOG.md`. It never commits, tags or pushes, and it prints the commands for the next two steps.
+1. On `main` with CI green, run one command. `gh` has to be signed in.
 
    ```sh
    pnpm release:prepare          # the next version, worked out from the commits
-   pnpm release:prepare --rc     # the same as a pre-release
-   pnpm release:prepare 0.1.0    # a version you choose, as for the first release
+   pnpm release:prepare 1.2.0    # a version you choose
    ```
 
-2. Rewrite each `[draft]` line for users, or delete it. HTML, images and `@names` are refused. Commit on `release/v1.2.0` as `chore(release): 1.2.0`, and merge its pull request. Merge nothing else before the tag, or it ships without a note.
-3. Update `main`, check, then tag. This is one command, so a check that fails leaves no tag:
+   It raises the version, writes the notes in `CHANGELOG.md` from the commits since the last release, records the database of that release if it is missing, and opens the pull request `chore(release): 1.2.0`. The notes have each `feat`, `fix` and `perf`, and each breaking change. The pull request lists the commits that are not in them.
+
+2. Read the notes in the pull request. They become public as they are. To change a line, commit to the same branch. HTML, images and `@names` are refused, and CI checks the release before you merge.
+3. Merge it. When CI has passed on `main`, its job `release` tags that commit and starts the release. What you merge later is not in it. If a job fails for a reason outside the code, choose "Re-run failed jobs", and it goes on from there. If the code has to change, merge the fix and tag `main` by hand. This is one command, so a check that fails leaves no tag:
 
    ```sh
+   git switch main && git pull --ff-only
    APPLE_TEAM_ID=$(gh variable get APPLE_TEAM_ID) node .github/scripts/check-release.mjs v1.2.0 &&
      git tag v1.2.0 &&
      git push origin v1.2.0
@@ -167,23 +167,11 @@ The first release is `v0.1.0`, without a pre-release before it. Do the rehearsal
 7. Open the draft on GitHub, tick "Set as the latest release" and click **Publish release**. Never publish a file named `-unsigned`. After this you can change only the title, the notes and the pre-release and latest marks. A wrong or missing file needs a new version.
 8. Run `pnpm release:published v1.2.0`. It checks what a visitor gets. If it fails, stop and see "Rollback".
 9. Right after that, open Settings > About on the Mac with the previous release and choose **Check for updates**, then **Restart to update**. The new version opens with its mail. With the previous `.deb`, the same check offers the download page. For the first release, both only say that Sortwren is up to date.
-10. Record the database of this release, from the code at its tag. Then open a pull request. Without it, the tests stop at the next version. Never record a version twice.
-
-    ```sh
-    git fetch origin
-    git switch --detach v1.2.0
-    cargo test -p sortwren-core --test released record -- --exact --ignored
-    git switch -c test/database-1.2.0 origin/main
-    git add crates/core/tests/released
-    git commit -m 'test: record the database of 1.2.0'
-    git push -u origin test/database-1.2.0
-    ```
-
-11. From 1.0.0 on, release the snap to `stable` and click **Publish now** in Partner Center.
+10. From 1.0.0 on, release the snap to `stable` and click **Publish now** in Partner Center.
 
 GitHub goes first, because one click stops it. The stores install a new version without asking.
 
-**A pre-release** is tagged on its own branch, `release/v1.2.0-rc.1`, which need not be merged. The command prints the steps. Without the Apple secrets its title ends in "(unsigned, do not publish)". After the test, delete the draft and leave the tag. If you publish a signed one, keep it marked as a pre-release, and run `pnpm release:published` for it too. The notes of `1.2.0` then start with those of its last pre-release.
+**A pre-release** is tagged by hand on its own branch, `release/v1.2.0-rc.1`, which need not be merged. `pnpm release:prepare --rc` changes the files and prints the steps. Without the Apple secrets its title ends in "(unsigned, do not publish)". After the test, delete the draft and leave the tag. If you publish a signed one, keep it marked as a pre-release, and run `pnpm release:published` for it too. The notes of `1.2.0` then start with those of its last pre-release.
 
 On a Mac the app installs new versions itself. With the `.deb` it only says that there is one. The Microsoft Store updates the MSIX, and the Snap Store the snap.
 
@@ -592,10 +580,10 @@ Installed copies cannot be recalled, so the fix is always a newer version.
 
 ### A tag that failed or was not published
 
-If the code was not the cause, run the failed jobs again. Otherwise delete the draft, leave the tag, and prepare the next number. Count from the last release that people got, and move the finished notes by hand from the old section to the new one:
+If the code was not the cause, run the failed jobs again. Otherwise delete the draft, leave the tag, and prepare the next number. Count from the last release that people got. The notes then have everything since that one, so delete the section of the version that failed in the pull request:
 
 ```sh
 pnpm release:prepare 1.2.1 --since v1.1.0     # v1.2.0 was tagged but never published
 ```
 
-If that was the first release, there is no earlier stable tag: leave out `--since`, name the version, and move the notes in the same way.
+If that was the first release, there is no earlier stable tag: leave out `--since`, name the version, and move the notes by hand from the old section to the new one.
