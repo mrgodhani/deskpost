@@ -651,11 +651,33 @@ mod sockets {
             }
         }
 
+        /// The connection the helper makes for a call, or what it tells the
+        /// agent instead.
+        fn accepts_or(&self, helper: &Helper) -> Result<Connection, Value> {
+            let started = Instant::now();
+            loop {
+                if let Some(connection) = self.connection() {
+                    return Ok(connection);
+                }
+                if let Ok(line) = helper.lines.try_recv() {
+                    return Err(serde_json::from_str(&line).expect("says JSON only"));
+                }
+                assert!(
+                    started.elapsed() < PATIENCE,
+                    "the helper connects or answers"
+                );
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
+
         /// Accepts, says this version and welcomes the key, as the app does
         /// for an agent it knows. In the earlier era the helper then does the
         /// agent's handshake over again.
         fn welcomes(&self, era: Era) -> Connection {
-            let mut connection = self.accepts();
+            self.greets(self.accepts(), era)
+        }
+
+        fn greets(&self, mut connection: Connection, era: Era) -> Connection {
             connection.says(&json!({ "sortwren": VERSION }));
             assert_eq!(connection.hears(), Some(json!({ "key": KEY })));
             connection.says(&json!({ "welcome": true }));
@@ -1115,22 +1137,38 @@ mod sockets {
     /// As after an update that failed to install: the connection has ended
     /// and Sortwren listens again. The helper may not have seen the end yet
     /// when the next call comes. That call went nowhere, so it goes over a
-    /// new connection, and the agent hears nothing of the old one.
+    /// new connection, and the agent hears nothing of the old one. Only
+    /// where the system took the line all the same is the agent told to ask
+    /// again.
     #[test]
     fn a_call_that_finds_its_connection_ended_goes_over_a_new_one() {
         for era in ERAS {
             let place = tempfile::tempdir().unwrap();
             let sortwren = Sortwren::opens(place.path());
             let mut helper = Helper::start(place.path(), Some(KEY), era);
+            let mut refused = 0;
             for _ in 0..20 {
-                let request = helper.calls("accounts");
-                let mut connection = sortwren.welcomes(era);
+                let mut request = helper.calls("accounts");
+                let connection = sortwren.accepts_or(&helper).unwrap_or_else(|answer| {
+                    // macOS can take a line for a connection that has ended.
+                    // The helper cannot know that nobody got it, so it does
+                    // not send it twice. The next call has to get through.
+                    assert_ne!(std::env::consts::OS, "linux", "{answer}");
+                    assert_eq!(answer["id"], request["id"], "{answer}");
+                    assert_eq!(refusal(&answer, era), NOT_OPEN);
+                    refused += 1;
+                    request = helper.calls("accounts");
+                    sortwren.accepts()
+                });
+                let mut connection = sortwren.greets(connection, era);
                 assert_eq!(connection.hears(), Some(request.clone()));
                 connection.answers(&request, &accounts(era));
                 assert_eq!(helper.hear()["result"], accounts(era));
                 // Ended for both sides, as the app ends it.
                 connection.stream.shutdown(Shutdown::Both).unwrap();
             }
+            // That is rare. The first call finds no connection that ended.
+            assert!(refused < 10, "{refused} of 19 calls were refused");
         }
     }
 
