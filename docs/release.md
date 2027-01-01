@@ -149,8 +149,8 @@ The first release is `v0.1.0`, without a pre-release before it. Do the rehearsal
 
    It raises the version, writes the notes in `CHANGELOG.md` from the commits since the last release, records the database of that release if it is missing, and opens the pull request `chore(release): 1.2.0`. The notes have each `feat`, `fix` and `perf`, and each breaking change. The pull request lists the commits that are not in them.
 
-2. Read the notes in the pull request. They become public as they are. To change a line, commit to the same branch. HTML, images and `@names` are refused, and CI checks the release before you merge.
-3. Merge it. When CI has passed on `main`, its job `release` tags that commit and starts the release. What you merge later is not in it. If a job fails for a reason outside the code, choose "Re-run failed jobs", and it goes on from there. If the code has to change, merge the fix and tag `main` by hand. This is one command, so a check that fails leaves no tag:
+2. Read the notes in the pull request. They become public as they are. To change a line, commit to the same branch. HTML, images and `@names` are refused, and CI checks the release before you merge. Merge nothing else before this pull request, or it ships without a note, now and later. If that happened, close it, delete its branch and start again with step 1.
+3. Merge it. When CI has passed on `main`, its job `release` tags that commit and starts the release. What you merge later is not in it. If a job fails for a reason outside the code, choose "Re-run failed jobs", and it goes on from there. If GitHub refuses the tag, as it can when a workflow was changed on `main` meanwhile, the job prints the commands that tag the right commit by hand. If the code has to change, merge the fix and tag `main` by hand. This is one command, so a check that fails leaves no tag:
 
    ```sh
    git switch main && git pull --ff-only

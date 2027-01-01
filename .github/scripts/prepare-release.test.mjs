@@ -243,12 +243,14 @@ test('records the database of the last release with the code at its tag, once', 
   repo.git('add', '.')
   repo.commit('test: a place for databases')
   repo.tag('v0.1.0')
+  const released = repo.git('rev-parse', 'HEAD')
   repo.commit('fix: a')
-  // Writes the version of the code it was started in. Everything else is the real Cargo.
+  // Writes the commit of the code it was started in. Everything else is the real Cargo.
   const cargo = spawnSync('sh', ['-c', 'command -v cargo'], { encoding: 'utf8' }).stdout.trim()
   const record =
     `version=$(sed -n 's/^version = //p' Cargo.toml | head -1 | tr -d '"')\n` +
-    `for kind in db json; do echo "$version" > "${folder}/$version.$kind"; done`
+    `for kind in db json; do git rev-parse HEAD > "${folder}/$version.$kind"; done\n` +
+    `echo "$CARGO_TARGET_DIR" > '${repo.root}/../target.txt'`
   standIn(repo, 'cargo', `[ "$1" = test ] || exec '${cargo}' "$@"\n${record}`)
 
   const { status, stdout, stderr } = repo.prepare()
@@ -261,7 +263,9 @@ test('records the database of the last release with the code at its tag, once', 
     files.filter((file) => file.startsWith(folder)),
     databases,
   )
-  assert.equal(repo.read(databases[0]), '0.1.0\n')
+  assert.equal(repo.read(databases[0]), released)
+  // In the folder of the repository, Cargo would go on with the old code.
+  assert.ok(!repo.read('../target.txt').startsWith(repo.root))
   assert.equal(repo.git('worktree', 'list').trim().split('\n').length, 1)
 
   // The next time it is there already, and a version is never recorded again.
@@ -313,6 +317,8 @@ test('a pre-release is tagged on its own branch', (t) => {
   )
   assert.match(stdout, /git tag v0\.1\.0-rc\.1/)
   assert.doesNotMatch(stdout, /git switch|merge the|APPLE_TEAM_ID/)
+  // The notes of the stable version begin with these, and add this at the end.
+  assert.doesNotMatch(repo.read('CHANGELOG.md'), /Which file to download/)
 })
 
 test('goes on with a lower version than the commits suggest, but says so', (t) => {
@@ -522,6 +528,38 @@ test('text from commits is never run, and cannot steer the terminal', (t) => {
   }
 })
 
+test('counts from the tag given with --since, for a version that nobody got', (t) => {
+  const repo = repository(t)
+  repo.tag('v0.1.0')
+  repo.commit('feat: show pictures')
+  repo.tag('v0.2.0')
+  repo.commit('fix: turn pictures')
+  const { status, stderr } = repo.prepare('0.2.1', '--since', 'v0.1.0')
+  assert.equal(status, 0, stderr)
+  assert.match(notesOf(repo, '0.2.1'), /- Show pictures [^]*- Turn pictures /)
+})
+
+test('uses the release branch it is on', (t) => {
+  const repo = repository(t)
+  repo.tag('v0.1.0')
+  repo.commit('fix: a')
+  repo.git('switch', '--quiet', '-c', 'release/next')
+  const { status, stderr } = repo.prepare()
+  assert.equal(status, 0, stderr)
+  assert.match(repo.asked(), /--head\nrelease\/next\n/)
+  assert.match(repo.state().origin, /refs\/heads\/release\/next/)
+})
+
+test('leaves out what was taken back, also for the version', (t) => {
+  const repo = repository(t)
+  repo.tag('v0.1.0')
+  repo.commit('feat: new pane (#4)', 'fix: a (#5)', 'Revert "feat: new pane (#4)" (#6)')
+  const { status, stdout } = repo.prepare()
+  assert.equal(status, 0)
+  assert.match(stdout, /^Prepared 0\.1\.1/)
+  assert.doesNotMatch(stdout + repo.read('CHANGELOG.md'), /new pane/i)
+})
+
 test('the notes can be published as they are, whatever the commits say', (t) => {
   const repo = repository(t)
   repo.tag('v0.1.0')
@@ -529,6 +567,7 @@ test('the notes can be published as they are, whatever the commits say', (t) => 
     'feat: show <b>bold</b> & ![pictures](https://example.com/a.png) (#12)',
     'fix: thank @someone, &#64;other and a@example.com (#13)',
     'fix: macOS asks once (#14)',
+    'fix: show `a & <b>` and !![x](y) (#16)',
     'fix!: ask first (#15)\n\nBREAKING CHANGE: add your key again.',
   )
   assert.equal(repo.prepare().status, 0)
@@ -538,6 +577,7 @@ test('the notes can be published as they are, whatever the commits say', (t) => 
   assert.deepEqual(entries, [
     '- Add your key again. (#15)',
     '- Show &lt;b>bold&lt;/b> &amp; [pictures](https://example.com/a.png) (#12)',
+    '- Show a &amp; &lt;b> and [x](y) (#16)',
     '- macOS asks once (#14)',
     '- Thank someone, &amp;#64;other and a@example.com (#13)',
   ])

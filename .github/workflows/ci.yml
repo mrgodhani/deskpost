@@ -196,6 +196,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # With the commit before, to see whether a pull request has a new version.
+          fetch-depth: 2
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
@@ -207,10 +209,15 @@ jobs:
       - run: node --test --experimental-test-coverage --test-coverage-lines=80 .github/scripts/
       - name: Check a release before it is merged
         # Merging it makes a tag that can never be used again.
-        if: startsWith(github.head_ref, 'release/v')
+        if: github.event_name == 'pull_request'
         env:
           APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
-        run: node .github/scripts/check-release.mjs "${GITHUB_HEAD_REF#release/}"
+        run: |
+          version() { node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).version'; }
+          new=$(version < package.json)
+          if [ "$new" != "$(git show HEAD^:package.json | version)" ]; then
+            node .github/scripts/check-release.mjs "v$new"
+          fi
 
   macos-tools:
     name: Mac release scripts

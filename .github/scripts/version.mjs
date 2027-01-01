@@ -72,6 +72,26 @@ export function readCommit(raw) {
   }
 }
 
+/** The subject without the number of its pull request. */
+const plain = (subject) => subject.replace(/ \(#\d+\)$/, '')
+
+/** Leaves out each commit that a later one took back, with the one that did. Newest first. */
+export function withoutReverted(commits) {
+  const takenBack = new Map()
+  const gone = new Set()
+  for (const commit of commits) {
+    const subject = plain(commit.subject)
+    if (takenBack.has(subject)) {
+      gone.add(commit).add(takenBack.get(subject))
+      takenBack.delete(subject)
+      continue
+    }
+    const [, quoted, typed] = /^(?:Revert "(.+)"|revert(?:\([^()]*\))?: (.+))$/.exec(subject) ?? []
+    if (quoted ?? typed) takenBack.set(plain(quoted ?? typed), commit)
+  }
+  return commits.filter((commit) => !gone.has(commit))
+}
+
 /** Below 1.0.0 a breaking change raises the minor version. Only a person decides on 1.0.0. */
 export function raise([major, minor, patch], level) {
   if (level === 'breaking' && major > 0) return [major + 1, 0, 0]

@@ -153,6 +153,15 @@ test('goes on where it stopped when GitHub fails between the tag and the start',
   assert.deepEqual(repo.changes(), [starting])
 })
 
+test('says how to tag the same commit by hand when GitHub refuses', (t) => {
+  const repo = repository(t)
+  repo.program('bin/gh', GH.replace('esac', "  *git/refs*) echo 'HTTP 403' >&2; exit 1 ;;\nesac"))
+  const { status, stderr } = repo.start()
+  assert.equal(status, 1)
+  assert.ok(stderr.includes(`git tag v1.2.0 ${repo.head} && git push origin v1.2.0`), stderr)
+  assert.deepEqual(repo.changes(), [tagging(repo.head)])
+})
+
 test('says so when the commit before the push is not there', (t) => {
   const repo = repository(t)
   const script = join(repo.folder, '.github/scripts/tag-release.mjs')
@@ -191,4 +200,27 @@ test('in CI, only the release may write, and it runs nothing but our script', ()
   const actions = [...release.matchAll(/\buses: ([^@]+)@[\da-f]{40} /g)].map(([, name]) => name)
   assert.deepEqual(actions, ['actions/checkout', 'actions/setup-node'])
   assert.equal(release.match(/\buses:/g).length, 2)
+})
+
+test('in CI, a later push does not stop the run that may tag a release', () => {
+  const group = "ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}"
+  assert.ok(ci.includes(`\n  group: ${group}\n`))
+})
+
+test('in CI, a pull request with a new version is checked, whatever its branch is called', (t) => {
+  const job = jobs.find((text) => nameOf(text) === 'release-check')
+  assert.match(job, /^ {10}fetch-depth: 2$/m)
+  const [, step] = job.split('- name: Check a release before it is merged\n')
+  assert.match(step, /^ {8}if: github\.event_name == 'pull_request'$/m)
+  const command = step.split('run: |\n')[1]
+  for (const [versions, expected] of [
+    [{}, 0],
+    [{ notes: '- <b>Bold' }, 1],
+    [{ from: '1.2.0', notes: '- <b>Bold' }, 0],
+  ]) {
+    const { folder, env } = repository(t, versions)
+    const options = { cwd: folder, encoding: 'utf8', env: { ...env, APPLE_TEAM_ID: 'ABCDE12345' } }
+    const { status, stderr } = spawnSync('bash', ['-e', '-c', command], options)
+    assert.equal(status, expected, stderr)
+  }
 })

@@ -49,7 +49,15 @@ function start(before) {
 
   // After a failure between the two steps, running the job again goes on here.
   if (!tagged) {
-    gh('api', 'repos/{owner}/{repo}/git/refs', '-f', `ref=refs/tags/${tag}`, '-f', `sha=${head}`)
+    try {
+      gh('api', 'repos/{owner}/{repo}/git/refs', '-f', `ref=refs/tags/${tag}`, '-f', `sha=${head}`)
+    } catch (error) {
+      // GitHub can refuse this for good when a later push changed a workflow.
+      throw new Error(
+        `${error.message}\nIf it fails again, tag this commit by hand, which also starts the release: ` +
+          `git fetch origin && git tag ${tag} ${head} && git push origin ${tag}`,
+      )
+    }
   }
   // GitHub starts nothing by itself for a tag that a workflow made.
   gh('workflow', 'run', 'release.yml', '--ref', tag)

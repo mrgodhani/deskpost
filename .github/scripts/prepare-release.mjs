@@ -14,6 +14,7 @@ import {
   readCommit,
   versionsOf,
   withoutControls,
+  withoutReverted,
 } from './version.mjs'
 
 const FILES = ['CHANGELOG.md', 'Cargo.lock', 'Cargo.toml', 'package.json']
@@ -82,9 +83,11 @@ function addSection(changelog, version, notes) {
 /** Text of a commit as Markdown that release-notes.mjs accepts: no HTML, image or @name. */
 const publishable = (text) =>
   text
+    // Markdown would show an entity as it is written there.
+    .replace(/`([^`]*[&<][^`]*)`/g, '$1')
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
-    .replaceAll('![', '[')
+    .replace(/!+\[/g, '[')
     .replace(/(?<![a-z\d])@+(?=[a-z\d])/gi, '')
 
 /** One line of the notes, with the pull request it came from, or else the commit. */
@@ -166,8 +169,8 @@ function recordDatabase(root, git, tag) {
       '--exact',
       '--ignored',
     ]
-    // With the packages that are compiled already.
-    const env = { ...process.env, CARGO_TARGET_DIR: join(root, 'target') }
+    // Not the target folder of the repository: Cargo would then take this old code for the present.
+    const env = { ...process.env, CARGO_TARGET_DIR: join(folder, 'target') }
     run('cargo', ['test', '--locked', ...test], code, env)
     for (const file of files) cpSync(join(code, file), join(root, file))
   } finally {
@@ -185,6 +188,8 @@ function openPullRequest({ root, version, branch, files, others }) {
     `Merging this releases ${version}: when CI has passed on \`main\`, it makes the tag \`v${version}\` and starts the release. Signing waits for the owner's approval, and only the owner publishes the draft.`,
     '',
     'The notes in `CHANGELOG.md` come from the commits and become public. Change them in this branch if a line does not say enough.',
+    '',
+    '**Merge nothing else before this.** It would be released without a note. If that happened, close this, delete the branch and run `pnpm release:prepare` again.',
     ...others.map((line) => publishable(line).replace(/^ {2}/, '- ')),
   ].join('\n')
   // Each with how a person would type it.
@@ -268,10 +273,12 @@ function prepare() {
   }
   const from = since ?? tags.find((tag) => isStable(tag.slice(1)))
   const commitsSince = (tag) =>
-    git('log', '-z', '--no-show-signature', '--format=%h%n%s%n%b', `refs/tags/${tag}..HEAD`)
-      .split('\0')
-      .filter(Boolean)
-      .map(readCommit)
+    withoutReverted(
+      git('log', '-z', '--no-show-signature', '--format=%h%n%s%n%b', `refs/tags/${tag}..HEAD`)
+        .split('\0')
+        .filter(Boolean)
+        .map(readCommit),
+    )
   const commits = from ? commitsSince(from) : []
 
   const { version, hint, problems } = nextVersion({ named, rc, since, tags, commits })
