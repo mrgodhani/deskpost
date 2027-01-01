@@ -2,7 +2,7 @@
 //! tools itself, from a file that is recorded here from the app, and it is
 //! tried here with the app at the other end of a real socket.
 //!
-//! The helper as a program of its own, with a scripted Sortwren, is in
+//! The helper as a program of its own, with a scripted Deskpost, is in
 //! `src-tauri/tests/helper.rs`.
 
 use std::path::Path;
@@ -61,14 +61,14 @@ async fn answered() -> Value {
 }
 
 /// The helper has no code of the app, so that it stays small. It has this
-/// file instead. Set SORTWREN_WRITE_SNAPSHOTS=1 to record it again after a
+/// file instead. Set DESKPOST_WRITE_SNAPSHOTS=1 to record it again after a
 /// change to the tools, their descriptions or the instructions, then read
 /// the diff.
 #[tokio::test]
 async fn the_helper_answers_the_handshake_and_the_list_as_the_app_does() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/agents/helper.json");
     let current = answered().await;
-    if std::env::var_os("SORTWREN_WRITE_SNAPSHOTS").is_some() {
+    if std::env::var_os("DESKPOST_WRITE_SNAPSHOTS").is_some() {
         let text = serde_json::to_string_pretty(&current).unwrap() + "\n";
         std::fs::write(&path, text).unwrap();
     }
@@ -79,7 +79,7 @@ async fn the_helper_answers_the_handshake_and_the_list_as_the_app_does() {
 
 /// The real helper with the real app. The helper is a program of its own,
 /// and Cargo tells its place only to the tests in `src-tauri/tests`, so CI
-/// builds it first and says where it is, in SORTWREN_HELPER. Without that
+/// builds it first and says where it is, in DESKPOST_HELPER. Without that
 /// these tests try nothing: `cargo test` alone has no helper to start.
 #[cfg(unix)]
 mod paired {
@@ -89,18 +89,18 @@ mod paired {
     use std::sync::mpsc::{Receiver, channel};
     use std::time::Duration;
 
+    use deskpost_core::model::UpdatePlace;
     use serde_json::{Value, json};
-    use sortwren_core::model::UpdatePlace;
 
     use super::super::{Client, ERAS, Era, content, desk, hello, refusal};
     use crate::agents::gate::Refused;
     use crate::agents::listener::{Place, own};
 
     fn built() -> Option<PathBuf> {
-        let told = std::env::var_os("SORTWREN_HELPER").map(PathBuf::from);
+        let told = std::env::var_os("DESKPOST_HELPER").map(PathBuf::from);
         assert!(
             told.is_some() || std::env::var_os("CI").is_none(),
-            "CI has to say where the helper is, in SORTWREN_HELPER"
+            "CI has to say where the helper is, in DESKPOST_HELPER"
         );
         told
     }
@@ -127,7 +127,7 @@ mod paired {
                 .env_clear()
                 .env("XDG_RUNTIME_DIR", parent.path())
                 .env("TMPDIR", parent.path())
-                .env("SORTWREN_AGENT_KEY", key)
+                .env("DESKPOST_AGENT_KEY", key)
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
                 .spawn()
@@ -246,7 +246,7 @@ mod paired {
             };
             assert_eq!(shape(&closed), shape(&paused), "{closed} {paused}");
 
-            // The install failed and Sortwren listens again: the next call
+            // The install failed and Deskpost listens again: the next call
             // works, and the agent was not started again.
             app.core.admit_agents();
             assert_eq!(helper.call("accounts"), accounts);

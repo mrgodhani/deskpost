@@ -7,7 +7,7 @@
 
 use std::path::Path;
 
-use sortwren_core::model::{
+use deskpost_core::model::{
     AddedAgent, AgentHandedOver, AgentId, AgentKey, AgentLevel, AgentLogEntry, AgentRefused,
     AgentStatus, AgentTool, AgentUndo, AgentUndoOutcome, AgentsState, AppError,
 };
@@ -21,9 +21,9 @@ pub(crate) const LOG_PAGE: u32 = 50;
 
 /// The helper's file, beside the app in both packages that have it.
 #[cfg(not(windows))]
-const HELPER: &str = "sortwren-mcp";
+const HELPER: &str = "deskpost-mcp";
 #[cfg(windows)]
-const HELPER: &str = "sortwren-mcp.exe";
+const HELPER: &str = "deskpost-mcp.exe";
 
 /// The helper that came with this app, if it is where the package puts it:
 /// beside the app itself. A path that is no text cannot be put in a command.
@@ -235,7 +235,7 @@ impl Core {
             if error.code == "not_found" {
                 AppError::new(
                     "agent_mail_gone",
-                    "This conversation is no longer in Sortwren, so what was handed over cannot be shown again.",
+                    "This conversation is no longer in Deskpost, so what was handed over cannot be shown again.",
                 )
             } else {
                 error
@@ -253,7 +253,7 @@ impl Core {
 /// What only a system knows on which something listens for agents.
 #[cfg(any(unix, test))]
 mod listening {
-    use sortwren_core::model::{AgentHandedOver, AgentId, AppError, ThreadDetail};
+    use deskpost_core::model::{AgentHandedOver, AgentId, AppError, ThreadDetail};
 
     use crate::agents::tools::read;
     use crate::state::Core;
@@ -283,7 +283,7 @@ mod listening {
 /// and none has read anything that could be shown.
 #[cfg(not(any(unix, test)))]
 mod listening {
-    use sortwren_core::model::{AgentHandedOver, AgentId, AppError, ThreadDetail};
+    use deskpost_core::model::{AgentHandedOver, AgentId, AppError, ThreadDetail};
 
     use crate::agents::listener::not_offered;
     use crate::state::Core;

@@ -20,18 +20,18 @@ mkdir -p "$root/meta/gui" "$root/bin"
 dpkg-deb -x "$deb" "$work/deb"
 version=$(dpkg-deb -f "$deb" Version)
 
-install -Dm755 "$work/deb/usr/bin/sortwren" "$root/usr/bin/sortwren"
-install -Dm644 "$work/deb/usr/share/doc/sortwren/copyright" "$root/usr/share/doc/sortwren/copyright"
+install -Dm755 "$work/deb/usr/bin/deskpost" "$root/usr/bin/deskpost"
+install -Dm644 "$work/deb/usr/share/doc/deskpost/copyright" "$root/usr/share/doc/deskpost/copyright"
 install -m755 "$here/snap/start.sh" "$root/bin/start.sh"
 sed "s/@VERSION@/$version/" "$here/snap/snap.yaml" > "$root/meta/snap.yaml"
 install -m644 "$here/snap/snapshots.yaml" "$root/meta/snapshots.yaml"
-install -m644 "$here/snap/sortwren.desktop" "$root/meta/gui/sortwren.desktop"
+install -m644 "$here/snap/deskpost.desktop" "$root/meta/gui/deskpost.desktop"
 install -m644 "$here/../../src-tauri/icons/icon.png" "$root/meta/gui/icon.png"
 chmod -R go+rX "$root"
 
-grep -q 'Licences of other software' "$root/usr/share/doc/sortwren/copyright" ||
+grep -q 'Licences of other software' "$root/usr/share/doc/deskpost/copyright" ||
   stop "The package has no list of licences."
 
 snap pack "$root" "$out" > /dev/null
-file=$out/sortwren_${version}_amd64.snap
+file=$out/deskpost_${version}_amd64.snap
 "$here/check-snap.sh" "$file"

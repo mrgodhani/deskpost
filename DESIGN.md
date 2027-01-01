@@ -1,5 +1,5 @@
 ---
-name: Sortwren
+name: Deskpost
 description: A calm three-column mail app where everything arrives in its place and one violet marks what matters.
 colors:
   app: "#f7f7f8"
@@ -20,6 +20,8 @@ colors:
   accent-ink: "#4a4eb8"
   accent-soft: "#ececfa"
   on-accent: "#ffffff"
+  mark: "#5b5fc7"
+  mark-fold: "#a7abf0"
   danger: "#b4232c"
   danger-soft: "#fdeeee"
   warn: "#8a5300"
@@ -53,6 +55,8 @@ colors:
   accent-ink-dark: "#b1b4f8"
   accent-soft-dark: "#262959"
   on-accent-dark: "#ffffff"
+  mark-dark: "#f1f2ff"
+  mark-fold-dark: "#8d92ea"
   danger-dark: "#ff8d8f"
   danger-soft-dark: "#341726"
   warn-dark: "#f0bb62"
@@ -253,13 +257,13 @@ components:
     size: "9px"
 ---
 
-# Design System: Sortwren
+# Design System: Deskpost
 
 ## Overview
 
 **Creative North Star: "The Sorting Desk"**
 
-Picture a clear desk where the post has already been put in its place. Every pile has a label, the label says why the letter is there, and nothing on the desk asks for attention unless it needs an answer. Sortwren's interface works the same way: cool neutral greys by day and midnight blue by night, hairline rules between things, and a single violet that points to what is selected, what has focus and what to press.
+Picture a clear desk where the post has already been put in its place. Every pile has a label, the label says why the letter is there, and nothing on the desk asks for attention unless it needs an answer. Deskpost's interface works the same way: cool neutral greys by day and midnight blue by night, hairline rules between things, and a single violet that points to what is selected, what has focus and what to press.
 
 The form is the familiar three-column mail app, and that is a deliberate choice. Convention does the explaining, so the effort goes into alignment, density, complete states and speed. The bar for finish is Linear and Notion.
 
@@ -280,9 +284,9 @@ Cool greys with a slight blue cast carry the light theme, and midnight blue carr
 
 ### Primary
 
-- **Wren Violet** (`accent`, #5b5fc7 light, #6266d4 dark): the fill of the main action, a switch that is on, a ticked checkbox (with an `accent-ink` edge, which keeps 3:1 on Violet Wash in dark), and the outline of a focused field. The brand mark in the sidebar uses it in light and `accent-ink` in dark.
-- **Wren Violet, pressed darker** (`accent-hover`, #4d51b6 light, #575bc8 dark): hover on a violet fill. It goes darker in both themes so the white label stays readable.
-- **Wren Violet Ink** (`accent-ink`, #4a4eb8 light, #b1b4f8 dark): violet as text. Inline actions such as "Load images" and "Undo", links, the tick in a menu, and the global focus ring. It is also the line under a field without a box while you type in it, and a line between the panes that is dragged or has focus.
+- **Deskpost Violet** (`accent`, #5b5fc7 light, #6266d4 dark): the fill of the main action, a switch that is on, a ticked checkbox (with an `accent-ink` edge, which keeps 3:1 on Violet Wash in dark), and the outline of a focused field. The brand mark has two colours of its own: `mark` (#5b5fc7 light, #f1f2ff dark) and, for the side that folds in, `mark-fold` (#a7abf0 light, #8d92ea dark).
+- **Deskpost Violet, pressed darker** (`accent-hover`, #4d51b6 light, #575bc8 dark): hover on a violet fill. It goes darker in both themes so the white label stays readable.
+- **Deskpost Violet Ink** (`accent-ink`, #4a4eb8 light, #b1b4f8 dark): violet as text. Inline actions such as "Load images" and "Undo", links, the tick in a menu, and the global focus ring. It is also the line under a field without a box while you type in it, and a line between the panes that is dragged or has focus.
 - **Violet Wash** (`selected` and `accent-soft`, #ececfa light, #262959 dark): the background of a selected conversation, of the open one while nothing is selected, the focused menu item, the selection bar, the active Ask AI button and the sample-mailbox banner.
 
 ### Neutral
@@ -308,7 +312,7 @@ Cool greys with a slight blue cast carry the light theme, and midnight blue carr
 
 ### Category dots
 
-Eight colours a user can give a category: **violet**, **blue**, **teal**, **green**, **amber**, **orange**, **rose** and **slate**. They appear only as dots. Each keeps at least 3:1 against the sidebar, the list and a selected row in both themes. The one near miss is amber on the current sidebar item in light (2.98:1), where the name beside it does the work. The category violet (#6a5fd0) is a separate token from Wren Violet; do not swap one for the other.
+Eight colours a user can give a category: **violet**, **blue**, **teal**, **green**, **amber**, **orange**, **rose** and **slate**. They appear only as dots. Each keeps at least 3:1 against the sidebar, the list and a selected row in both themes. The one near miss is amber on the current sidebar item in light (2.98:1), where the name beside it does the work. The category violet (#6a5fd0) is a separate token from Deskpost Violet; do not swap one for the other.
 
 ### Named Rules
 
@@ -420,7 +424,7 @@ Icons are Lucide outlines at 16px by default, 14px for small inline ones and 12p
 
 Plain, compact and predictable: 32px tall with 6px corners, 12px sides, a 14px label at weight 500 and an optional 16px icon in front. The first screen of first run uses the same buttons at 36px.
 
-- **Primary:** Wren Violet fill with white text. Hover darkens it. At most one in any group of buttons.
+- **Primary:** Deskpost Violet fill with white text. Hover darkens it. At most one in any group of buttons.
 - **Secondary:** Paper with a firm line and full ink. Hover and press step through `hover` and `active`. This is the default.
 - **Ghost:** no fill or border, second ink. For the quieter choice beside another button.
 - **Danger:** looks like a secondary button with a red label. The border turns red and the fill turns `danger-soft` on hover. It is never solid red; the dialog's words carry the warning.
@@ -459,14 +463,14 @@ One tooltip serves the main window: 28px tall, 6px corners, 13px text at weight 
 
 - **Style:** 32px tall, Paper, a 1px field line, 6px corners, 10px sides. Text areas share the look at a set number of rows.
 - **Hover:** the border steps up to third ink, which raises its contrast in both themes.
-- **Focus:** a 2px Wren Violet outline takes the place of the border, so nothing moves.
+- **Focus:** a 2px Deskpost Violet outline takes the place of the border, so nothing moves.
 - **Error:** a `danger` border, with the reason in words underneath.
 - **Disabled:** Tray fill and third ink.
 - **Labels:** a form field has a visible label above it, weight 500, and its placeholder is only an example or a hint. Fields grouped on one line (server settings, the rule builder), search and one-line prompts carry an accessible name instead. A control in a settings row is labelled by the row. In the composer, To, Cc and Subject sit on ruled lines with no box.
 
 ### Switches and segmented controls
 
-- **Switch:** 36 by 20px. Off is a field line with a grey knob on `active`; on is solid Wren Violet with a white knob. The knob slides for 150ms.
+- **Switch:** 36 by 20px. Off is a field line with a grey knob on `active`; on is solid Deskpost Violet with a white knob. The knob slides for 150ms.
 - **Segmented control:** two or three choices on a Tray track with 2px padding. The chosen one is lifted paper with full ink. It is neutral, because it shows a setting and not a selection to act on.
 
 ### Progress bar
@@ -565,7 +569,7 @@ What can be done with the open or the selected conversations has the name it has
 
 ### Toasts
 
-A toast waits while the pointer or focus is on it, except Sending, which ends when the message leaves. One stays until it is closed: after an update that failed, where the old Sortwren is and that it has to be moved back before quitting. Of the others, the oldest goes when a fourth comes. Z takes back the newest of these offers. Clicking a button on a toast leaves the focus where it was; after a key, the focus goes back to the open conversation or its pane.
+A toast waits while the pointer or focus is on it, except Sending, which ends when the message leaves. One stays until it is closed: after an update that failed, where the old Deskpost is and that it has to be moved back before quitting. Of the others, the oldest goes when a fourth comes. Z takes back the newest of these offers. Clicking a button on a toast leaves the focus where it was; after a key, the focus goes back to the open conversation or its pane.
 
 At the left, over the list and at most 356px wide, so they stay clear of the reply and AI buttons in the reading pane.
 
@@ -595,7 +599,7 @@ Details that few people need fold in place, behind a line of weight 500 in secon
 
 A section can have one button to the right of its heading, such as "Clear list". A row has its name and note on the left and, on the right, one control or a plain value in second ink. A rule is different: its switch comes first, and its category and Delete are on the right. Accounts, AI providers, agents, and the requests listed under Privacy and data and under "What agents did" open in place, below their own row. A row of such a list may carry one ghost button beside the control that opens it, as Undo does in "What agents did": a sibling of that control, never inside it, in second ink and not violet, since a page of them would be a page of violet. Its name says what it acts on ("Undo: archived 12 conversations"), and when it can no longer run, words take its place.
 
-About starts with the logo and the version. The section Updates comes next, so that it is in view when a check opens the page: what is known in a few sentences, and up to two buttons under them. If Sortwren was replaced on the disk while it runs, the sentences say to quit it and open it again. There is no button then, and no line in the sidebar, as a download would not help. The switch for automatic checks is a row below. When a button goes because it was pressed, the focus stays with the sentences. A store that updates Sortwren is named there, without a button or a switch. A few lines in second ink and three rows follow, each with a secondary button: Sortwren's licence, the source code, and the licences of other software. A row that opens the browser says so in its note.
+About starts with the logo and the version. The section Updates comes next, so that it is in view when a check opens the page: what is known in a few sentences, and up to two buttons under them. If Deskpost was replaced on the disk while it runs, the sentences say to quit it and open it again. There is no button then, and no line in the sidebar, as a download would not help. The switch for automatic checks is a row below. When a button goes because it was pressed, the focus stays with the sentences. A store that updates Deskpost is named there, without a button or a switch. A few lines in second ink and three rows follow, each with a secondary button: Deskpost's licence, the source code, and the licences of other software. A row that opens the browser says so in its note.
 
 ### Empty, loading and failed states
 
@@ -607,7 +611,7 @@ If the mail cannot be opened, one screen fills the window. Its text is longer, s
 
 ### Request review
 
-The panel shown before every AI request the user starts. (Automatic AI sorting, which is off by default, asks once per account in a dialog and lists its requests under Privacy and data instead. An agent the person added sends no request of Sortwren's, so nothing is reviewed before it reads: what it searched for, read and changed is listed afterwards under Settings, Agents.) It rises from the bottom of the reading pane under a firm line, to at most 62% of its height. Unless the pane is beside the list, a request may take all of it below the toolbar, so that what is removed, the cost and how long it is kept show without scrolling where they fit. In a window narrower than 680px its sides are 16px. It lists, as a ruled table, where the request goes, the model, what it contains, what was removed, the estimated cost and what the provider keeps. The full text is one click away, from a button beside Send, and opens above that bar. A reminder that the request may contain other people's information stands directly above the Send button, in the bar that stays in view. It is ordinary text, because an alarm shown every time is soon ignored. It uses the same type, rules and buttons as the rest of the app.
+The panel shown before every AI request the user starts. (Automatic AI sorting, which is off by default, asks once per account in a dialog and lists its requests under Privacy and data instead. An agent the person added sends no request of Deskpost's, so nothing is reviewed before it reads: what it searched for, read and changed is listed afterwards under Settings, Agents.) It rises from the bottom of the reading pane under a firm line, to at most 62% of its height. Unless the pane is beside the list, a request may take all of it below the toolbar, so that what is removed, the cost and how long it is kept show without scrolling where they fit. In a window narrower than 680px its sides are 16px. It lists, as a ruled table, where the request goes, the model, what it contains, what was removed, the estimated cost and what the provider keeps. The full text is one click away, from a button beside Send, and opens above that bar. A reminder that the request may contain other people's information stands directly above the Send button, in the bar that stays in view. It is ordinary text, because an alarm shown every time is soon ignored. It uses the same type, rules and buttons as the rest of the app.
 
 ## Do's and Don'ts
 
@@ -626,7 +630,7 @@ The panel shown before every AI request the user starts. (Automatic AI sorting, 
 
 - **Don't** use decorative shadows. The pop shadow is only for menus, dialogs, toasts, tooltips, suggestions, the floating composer, and the sidebar when it opens over the mail.
 - **Don't** use gradients, glows, glass or background blur anywhere in the interface.
-- **Don't** use Wren Violet for decoration, headings, unread marks or category labels.
+- **Don't** use Deskpost Violet for decoration, headings, unread marks or category labels.
 - **Don't** show a category by colour alone.
 - **Don't** put raw hex values in components.
 - **Don't** make a solid red button. Actions that cannot be undone and lose something real use the danger variant and a dialog that explains the result. Actions that can be undone happen at once.

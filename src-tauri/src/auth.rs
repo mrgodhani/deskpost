@@ -2,11 +2,11 @@
 
 use std::sync::Arc;
 
-use sortwren_core::model::{
+use deskpost_core::model::{
     Account, AccountInput, AiProvider, AppError, ConnectionReport, Draft, MailProvider,
     ProviderPreset, Secret,
 };
-use sortwren_mail::{
+use deskpost_mail::{
     Endpoint, ImapSession, preset_for, provider_for_email, refuse_microsoft_address,
     refuse_microsoft_server, send, test_connection,
 };

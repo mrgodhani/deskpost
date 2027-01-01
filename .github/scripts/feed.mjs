@@ -16,7 +16,7 @@ const ADDRESS = `${REPOSITORY}/releases/latest/download/latest.json`
 /** The files of a release lie beside its feed. */
 const ON_GITHUB =
   /^(https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/releases)\/latest\/download\/latest\.json$/
-const PROGRAM = `${APP}/Contents/MacOS/sortwren`
+const PROGRAM = `${APP}/Contents/MacOS/deskpost`
 const TRUSTED = 'trusted comment: '
 
 const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -133,7 +133,7 @@ function feed(args) {
 
   const { archive } = fileNames(version)
   const signatureName = `${archive}.sig`
-  const deb = `Sortwren_${version}_amd64.deb`
+  const deb = `Deskpost_${version}_amd64.deb`
   const at = (name) => join(folder, name)
   // The app never downloads the package, so a rehearsal goes on without it.
   const needed = [archive, signatureName, ...(rehearsal ? [] : [deb])]

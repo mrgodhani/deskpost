@@ -75,7 +75,7 @@ describe('updates of the sample mailbox', () => {
       expect(updateFrom(hash)).toBeUndefined()
   })
 
-  it('says once that Sortwren was updated, after the mail opened', async () => {
+  it('says once that Deskpost was updated, after the mail opened', async () => {
     const { api, told } = await sample('updated')
     expect(told).toEqual([])
     await api.openMail()
@@ -124,7 +124,7 @@ describe('updates of the sample mailbox', () => {
     await deb.api.checkForUpdate()
     expect(deb.kinds()).toEqual(['checking', 'available'])
 
-    // Sortwren still cannot replace itself, so nothing is downloaded.
+    // Deskpost still cannot replace itself, so nothing is downloaded.
     const changed = await sample('changed')
     await changed.api.checkForUpdate()
     await settle()
@@ -240,13 +240,13 @@ describe('Updates in About', () => {
 
   // The first button is the primary one where the last value says so.
   it.each<[SampleUpdate, string, string[], boolean]>([
-    ['unchecked', 'Not checked since Sortwren started.', [CHECK], true],
+    ['unchecked', 'Not checked since Deskpost started.', [CHECK], true],
     ['checking', 'Checking for updates', [], false],
-    ['upToDate', 'Sortwren is up to date. Checked 5 min ago.', [CHECK, NOTES], false],
+    ['upToDate', 'Deskpost is up to date. Checked 5 min ago.', [CHECK, NOTES], false],
     ['downloading', 'Downloading version 0.2.0', [NOTES], false],
     [
       'ready',
-      'Version 0.2.0 is ready. It is installed when you restart Sortwren, or the next time you quit. Afterwards, an older version may not be able to open your mail.',
+      'Version 0.2.0 is ready. It is installed when you restart Deskpost, or the next time you quit. Afterwards, an older version may not be able to open your mail.',
       [RESTART, NOTES],
       true,
     ],
@@ -258,11 +258,11 @@ describe('Updates in About', () => {
     ],
     [
       'waiting',
-      'Sortwren restarts when your message has left. You can undo sending until it goes out.',
+      'Deskpost restarts when your message has left. You can undo sending until it goes out.',
       ['Do not restart'],
       false,
     ],
-    ['installing', 'Installing. Sortwren restarts by itself.', [], false],
+    ['installing', 'Installing. Deskpost restarts by itself.', [], false],
     [
       'deb',
       'Version 0.2.0 is available. Download the package and install it as you did this one.',
@@ -271,25 +271,25 @@ describe('Updates in About', () => {
     ],
     [
       'location',
-      'Version 0.2.0 is available, but Sortwren cannot replace itself where it is now. Move it to the Applications folder and open it there.',
+      'Version 0.2.0 is available, but Deskpost cannot replace itself where it is now. Move it to the Applications folder and open it there.',
       ['Download'],
       true,
     ],
     [
       'changed',
-      'Sortwren was replaced on this Mac while it was running. Quit it and open it again.',
+      'Deskpost was replaced on this Mac while it was running. Quit it and open it again.',
       [],
       false,
     ],
     [
       'rights',
-      'Version 0.2.0 is available, but your user account may not replace Sortwren. Ask an administrator of this Mac to install it.',
+      'Version 0.2.0 is available, but your user account may not replace Deskpost. Ask an administrator of this Mac to install it.',
       ['Download'],
       true,
     ],
     [
       'unsigned',
-      'Version 0.2.0 is available. Download it and replace Sortwren yourself.',
+      'Version 0.2.0 is available. Download it and replace Deskpost yourself.',
       ['Download'],
       true,
     ],
@@ -301,20 +301,20 @@ describe('Updates in About', () => {
     ],
     [
       'noAnswer',
-      'Sortwren could not get an answer from GitHub. Nothing has changed. Check your connection, then try again.',
+      'Deskpost could not get an answer from GitHub. Nothing has changed. Check your connection, then try again.',
       [CHECK],
       true,
     ],
     [
       'notGenuine',
-      'The download could not be confirmed as a genuine Sortwren update, so it was not installed. Your version has not changed. Try again later.',
+      'The download could not be confirmed as a genuine Deskpost update, so it was not installed. Your version has not changed. Try again later.',
       [CHECK],
       false,
     ],
     ['notInstalled', kept, [RESTART, 'Download'], true],
     ['notInstalledOnQuit', kept, ['Try again', 'Download'], true],
-    ['microsoftStore', 'The Microsoft Store keeps Sortwren up to date.', [], false],
-    ['snapStore', 'The Snap Store keeps Sortwren up to date.', [], false],
+    ['microsoftStore', 'The Microsoft Store keeps Deskpost up to date.', [], false],
+    ['snapStore', 'The Snap Store keeps Deskpost up to date.', [], false],
   ])('shows %s', async (name, expected, choices, first) => {
     await about(name)
     expect(status().querySelector('p')!.textContent).toBe(expected)
@@ -325,7 +325,7 @@ describe('Updates in About', () => {
   it('names the folder of an app that could not be put back', async () => {
     await about('notPutBack')
     expect(words()).toContain('Version 0.2.0 could not be installed')
-    expect(words()).toContain('/private/tmp/Sortwren')
+    expect(words()).toContain('/private/tmp/Deskpost')
     expect(words()).not.toContain('You still have version')
     // Trying again cannot work, as the app is not in its place.
     expect(buttons()).toEqual(['Download'])
@@ -392,7 +392,7 @@ describe('the line in the sidebar', () => {
     ['readyAgain', 'Version 0.2.0 is ready', RESTART, 'restartToUpdate'],
     ['deb', 'Version 0.2.0 is available', 'Download', 'openUpdatePage'],
     ['rights', 'Version 0.2.0 is available', 'Download', 'openUpdatePage'],
-    ['waiting', 'Sortwren restarts when your message has left', 'Do not restart', 'cancelRestart'],
+    ['waiting', 'Deskpost restarts when your message has left', 'Do not restart', 'cancelRestart'],
   ])('says %s, with its button', async (update, expected, button, call) => {
     const { api } = await start({}, { update })
     const called = vi.spyOn(api, call)
@@ -460,10 +460,10 @@ describe('reading out what changed', () => {
   }
 
   const READY =
-    'Version 0.2.0 is ready. It is installed when you restart Sortwren, or the next time you quit. Afterwards, an older version may not be able to open your mail.'
-  const UP_TO_DATE = 'Sortwren is up to date. Checked just now.'
+    'Version 0.2.0 is ready. It is installed when you restart Deskpost, or the next time you quit. Afterwards, an older version may not be able to open your mail.'
+  const UP_TO_DATE = 'Deskpost is up to date. Checked just now.'
   const NO_ANSWER =
-    'Sortwren could not get an answer from GitHub. Nothing has changed. Check your connection, then try again.'
+    'Deskpost could not get an answer from GitHub. Nothing has changed. Check your connection, then try again.'
   const ready = { type: 'ready', version, onQuit: true } as const
   const upToDate = () => ({ type: 'upToDate', checkedAt: Date.now() }) as const
   const download = async () => {
@@ -566,10 +566,10 @@ describe('reading out what changed', () => {
   ])('works %s', async (_, open) => {
     await open()
     const region = said()
-    await tell({ type: 'notInstalled', version, ready: false, oldApp: '/private/tmp/Sortwren' })
+    await tell({ type: 'notInstalled', version, ready: false, oldApp: '/private/tmp/Deskpost' })
     expect(said()).toBe(region)
     expect(region.textContent).toContain('Version 0.2.0 could not be installed')
-    expect(region.textContent).toContain('/private/tmp/Sortwren')
+    expect(region.textContent).toContain('/private/tmp/Deskpost')
     vi.unstubAllGlobals()
   })
 })
@@ -823,7 +823,7 @@ describe('when the old app could not be put back', () => {
   const texts = () => useUi().toasts.map((t) => t.text)
 
   it('says where it is until that is closed, as it has to be done before quitting', async () => {
-    const message = 'Before you quit, move Sortwren back from this folder: /old/place'
+    const message = 'Before you quit, move Deskpost back from this folder: /old/place'
     const failed = { code: 'update_not_put_back', message, retryable: false }
     const usual = { ...failed, code: 'update_not_installed', message: 'It did not work.' }
     for (const error of [usual, failed]) {
@@ -876,11 +876,11 @@ describe('after an update', () => {
   it('says so once, with the release notes', async () => {
     const { api } = await start({}, { update: 'updated' })
     const open = vi.spyOn(api, 'openUpdatePage')
-    expect(useUi().toasts.map((t) => t.text)).toEqual(['Sortwren was updated to 0.1.0'])
+    expect(useUi().toasts.map((t) => t.text)).toEqual(['Deskpost was updated to 0.1.0'])
     await click('Release notes')
     expect(open).toHaveBeenCalledOnce()
     await tell({ type: 'checking' })
-    expect(text()).not.toContain('Sortwren was updated')
+    expect(text()).not.toContain('Deskpost was updated')
   })
 })
 
@@ -1057,7 +1057,7 @@ describe('asking for a check', () => {
     expect(await offered()).toBe(true)
     await click('Check for updates')
     expect(document.querySelector('h1')!.textContent).toBe('About')
-    expect(words()).toContain('/private/tmp/Sortwren')
+    expect(words()).toContain('/private/tmp/Deskpost')
     expect(buttons()).toEqual(['Download'])
   })
 
@@ -1078,7 +1078,7 @@ describe('asking for a check', () => {
   it('only checks from the Mac menu while the mail cannot be opened', async () => {
     const check = await menu({ openMail: () => Promise.reject(newer) })
     expect(check).toHaveBeenCalledOnce()
-    expect(document.querySelector('h1')!.textContent).toBe('Sortwren could not open your mail')
+    expect(document.querySelector('h1')!.textContent).toBe('Deskpost could not open your mail')
     expect(useUi().screen).toBe('mail')
   })
 })
@@ -1147,7 +1147,7 @@ describe('updates when the mail cannot be opened', () => {
 
   it('names the store, and shows nothing in a build that nobody updates', async () => {
     const { app } = await closed(newer, 'snapStore')
-    expect(words()).toBe('The Snap Store keeps Sortwren up to date.')
+    expect(words()).toBe('The Snap Store keeps Deskpost up to date.')
     app.unmount()
     await closed(newer, 'none')
     expect(() => region('Updates')).toThrow()
@@ -1165,11 +1165,11 @@ describe('the question whether to check automatically', () => {
   it.each<[SampleUpdate, string]>([
     [
       'question',
-      'Sortwren can ask GitHub for a newer version at each start and every 6 hours. It then downloads the new version and installs it when you restart or quit.',
+      'Deskpost can ask GitHub for a newer version at each start and every 6 hours. It then downloads the new version and installs it when you restart or quit.',
     ],
     [
       'questionDeb',
-      'Sortwren can ask GitHub for a newer version at each start and every 6 hours. It then shows a link to the new version.',
+      'Deskpost can ask GitHub for a newer version at each start and every 6 hours. It then shows a link to the new version.',
     ],
   ])('says what happens for %s', async (update, first) => {
     await asked(update)
@@ -1218,7 +1218,7 @@ describe('the question whether to check automatically', () => {
     expect(answer()).toBeNull()
   })
 
-  it('is not asked after an answer, nor where a store or nobody updates Sortwren', async () => {
+  it('is not asked after an answer, nor where a store or nobody updates Deskpost', async () => {
     const settings = { ...(await createSampleBackend().settings()), automaticUpdateChecks: null }
     for (const update of ['unchecked', 'ready', 'deb'] as const) {
       const { app } = await start({}, { update })
@@ -1238,7 +1238,7 @@ describe('the question whether to check automatically', () => {
     const accounts = vi.fn<Backend['accounts']>().mockResolvedValueOnce([])
     accounts.mockResolvedValue(await createSampleBackend().accounts())
     const { app } = await start({ accounts }, { update: 'question' })
-    expect(text()).toContain('All your email, sorted on your own computer')
+    expect(text()).toContain('Your email in one app, on your own computer')
     expect(dialog()).toBeNull()
     app.findComponent(Welcome).vm.$emit('done')
     await settle()

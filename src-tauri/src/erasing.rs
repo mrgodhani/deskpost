@@ -1,4 +1,4 @@
-//! Deletes everything Sortwren keeps on this computer: the mail, the secrets,
+//! Deletes everything Deskpost keeps on this computer: the mail, the secrets,
 //! and what would still open an older copy of the mail.
 //!
 //! The mail goes first, in one step that also notes what is left to do. That is
@@ -7,8 +7,8 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use sortwren_core::model::AppError;
-use sortwren_core::{DatabaseFile, FileKey, Store};
+use deskpost_core::model::AppError;
+use deskpost_core::{DatabaseFile, FileKey, Store};
 
 use crate::auth::AI_PROVIDERS;
 use crate::opening::{on_disk, with_new_key};
@@ -21,7 +21,7 @@ const DATABASE: &str = "database:";
 const MAIL: &str = "mail:";
 
 impl Core {
-    /// Everything Sortwren keeps on this computer, secrets included. The mail
+    /// Everything Deskpost keeps on this computer, secrets included. The mail
     /// goes even if a secret cannot be deleted, and that is then reported.
     pub async fn erase_all(self: &Arc<Self>) -> Result<(), AppError> {
         let accounts = self.store.accounts()?;
@@ -51,7 +51,7 @@ impl Core {
             self.turn_agents_away();
             let erased = self.store.erase_all(&names);
             // Nothing was erased, so agents may go on too. Not where they are
-            // kept out: Sortwren may be closing or installing an update.
+            // kept out: Deskpost may be closing or installing an update.
             if erased.is_err()
                 && let Err(error) = self.open_to_agents()
             {
@@ -225,7 +225,7 @@ impl Left {
         if let Some((what, reason)) = &self.failed {
             eprintln!("Erasing is not complete: {}", reason.message);
             text += what;
-            text += ". Sortwren tries again each time it starts.";
+            text += ". Deskpost tries again each time it starts.";
         }
         if self.unread {
             text += match self.failed {
@@ -235,12 +235,12 @@ impl Left {
             text += " older mail file could not be read.";
         }
         if self.unread && in_snap() {
-            text += " Passwords that were saved with it, and its key, may be left in Sortwren's own encrypted password file. Uninstalling Sortwren deletes that file.";
+            text += " Passwords that were saved with it, and its key, may be left in Deskpost's own encrypted password file. Uninstalling Deskpost deletes that file.";
         } else if self.unread {
-            text += " Passwords that were saved with it, and its key, may be left in your system's credential store. To check, open it and search for app.sortwren.desktop.";
+            text += " Passwords that were saved with it, and its key, may be left in your system's credential store. To check, open it and search for app.deskpost.desktop.";
             if let Some(key) = &self.in_use {
                 text += &format!(
-                    " You can delete every entry except \"{key}\", which Sortwren still needs."
+                    " You can delete every entry except \"{key}\", which Deskpost still needs."
                 );
             }
             // Only a developer has them, and one of them can be for real mail.

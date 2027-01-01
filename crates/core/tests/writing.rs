@@ -1,8 +1,8 @@
 mod common;
 
 use common::*;
-use sortwren_core::model::*;
-use sortwren_core::{ReplyKind, Store};
+use deskpost_core::model::*;
+use deskpost_core::{ReplyKind, Store};
 
 fn draft(to: &[&str]) -> Draft {
     Draft {

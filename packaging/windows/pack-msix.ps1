@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-Packs an already built sortwren.exe as an unsigned MSIX for the Microsoft Store.
+Packs an already built deskpost.exe as an unsigned MSIX for the Microsoft Store.
 
 .DESCRIPTION
 Tauri does not build MSIX packages. This script stages the release executable
@@ -12,7 +12,7 @@ app > Product identity, and pass them as parameters or environment variables.
 
 .EXAMPLE
 pnpm tauri build --no-bundle
-./packaging/windows/pack-msix.ps1 -IdentityName '12345Example.Sortwren' `
+./packaging/windows/pack-msix.ps1 -IdentityName '12345Example.Deskpost' `
   -Publisher 'CN=00000000-0000-0000-0000-000000000000' -PublisherDisplayName 'Example Ltd'
 #>
 [CmdletBinding()]
@@ -35,7 +35,7 @@ $ErrorActionPreference = 'Stop'
 
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $icons = Join-Path $root 'src-tauri/icons'
-if (-not $Executable) { $Executable = Join-Path $root 'target/release/sortwren.exe' }
+if (-not $Executable) { $Executable = Join-Path $root 'target/release/deskpost.exe' }
 if (-not $OutputDirectory) { $OutputDirectory = Join-Path $root 'target/release/bundle/msix' }
 
 function Get-CargoVersion {
@@ -101,7 +101,7 @@ $layout = Join-Path $OutputDirectory 'layout'
 if (Test-Path $layout) { Remove-Item $layout -Recurse -Force }
 $assets = New-Item -ItemType Directory -Force (Join-Path $layout 'Assets')
 
-Copy-Item $Executable (Join-Path $layout 'sortwren.exe')
+Copy-Item $Executable (Join-Path $layout 'deskpost.exe')
 foreach ($icon in 'StoreLogo', 'Square44x44Logo', 'Square71x71Logo', 'Square150x150Logo') {
     Copy-Item (Join-Path $icons "$icon.png") $assets
 }
@@ -119,7 +119,7 @@ foreach ($key in $values.Keys) {
 }
 Set-Content (Join-Path $layout 'AppxManifest.xml') $manifest -NoNewline -Encoding utf8
 
-$package = Join-Path $OutputDirectory "Sortwren_${packageVersion}_$Architecture.msix"
+$package = Join-Path $OutputDirectory "Deskpost_${packageVersion}_$Architecture.msix"
 & $MakeAppx pack /o /d $layout /p $package | Out-Host
 if ($LASTEXITCODE -ne 0) {
     throw "MakeAppx failed with exit code $LASTEXITCODE. Its output above says which part of the package was rejected."

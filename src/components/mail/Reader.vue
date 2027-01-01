@@ -252,7 +252,7 @@ onFocusLost(
 
     <Modal v-if="leaving.about" title="Unsubscribe from this list?" @close="leaving.about = null">
       <p class="px-5 pt-2 text-ink-2">
-        Sortwren will ask {{ leaving.about.sender }} to stop. This tells the sender your address is
+        Deskpost will ask {{ leaving.about.sender }} to stop. This tells the sender your address is
         in use, so only do it for lists you recognise.
       </p>
       <div class="flex justify-end gap-2 p-5">

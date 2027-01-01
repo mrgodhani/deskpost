@@ -33,7 +33,7 @@ export interface SampleOptions {
   update?: SampleUpdate
   /**
    * What agents have done at the start. With any but `noContact`, `notOffered` and
-   * `notListening`, an agent that is added reaches Sortwren four steps later, and asks what is
+   * `notListening`, an agent that is added reaches Deskpost four steps later, and asks what is
    * unread four steps after it first gets access to an account.
    */
   agent?: SampleAgent

@@ -4,12 +4,12 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use deskpost_core::model::{AppError, ServerConfig, TlsMode};
 use rustls::ClientConfig;
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::crypto::{CryptoProvider, verify_tls12_signature, verify_tls13_signature};
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{DigitallySignedStruct, SignatureScheme};
-use sortwren_core::model::{AppError, ServerConfig, TlsMode};
 use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::net::TcpStream;
 use tokio::time::timeout;
@@ -101,7 +101,7 @@ fn client_config(server: &ServerConfig, trust: &Trust) -> Result<ClientConfig, A
     let unavailable = |_| {
         AppError::new(
             "tls_unavailable",
-            "Could not set up a secure connection on this computer. Restart Sortwren and try again.",
+            "Could not set up a secure connection on this computer. Restart Deskpost and try again.",
         )
     };
     let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());

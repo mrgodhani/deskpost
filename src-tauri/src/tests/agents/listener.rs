@@ -1,9 +1,9 @@
 //! Where agents connect. Every test has a folder of its own, so none touches
-//! the place of a Sortwren that runs on this computer.
+//! the place of a Deskpost that runs on this computer.
 
 use std::sync::Weak;
 
-use sortwren_core::model::UpdatePlace;
+use deskpost_core::model::UpdatePlace;
 
 use crate::agents::listener::{Place, listen};
 
@@ -33,8 +33,8 @@ mod sockets {
     use std::sync::Weak;
     use std::time::{Duration, Instant};
 
+    use deskpost_core::model::UpdatePlace;
     use serde_json::{Value, json};
-    use sortwren_core::model::UpdatePlace;
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
 
     use super::super::desk;
@@ -70,7 +70,7 @@ mod sockets {
 
     /// The version, and not a word more.
     fn greeting() -> String {
-        format!("{{\"sortwren\":\"{VERSION}\"}}\n")
+        format!("{{\"deskpost\":\"{VERSION}\"}}\n")
     }
 
     #[test]
@@ -407,29 +407,29 @@ mod sockets {
         let place = Place::under(None, temporary, 501);
         assert_eq!(
             place.socket(),
-            temporary.join("sortwren-agents-501").join("agents.sock")
+            temporary.join("deskpost-agents-501").join("agents.sock")
         );
         assert!(fits(&place));
         assert!(fits(&Place::under(None, temporary, u32::MAX)));
         let other = Place::under(None, Path::new("/tmp"), 1001);
-        assert_eq!(other.folder(), Path::new("/tmp/sortwren-agents-1001"));
+        assert_eq!(other.folder(), Path::new("/tmp/deskpost-agents-1001"));
 
         // The runtime folder is the user's alone, where the system has one.
         let runtime = Place::under(Some("/run/user/1000".as_ref()), temporary, 1000);
         assert_eq!(
             runtime.folder(),
-            Path::new("/run/user/1000/sortwren-agents")
+            Path::new("/run/user/1000/deskpost-agents")
         );
         for unusable in ["", "run/user/1000"] {
             let place = Place::under(Some(unusable.as_ref()), temporary, 501);
-            assert_eq!(place.folder(), temporary.join("sortwren-agents-501"));
+            assert_eq!(place.folder(), temporary.join("deskpost-agents-501"));
         }
 
         let here = Place::here();
         let me = own().unwrap();
-        let named = format!("sortwren-agents-{me}");
+        let named = format!("deskpost-agents-{me}");
         assert!(here.folder().is_absolute());
-        assert!(here.folder().ends_with("sortwren-agents") || here.folder().ends_with(named));
+        assert!(here.folder().ends_with("deskpost-agents") || here.folder().ends_with(named));
         assert!(fits(&here));
     }
 }

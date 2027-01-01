@@ -2,12 +2,12 @@
 
 use std::path::Path;
 
+use deskpost_core::model::{Address, AppError, Draft, DraftAttachment, DraftKind, Millis};
 use mail_builder::MessageBuilder;
 use mail_builder::headers::address::Address as BuilderAddress;
 use mail_builder::headers::date::Date;
 use mail_builder::headers::message_id::MessageId;
 use mail_parser::DateTime;
-use sortwren_core::model::{Address, AppError, Draft, DraftAttachment, DraftKind, Millis};
 use tokio::io::AsyncReadExt;
 
 use crate::parse::{is_mime_type, safe_filename};
@@ -285,7 +285,7 @@ fn clean_id(id: &str) -> Option<String> {
 pub(crate) fn no_randomness() -> AppError {
     AppError::retryable(
         "no_randomness",
-        "This computer could not supply random numbers, which Sortwren needs for safety. Restart the computer and try again.",
+        "This computer could not supply random numbers, which Deskpost needs for safety. Restart the computer and try again.",
     )
 }
 

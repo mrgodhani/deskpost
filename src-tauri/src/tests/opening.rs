@@ -5,8 +5,8 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
-use sortwren_core::model::{AppError, SyncPhase};
-use sortwren_core::{DatabaseFile, FileKey, Store};
+use deskpost_core::model::{AppError, SyncPhase};
+use deskpost_core::{DatabaseFile, FileKey, Store};
 
 use super::{Memory, account};
 use crate::opening::{Mailbox, first_page, open};
@@ -87,7 +87,7 @@ async fn nothing_happens_without_the_credential_store() {
         memory.locked.store(false, Ordering::SeqCst);
     };
     // It must not say that mail is encrypted when it is not.
-    let not_yet = "Sortwren encrypts your mail with a key";
+    let not_yet = "Deskpost encrypts your mail with a key";
     // On the first start,
     refused(not_yet).await;
     assert!(names(folder.path()).is_empty() && memory.names().is_empty());
@@ -140,7 +140,7 @@ async fn a_missing_key_is_not_taken_for_a_damaged_file() {
     std::fs::write(&path, broken).unwrap();
     let error = open(&path, &vault).await.unwrap_err();
     assert_eq!(error.code, "database_corrupt");
-    assert!(error.message.starts_with("Sortwren has the key but cannot"));
+    assert!(error.message.starts_with("Deskpost has the key but cannot"));
 
     std::fs::write(&path, before).unwrap();
     open(&path, &vault).await.unwrap();
@@ -156,7 +156,7 @@ async fn a_damaged_unencrypted_database_is_kept_and_leaves_no_key_behind() {
     std::fs::write(&path, &broken).unwrap();
     let error = open(&path, &Vault::new(memory.clone())).await.unwrap_err();
     assert_eq!(error.code, "database_corrupt");
-    assert!(error.message.starts_with("Sortwren cannot read the file."));
+    assert!(error.message.starts_with("Deskpost cannot read the file."));
     assert!(error.message.contains("not encrypted, so others may"));
     assert_eq!(std::fs::read(&path).unwrap(), broken);
     assert!(memory.names().is_empty());
@@ -306,7 +306,7 @@ async fn what_the_window_shows_first_can_be_read_or_the_file_counts_as_damaged()
             }
             Err(error) => {
                 assert_eq!(error.code, "database_corrupt", "page {page}");
-                assert!(error.message.starts_with("Sortwren has the key but cannot"));
+                assert!(error.message.starts_with("Deskpost has the key but cannot"));
                 damaged += 1;
             }
         }
@@ -471,7 +471,7 @@ async fn damage_that_shows_later_has_a_way_out_at_the_next_start() {
     let core = mailbox.open(|_| {}).await.unwrap();
     let error = read_message(&core);
     assert_eq!(error.code, "database_corrupt");
-    assert!(error.message.contains("Restart Sortwren"));
+    assert!(error.message.contains("Restart Deskpost"));
     drop((core, mailbox));
 
     let mailbox = Mailbox::new(path.clone(), vault.clone());

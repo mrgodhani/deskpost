@@ -1,4 +1,4 @@
-use sortwren_core::model::*;
+use deskpost_core::model::*;
 use tauri::Url;
 use tauri::http::{Request, StatusCode};
 
@@ -296,4 +296,19 @@ async fn microsoft_servers_are_refused_before_anything_is_sent() {
     assert!(listener.accept().is_err(), "no connection was opened");
     assert!(app.secrets.names().is_empty());
     assert_eq!(app.core.store.accounts().unwrap().len(), 1);
+}
+
+/// A script with the old name would otherwise open the real mailbox unnoticed.
+#[cfg(debug_assertions)]
+#[test]
+fn a_throwaway_folder_is_used_and_its_old_name_is_refused() {
+    use crate::throwaway_folder;
+
+    let set = |name: &'static str| move |asked: &str| (asked == name).then(|| "/tmp/mail".into());
+    assert_eq!(
+        throwaway_folder(set("DESKPOST_DATA_DIR")),
+        Some("/tmp/mail".into())
+    );
+    assert_eq!(throwaway_folder(|_| None), None);
+    assert!(std::panic::catch_unwind(|| throwaway_folder(set("SORTWREN_DATA_DIR"))).is_err());
 }

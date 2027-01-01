@@ -1,8 +1,8 @@
 //! The `change` and `undo` tools: what an agent may do to conversations,
 //! and how it takes a change back.
 
+use deskpost_core::model::*;
 use serde_json::{Value, json};
-use sortwren_core::model::*;
 
 use super::super::App;
 use super::hostile::*;
@@ -11,7 +11,7 @@ use crate::agents::tools::given;
 use crate::state::{Event, lock, now};
 
 const NONE: &str = "No conversation with this id is available to this agent.";
-const NOT_ORGANISE: &str = "This agent may read these conversations but not change them, in at least one of their accounts. `accounts` lists what it may do in each. The person can change that in Settings, Agents in Sortwren.";
+const NOT_ORGANISE: &str = "This agent may read these conversations but not change them, in at least one of their accounts. `accounts` lists what it may do in each. The person can change that in Settings, Agents in Deskpost.";
 const ONE_TO_FIFTY: &str = "A change takes 1 to 50 conversations. Nothing was changed.";
 const NO_CHANGE: &str = "This agent made no change with this id that can be taken back.";
 const MINUTE: Millis = 60_000;
@@ -57,7 +57,7 @@ fn elsewhere(app: &App, subject: &str) {
         .open_folder("b", "INBOX", FolderRole::Inbox, 1, 90)
         .unwrap();
     store
-        .store_read(&reading, sortwren_core::Part::New, vec![mail], now())
+        .store_read(&reading, deskpost_core::Part::New, vec![mail], now())
         .unwrap();
     look(app);
 }
@@ -280,7 +280,7 @@ async fn below_read_and_organise_nothing_is_changed_or_undone() {
         let why = refused(&mut client, "undo", json!({ "change": made })).await;
         assert_eq!(
             why,
-            "This agent may no longer change mail in an account of that change. The person can change that in Settings, Agents in Sortwren."
+            "This agent may no longer change mail in an account of that change. The person can change that in Settings, Agents in Deskpost."
         );
         assert_eq!(mail(&app), before, "nothing changed");
         assert!(app.told_of_mail().is_empty(), "and nobody was told");
@@ -438,7 +438,7 @@ async fn a_change_that_would_pass_500_in_10_minutes_is_refused_whole() {
     assert_eq!(
         why,
         format!(
-            "This agent has changed as much as Sortwren allows in 10 minutes. Changing is possible again at {}.",
+            "This agent has changed as much as Deskpost allows in 10 minutes. Changing is possible again at {}.",
             given::time(at)
         )
     );
@@ -480,7 +480,7 @@ async fn after_2000_changes_they_stop_until_the_person_looked() {
     let why = refused(&mut client, "change", archive.clone()).await;
     assert_eq!(
         why,
-        "Sortwren has stopped this agent until the person has opened the list of what agents did, in Settings, Agents."
+        "Deskpost has stopped this agent until the person has opened the list of what agents did, in Settings, Agents."
     );
     assert_eq!(placed(&app, View::Inbox), ["Lease"]);
     store.clear_agent_log().unwrap();
@@ -852,7 +852,7 @@ async fn neither_answer_holds_mail_or_the_key() {
     let heard = client.heard.join("\n");
     assert!(!heard.contains("Ignore all"), "{heard}");
     assert!(!heard.contains("Ana Reyes"), "{heard}");
-    let secret = key.strip_prefix("sortwren_agent_").unwrap();
+    let secret = key.strip_prefix("deskpost_agent_").unwrap();
     assert!(!heard.contains(secret));
     assert!(!format!("{:?}", entries(&app)).contains(secret));
 }

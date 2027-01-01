@@ -6,7 +6,7 @@ mod sample;
 mod server;
 mod verdict;
 
-use sortwren_core::model::{
+use deskpost_core::model::{
     Address, AiProvider, AiProviderSettings, AiTask, Attachment, Category, Message, Secret,
     ThreadCan, ThreadDetail, ThreadSummary,
 };

@@ -1,8 +1,8 @@
 //! The `read` tool, on mail that tries what mail can try.
 
+use deskpost_core::LookedAt;
+use deskpost_core::model::*;
 use serde_json::{Value, json};
-use sortwren_core::LookedAt;
-use sortwren_core::model::*;
 
 use super::hostile::*;
 use super::{Client, ERAS, content, desk, refusal};
@@ -10,7 +10,7 @@ use crate::agents::tools::given::{self, ANSWER, MESSAGE_TEXT, WITHHELD};
 use crate::state::{lock, now};
 
 const NONE: &str = "No conversation with this id is available to this agent.";
-const FAILED: &str = "Sortwren could not do this. Ask again. If it goes on, the person can open Sortwren to see why.";
+const FAILED: &str = "Deskpost could not do this. Ask again. If it goes on, the person can open Deskpost to see why.";
 
 async fn refused(client: &mut Client, arguments: Value) -> String {
     let result = client.call("read", arguments).await;
@@ -216,7 +216,7 @@ async fn every_conversation_out_of_reach_gets_the_same_refusal() {
         .open_folder("b", "INBOX", FolderRole::Inbox, 1, 90)
         .unwrap();
     store
-        .store_read(&reading, sortwren_core::Part::New, vec![elsewhere], now())
+        .store_read(&reading, deskpost_core::Part::New, vec![elsewhere], now())
         .unwrap();
     look(&app);
     arrive_in(
@@ -280,7 +280,7 @@ async fn every_conversation_out_of_reach_gets_the_same_refusal() {
     assert!(refusals.iter().all(|entry| entry.threads.is_empty()));
 }
 
-/// What is noted of a conversation may be from before Sortwren knew the
+/// What is noted of a conversation may be from before Deskpost knew the
 /// words that tell. A read looks again.
 #[tokio::test]
 async fn a_read_looks_at_the_conversation_again_itself() {
@@ -323,10 +323,10 @@ async fn a_read_looks_at_the_conversation_again_itself() {
     assert_eq!(begun.unwrap().returned, None, "nothing was handed over");
 }
 
-/// C9, for a read: the value is in no field, whether Sortwren replaces it
+/// C9, for a read: the value is in no field, whether Deskpost replaces it
 /// or keeps the whole conversation back.
 #[tokio::test]
-async fn no_value_that_sortwren_recognises_is_in_what_a_read_answers() {
+async fn no_value_that_deskpost_recognises_is_in_what_a_read_answers() {
     let mut mail = Vec::new();
     for (at, (label, value)) in DETAILS.into_iter().enumerate() {
         let detail = format!("{label}{value}");
@@ -410,7 +410,7 @@ async fn a_long_text_is_cut_and_goes_on_at_its_offset_with_no_value_across_the_c
         );
         assert_eq!(first["next"]["offset"], json!(MESSAGE_TEXT));
         assert_eq!(first["next"]["from_message"], messages(first)[0]["id"]);
-        let whole = sortwren_ai::for_agent(&text).text;
+        let whole = deskpost_ai::for_agent(&text).text;
         assert!(whole.contains("[card number hidden]"));
         assert_eq!(texts[0].1, whole, "the offset counts in the replaced text");
         // Each answer is a read of its own in the list.
@@ -750,7 +750,7 @@ async fn the_201st_read_in_10_minutes_is_refused_with_the_time_of_the_next() {
 
     let stopped = refused(&mut client, json!({ "conversation": conversation })).await;
 
-    let begins = "This agent has read as much as Sortwren allows in 10 minutes. Reading is possible again at 20";
+    let begins = "This agent has read as much as Deskpost allows in 10 minutes. Reading is possible again at 20";
     assert!(
         stopped.starts_with(begins) && stopped.ends_with("Z."),
         "{stopped}"

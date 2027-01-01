@@ -277,7 +277,7 @@ onBeforeUnmount(() => {
     ref="section"
     :anchor="ANCHOR"
     title="What agents did"
-    :note="`Every search, read, change and draft of an agent, and most calls that Sortwren refused it. The list is stored only on this computer. A change can be undone for ${UNDO_HOURS} hours, as far as the mail has not changed since.`"
+    :note="`Every search, read, change and draft of an agent, and most calls that Deskpost refused it. The list is stored only on this computer. A change can be undone for ${UNDO_HOURS} hours, as far as the mail has not changed since.`"
   >
     <template #action
       ><Btn v-if="entries?.length" @click="clearing = true">Clear list</Btn></template

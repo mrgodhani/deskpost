@@ -84,7 +84,7 @@ test('feed runs nothing but Tauri’s signer and our script: no project packages
       ': "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:?is missing in the environment update-key}" ' +
       'version=${GITHUB_REF_NAME#v} ' +
       '.github/update-tools/node_modules/.bin/tauri signer sign --app-version "$version" ' +
-      '"files/Sortwren_${version}_universal.app.tar.gz"',
+      '"files/Deskpost_${version}_universal.app.tar.gz"',
     'run: node .github/scripts/feed.mjs "$GITHUB_REF_NAME" files',
   ])
   const actions = [...job('feed').matchAll(/\buses: (\S+)/g)].map(([, action]) => action)

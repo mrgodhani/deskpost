@@ -953,6 +953,91 @@ dependencies = [
 ]
 
 [[package]]
+name = "deskpost"
+version = "0.1.1"
+dependencies = [
+ "deskpost-ai",
+ "deskpost-core",
+ "deskpost-mail",
+ "getrandom 0.4.4",
+ "keyring",
+ "keyring-core",
+ "objc2-foundation",
+ "oo7",
+ "reqwest",
+ "rmcp",
+ "semver",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-notification",
+ "tauri-plugin-opener",
+ "tauri-plugin-single-instance",
+ "tauri-plugin-updater",
+ "tauri-plugin-window-state",
+ "tempfile",
+ "thiserror 2.0.24",
+ "tokio",
+ "url",
+ "xattr",
+]
+
+[[package]]
+name = "deskpost-ai"
+version = "0.1.1"
+dependencies = [
+ "deskpost-core",
+ "getrandom 0.4.4",
+ "httpdate",
+ "regex",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
+name = "deskpost-core"
+version = "0.1.1"
+dependencies = [
+ "ammonia",
+ "getrandom 0.4.4",
+ "percent-encoding",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.24",
+]
+
+[[package]]
+name = "deskpost-mail"
+version = "0.1.1"
+dependencies = [
+ "async-imap",
+ "base64 0.23.1",
+ "deskpost-core",
+ "getrandom 0.4.4",
+ "imap-proto",
+ "lettre",
+ "log",
+ "mail-builder",
+ "mail-parser",
+ "rcgen",
+ "reqwest",
+ "rustls",
+ "rustls-platform-verifier",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tokio-rustls",
+ "url",
+]
+
+[[package]]
 name = "digest"
 version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4326,91 +4411,6 @@ checksum = "6c82ecb6d3ec0fdcb95f7888314ae961077031c05fb6977ed0f27dab5433f17b"
 dependencies = [
  "libc",
  "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "sortwren"
-version = "0.1.1"
-dependencies = [
- "getrandom 0.4.4",
- "keyring",
- "keyring-core",
- "objc2-foundation",
- "oo7",
- "reqwest",
- "rmcp",
- "semver",
- "serde",
- "serde_json",
- "sortwren-ai",
- "sortwren-core",
- "sortwren-mail",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-notification",
- "tauri-plugin-opener",
- "tauri-plugin-single-instance",
- "tauri-plugin-updater",
- "tauri-plugin-window-state",
- "tempfile",
- "thiserror 2.0.24",
- "tokio",
- "url",
- "xattr",
-]
-
-[[package]]
-name = "sortwren-ai"
-version = "0.1.1"
-dependencies = [
- "getrandom 0.4.4",
- "httpdate",
- "regex",
- "reqwest",
- "serde",
- "serde_json",
- "sortwren-core",
- "tokio",
-]
-
-[[package]]
-name = "sortwren-core"
-version = "0.1.1"
-dependencies = [
- "ammonia",
- "getrandom 0.4.4",
- "percent-encoding",
- "rusqlite",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.24",
-]
-
-[[package]]
-name = "sortwren-mail"
-version = "0.1.1"
-dependencies = [
- "async-imap",
- "base64 0.23.1",
- "getrandom 0.4.4",
- "imap-proto",
- "lettre",
- "log",
- "mail-builder",
- "mail-parser",
- "rcgen",
- "reqwest",
- "rustls",
- "rustls-platform-verifier",
- "serde",
- "serde_json",
- "sortwren-core",
- "tempfile",
- "tokio",
- "tokio-rustls",
- "url",
 ]
 
 [[package]]

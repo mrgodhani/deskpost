@@ -5,8 +5,8 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
-use sortwren_core::model::*;
-use sortwren_core::{FileKey, Store};
+use deskpost_core::model::*;
+use deskpost_core::{FileKey, Store};
 use tauri_plugin_updater::Error;
 use tokio::task::JoinHandle;
 use tokio::time::{Instant, sleep, timeout};
@@ -42,7 +42,7 @@ async fn ended(exit: JoinHandle<()>) {
         .unwrap();
 }
 
-/// Sortwren with an update, of which the state is this.
+/// Deskpost with an update, of which the state is this.
 async fn with(status: UpdateStatus, installer: &StandIn) -> Mac {
     let mac = with_update(installer).await;
     mac.updates.set(status);
@@ -65,7 +65,7 @@ fn ready_again() -> UpdateStatus {
     }
 }
 
-/// One mailbox, from one run of Sortwren to the next.
+/// One mailbox, from one run of Deskpost to the next.
 struct Runs(tempfile::TempDir);
 
 impl Runs {
@@ -164,7 +164,7 @@ async fn what_cannot_be_noted_is_not_installed() {
 }
 
 #[tokio::test]
-async fn a_failed_install_does_not_keep_sortwren_open() {
+async fn a_failed_install_does_not_keep_deskpost_open() {
     let installer = StandIn::default();
     *lock(&installer.failure) = Some(Error::BinaryNotFoundInArchive);
     let mac = with_update(&installer).await;
@@ -355,7 +355,7 @@ async fn quitting_still_sends_what_can_be_undone() {
 
 // ---------- The next start ----------
 
-/// Sortwren 0.1.0 opens a mailbox in which this was noted.
+/// Deskpost 0.1.0 opens a mailbox in which this was noted.
 async fn next_start(note: &str) -> (Mac, StandIn, App) {
     let app = app();
     app.core.store.kv_set(NOTED, note).unwrap();
@@ -470,7 +470,7 @@ fn load_again(mac: &Mac, core: &Arc<Core>) {
     mac.updates.mail_opened(core);
 }
 
-/// Sortwren 0.1.0 starts with this mailbox, and its window opens the mail.
+/// Deskpost 0.1.0 starts with this mailbox, and its window opens the mail.
 async fn starts(runs: &Runs) -> (Mac, StandIn, App) {
     let app = runs.start();
     let installer = StandIn::default();

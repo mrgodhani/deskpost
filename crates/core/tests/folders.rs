@@ -3,8 +3,8 @@
 mod common;
 
 use common::*;
-use sortwren_core::model::*;
-use sortwren_core::{Part, Reading, Store};
+use deskpost_core::model::*;
+use deskpost_core::{Part, Reading, Store};
 
 /// Nothing has been read of the days asked for.
 const ALL: Option<u32> = Some(u32::MAX);

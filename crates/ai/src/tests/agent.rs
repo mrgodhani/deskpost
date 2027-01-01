@@ -418,9 +418,9 @@ fn a_change_to_the_rules_asks_for_a_new_number() {
     let written_down = (
         1,
         [
-            ("verdict", 14694919230500897531),
-            ("sensitive", 2167688806194786698),
-            ("redact", 17112979693128168084),
+            ("verdict", 7794701968854155414),
+            ("sensitive", 3465462796273196653),
+            ("redact", 11149955236193769053),
             ("unseen", 13314053480766600134),
         ],
     );

@@ -11,14 +11,14 @@
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use deskpost_core::model::AppError;
 use oo7::Secret as Bytes;
 use oo7::file::{Error, UnlockedKeyring};
-use sortwren_core::model::AppError;
 
 use crate::state::{lock, now};
 use crate::vault::{Backend, unavailable};
 
-const LABEL: &str = "Sortwren";
+const LABEL: &str = "Deskpost";
 /// How oo7 names a file until all of it is written.
 const UNFINISHED: &str = ".tmpkeyring";
 
@@ -131,7 +131,7 @@ fn failed(error: &Error) -> AppError {
         }
         _ => AppError::retryable(
             "credential_damaged",
-            "Sortwren could not open its saved passwords, because your system's keyring gave a secret that does not fit. Nothing was changed. Log out and in again, then try again.",
+            "Deskpost could not open its saved passwords, because your system's keyring gave a secret that does not fit. Nothing was changed. Log out and in again, then try again.",
         ),
     }
 }

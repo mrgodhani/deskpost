@@ -8,7 +8,7 @@
 //! test in `tests/agent.rs` asks for it, and lets these files use no others of
 //! this crate.
 
-use sortwren_core::model::{Message, ThreadDetail};
+use deskpost_core::model::{Message, ThreadDetail};
 
 use crate::sensitive;
 use crate::unseen::visible;

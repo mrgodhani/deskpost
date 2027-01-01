@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 
-use sortwren_core::model::*;
-use sortwren_core::{DatabaseFile, FileKey, Store};
+use deskpost_core::model::*;
+use deskpost_core::{DatabaseFile, FileKey, Store};
 
 use super::{Memory, account, app};
 use crate::opening::{Mailbox, open};

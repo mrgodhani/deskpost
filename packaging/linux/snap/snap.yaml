@@ -1,10 +1,10 @@
 # The description of the snap. pack-snap.sh puts in the version.
-name: sortwren
+name: deskpost
 version: '@VERSION@'
-title: Sortwren
-summary: Private sorting for all your email
+title: Deskpost
+summary: Your email in one app, on your own computer
 description: |
-  Sortwren is a desktop mail app that sorts, reads and answers mail. It works with Gmail, iCloud, Yahoo, AOL, Fastmail, Proton, Zoho, GMX and other providers that let mail apps sign in with a password over IMAP and SMTP. Outlook.com and Microsoft 365 mailboxes cannot be connected.
+  Deskpost is a desktop mail app that reads, answers and sorts mail. It works with Gmail, iCloud, Yahoo, AOL, Fastmail, Proton, Zoho, GMX and other providers that let mail apps sign in with a password over IMAP and SMTP. Outlook.com and Microsoft 365 mailboxes cannot be connected.
 
   Mail is kept in an encrypted database on your computer. AI is optional and uses your own provider key.
 license: MIT
@@ -14,8 +14,8 @@ confinement: strict
 architectures: [amd64]
 
 apps:
-  sortwren:
-    command: usr/bin/sortwren
+  deskpost:
+    command: usr/bin/deskpost
     command-chain: [bin/start.sh]
     plugs: [desktop, desktop-legacy, gsettings, network, opengl, wayland, x11]
     slots: [single-instance]
@@ -36,7 +36,7 @@ slots:
   single-instance:
     interface: dbus
     bus: session
-    name: app.sortwren.desktop.SingleInstance
+    name: app.deskpost.desktop.SingleInstance
 
 layout:
   # The engine looks for its helper programs here.

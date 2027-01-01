@@ -1,25 +1,32 @@
-# Sortwren brand
+# Deskpost brand
 
-**Sortwren** is one word with one capital. A wren is a small bird that keeps to itself and keeps its territory in order. The app does the same for mail, on your own computer.
+**Deskpost** is one word with one capital. It is post at your desk: a mail app on your own computer.
 
-In one sentence: _Mail that sorts itself, on your computer._
+In one sentence: _Your email in one app, on your own computer._ Say first that it is a mail app. That it sorts mail, and says why, comes after that.
+
+Up to version 0.1.1 the app was called Sortwren, and its mark was a wren. Use neither again, except in old release notes.
 
 ## Marks
 
-The mark is a wren whose raised tail is three bars, sorted from short to tall.
+The mark is a D whose left side folds in, like the flap of an envelope. It has two colours.
 
 | File                                  | Use                                                                     |
 | ------------------------------------- | ----------------------------------------------------------------------- |
-| `mark.svg`                            | The mark alone, 24 px and larger                                        |
-| `mark-small.svg`                      | Under 24 px, such as the sidebar and the favicon                        |
+| `mark.svg`                            | The mark alone, at any size                                             |
 | `lockup-light.svg`, `lockup-dark.svg` | Mark and name, for light and for dark backgrounds                       |
 | `icon.svg`, `icon-macos.svg`          | Sources for `src-tauri/icons`. The macOS one has the margin Apple wants |
 
-- Leave space around the mark at least as wide as its tail.
-- Use one colour: the accent, the text colour, or white on the accent.
-- Do not redraw, tilt or outline it, or place it on a busy photo. The lockup's letters are outlines, so do not retype the name beside the mark.
+| Ground                       | D         | Fold      |
+| ---------------------------- | --------- | --------- |
+| Light                        | `#5b5fc7` | `#a7abf0` |
+| Dark                         | `#f1f2ff` | `#8d92ea` |
+| The violet of the app's icon | `#ffffff` | `#b9bcf5` |
 
-To rebuild every app icon: `pnpm tauri icon brand/icon.svg`. That overwrites `src-tauri/icons`; do the macOS icon from `icon-macos.svg`.
+- Leave space around the mark at least as wide as its fold.
+- Do not redraw, tilt or outline it, give it other colours, or place it on a busy photo. The lockup's letters are outlines of Hanken Grotesk, so do not retype the name beside the mark.
+- The same two paths are in `src/components/ui/Logo.vue`, `public/favicon.svg` and the pictures of the mail path in `docs/images`. `tests/names.test.ts` compares them. The website has copies of the files here.
+
+To rebuild every app icon, run `pnpm tauri icon brand/icon.svg -o <folder>` and copy the files that `src-tauri/icons` has. Do the same with `icon-macos.svg` for `icon.icns` alone.
 
 ## Colour and type
 
@@ -43,4 +50,4 @@ Plain, exact and calm. Say what happened and what to do next.
 | AI is off until you add a key                                     | Privacy guaranteed                |
 | Sent straight from this computer to the provider you chose        | Military-grade secure AI          |
 
-Do not claim to be the only local-first mail app, or the only one that takes your own AI key: others do each. Having both, with every AI request shown before it leaves, is what sets Sortwren apart. Do not promise what a provider does with data after receiving it. Say what Sortwren asks for, and link to the provider's policy.
+Do not claim to be the only local-first mail app, or the only one that takes your own AI key: others do each. Sorting with a reason is what sets Deskpost apart. Do not write that every AI request is shown first: automatic sorting, if a person turns it on for an account, sends without a preview. Do not promise what a provider does with data after receiving it. Say what Deskpost asks for, and link to the provider's policy.

@@ -9,14 +9,14 @@
 //! plain text has the text that was made from its HTML when it arrived, and
 //! that holds what the HTML has but does not show.
 
-use serde_json::{Map, Value, json};
-use sortwren_ai::Verdict;
-use sortwren_core::LookedAt;
-use sortwren_core::model::{
+use deskpost_ai::Verdict;
+use deskpost_core::LookedAt;
+use deskpost_core::model::{
     Address, AgentConversation, AgentHandedFile, AgentHandedMessage, AgentHandedOver,
     AgentLogResult, AgentReading, AgentRefused, AgentTool, Message, MessageId, ThreadDetail,
     ThreadId,
 };
+use serde_json::{Map, Value, json};
 
 use super::given::{self, ANSWER, Given, MESSAGE_TEXT, WITHHELD};
 use super::{Arguments, Wrong, failed, hand_over, refuse};
@@ -35,7 +35,7 @@ struct Asked {
     offset: usize,
 }
 
-/// Sortwren's own number in an id of this kind. `None` also for an id of
+/// Deskpost's own number in an id of this kind. `None` also for an id of
 /// another kind, which names no conversation.
 fn number(kind: Kind, mark: &str, id: &str) -> Option<i64> {
     kind.own(mark, id)?.parse().ok()
@@ -89,7 +89,7 @@ pub(super) fn read(
 
     // From here on nothing holds the database. The conversation is looked at
     // once more, as it is about to be handed over: what is noted of it may
-    // be from before Sortwren knew some of the words that tell.
+    // be from before Deskpost knew some of the words that tell.
     if Verdict::of(&read.thread).kept_back() {
         // Noted, so that no search finds it. That fails when the mail has
         // changed meanwhile, and then it is looked at again anyway.

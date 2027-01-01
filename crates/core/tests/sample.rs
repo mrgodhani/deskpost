@@ -4,7 +4,7 @@
 //! of `mail.json`: here on the real store, and by `tests/samplestore.test.ts`
 //! on the sample. What the store answered is kept in `played.json`.
 //!
-//! Set SORTWREN_WRITE_SNAPSHOTS=1 to record the answers again, then read the
+//! Set DESKPOST_WRITE_SNAPSHOTS=1 to record the answers again, then read the
 //! diff. What the script leaves out, and why, is at its beginning.
 
 mod common;
@@ -14,11 +14,11 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use common::add_account;
+use deskpost_core::Store;
+use deskpost_core::model::*;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
-use sortwren_core::Store;
-use sortwren_core::model::*;
 
 const HOUR: Millis = 60 * 60 * 1000;
 const ACCOUNTS: [(&str, &str); 2] = [
@@ -534,7 +534,7 @@ fn played() -> Value {
 #[test]
 fn the_sample_mailbox_answers_as_the_store_does() {
     let current = played();
-    if std::env::var_os("SORTWREN_WRITE_SNAPSHOTS").is_some() {
+    if std::env::var_os("DESKPOST_WRITE_SNAPSHOTS").is_some() {
         let text = serde_json::to_string_pretty(&current).unwrap() + "\n";
         std::fs::write(sample("played.json"), text).unwrap();
     }

@@ -1,13 +1,13 @@
-//! Restarts Sortwren as the version that was downloaded. No message is cut off,
+//! Restarts Deskpost as the version that was downloaded. No message is cut off,
 //! and "Undo send" keeps its time: a restart waits for what is on its way.
 //!
 //! The interface calls twice, because only it can save the open draft. Every
-//! failure ends the restart, and Sortwren goes on as before.
+//! failure ends the restart, and Deskpost goes on as before.
 
 use std::sync::Arc;
 use std::time::Duration;
 
-use sortwren_core::model::{
+use deskpost_core::model::{
     AppError, Millis, OutboxStatus, UpdateOffer, UpdateRestart, UpdateState, UpdateStatus,
 };
 use tokio::time::{Instant, sleep, timeout};
@@ -35,7 +35,7 @@ pub(super) struct Restart {
     before: Option<UpdateStatus>,
     /// The user ended the last one.
     ended: bool,
-    /// Sortwren is about to end, and must not start again.
+    /// Deskpost is about to end, and must not start again.
     closing: bool,
 }
 
@@ -99,7 +99,7 @@ impl Updates {
             }
             return Err(AppError::retryable(
                 "restart_late",
-                "Sortwren did not restart, because saving your draft took too long. The update is still ready. Try again.",
+                "Deskpost did not restart, because saving your draft took too long. The update is still ready. Try again.",
             ));
         }
         *restart = Restart {
@@ -131,7 +131,7 @@ impl Updates {
         self.end_now(&mut lock(&self.restart));
     }
 
-    /// Ends it for good, because Sortwren is about to end. One that installs
+    /// Ends it for good, because Deskpost is about to end. One that installs
     /// goes on, but starts nothing afterwards.
     pub(super) fn never_restart(&self) {
         let mut restart = lock(&self.restart);
@@ -339,7 +339,7 @@ impl Updates {
     async fn start_again(&self) -> Result<UpdateRestart, AppError> {
         {
             // Locked until it is sent, as it cannot be taken back. If the user
-            // quits meanwhile, Sortwren stays closed.
+            // quits meanwhile, Deskpost stays closed.
             let restart = lock(&self.restart);
             if !restart.closing {
                 (self.emit)(Event::Restart);
@@ -361,16 +361,16 @@ impl Updates {
                 version,
                 offer: UpdateOffer::Rights,
             } => format!(
-                "Version {version} was not installed, because your user account may not replace Sortwren. Ask an administrator of this Mac to install it."
+                "Version {version} was not installed, because your user account may not replace Deskpost. Ask an administrator of this Mac to install it."
             ),
             UpdateStatus::Available {
                 version,
                 offer: UpdateOffer::Changed,
             } => format!(
-                "Version {version} was not installed, because Sortwren was replaced on this Mac while it was running. Quit it and open it again."
+                "Version {version} was not installed, because Deskpost was replaced on this Mac while it was running. Quit it and open it again."
             ),
             UpdateStatus::Available { version, .. } => format!(
-                "Version {version} was not installed, because Sortwren cannot replace itself where it is now. Move it to the Applications folder and open it there."
+                "Version {version} was not installed, because Deskpost cannot replace itself where it is now. Move it to the Applications folder and open it there."
             ),
             UpdateStatus::NotInstalled {
                 version,
@@ -380,7 +380,7 @@ impl Updates {
                 // The interface does not let this text go by itself.
                 code = "update_not_put_back";
                 format!(
-                    "Version {version} could not be installed, and version {running} could not be put back in its place. Your mail has not changed. Before you quit, move Sortwren back from this folder: {folder}"
+                    "Version {version} could not be installed, and version {running} could not be put back in its place. Your mail has not changed. Before you quit, move Deskpost back from this folder: {folder}"
                 )
             }
             UpdateStatus::NotInstalled { version, .. } => format!(
@@ -396,7 +396,7 @@ fn unsent(subject: &str) -> AppError {
     AppError::new(
         "restart_unsent",
         format!(
-            "\"{subject}\" was not sent, so Sortwren did not restart. The message is in the Outbox. The update is still ready."
+            "\"{subject}\" was not sent, so Deskpost did not restart. The message is in the Outbox. The update is still ready."
         ),
     )
 }
@@ -405,7 +405,7 @@ fn postponed(subject: &str) -> AppError {
     AppError::retryable(
         "restart_offline",
         format!(
-            "\"{subject}\" has not been sent yet, because its server could not be reached. So Sortwren did not restart. The message stays in the Outbox and is tried again every minute. The update is still ready."
+            "\"{subject}\" has not been sent yet, because its server could not be reached. So Deskpost did not restart. The message stays in the Outbox and is tried again every minute. The update is still ready."
         ),
     )
 }
@@ -415,7 +415,7 @@ fn slow(subject: &str) -> AppError {
     AppError::retryable(
         "restart_slow_send",
         format!(
-            "Sending \"{subject}\" takes longer than usual, so Sortwren did not restart. The update is still ready. Try again when the message is no longer in the Outbox."
+            "Sending \"{subject}\" takes longer than usual, so Deskpost did not restart. The update is still ready. Try again when the message is no longer in the Outbox."
         ),
     )
 }
@@ -425,7 +425,7 @@ fn unknown(subject: &str) -> AppError {
     AppError::new(
         "restart_unknown_send",
         format!(
-            "Sortwren could not find out whether \"{subject}\" was sent, so it did not restart. Check your Sent folder. The update is still ready."
+            "Deskpost could not find out whether \"{subject}\" was sent, so it did not restart. Check your Sent folder. The update is still ready."
         ),
     )
 }
@@ -433,6 +433,6 @@ fn unknown(subject: &str) -> AppError {
 fn copying() -> AppError {
     AppError::retryable(
         "restart_slow_copy",
-        "Your message was sent, but its copy is still being saved in Sent, so Sortwren did not restart. The update is still ready. Try again in a moment.",
+        "Your message was sent, but its copy is still being saved in Sent, so Deskpost did not restart. The update is still ready. Try again in a moment.",
     )
 }

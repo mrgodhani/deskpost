@@ -12,25 +12,26 @@ stop() {
   exit 1
 }
 
+# In the order of `LC_ALL=C sort`, as the list is compared as one text.
 files='bin/start.sh
+meta/gui/deskpost.desktop
 meta/gui/icon.png
-meta/gui/sortwren.desktop
 meta/snap.yaml
 meta/snapshots.yaml
-usr/bin/sortwren
-usr/share/doc/sortwren/copyright'
+usr/bin/deskpost
+usr/share/doc/deskpost/copyright'
 # Not password-manager-service: it opens the passwords of every app. Not home or
 # removable-media: the desktop's file window gives access to what a person picks.
-allowed='apps: sortwren: command: usr/bin/sortwren
-apps: sortwren: command-chain: - bin/start.sh
-apps: sortwren: plugs: - desktop
-apps: sortwren: plugs: - desktop-legacy
-apps: sortwren: plugs: - gsettings
-apps: sortwren: plugs: - network
-apps: sortwren: plugs: - opengl
-apps: sortwren: plugs: - wayland
-apps: sortwren: plugs: - x11
-apps: sortwren: slots: - single-instance
+allowed='apps: deskpost: command: usr/bin/deskpost
+apps: deskpost: command-chain: - bin/start.sh
+apps: deskpost: plugs: - desktop
+apps: deskpost: plugs: - desktop-legacy
+apps: deskpost: plugs: - gsettings
+apps: deskpost: plugs: - network
+apps: deskpost: plugs: - opengl
+apps: deskpost: plugs: - wayland
+apps: deskpost: plugs: - x11
+apps: deskpost: slots: - single-instance
 architectures: - amd64
 base: core24
 confinement: strict
@@ -45,7 +46,7 @@ plugs: gpu-2404: interface: content
 plugs: gpu-2404: target: $SNAP/gpu-2404
 slots: single-instance: bus: session
 slots: single-instance: interface: dbus
-slots: single-instance: name: app.sortwren.desktop.SingleInstance'
+slots: single-instance: name: app.deskpost.desktop.SingleInstance'
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT

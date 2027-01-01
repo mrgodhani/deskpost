@@ -126,7 +126,7 @@ impl Store {
         if DatabaseFile::at(path)? != DatabaseFile::Missing {
             return Err(AppError::new(
                 "database_exists",
-                "There is already a mail database, so no new one was made. Restart Sortwren to open it.",
+                "There is already a mail database, so no new one was made. Restart Deskpost to open it.",
             ));
         }
         let new = Store::unfinished(path);
@@ -597,7 +597,7 @@ fn no_room(path: &Path) -> AppError {
     AppError::retryable(
         "disk_full",
         format!(
-            "Sortwren encrypts your mail database now, and needs about {megabytes} MB of free disk space for it. Nothing was changed. Free some space and try again."
+            "Deskpost encrypts your mail database now, and needs about {megabytes} MB of free disk space for it. Nothing was changed. Free some space and try again."
         ),
     )
 }

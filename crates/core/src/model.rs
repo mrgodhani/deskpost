@@ -595,14 +595,14 @@ pub struct AiProviderState {
     pub ready: bool,
     pub blocked_reason: Option<String>,
     /// What the user has to confirm about their account before any mail is
-    /// sent, because Sortwren cannot see it.
+    /// sent, because Deskpost cannot see it.
     pub conditions: Vec<String>,
     pub conditions_url: String,
     /// How long the provider may keep a request.
     pub retention: String,
-    /// Privacy controls Sortwren sets on every request, in plain words.
+    /// Privacy controls Deskpost sets on every request, in plain words.
     pub enforced: Vec<String>,
-    /// What Sortwren cannot control or see, in plain words.
+    /// What Deskpost cannot control or see, in plain words.
     pub limits: Vec<String>,
     pub policy_url: String,
     pub keys_url: String,
@@ -782,7 +782,7 @@ pub struct AddedAgent {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AgentsState {
-    /// Whether this package of Sortwren offers agent access. Where it does
+    /// Whether this package of Deskpost offers agent access. Where it does
     /// not, the switch is refused and nothing ever listens.
     pub offered: bool,
     /// The stored switch "Allow agents to connect".
@@ -792,11 +792,11 @@ pub struct AgentsState {
     /// helper is not beside the app, as in a build that did not make it.
     pub helper: Option<String>,
     /// How many connections and calls were refused for want of a valid key
-    /// since Sortwren started.
+    /// since Deskpost started.
     pub refused: u32,
     /// Whether an agent can connect now. The switch can be on while nothing
     /// listens: after a start at which the listening failed, with a damaged
-    /// mail file, or while Sortwren restarts or closes.
+    /// mail file, or while Deskpost restarts or closes.
     pub listening: bool,
     /// Why nothing listens although the switch is on, in words for the user.
     /// Absent while it is off, and while something listens.
@@ -1022,7 +1022,7 @@ pub enum AgentRefused {
     NoSource,
     /// A new message names a conversation.
     NewWithSource,
-    /// Recipients or a subject for a reply. Sortwren works them out.
+    /// Recipients or a subject for a reply. Deskpost works them out.
     ReplyFields,
     /// The agent wrote no draft with this id that is still there: it does not
     /// exist, was sent or deleted, is the user's own or another agent's, or
@@ -1363,7 +1363,7 @@ pub struct Settings {
     pub list_height: Option<u32>,
     /// Shortcuts without Ctrl or ⌘. People who use voice input turn them off.
     pub single_key_shortcuts: bool,
-    /// Whether Sortwren may look for updates by itself. `None` until the user
+    /// Whether Deskpost may look for updates by itself. `None` until the user
     /// has answered, which counts as no. A check by hand does not read it.
     pub automatic_update_checks: Option<bool>,
 }
@@ -1393,7 +1393,7 @@ impl Default for Settings {
 
 // ---------- Updates ----------
 
-/// Who keeps this copy of Sortwren up to date. It never changes while the app runs.
+/// Who keeps this copy of Deskpost up to date. It never changes while the app runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum UpdatePlace {
@@ -1423,7 +1423,7 @@ pub struct UpdateState {
     /// The version that is running.
     pub version: String,
     pub status: UpdateStatus,
-    /// The version Sortwren was just updated to, to say so once. Only in one
+    /// The version Deskpost was just updated to, to say so once. Only in one
     /// `update-state` after the mail opened, never in the answer of `update_state`.
     pub updated_to: Option<String>,
     /// The version that could not be installed when the user quit, to say so
@@ -1439,7 +1439,7 @@ pub struct UpdateState {
     rename_all_fields = "camelCase"
 )]
 pub enum UpdateStatus {
-    /// Not since Sortwren started.
+    /// Not since Deskpost started.
     Unchecked,
     Checking,
     UpToDate {
@@ -1464,7 +1464,7 @@ pub enum UpdateStatus {
     Installing {
         version: String,
     },
-    /// Sortwren does not install it itself, and `offer` says why. The `.deb` stays
+    /// Deskpost does not install it itself, and `offer` says why. The `.deb` stays
     /// in this state during a new check and after one that failed.
     Available {
         version: String,
@@ -1490,19 +1490,19 @@ pub enum UpdateStatus {
     },
 }
 
-/// Why Sortwren does not install a version itself.
+/// Why Deskpost does not install a version itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum UpdateOffer {
     /// A `.deb` is always installed by hand.
     Package,
-    /// Sortwren runs from where it cannot be replaced, such as a disk image, or
+    /// Deskpost runs from where it cannot be replaced, such as a disk image, or
     /// a volume that cannot swap the old app for the new one in one step.
     Location,
     /// Another app was put in the place of the running one. A download does not
-    /// help: the user has to quit Sortwren and open it again.
+    /// help: the user has to quit Deskpost and open it again.
     Changed,
-    /// This user may not replace Sortwren.
+    /// This user may not replace Deskpost.
     Rights,
     /// The feed has no signature for it.
     Unsigned,
@@ -1510,7 +1510,7 @@ pub enum UpdateOffer {
 
 /// The answer of `update_restart`. The interface calls it twice: with `saved`
 /// false, and with true once the open draft is saved. If the second call works,
-/// Sortwren restarts and there is no answer. A failure is an error, and the
+/// Deskpost restarts and there is no answer. A failure is an error, and the
 /// restart is over.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]

@@ -6,9 +6,9 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use sortwren_ai::Prepared;
-use sortwren_core::Store;
-use sortwren_core::model::{
+use deskpost_ai::Prepared;
+use deskpost_core::Store;
+use deskpost_core::model::{
     AccountId, AgentDraftChange, AgentDrafted, AgentId, AgentNewDraft, AppError, MessageId, Millis,
     SyncPhase, SyncState, ThreadId, UpdatePlace,
 };
@@ -32,7 +32,7 @@ pub enum Event {
     DraftsChanged,
     /// A connection was let in with the key of an agent that no call was
     /// accepted from before: the agent the user just added has reached
-    /// Sortwren.
+    /// Deskpost.
     #[cfg(any(unix, test))]
     AgentContact(AgentId),
     /// An agent has a connection open now that had none, or none any more.
@@ -101,7 +101,7 @@ pub struct Core {
 }
 
 /// Why nothing listens for agents while damage to the mail file is noted.
-const AGENTS_DAMAGED: &str = "Sortwren has a problem with its mail file, so no agent can connect.";
+const AGENTS_DAMAGED: &str = "Deskpost has a problem with its mail file, so no agent can connect.";
 
 impl Core {
     pub fn new(
@@ -212,7 +212,7 @@ impl Core {
         Ok(self.store.agents_allowed()? && !self.store.damage_noted())
     }
 
-    /// Whether this package of Sortwren offers agent access at all.
+    /// Whether this package of Deskpost offers agent access at all.
     pub(crate) fn offers_agents(&self) -> bool {
         lock(&self.agents).offers()
     }

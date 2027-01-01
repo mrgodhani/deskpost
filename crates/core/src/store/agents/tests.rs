@@ -210,7 +210,7 @@ fn a_malformed_key_is_refused_without_a_database_read() {
         format!("{KEY_PREFIX}{}", digits.to_uppercase()),
         format!("{KEY_PREFIX}{}g", &digits[1..]),
         format!("{KEY_PREFIX}{}é", &digits[2..]),
-        format!("sortwren_agentX{digits}"),
+        format!("deskpost_agentX{digits}"),
         "' OR 1 = 1 --".to_owned(),
     ];
     for key in &malformed {

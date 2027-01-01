@@ -2,11 +2,11 @@
 //! and sent once. Automatic sorting is the one exception, and needs its own
 //! opt-in for each account.
 
-use sortwren_ai::{
+use deskpost_ai::{
     AiOutcome, AskContext, MessageContext, Prepared, describe, lets_someone_in, prepare,
     prepare_message, run, validate_key,
 };
-use sortwren_core::model::{
+use deskpost_core::model::{
     AiAsk, AiLogEntry, AiMessageAsk, AiPreview, AiProvider, AiProviderSettings, AiProviderState,
     AiResult, AiTask, AppError, CheckResult, Secret, ThreadDetail, ThreadId,
 };

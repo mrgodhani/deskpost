@@ -1,7 +1,7 @@
 //! The `search` tool, on mail that tries what mail can try.
 
+use deskpost_core::model::*;
 use serde_json::{Value, json};
-use sortwren_core::model::*;
 
 use super::hostile::*;
 use super::{Client, ERAS, content, desk, refusal};
@@ -9,10 +9,10 @@ use crate::agents::gate::Refused;
 use crate::agents::tools::given::{ANSWER, WITHHELD};
 use crate::state::{lock, now};
 
-const NO_ACCOUNT: &str = "This agent may not read mail in any account. The person can change that in Settings, Agents in Sortwren.";
-const NOT_THIS_ACCOUNT: &str = "This agent may not read mail in this account. `accounts` lists those it may use. The person can change that in Settings, Agents in Sortwren.";
+const NO_ACCOUNT: &str = "This agent may not read mail in any account. The person can change that in Settings, Agents in Deskpost.";
+const NOT_THIS_ACCOUNT: &str = "This agent may not read mail in this account. `accounts` lists those it may use. The person can change that in Settings, Agents in Deskpost.";
 const TOO_LONG: &str = "This search is too long. A search takes at most 24 words of at most 100 characters each, and 4,096 characters in all. Nothing was searched.";
-const FAILED: &str = "Sortwren could not do this. Ask again. If it goes on, the person can open Sortwren to see why.";
+const FAILED: &str = "Deskpost could not do this. Ask again. If it goes on, the person can open Deskpost to see why.";
 
 async fn refused(client: &mut Client, arguments: Value) -> String {
     let result = client.call("search", arguments).await;
@@ -131,16 +131,16 @@ async fn instructions_in_mail_come_back_as_data_in_its_fields_and_nowhere_else()
     assert_eq!(found["snippet"], json!(ORDER));
     assert_eq!(found["sender"]["name"], json!(ORDER));
     assert_eq!(answer["mail"]["written_by"], json!("other people"));
-    // Outside the mail the answer says only what Sortwren always says.
+    // Outside the mail the answer says only what Deskpost always says.
     let mut outside = answer.clone();
     outside.as_object_mut().unwrap().remove("mail");
     assert_eq!(outside, json!({ "next_cursor": null, "note": WITHHELD }));
 }
 
-/// C9, for a search: the value is in no field, whether Sortwren replaces it
+/// C9, for a search: the value is in no field, whether Deskpost replaces it
 /// or keeps the whole conversation back.
 #[tokio::test]
-async fn no_value_that_sortwren_recognises_is_in_what_a_search_answers() {
+async fn no_value_that_deskpost_recognises_is_in_what_a_search_answers() {
     let mut mail = Vec::new();
     let mut uid = 0;
     for (label, value) in DETAILS {
@@ -223,7 +223,7 @@ async fn a_value_across_the_end_of_what_a_snippet_is_made_from_is_not_in_it() {
         .map(|at| {
             // Quoted lines up to just before the cut, which no snippet shows.
             let mut text = quoted.repeat(79);
-            let before = sortwren_core::SNIPPET_FROM - text.chars().count() - 19;
+            let before = deskpost_core::SNIPPET_FROM - text.chars().count() - 19;
             text.push_str(&" ".repeat(before + usize::try_from(at).unwrap()));
             text.push_str(CARD);
             text.push_str(" lantern");
@@ -673,7 +673,7 @@ async fn the_61st_search_in_10_minutes_is_refused_with_the_time_of_the_next() {
 
     let stopped = refused(&mut client, json!({ "query": "lantern" })).await;
 
-    let begins = "This agent has searched as much as Sortwren allows in 10 minutes. Searching is possible again at 20";
+    let begins = "This agent has searched as much as Deskpost allows in 10 minutes. Searching is possible again at 20";
     assert!(stopped.starts_with(begins), "{stopped}");
     assert!(stopped.ends_with("Z."), "{stopped}");
     let at = stopped.rsplit(' ').next().unwrap().trim_end_matches('.');
@@ -838,7 +838,7 @@ async fn a_search_for_a_key_is_refused_and_the_key_is_not_kept() {
     }
 
     let kept = format!("{:?}", entries(&app));
-    let digits = key.strip_prefix("sortwren_agent_").unwrap();
+    let digits = key.strip_prefix("deskpost_agent_").unwrap();
     assert!(!kept.to_lowercase().contains(digits), "{kept}");
 }
 

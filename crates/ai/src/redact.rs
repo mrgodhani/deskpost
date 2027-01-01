@@ -8,8 +8,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ops::Range;
 use std::sync::LazyLock;
 
+use deskpost_core::model::{Hidden, HiddenKind};
 use regex::{Captures, Regex};
-use sortwren_core::model::{Hidden, HiddenKind};
 
 use crate::sensitive;
 

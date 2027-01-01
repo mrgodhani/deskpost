@@ -4,10 +4,10 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use sortwren_core::model::{
+use deskpost_core::model::{
     Address, AppError, Draft, DraftKind, FolderRole, Millis, OutboxItem, OutboxStatus,
 };
-use sortwren_mail::{
+use deskpost_mail::{
     ComposeInput, Consequence, OutgoingAttachment, ReplySource, compose, load_attachments,
 };
 

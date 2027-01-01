@@ -18,11 +18,11 @@ mod tests;
 
 use std::time::Duration;
 
-use serde_json::Value;
-use sortwren_core::model::{
+use deskpost_core::model::{
     Address, AiPreview, AiProvider, AiProviderSettings, AiResult, AiTask, AppError, Category,
     CategoryId, CheckResult, Millis, Secret, ThreadDetail,
 };
+use serde_json::Value;
 
 pub use describe::{ProviderInfo, describe};
 pub use unseen::visible;
@@ -248,7 +248,7 @@ fn short_enough(instruction: &str) -> Result<(), AppError> {
 fn not_built() -> AppError {
     AppError::new(
         "ai_internal",
-        "Sortwren could not build the request, so nothing was sent. Try again.",
+        "Deskpost could not build the request, so nothing was sent. Try again.",
     )
 }
 
@@ -392,7 +392,7 @@ async fn validate_through(
         "{name} accepted this key. This check does not show whether the account has credit."
     );
     if response["data"]["data_policy"]["paid_model_training_disabled"] == false {
-        message.push_str(" Your OpenRouter account allows companies that may train on your data. Sortwren asks for companies that do not collect data on every request, and you can also turn this off in your OpenRouter privacy settings.");
+        message.push_str(" Your OpenRouter account allows companies that may train on your data. Deskpost asks for companies that do not collect data on every request, and you can also turn this off in your OpenRouter privacy settings.");
     }
     CheckResult { ok: true, message }
 }
@@ -496,7 +496,7 @@ fn token() -> Result<String, AppError> {
     getrandom::fill(&mut bytes).map_err(|_| {
         AppError::new(
             "ai_internal",
-            "Sortwren could not get a random number from this computer, so nothing was sent. Restart Sortwren, then try again.",
+            "Deskpost could not get a random number from this computer, so nothing was sent. Restart Deskpost, then try again.",
         )
     })?;
     Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())

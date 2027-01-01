@@ -1,6 +1,6 @@
 //! Server settings and sign-in rules for each provider.
 
-use sortwren_core::model::{
+use deskpost_core::model::{
     AppError, MailProvider, PasswordPage, ProviderPreset, ServerConfig, TlsMode,
 };
 
@@ -194,7 +194,7 @@ fn no_microsoft(what: &str) -> AppError {
     AppError::new(
         "microsoft_unsupported",
         format!(
-            "Sortwren cannot connect {what}. Microsoft does not let mail apps sign in with a password."
+            "Deskpost cannot connect {what}. Microsoft does not let mail apps sign in with a password."
         ),
     )
 }
@@ -354,7 +354,7 @@ mod tests {
             assert_eq!(error.code, "microsoft_unsupported", "{email}");
             assert_eq!(
                 error.message,
-                "Sortwren cannot connect Outlook.com, Hotmail, Live or MSN addresses. Microsoft does not let mail apps sign in with a password."
+                "Deskpost cannot connect Outlook.com, Hotmail, Live or MSN addresses. Microsoft does not let mail apps sign in with a password."
             );
             assert!(!error.retryable);
         }
@@ -443,7 +443,7 @@ mod tests {
     }
 
     /// The sample mailbox shows this list, so that tests and videos cannot show
-    /// text the app does not. Set SORTWREN_WRITE_SNAPSHOTS=1 to record it
+    /// text the app does not. Set DESKPOST_WRITE_SNAPSHOTS=1 to record it
     /// again, then read the diff.
     #[test]
     fn the_sample_mailbox_has_the_same_list() {
@@ -516,7 +516,7 @@ mod tests {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../src/lib/sample")
             .join(file);
-        if std::env::var_os("SORTWREN_WRITE_SNAPSHOTS").is_some() {
+        if std::env::var_os("DESKPOST_WRITE_SNAPSHOTS").is_some() {
             let text = serde_json::to_string_pretty(value).unwrap() + "\n";
             std::fs::write(&path, text).unwrap();
         }

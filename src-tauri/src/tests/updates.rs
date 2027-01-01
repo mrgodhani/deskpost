@@ -3,8 +3,8 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
+use deskpost_core::model::{UpdateOffer, UpdatePlace, UpdateRestart, UpdateStatus};
 use serde_json::json;
-use sortwren_core::model::{UpdateOffer, UpdatePlace, UpdateRestart, UpdateStatus};
 use tauri::Config;
 use tauri::utils::config::BundleType;
 
@@ -14,7 +14,7 @@ use crate::first_run;
 use crate::state::lock;
 use crate::updates::{Event, Updates, place, releases};
 
-const APP: &str = "/Applications/Sortwren.app/Contents/MacOS/sortwren";
+const APP: &str = "/Applications/Deskpost.app/Contents/MacOS/deskpost";
 const DEB: Option<BundleType> = Some(BundleType::Deb);
 /// Tauri says this of every program on a Mac.
 const MAC: Option<BundleType> = Some(BundleType::App);
@@ -41,14 +41,14 @@ fn the_place_is_where_the_program_runs() {
             "windows",
             false,
             None,
-            "C:/Sortwren/sortwren.exe",
+            "C:/Deskpost/deskpost.exe",
             UpdatePlace::MicrosoftStore,
         ),
         (
             "windows",
             false,
             None,
-            "C:/code/target/debug/sortwren.exe",
+            "C:/code/target/debug/deskpost.exe",
             UpdatePlace::MicrosoftStore,
         ),
         // The snap is made from the .deb, so its program is marked as one.
@@ -56,22 +56,22 @@ fn the_place_is_where_the_program_runs() {
             "linux",
             true,
             DEB,
-            "/snap/sortwren/1/usr/bin/sortwren",
+            "/snap/deskpost/1/usr/bin/deskpost",
             UpdatePlace::SnapStore,
         ),
-        ("linux", false, DEB, "/usr/bin/sortwren", UpdatePlace::Deb),
+        ("linux", false, DEB, "/usr/bin/deskpost", UpdatePlace::Deb),
         (
             "linux",
             false,
             None,
-            "/code/target/debug/sortwren",
+            "/code/target/debug/deskpost",
             UpdatePlace::None,
         ),
         (
             "linux",
             false,
             Some(BundleType::AppImage),
-            "/tmp/.mount/sortwren",
+            "/tmp/.mount/deskpost",
             UpdatePlace::None,
         ),
         ("macos", false, MAC, APP, UpdatePlace::Mac),
@@ -79,35 +79,35 @@ fn the_place_is_where_the_program_runs() {
             "macos",
             false,
             MAC,
-            "/Users/a/My Apps/Renamed.app/Contents/MacOS/sortwren",
+            "/Users/a/My Apps/Renamed.app/Contents/MacOS/deskpost",
             UpdatePlace::Mac,
         ),
         (
             "macos",
             false,
             MAC,
-            "/code/target/debug/sortwren",
+            "/code/target/debug/deskpost",
             UpdatePlace::None,
         ),
         (
             "macos",
             false,
             MAC,
-            "/code/Contents/MacOS/sortwren",
+            "/code/Contents/MacOS/deskpost",
             UpdatePlace::None,
         ),
         (
             "macos",
             false,
             MAC,
-            "/Applications/Sortwren.app/Contents/MacOS/more/sortwren",
+            "/Applications/Deskpost.app/Contents/MacOS/more/deskpost",
             UpdatePlace::None,
         ),
         (
             "macos",
             false,
             MAC,
-            "/Applications/Sortwren.app/sortwren",
+            "/Applications/Deskpost.app/deskpost",
             UpdatePlace::None,
         ),
         ("macos", false, MAC, "", UpdatePlace::None),
@@ -115,7 +115,7 @@ fn the_place_is_where_the_program_runs() {
             "freebsd",
             false,
             None,
-            "/usr/bin/sortwren",
+            "/usr/bin/deskpost",
             UpdatePlace::None,
         ),
     ] {
@@ -131,7 +131,7 @@ fn the_releases_are_where_the_configured_feed_is() {
     let config: Config = serde_json::from_str(real).unwrap();
     assert_eq!(
         releases(&config).unwrap(),
-        "https://github.com/mrgodhani/sortwren/releases"
+        "https://github.com/mrgodhani/deskpost/releases"
     );
     let with = |feed: &str| {
         let updater = json!({ "endpoints": [feed] });

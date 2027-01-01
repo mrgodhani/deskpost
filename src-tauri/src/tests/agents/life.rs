@@ -1,7 +1,7 @@
 //! When agents can connect at all: only while the stored switch is on and the
 //! mail is open. Every test has a folder of its own for the socket.
 
-use sortwren_core::model::UpdatePlace;
+use deskpost_core::model::UpdatePlace;
 
 use super::super::{App, app};
 use crate::agents::listener::Place;
@@ -64,9 +64,9 @@ mod sockets {
     use std::os::unix::net::{UnixListener, UnixStream};
     use std::time::{Duration, Instant};
 
+    use deskpost_core::Store;
+    use deskpost_core::model::{AgentId, AgentLevel};
     use serde_json::{Value, json};
-    use sortwren_core::Store;
-    use sortwren_core::model::{AgentId, AgentLevel};
 
     use super::super::super::{Memory, account};
     use super::{HERE, desk, told};
@@ -94,7 +94,7 @@ mod sockets {
                 .unwrap();
             let read = BufReader::new(write.try_clone().unwrap());
             let mut line = Self { read, write };
-            assert!(line.hear().unwrap()["sortwren"].is_string());
+            assert!(line.hear().unwrap()["deskpost"].is_string());
             line.say(&json!({ "key": key }));
             assert_eq!(line.hear(), Some(json!({ "welcome": true })));
             line
@@ -104,7 +104,7 @@ mod sockets {
             writeln!(self.write, "{words}").unwrap();
         }
 
-        /// The next line. `None` once Sortwren has closed.
+        /// The next line. `None` once Deskpost has closed.
         fn hear(&mut self) -> Option<Value> {
             let mut line = String::new();
             let read = self.read.read_line(&mut line).unwrap();
@@ -165,7 +165,7 @@ mod sockets {
         };
         line.hear().unwrap();
 
-        line.say(&json!({ "key": "sortwren_agent_".to_owned() + &"0".repeat(64) }));
+        line.say(&json!({ "key": "deskpost_agent_".to_owned() + &"0".repeat(64) }));
 
         let refused = line.hear().unwrap();
         assert!(
@@ -245,7 +245,7 @@ mod sockets {
             let write = UnixStream::connect(place.socket()).unwrap();
             let read = BufReader::new(write.try_clone().unwrap());
             let mut line = Line { read, write };
-            assert!(line.hear().unwrap()["sortwren"].is_string());
+            assert!(line.hear().unwrap()["deskpost"].is_string());
             open.push(line);
         }
 
@@ -361,7 +361,7 @@ mod sockets {
         assert!(state.allowed && !state.listening);
         assert_eq!(
             state.not_listening.as_deref(),
-            Some("No agent can connect while Sortwren starts, restarts or closes.")
+            Some("No agent can connect while Deskpost starts, restarts or closes.")
         );
         // Said again, and turned off and on: still nothing.
         app.core.allow_agents(false).unwrap();
@@ -431,7 +431,7 @@ mod sockets {
         assert_eq!(said["listening"], json!(false));
         assert_eq!(said["notListening"], json!(notices[0]));
 
-        // Another Sortwren listens there instead.
+        // Another Deskpost listens there instead.
         fs::remove_file(place.folder()).unwrap();
         fs::create_dir(place.folder()).unwrap();
         let other = UnixListener::bind(place.socket()).unwrap();
@@ -441,7 +441,7 @@ mod sockets {
         assert_eq!(
             state.not_listening.as_deref(),
             Some(
-                "Another Sortwren on this computer already listens for agents. Quit it, then try again."
+                "Another Deskpost on this computer already listens for agents. Quit it, then try again."
             )
         );
 
@@ -530,7 +530,7 @@ mod sockets {
         app.core.close().unwrap();
     }
 
-    /// It belongs to another Sortwren that runs, with other mail.
+    /// It belongs to another Deskpost that runs, with other mail.
     #[tokio::test]
     async fn agents_keep_a_socket_that_answers_when_the_switch_is_off() {
         let (app, place, _parent) = desk(HERE);
@@ -579,7 +579,7 @@ mod sockets {
     /// Quitting keeps agents out and then sends the last message, which can
     /// take a while. The window is still there, and erasing can fail.
     #[tokio::test]
-    async fn agents_stay_out_when_nothing_could_be_erased_while_sortwren_closes() {
+    async fn agents_stay_out_when_nothing_could_be_erased_while_deskpost_closes() {
         let (app, place, _parent) = desk(HERE);
         app.core.store.allow_agents(true).unwrap();
         app.core.start().unwrap();
@@ -652,7 +652,7 @@ mod sockets {
         assert!(state.allowed && !state.listening);
         assert_eq!(
             state.not_listening.as_deref(),
-            Some("Sortwren has a problem with its mail file, so no agent can connect.")
+            Some("Deskpost has a problem with its mail file, so no agent can connect.")
         );
         core.close().unwrap();
     }
@@ -678,7 +678,7 @@ mod sockets {
         assert_eq!(answer["result"]["isError"], json!(true), "{answer}");
         assert_eq!(
             answer["result"]["content"][0]["text"],
-            json!("Sortwren has a problem with its mail file. Open Sortwren.")
+            json!("Deskpost has a problem with its mail file. Open Deskpost.")
         );
         assert_eq!(line.hear(), None);
         assert_eq!(idle.hear(), None, "every connection ends");
@@ -717,7 +717,7 @@ mod sockets {
         let refused = line.hear().unwrap();
         assert_eq!(
             refused["refused"],
-            json!("Sortwren has a problem with its mail file. Open Sortwren.")
+            json!("Deskpost has a problem with its mail file. Open Deskpost.")
         );
         assert_eq!(line.hear(), None);
         let gone = (0..50).any(|_| {

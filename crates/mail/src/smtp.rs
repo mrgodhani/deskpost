@@ -8,6 +8,7 @@ use std::pin::Pin;
 use std::task::{Context, Poll};
 use std::time::Duration;
 
+use deskpost_core::model::{Address, AppError, Draft, Secret, ServerConfig, TlsMode};
 use lettre::address::Address as Mailbox;
 use lettre::transport::smtp::Error as SmtpError;
 use lettre::transport::smtp::authentication::{Credentials, DEFAULT_MECHANISMS};
@@ -16,7 +17,6 @@ use lettre::transport::smtp::client::{
 };
 use lettre::transport::smtp::commands::{Data, Mail, Rcpt};
 use lettre::transport::smtp::extension::{ClientId, Extension, MailBodyParameter, MailParameter};
-use sortwren_core::model::{Address, AppError, Draft, Secret, ServerConfig, TlsMode};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::time::timeout;
 
@@ -403,7 +403,7 @@ mod tests {
     use crate::{compose, test_connection_with};
     use base64::Engine as _;
     use base64::engine::general_purpose::STANDARD;
-    use sortwren_core::model::DraftKind;
+    use deskpost_core::model::DraftKind;
 
     const GREETING: &str = "220 mail.example.com ESMTP\r\n";
     const HELLO: &str = "250-mail.example.com\r\n250-8BITMIME\r\n250 AUTH PLAIN LOGIN\r\n";

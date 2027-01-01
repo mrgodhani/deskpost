@@ -1,9 +1,9 @@
 //! Reading folders and sending changes, against a scripted mail server.
 
-use sortwren_core::model::*;
-use sortwren_core::{Part, Store};
-use sortwren_mail::testing::{Script, Step, TestCert, serve, signed_in, step};
-use sortwren_mail::{Endpoint, ImapSession, RemoteFolder};
+use deskpost_core::model::*;
+use deskpost_core::{Part, Store};
+use deskpost_mail::testing::{Script, Step, TestCert, serve, signed_in, step};
+use deskpost_mail::{Endpoint, ImapSession, RemoteFolder};
 
 use std::ops::RangeInclusive;
 use std::sync::atomic::Ordering;
@@ -398,7 +398,7 @@ async fn a_server_that_keeps_renumbering_is_an_error_and_loses_nothing() {
     let (mut session, script) = connect(steps).await;
     let error = read_inbox(&app, &mut session).await.unwrap_err();
     assert!(error.retryable, "{error:?}");
-    assert_eq!(error.code, sortwren_mail::RENUMBERED);
+    assert_eq!(error.code, deskpost_mail::RENUMBERED);
     drop(session);
     script.finish().await;
     assert_eq!(and_a_week_later(&app, old), (2, true));

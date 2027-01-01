@@ -4,8 +4,8 @@
 
 use std::time::Duration;
 
+use deskpost_core::model::*;
 use serde_json::{Value, json};
-use sortwren_core::model::*;
 
 use super::super::{App, app};
 use super::{Client, Era, refusal};
@@ -14,7 +14,7 @@ use crate::agents::settings::helper_beside;
 use crate::state::{Event, lock, now};
 
 const NO_ACCESS: &str =
-    "This agent has no access. The person can check Settings, Agents in Sortwren.";
+    "This agent has no access. The person can check Settings, Agents in Deskpost.";
 
 /// An app in this package, whose agents would connect in a folder of this
 /// test. Nothing listens: the background work is not started.
@@ -59,7 +59,7 @@ fn in_use_changed(event: &Event) -> bool {
     matches!(event, Event::AgentsChanged)
 }
 
-/// The next line within a second. `None` once Sortwren has closed.
+/// The next line within a second. `None` once Deskpost has closed.
 async fn ends(client: &mut Client) -> bool {
     let heard = tokio::time::timeout(Duration::from_secs(1), client.hear()).await;
     heard == Ok(None)
@@ -112,7 +112,7 @@ fn the_switch_is_refused_where_the_package_does_not_offer_agent_access() {
         assert_eq!(refused.code, "agents_not_offered");
         assert_eq!(
             refused.message,
-            "This package of Sortwren does not offer agent access yet."
+            "This package of Deskpost does not offer agent access yet."
         );
         assert!(!app.core.store.agents_allowed().unwrap(), "nothing is kept");
         let state = app.core.agents_state().unwrap();
@@ -141,12 +141,12 @@ fn the_switch_is_refused_where_the_package_does_not_offer_agent_access() {
 #[test]
 fn the_helper_is_named_by_its_full_path_when_it_is_beside_the_app() {
     let folder = tempfile::tempdir().unwrap();
-    let program = folder.path().join("sortwren");
+    let program = folder.path().join("deskpost");
     assert_eq!(helper_beside(&program), None, "there is none yet");
     let name = if cfg!(windows) {
-        "sortwren-mcp.exe"
+        "deskpost-mcp.exe"
     } else {
-        "sortwren-mcp"
+        "deskpost-mcp"
     };
     let helper = folder.path().join(name);
     std::fs::write(&helper, b"").unwrap();
@@ -188,7 +188,7 @@ fn a_new_agent_has_no_access_and_its_key_is_in_that_one_answer() {
         }])
     );
     let state = serde_json::to_string(&app.core.agents_state().unwrap()).unwrap();
-    let digits = key.trim_start_matches("sortwren_agent_");
+    let digits = key.trim_start_matches("deskpost_agent_");
     for said in [agents.to_string(), state, format!("{added:?}")] {
         assert!(!said.contains(digits), "{said}");
     }
@@ -257,7 +257,7 @@ async fn the_first_contact_of_an_agent_is_told_until_it_was_used() {
         contacts.collect::<Vec<AgentId>>()
     };
     // A key that no agent has reaches nothing.
-    let wrong = "sortwren_agent_".to_owned() + &"0".repeat(64);
+    let wrong = "deskpost_agent_".to_owned() + &"0".repeat(64);
     turned_away(&app, &wrong).await;
     assert!(contacts(&app).is_empty());
 
@@ -344,7 +344,7 @@ async fn a_new_key_ends_the_old_key_and_its_connections_at_once() {
     let mut with_new = Client::known(&app, &new.0, Era::Now).await;
     let accounts = with_new.call("accounts", json!({})).await;
     assert_eq!(accounts["isError"], json!(false), "its access stays");
-    let digits = new.0.trim_start_matches("sortwren_agent_");
+    let digits = new.0.trim_start_matches("deskpost_agent_");
     let agents = serde_json::to_string(&app.core.agents().unwrap()).unwrap();
     assert!(!agents.contains(digits), "the key is not given out again");
     assert_eq!(

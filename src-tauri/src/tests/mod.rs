@@ -27,8 +27,8 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use sortwren_core::model::*;
-use sortwren_core::{Part, Reading, Store};
+use deskpost_core::model::*;
+use deskpost_core::{Part, Reading, Store};
 
 use crate::state::{Core, Event, lock, now};
 use crate::vault::{Backend, Vault};
@@ -109,7 +109,7 @@ pub struct App {
 impl App {
     /// What the window was told, but for what only the lists in Settings,
     /// Agents are loaded again for: that an agent is in use, has reached
-    /// Sortwren for the first time, or had a call answered. None of them
+    /// Deskpost for the first time, or had a call answered. None of them
     /// loads mail, shows a message or moves anything in the window.
     pub fn told_of_mail(&self) -> Vec<Event> {
         let about_agents = |event: &Event| {

@@ -1,4 +1,4 @@
-//! Where this copy of Sortwren gets its updates, and how far the next one is.
+//! Where this copy of Deskpost gets its updates, and how far the next one is.
 //! Knows nothing about windows, and works without an open mailbox: an update may
 //! be what makes the mail open again.
 
@@ -16,9 +16,9 @@ use std::sync::{Arc, Mutex};
 #[cfg(not(windows))]
 use std::time::Duration;
 
-use sortwren_core::model::{AppError, UpdatePlace, UpdateRestart, UpdateState, UpdateStatus};
+use deskpost_core::model::{AppError, UpdatePlace, UpdateRestart, UpdateState, UpdateStatus};
 #[cfg(not(windows))]
-use sortwren_core::model::{Millis, UpdateOffer};
+use deskpost_core::model::{Millis, UpdateOffer};
 use tauri::Config;
 use tauri::utils::config::BundleType;
 use tauri::utils::platform::bundle_type;
@@ -373,7 +373,7 @@ impl Updates {
         }
         Err(AppError::new(
             "updates_elsewhere",
-            "This copy of Sortwren does not look for updates itself.",
+            "This copy of Deskpost does not look for updates itself.",
         ))
     }
 }

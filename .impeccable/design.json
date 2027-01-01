@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "generatedAt": "2026-12-28T05:18:40.000Z",
-  "title": "Design System: Sortwren",
+  "title": "Design System: Deskpost",
   "extensions": {
     "colorMeta": {
       "app": {
@@ -227,7 +227,7 @@
       },
       "accent": {
         "role": "primary",
-        "displayName": "Wren Violet",
+        "displayName": "Deskpost Violet",
         "canonical": "#5b5fc7",
         "cssVariable": "--accent",
         "theme": "light",
@@ -244,7 +244,7 @@
       },
       "accent-hover": {
         "role": "primary",
-        "displayName": "Wren Violet, pressed darker",
+        "displayName": "Deskpost Violet, pressed darker",
         "canonical": "#4d51b6",
         "cssVariable": "--accent-hover",
         "theme": "light",
@@ -261,7 +261,7 @@
       },
       "accent-ink": {
         "role": "primary",
-        "displayName": "Wren Violet Ink",
+        "displayName": "Deskpost Violet Ink",
         "canonical": "#4a4eb8",
         "cssVariable": "--accent-text",
         "theme": "light",
@@ -308,6 +308,40 @@
           "#aeaeae",
           "#d1d1d1",
           "#eeeeee"
+        ]
+      },
+      "mark": {
+        "role": "primary",
+        "displayName": "Logo",
+        "canonical": "#5b5fc7",
+        "cssVariable": "--mark",
+        "theme": "light",
+        "tonalRamp": [
+          "#080032",
+          "#1e0570",
+          "#373297",
+          "#5457be",
+          "#757ce7",
+          "#9ca5fe",
+          "#c6ceff",
+          "#eaedff"
+        ]
+      },
+      "mark-fold": {
+        "role": "primary",
+        "displayName": "Logo, the side that folds in",
+        "canonical": "#a7abf0",
+        "cssVariable": "--mark-fold",
+        "theme": "light",
+        "tonalRamp": [
+          "#0a0031",
+          "#201c54",
+          "#3d3d78",
+          "#5d5e9d",
+          "#7f82c4",
+          "#a3a7ec",
+          "#c9cdff",
+          "#ebedff"
         ]
       },
       "danger": {
@@ -788,7 +822,7 @@
       },
       "accent-dark": {
         "role": "primary",
-        "displayName": "Wren Violet (dark)",
+        "displayName": "Deskpost Violet (dark)",
         "canonical": "#6266d4",
         "cssVariable": "--accent",
         "theme": "dark",
@@ -805,7 +839,7 @@
       },
       "accent-hover-dark": {
         "role": "primary",
-        "displayName": "Wren Violet, pressed darker (dark)",
+        "displayName": "Deskpost Violet, pressed darker (dark)",
         "canonical": "#575bc8",
         "cssVariable": "--accent-hover",
         "theme": "dark",
@@ -822,7 +856,7 @@
       },
       "accent-ink-dark": {
         "role": "primary",
-        "displayName": "Wren Violet Ink (dark)",
+        "displayName": "Deskpost Violet Ink (dark)",
         "canonical": "#b1b4f8",
         "cssVariable": "--accent-text",
         "theme": "dark",
@@ -869,6 +903,40 @@
           "#aeaeae",
           "#d1d1d1",
           "#eeeeee"
+        ]
+      },
+      "mark-dark": {
+        "role": "primary",
+        "displayName": "Logo (dark)",
+        "canonical": "#f1f2ff",
+        "cssVariable": "--mark",
+        "theme": "dark",
+        "tonalRamp": [
+          "#0a0a12",
+          "#25252f",
+          "#43444e",
+          "#646570",
+          "#878894",
+          "#acadb9",
+          "#cfd0dd",
+          "#ecedfa"
+        ]
+      },
+      "mark-fold-dark": {
+        "role": "primary",
+        "displayName": "Logo, the side that folds in (dark)",
+        "canonical": "#8d92ea",
+        "cssVariable": "--mark-fold",
+        "theme": "dark",
+        "tonalRamp": [
+          "#090032",
+          "#1f1462",
+          "#3a3887",
+          "#595bad",
+          "#7b7fd5",
+          "#9fa4fe",
+          "#c8cdfe",
+          "#eaedff"
         ]
       },
       "danger-dark": {
@@ -1350,7 +1418,7 @@
   ],
   "narrative": {
     "northStar": "The Sorting Desk",
-    "overview": "Picture a clear desk where the post has already been put in its place. Every pile has a label, the label says why the letter is there, and nothing on the desk asks for attention unless it needs an answer. Sortwren's interface works the same way: cool neutral greys by day and midnight blue by night, hairline rules between things, and a single violet that points to what is selected, what has focus and what to press.\n\nThe form is the familiar three-column mail app, and that is a deliberate choice. Convention does the explaining, so the effort goes into alignment, density, complete states and speed. The bar for finish is Linear and Notion.\n\nLight and dark are two designed themes with their own values, not one theme inverted. In light, the sidebar is slightly darker than the page and floating surfaces are lifted by shadow. Dark is midnight: a near-black blue ground on which surfaces get lighter as they come forward, and floating ones gain a faint light edge.",
+    "overview": "Picture a clear desk where the post has already been put in its place. Every pile has a label, the label says why the letter is there, and nothing on the desk asks for attention unless it needs an answer. Deskpost's interface works the same way: cool neutral greys by day and midnight blue by night, hairline rules between things, and a single violet that points to what is selected, what has focus and what to press.\n\nThe form is the familiar three-column mail app, and that is a deliberate choice. Convention does the explaining, so the effort goes into alignment, density, complete states and speed. The bar for finish is Linear and Notion.\n\nLight and dark are two designed themes with their own values, not one theme inverted. In light, the sidebar is slightly darker than the page and floating surfaces are lifted by shadow. Dark is midnight: a near-black blue ground on which surfaces get lighter as they come forward, and floating ones gain a faint light edge.",
     "keyCharacteristics": [
       "One accent on a neutral ground, used for meaning and never for mood.",
       "14px interface text on 32px controls: dense, with a small set of steady heights.",
@@ -1409,7 +1477,7 @@
     "donts": [
       "Don't use decorative shadows. The pop shadow is only for menus, dialogs, toasts, tooltips, suggestions, the floating composer, and the sidebar when it opens over the mail.",
       "Don't use gradients, glows, glass or background blur anywhere in the interface.",
-      "Don't use Wren Violet for decoration, headings, unread marks or category labels.",
+      "Don't use Deskpost Violet for decoration, headings, unread marks or category labels.",
       "Don't show a category by colour alone.",
       "Don't put raw hex values in components.",
       "Don't make a solid red button. Actions that cannot be undone and lose something real use the danger variant and a dialog that explains the result. Actions that can be undone happen at once.",

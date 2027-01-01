@@ -418,7 +418,7 @@ describe('unsubscribing', () => {
       return { ...found, summary: { ...found.summary, participants } }
     }
     await ask(first)
-    expect(words()).toContain(`Sortwren will ask ${first.sender} to stop.`)
+    expect(words()).toContain(`Deskpost will ask ${first.sender} to stop.`)
   })
   it('leaves the question about another conversation alone when the first is answered', async () => {
     const { api, ask, first, second } = await lists()
@@ -449,7 +449,7 @@ describe('unsubscribing', () => {
     expect(buttons()).toEqual(['Cancel', 'Unsubscribe'])
     await request.go()
     expect(text()).toContain('The sender accepted your request to unsubscribe')
-    expect(words()).toContain(`Sortwren will ask ${second.sender} to stop.`)
+    expect(words()).toContain(`Deskpost will ask ${second.sender} to stop.`)
     expect(request.call).toHaveBeenCalledTimes(1)
   })
   it('asks a sender once, also when the person comes back from Settings meanwhile', async () => {
@@ -477,7 +477,7 @@ describe('unsubscribing', () => {
     await elsewhere(api, [first.id], { type: 'delete' })
     await settle()
     // In Trash it is still there.
-    expect(words()).toContain(`Sortwren will ask ${first.sender} to stop.`)
+    expect(words()).toContain(`Deskpost will ask ${first.sender} to stop.`)
     await new Promise((done) => setTimeout(done, 300))
     await elsewhere(api, [first.id], { type: 'deleteForever' })
     await vi.waitFor(() => expect(dialog()).toBeNull())
@@ -991,7 +991,7 @@ describe('writing', () => {
 describe('starting', () => {
   it('welcomes a new person, and offers them nothing but their own mail', async () => {
     await start({}, { empty: true })
-    expect(text()).toContain('All your email, sorted on your own computer')
+    expect(text()).toContain('Your email in one app, on your own computer')
     expect(text()).not.toMatch(/sample|look around/i)
     expect(control('Email address')).toBeTruthy()
     expect(control('Continue')).toBeTruthy()
@@ -1012,10 +1012,10 @@ describe('starting', () => {
   })
   it('explains a mailbox that will not open, then retries', async () => {
     const { api } = await start({ accounts: () => Promise.reject(offline) })
-    expect(text()).toContain('Sortwren could not open your mail')
+    expect(text()).toContain('Deskpost could not open your mail')
     api.accounts = async () => []
     await click('Try again')
-    expect(text()).toContain('All your email, sorted on your own computer')
+    expect(text()).toContain('Your email in one app, on your own computer')
   })
   it('shows the real address before opening a link', async () => {
     const openExternal = vi.fn(async () => {})

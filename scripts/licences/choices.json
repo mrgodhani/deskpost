@@ -37,7 +37,7 @@
     },
     "libdbus-sys": {
       "skip": ["vendor/"],
-      "why": "The copy of D-Bus in vendor/ is not built. Sortwren uses the system's own."
+      "why": "The copy of D-Bus in vendor/ is not built. Deskpost uses the system's own."
     },
     "mac-notification-sys": {
       "version": "0.6.16",
@@ -130,7 +130,7 @@
       "systems": ["macOS", "Windows", "Linux"],
       "source": "https://github.com/sqlcipher/sqlcipher/tree/v4.21.0",
       "only": ["sqlcipher/LICENSE-sqlcipher", "sqlcipher/sqlcipher.c"],
-      "why": "It only runs while building, but the SQLCipher that it builds is in the app. The package also declares the WTFPL for libtomcrypt, which is not built in: Sortwren uses OpenSSL, or CommonCrypto on macOS."
+      "why": "It only runs while building, but the SQLCipher that it builds is in the app. The package also declares the WTFPL for libtomcrypt, which is not built in: Deskpost uses OpenSSL, or CommonCrypto on macOS."
     },
     "stop-token": {
       "version": "0.7.0",
@@ -197,7 +197,7 @@
       "source": "https://crates.io/crates/addr2line/0.27.1",
       "add": ["rust/addr2line.txt"],
       "note": "Part of Rust's standard library.",
-      "why": "Built into Rust's standard library, apart from any version of it that Sortwren uses itself."
+      "why": "Built into Rust's standard library, apart from any version of it that Deskpost uses itself."
     },
     {
       "name": "adler2",
@@ -209,7 +209,7 @@
       "add": ["rust/adler2.txt"],
       "lines": ["Copyright (C) Jonas Schievink <jonasschievink@gmail.com>"],
       "note": "Part of Rust's standard library.",
-      "why": "Built into Rust's standard library, apart from any version of it that Sortwren uses itself."
+      "why": "Built into Rust's standard library, apart from any version of it that Deskpost uses itself."
     },
     {
       "name": "cfg-if",
@@ -220,7 +220,7 @@
       "source": "https://crates.io/crates/cfg-if/1.0.4",
       "add": ["rust/cfg-if.txt"],
       "note": "Part of Rust's standard library.",
-      "why": "Built into Rust's standard library, apart from any version of it that Sortwren uses itself."
+      "why": "Built into Rust's standard library, apart from any version of it that Deskpost uses itself."
     },
     {
       "name": "gimli",
@@ -231,7 +231,7 @@
       "source": "https://crates.io/crates/gimli/0.34.0",
       "add": ["rust/gimli.txt"],
       "note": "Part of Rust's standard library.",
-      "why": "Built into Rust's standard library, apart from any version of it that Sortwren uses itself."
+      "why": "Built into Rust's standard library, apart from any version of it that Deskpost uses itself."
     },
     {
       "name": "hashbrown",
@@ -242,7 +242,7 @@
       "source": "https://crates.io/crates/hashbrown/0.17.1",
       "add": ["rust/hashbrown.txt"],
       "note": "Part of Rust's standard library.",
-      "why": "Built into Rust's standard library, apart from any version of it that Sortwren uses itself."
+      "why": "Built into Rust's standard library, apart from any version of it that Deskpost uses itself."
     },
     {
       "name": "libc",
@@ -253,7 +253,7 @@
       "source": "https://crates.io/crates/libc/0.2.189",
       "add": ["rust/libc.txt"],
       "note": "Part of Rust's standard library.",
-      "why": "Built into Rust's standard library, apart from any version of it that Sortwren uses itself."
+      "why": "Built into Rust's standard library, apart from any version of it that Deskpost uses itself."
     },
     {
       "name": "memchr",
@@ -264,7 +264,7 @@
       "source": "https://crates.io/crates/memchr/2.8.3",
       "add": ["rust/memchr.txt"],
       "note": "Part of Rust's standard library.",
-      "why": "Built into Rust's standard library, apart from any version of it that Sortwren uses itself."
+      "why": "Built into Rust's standard library, apart from any version of it that Deskpost uses itself."
     },
     {
       "name": "miniz_oxide",
@@ -275,7 +275,7 @@
       "source": "https://crates.io/crates/miniz_oxide/0.9.1",
       "add": ["rust/miniz_oxide.txt"],
       "note": "Part of Rust's standard library.",
-      "why": "Built into Rust's standard library, apart from any version of it that Sortwren uses itself."
+      "why": "Built into Rust's standard library, apart from any version of it that Deskpost uses itself."
     },
     {
       "name": "object",
@@ -286,7 +286,7 @@
       "source": "https://crates.io/crates/object/0.39.1",
       "add": ["rust/object.txt"],
       "note": "Part of Rust's standard library.",
-      "why": "Built into Rust's standard library, apart from any version of it that Sortwren uses itself."
+      "why": "Built into Rust's standard library, apart from any version of it that Deskpost uses itself."
     },
     {
       "name": "rustc-demangle",
@@ -297,7 +297,7 @@
       "source": "https://crates.io/crates/rustc-demangle/0.1.28",
       "add": ["rust/rustc-demangle.txt"],
       "note": "Part of Rust's standard library.",
-      "why": "Built into Rust's standard library, apart from any version of it that Sortwren uses itself."
+      "why": "Built into Rust's standard library, apart from any version of it that Deskpost uses itself."
     },
     {
       "name": "SQLite",

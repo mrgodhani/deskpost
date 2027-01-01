@@ -50,7 +50,7 @@ function differences(tag, folder, names) {
 }
 
 export const titleOf = (tag, names) =>
-  `Sortwren ${tag.slice(1)}${isUnsigned(names) ? ' (unsigned, do not publish)' : ''}`
+  `Deskpost ${tag.slice(1)}${isUnsigned(names) ? ' (unsigned, do not publish)' : ''}`
 
 /** Makes the draft, or brings the one that exists up to date. Returns what is wrong. */
 export async function draft({ tag, folder, notesFile, pause = 5000 }) {

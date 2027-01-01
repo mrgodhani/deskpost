@@ -16,9 +16,9 @@ test('takes the version from the tag, and outside a tag from package.json', () =
 
 test('names the files as the release expects them', () => {
   assert.deepEqual(fileNames('1.2.0'), {
-    image: 'Sortwren_1.2.0_universal.dmg',
-    unsigned: 'Sortwren_1.2.0_universal-unsigned.dmg',
-    archive: 'Sortwren_1.2.0_universal.app.tar.gz',
+    image: 'Deskpost_1.2.0_universal.dmg',
+    unsigned: 'Deskpost_1.2.0_universal-unsigned.dmg',
+    archive: 'Deskpost_1.2.0_universal.app.tar.gz',
   })
 })
 
@@ -53,7 +53,7 @@ test('tries again only when a disk image was busy, and three times at most', asy
 })
 
 test('says which program cannot be started', async () => {
-  await assert.rejects(run('sortwren-no-such-program', []), /Cannot start sortwren-no-such-program/)
+  await assert.rejects(run('deskpost-no-such-program', []), /Cannot start deskpost-no-such-program/)
   // Node refuses this one at once, instead of reporting it later.
   const listeners = process.listenerCount('SIGTERM')
   await assert.rejects(run('sh', ['\0'], { minutes: 1 }), /Cannot start sh/)

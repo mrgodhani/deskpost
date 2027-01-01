@@ -4,8 +4,8 @@
 
 use std::time::Duration;
 
+use deskpost_core::model::AgentLevel;
 use serde_json::{Value, json};
-use sortwren_core::model::AgentLevel;
 
 use super::{CALLS_ITSELF, Client, ERAS, Era, content, desk, hello, refusal};
 use crate::agents::gate::{Refused, Way};
@@ -26,7 +26,7 @@ const NAMES: [&str; 8] = [
 
 /// A key of the right shape that no agent has.
 fn made_up() -> String {
-    format!("sortwren_agent_{}", "0123456789abcdef".repeat(4))
+    format!("deskpost_agent_{}", "0123456789abcdef".repeat(4))
 }
 
 #[tokio::test]
@@ -34,7 +34,7 @@ async fn a_connection_hears_the_version_before_it_says_its_key() {
     let (app, _, key) = desk();
     let mut client = Client::connect(&app).await;
 
-    assert_eq!(client.hear().await, Some(json!({ "sortwren": VERSION })));
+    assert_eq!(client.hear().await, Some(json!({ "deskpost": VERSION })));
     assert_eq!(VERSION, env!("CARGO_PKG_VERSION"));
 
     assert_eq!(client.show(&key).await, Some(json!({ "welcome": true })));
@@ -48,11 +48,11 @@ async fn a_key_that_no_agent_has_is_refused_in_words_and_counted() {
     store.renew_agent_key(id).unwrap();
     let removed = store.add_agent("Codex", now()).unwrap();
     store.remove_agent(removed.agent.id).unwrap();
-    let no_access = "This agent has no access. The person can check Settings, Agents in Sortwren.";
+    let no_access = "This agent has no access. The person can check Settings, Agents in Deskpost.";
 
     let keys = [
         made_up(),
-        "sortwren_agent_".into(),
+        "deskpost_agent_".into(),
         String::new(),
         replaced,
         removed.key.0,
@@ -151,7 +151,7 @@ async fn a_client_of_before_is_answered_its_handshake() {
     assert_eq!(started["protocolVersion"], json!("2025-11-25"));
     assert!(started["capabilities"]["tools"].is_object(), "{started}");
     assert_eq!(started["capabilities"].as_object().unwrap().len(), 1);
-    assert_eq!(started["serverInfo"]["name"], json!("sortwren"));
+    assert_eq!(started["serverInfo"]["name"], json!("deskpost"));
     assert_eq!(started["serverInfo"]["version"], json!(VERSION));
     let instructions = started["instructions"].as_str().unwrap();
     assert!(instructions.starts_with(MAIL_IS_DATA), "{instructions}");
@@ -306,7 +306,7 @@ async fn other_version(client: &mut Client, version: &str) -> Value {
 }
 
 /// The name a client reports about itself, and the key, are in nothing that
-/// Sortwren says or keeps.
+/// Deskpost says or keeps.
 #[tokio::test]
 async fn the_clients_own_name_and_the_key_are_neither_kept_nor_said() {
     for era in ERAS {
@@ -334,7 +334,7 @@ async fn the_clients_own_name_and_the_key_are_neither_kept_nor_said() {
         assert!(supported.contains(&json!("2026-07-28")), "{other}");
         assert_eq!(other["error"]["data"].as_object().unwrap().len(), 1);
 
-        let digits = key.strip_prefix("sortwren_agent_").unwrap();
+        let digits = key.strip_prefix("deskpost_agent_").unwrap();
         let said = client.heard.join("\n");
         assert!(client.heard.len() >= 11, "{said}");
         assert!(!said.contains(digits), "{said}");
@@ -405,7 +405,7 @@ async fn a_connection_that_finds_no_room_is_told_so_and_closed() {
     let refused: Value = serde_json::from_str(&said).expect("one line, then closed");
     assert_eq!(
         refused,
-        json!({ "refused": "Too many agents are connected to Sortwren. Close one that is not in use, then ask again." })
+        json!({ "refused": "Too many agents are connected to Deskpost. Close one that is not in use, then ask again." })
     );
     assert_eq!(refused["refused"], json!(Refused::Full.text()));
 }
@@ -415,7 +415,7 @@ async fn a_connection_that_finds_no_room_is_told_so_and_closed() {
 /// call, so only one that is refused unread can say "still answering".
 #[tokio::test]
 async fn a_call_that_is_taken_back_keeps_its_place_until_its_work_ends() {
-    const BUSY: &str = "Sortwren is still answering earlier calls of this agent. Wait for their answers, then ask again.";
+    const BUSY: &str = "Deskpost is still answering earlier calls of this agent. Wait for their answers, then ask again.";
     let not_open = Refused::NotOpen.text();
     let (app, agent, key) = desk();
     let mut client = Client::known(&app, &key, Era::Now).await;

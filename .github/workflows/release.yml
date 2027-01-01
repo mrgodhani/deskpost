@@ -78,17 +78,17 @@ jobs:
         # Tauri joins only the app. It compiles the helper for each kind and leaves the two apart.
         run: >-
           lipo -create
-          target/aarch64-apple-darwin/release/sortwren-mcp
-          target/x86_64-apple-darwin/release/sortwren-mcp
-          -output target/universal-apple-darwin/release/sortwren-mcp
+          target/aarch64-apple-darwin/release/deskpost-mcp
+          target/x86_64-apple-darwin/release/deskpost-mcp
+          -output target/universal-apple-darwin/release/deskpost-mcp
       # Not named release-*, so it stays out of the draft.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: macos-program
           # The app and its helper. Tauri packs both, and macos-bundle.mjs stops if one is missing.
           path: |
-            target/universal-apple-darwin/release/sortwren
-            target/universal-apple-darwin/release/sortwren-mcp
+            target/universal-apple-darwin/release/deskpost
+            target/universal-apple-darwin/release/deskpost-mcp
           if-no-files-found: error
           # Long enough to run a failed signing job again on the next days.
           retention-days: 7
@@ -242,7 +242,7 @@ jobs:
           mkdir -p out
           mv target/release/bundle/deb/*.deb out/
           # One list for all systems, to read before installing.
-          cp licences/Sortwren-licences.txt out/
+          cp licences/Deskpost-licences.txt out/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-linux
@@ -308,7 +308,7 @@ jobs:
           : "${TAURI_SIGNING_PRIVATE_KEY:?is missing in the environment update-key}"
           : "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:?is missing in the environment update-key}"
           version=${GITHUB_REF_NAME#v}
-          .github/update-tools/node_modules/.bin/tauri signer sign --app-version "$version" "files/Sortwren_${version}_universal.app.tar.gz"
+          .github/update-tools/node_modules/.bin/tauri signer sign --app-version "$version" "files/Deskpost_${version}_universal.app.tar.gz"
       - name: Check the signature and write the feed
         run: node .github/scripts/feed.mjs "$GITHUB_REF_NAME" files
       # Last, so that nothing unchecked reaches the draft.

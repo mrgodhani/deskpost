@@ -8,11 +8,11 @@
 //! here can say "delete for good", "Junk" or "sort future mail like this".
 //! Neither answer holds anything of the mail.
 
-use serde_json::{Map, Value, json};
-use sortwren_core::model::{
+use deskpost_core::model::{
     AgentAction, AgentChange, AgentChanged, AgentRefusal, AgentRefused, AgentTool, AgentUndo,
     ThreadId,
 };
+use serde_json::{Map, Value, json};
 
 use super::{Arguments, Wrong, failed, given, refuse};
 use crate::agents::gate::{Admitted, Kind, Refused};

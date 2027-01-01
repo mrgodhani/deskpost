@@ -293,8 +293,8 @@ async function remove() {
       <div class="space-y-3 px-5 pt-2 text-ink-2">
         <p>
           Mail that {{ agent.name }} reads in this account goes to the company behind the agent,
-          under that company’s terms. Sortwren cannot see where it goes and shows no preview.
-          Sortwren holds back sign-in mail it recognises, and can miss some.
+          under that company’s terms. Deskpost cannot see where it goes and shows no preview.
+          Deskpost holds back sign-in mail it recognises, and can miss some.
         </p>
         <p>
           It may include other people’s information. The access you chose is “{{

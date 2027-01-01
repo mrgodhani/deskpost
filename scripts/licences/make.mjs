@@ -10,7 +10,7 @@ import { filesBelow, readTexts } from './texts.mjs'
 
 export const ROOT = resolve(import.meta.dirname, '../..')
 export const LIST = 'licences/notices.json'
-export const TEXT = 'licences/Sortwren-licences.txt'
+export const TEXT = 'licences/Deskpost-licences.txt'
 const OWN = 'scripts/licences'
 
 export const readChoices = (root = ROOT) =>

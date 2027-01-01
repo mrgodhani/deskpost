@@ -213,7 +213,7 @@ describe('the sidebar foot, with agents', () => {
     expect(groups).toEqual(['Updates', 'What agents did'])
   })
 
-  it('takes no input while Sortwren is about to restart, like everything else', async () => {
+  it('takes no input while Deskpost is about to restart, like everything else', async () => {
     await mailWindow('inUse')
     expect(inert(review())).toBe(false)
     useUi().blocked = true
@@ -478,11 +478,11 @@ describe('the other texts that must stay true with agents', () => {
     expect(text()).not.toContain('Off until you add your own key')
   })
 
-  it('keeps what “Your keys” promises to Sortwren’s own requests', async () => {
+  it('keeps what “Your keys” promises to Deskpost’s own requests', async () => {
     await start()
     await show('ai')
     expect(text()).toContain(
-      'Sortwren’s own AI is off until you add a key. Its requests go straight from this computer to the provider, on your own account. Agents do not use these keys.',
+      'Deskpost’s own AI is off until you add a key. Its requests go straight from this computer to the provider, on your own account. Agents do not use these keys.',
     )
   })
 
@@ -490,7 +490,7 @@ describe('the other texts that must stay true with agents', () => {
     await start()
     await show('privacy')
     expect(text()).toContain(
-      'Every request of Sortwren’s own AI that carried mail or asked for a new message, with its full text. Stored only on this computer, until you clear this list or remove the account. What agents read is listed under Agents.',
+      'Every request of Deskpost’s own AI that carried mail or asked for a new message, with its full text. Stored only on this computer, until you clear this list or remove the account. What agents read is listed under Agents.',
     )
   })
 

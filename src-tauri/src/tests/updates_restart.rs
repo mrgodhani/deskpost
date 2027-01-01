@@ -7,8 +7,8 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use sortwren_core::model::*;
-use sortwren_mail::testing::{TestCert, serve, step};
+use deskpost_core::model::*;
+use deskpost_mail::testing::{TestCert, serve, step};
 use tauri_plugin_updater::Error;
 use tokio::task::JoinHandle;
 use tokio::time::{Instant, sleep, timeout};
@@ -22,7 +22,7 @@ use crate::{outbox, sync};
 
 type Answer = Result<UpdateRestart, AppError>;
 
-/// Sortwren with an update that is ready, and with its mail open.
+/// Deskpost with an update that is ready, and with its mail open.
 struct Desk {
     app: App,
     mac: Mac,
@@ -173,7 +173,7 @@ async fn the_steps_come_in_their_order() {
     assert_eq!(desk.mac.restarts.load(Ordering::SeqCst), 1);
     assert_eq!(*lock(&desk.mac.told), [waiting(), installing()]);
 
-    // Whatever comes now: nothing goes out until Sortwren ends, and it is told
+    // Whatever comes now: nothing goes out until Deskpost ends, and it is told
     // to do so once.
     sleep(Duration::from_secs(600)).await;
     desk.mac.updates.cancel().unwrap();
@@ -668,7 +668,7 @@ async fn agents_cannot_connect_during_the_install_and_can_again_if_it_fails() {
 async fn agents_are_not_kept_out_for_good_when_the_switch_is_unread_after_a_failed_install() {
     use std::os::unix::net::UnixStream;
 
-    use sortwren_core::Store;
+    use deskpost_core::Store;
 
     use crate::agents::listener::Place;
 
@@ -700,7 +700,7 @@ async fn agents_are_not_kept_out_for_good_when_the_switch_is_unread_after_a_fail
     assert!(!place.socket().exists());
 }
 
-/// Sortwren ends right after it, and the new version listens.
+/// Deskpost ends right after it, and the new version listens.
 #[cfg(unix)]
 #[tokio::test]
 async fn agents_cannot_connect_once_the_update_is_installed() {
@@ -741,7 +741,7 @@ async fn after_a_failed_install_everything_goes_on() {
             Error::PreviousAppNotRestored("/old/place".into()),
             not_installed(false, Some("/old/place")),
             "update_not_put_back",
-            "move Sortwren back from this folder: /old/place",
+            "move Deskpost back from this folder: /old/place",
         ),
     ] {
         let desk = Desk::new().await;
@@ -804,7 +804,7 @@ async fn it_looks_where_the_app_is_before_it_waits_and_before_it_installs() {
         (UpdateOffer::Location, "Move it to the Applications folder"),
         (
             UpdateOffer::Changed,
-            "because Sortwren was replaced on this Mac while it was running. Quit it and open it again.",
+            "because Deskpost was replaced on this Mac while it was running. Quit it and open it again.",
         ),
         (UpdateOffer::Rights, "Ask an administrator"),
     ] {
@@ -946,7 +946,7 @@ async fn the_real_outbox_ends_it_when_it_cannot_send() {
     }
 }
 
-/// Quitting sends at once. It ends the restart first, or Sortwren would open
+/// Quitting sends at once. It ends the restart first, or Deskpost would open
 /// again.
 #[tokio::test]
 async fn quitting_while_it_waits_sends_the_message_and_starts_nothing() {

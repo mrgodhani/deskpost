@@ -3,18 +3,18 @@
 //! builder, and what they say is kept in `facts.json` beside it. The website
 //! shows the same facts.
 //!
-//! Set SORTWREN_WRITE_SNAPSHOTS=1 to record the facts again, then read the diff.
+//! Set DESKPOST_WRITE_SNAPSHOTS=1 to record the facts again, then read the diff.
 
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use serde::Deserialize;
-use serde_json::{Value, json};
-use sortwren_core::Store;
-use sortwren_core::model::{
+use deskpost_core::Store;
+use deskpost_core::model::{
     Account, Address, AiProvider, AiTask, Attachment, Category, FolderRole, IncomingAttachment,
     IncomingMessage, MailProvider, Message, Rule, ServerConfig, ThreadAction, ThreadId, TlsMode,
 };
+use serde::Deserialize;
+use serde_json::{Value, json};
 
 use super::{HOUR, NOW, PROVIDERS, TASKS, address, prepared, settings, thread};
 use crate::{AskContext, MessageContext, describe, prepare, prepare_message, price};
@@ -462,7 +462,7 @@ fn the_sample_mailbox_shows_what_the_app_does() {
     let mailbox: Mailbox = serde_json::from_slice(&mailbox).unwrap();
     let facts = facts(&mailbox);
     let path = folder.join("facts.json");
-    if std::env::var_os("SORTWREN_WRITE_SNAPSHOTS").is_some() {
+    if std::env::var_os("DESKPOST_WRITE_SNAPSHOTS").is_some() {
         let text = serde_json::to_string_pretty(&facts).unwrap() + "\n";
         std::fs::write(&path, text).unwrap();
     }

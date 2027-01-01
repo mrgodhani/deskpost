@@ -206,10 +206,10 @@ mod tests {
     /// A text of a key's own shape and length.
     #[test]
     fn a_key_is_hashed_as_any_other_text() {
-        let key = format!("sortwren_agent_{}", "0123456789abcdef".repeat(4));
+        let key = format!("deskpost_agent_{}", "0123456789abcdef".repeat(4));
         assert_eq!(
             hex(key.as_bytes()),
-            "3328ce746d665f1e7c7495f7a9edf3d246fdf5cba390af0b8264d2b7df1e6c35"
+            "5dd4278fe46e6beacc43257fef8b424e8d380d84fcf16a9922747319e9b25bbe"
         );
     }
 }

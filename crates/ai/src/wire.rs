@@ -4,9 +4,9 @@
 //! default can remove them, and the snapshots in `src/snapshots` record every
 //! body in full. `temperature`, `top_p` and `top_k` are never sent.
 
+use deskpost_core::model::{AiProvider, AiTask, AppError};
 use serde::Serialize;
 use serde_json::Value;
-use sortwren_core::model::{AiProvider, AiTask, AppError};
 
 use crate::http::Failure;
 
@@ -483,7 +483,7 @@ fn openrouter_text(response: &Value) -> Result<(String, Usage), Failure> {
     ))
 }
 
-/// Models that can do Sortwren's tasks, from a provider's model list.
+/// Models that can do Deskpost's tasks, from a provider's model list.
 pub(crate) fn model_ids(provider: AiProvider, response: &Value) -> Result<Vec<String>, Failure> {
     let list = match provider {
         AiProvider::Gemini => &response["models"],

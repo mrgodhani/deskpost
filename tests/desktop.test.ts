@@ -142,7 +142,7 @@ describe('desktop backend', () => {
     ])
   })
   it("hands on an agent's key from the two calls that make one, as it came", async () => {
-    const key = `sortwren_agent_${'0'.repeat(64)}`
+    const key = `deskpost_agent_${'0'.repeat(64)}`
     const agent = { id: 3, name: 'Codex', paused: false, createdAt: 1, lastUsedAt: null }
     invoke.mockResolvedValueOnce({ agent: { ...agent, access: [] }, key })
     expect((await desktopBackend.addAgent('Codex')).key).toBe(key)

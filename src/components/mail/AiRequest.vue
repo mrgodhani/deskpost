@@ -49,7 +49,7 @@ const hidden: Record<HiddenKind, (n: number) => string> = {
 /** Never sounds complete, because names and much else cannot be recognised. */
 const removed = computed(() => {
   const parts = preview.value?.hidden.map((h) => hidden[h.kind](h.count)) ?? []
-  return `${parts.join(', ') || 'Nothing recognised'}. Sortwren can miss some.`
+  return `${parts.join(', ') || 'Nothing recognised'}. Deskpost can miss some.`
 })
 const contains = (about: AiPreview) =>
   about.task === 'draftMessage'

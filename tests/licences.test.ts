@@ -64,7 +64,7 @@ describe('About', () => {
     const openExternal = vi.fn().mockResolvedValue(undefined)
     await about({ openExternal })
     await click('Open the source code')
-    expect(openExternal).toHaveBeenCalledWith('https://github.com/mrgodhani/sortwren')
+    expect(openExternal).toHaveBeenCalledWith('https://github.com/mrgodhani/deskpost')
   })
 })
 

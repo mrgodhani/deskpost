@@ -62,11 +62,16 @@ const none = (name: string | RegExp) => expect(() => control(name)).toThrow()
 describe('the address', () => {
   it('is the first thing asked for, with the focus in its field', async () => {
     await open()
-    expect(heading()).toBe('All your email, sorted on your own computer')
+    expect(heading()).toBe('Your email in one app, on your own computer')
     expect(focused()).toBe(control('Email address').element)
     expect(text()).toContain("Used on this computer to find your provider's settings.")
-    expect(text()).toContain('There is no Sortwren server.')
+    expect(text()).toContain('You can add more later.')
+    expect(text()).toContain('There is no Deskpost server.')
     none('Back')
+  })
+  it('says first what sets the app apart, then where mail is kept', async () => {
+    await open()
+    expect(text()).toMatch(/Sorted with a reason.*Kept on your computer.*AI only if you want it/s)
   })
   it('comes with promises that also hold with automatic sorting on', async () => {
     await open()
@@ -82,7 +87,7 @@ describe('the address', () => {
     await settle()
     await click('Add account')
     expect(focused()).toBe(control('Email address').element)
-    expect(text()).not.toContain('All your email, sorted on your own computer')
+    expect(text()).not.toContain('Your email in one app, on your own computer')
     await click('Back')
     expect(focused()).toBe(control('Add account').element)
   })

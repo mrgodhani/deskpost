@@ -10,7 +10,7 @@ BeforeAll {
 
     function Invoke-Pack([hashtable] $Overrides = @{}) {
         $arguments = @{
-            IdentityName         = '12345Example.Sortwren'
+            IdentityName         = '12345Example.Deskpost'
             Publisher            = 'CN=00000000-0000-0000-0000-000000000000'
             PublisherDisplayName = 'Example Ltd'
             Version              = '1.2.3'
@@ -30,11 +30,11 @@ BeforeAll {
 Describe 'pack-msix' {
     It 'fills in the manifest and returns the package path' {
         $package = Invoke-Pack
-        $package | Should -BeLike '*Sortwren_1.2.3.0_x64.msix'
+        $package | Should -BeLike '*Deskpost_1.2.3.0_x64.msix'
         $package | Should -Exist
 
         $manifest = Get-Manifest
-        $manifest.Package.Identity.Name | Should -Be '12345Example.Sortwren'
+        $manifest.Package.Identity.Name | Should -Be '12345Example.Deskpost'
         $manifest.Package.Identity.Version | Should -Be '1.2.3.0'
         $manifest.Package.Identity.ProcessorArchitecture | Should -Be 'x64'
         $manifest.OuterXml | Should -Not -Match '\{\{'
@@ -42,7 +42,7 @@ Describe 'pack-msix' {
 
     It 'stages every file the manifest refers to' {
         Invoke-Pack | Out-Null
-        $paths = [regex]::Matches((Get-Manifest).OuterXml, 'Assets\\[\w.]+|sortwren\.exe').Value | Sort-Object -Unique
+        $paths = [regex]::Matches((Get-Manifest).OuterXml, 'Assets\\[\w.]+|deskpost\.exe').Value | Sort-Object -Unique
         $paths.Count | Should -Be 5
         foreach ($path in $paths) {
             Join-Path $TestDrive 'out/layout' ($path -replace '\\', '/') | Should -Exist

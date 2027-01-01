@@ -2,17 +2,17 @@
 
 use std::time::Duration;
 
+use deskpost_core::model::{AgentId, AgentKey, AgentLevel};
 use serde_json::{Value, json};
-use sortwren_core::model::{AgentId, AgentKey, AgentLevel};
 
 use super::super::App;
 use super::{Client, ERAS, Era, content, desk, refusal};
 use crate::agents::gate::{Refused, WAITING, Way};
 use crate::state::{Event, lock, now};
 
-const NOT_OPEN: &str = "Sortwren is not open, or agent access is off in Settings, Agents. Open Sortwren, check the setting, then ask again.";
+const NOT_OPEN: &str = "Deskpost is not open, or agent access is off in Settings, Agents. Open Deskpost, check the setting, then ask again.";
 const NO_ACCESS: &str =
-    "This agent has no access. The person can check Settings, Agents in Sortwren.";
+    "This agent has no access. The person can check Settings, Agents in Deskpost.";
 const NO_CONVERSATION: &str = "No conversation with this id is available to this agent.";
 
 /// Waits until this many calls of the agent wait for their turn.
@@ -51,7 +51,7 @@ fn every_refusal_has_its_words_and_none_names_mail() {
     );
     assert_eq!(
         Refused::Damaged.text(),
-        "Sortwren has a problem with its mail file. Open Sortwren."
+        "Deskpost has a problem with its mail file. Open Deskpost."
     );
     assert_eq!(Refused::Id.text(), NO_CONVERSATION);
 }
@@ -267,7 +267,7 @@ async fn the_first_step_reads_and_changes_nothing_but_the_count() {
         core.admits(&AgentKey(key), &way, &stale).unwrap_err(),
         Refused::Id
     );
-    let unknown = AgentKey("sortwren_agent_".to_owned() + &"ab".repeat(32));
+    let unknown = AgentKey("deskpost_agent_".to_owned() + &"ab".repeat(32));
     assert_eq!(
         core.admits(&unknown, &way, &stale).unwrap_err(),
         Refused::NoKey
@@ -321,7 +321,7 @@ async fn eight_calls_wait_and_a_ninth_is_refused() {
 
     assert_eq!(
         refusal(&ninth["result"]),
-        "Sortwren is still answering earlier calls of this agent. Wait for their answers, then ask again."
+        "Deskpost is still answering earlier calls of this agent. Wait for their answers, then ask again."
     );
     assert_eq!(client.heard.len(), 3, "the eight still wait");
     // Another agent does not wait for this one.
@@ -421,11 +421,11 @@ async fn a_text_that_is_no_key_causes_no_read_of_the_mail_file() {
     let no_key = [
         String::new(),
         "x".into(),
-        "sortwren_agent_".into(),
+        "deskpost_agent_".into(),
         key.to_uppercase(),
         format!("{key}0"),
         format!(" {key}"),
-        key.replace("sortwren_agent_", "sortwren_agent-"),
+        key.replace("deskpost_agent_", "deskpost_agent-"),
     ];
 
     for (tried, text) in no_key.iter().enumerate() {

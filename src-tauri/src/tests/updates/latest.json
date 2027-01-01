@@ -3,16 +3,16 @@
   "minimum_macos": "13.3",
   "platforms": {
     "darwin-aarch64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRaHhuTlg5MlNUQlUwcVlsdUE5cGtET2NXM1ZyNEUvQ2FMTnNjZjdXdnEwaFprMnZVeEtDV25TdzVQUmR0bkFnaHpRQ2dxbWt1U0gvYWdqQXdBQUJ4RDlmV21RUGZES3dzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NDYwOTA1CWZpbGU6U29ydHdyZW5fOTkuMC4wX3VuaXZlcnNhbC5hcHAudGFyLmd6CXZlcnNpb246OTkuMC4wCnZrMU5zTTltWGt3dEQ2VU8zQ09QcXJ2U2RKZXltdlIvSVQ1M2tncEFqQ2FrTXVXSUs4NzNXV0Nma3RDTXlxcS9WUUpYYzhaVlJFcXh4L2pPdFMxZUJnPT0K",
-      "url": "https://github.com/mrgodhani/sortwren/releases/download/v99.0.0/Sortwren_99.0.0_universal.app.tar.gz"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRYnZSeGtUN2NvZkc4SFkyUS9BWHJFaFhMdENVSjVISk1pZEZ5RjYxcElLZjZxdEphSEhUQnhoUGx4Q3R0SVV5VGx2UktCcUFFQzlpUnNsbTc0ME9STUVPTUZRMk5UQmdVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4ODMzNjQ4CWZpbGU6RGVza3Bvc3RfOTkuMC4wX3VuaXZlcnNhbC5hcHAudGFyLmd6CXZlcnNpb246OTkuMC4wClNOaTdzRUFSMGNuU2d2VlB3ZGF3SjZWbnNnK3cyVUJJbDlIdUdCczZ2OE9jdjN1ZWwzRUk4RW14RmtxeXpaSWR6U1lJMHdLNTlVKy9vQmx5M3ZqRkJBPT0K",
+      "url": "https://github.com/mrgodhani/deskpost/releases/download/v99.0.0/Deskpost_99.0.0_universal.app.tar.gz"
     },
     "darwin-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRaHhuTlg5MlNUQlUwcVlsdUE5cGtET2NXM1ZyNEUvQ2FMTnNjZjdXdnEwaFprMnZVeEtDV25TdzVQUmR0bkFnaHpRQ2dxbWt1U0gvYWdqQXdBQUJ4RDlmV21RUGZES3dzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4NDYwOTA1CWZpbGU6U29ydHdyZW5fOTkuMC4wX3VuaXZlcnNhbC5hcHAudGFyLmd6CXZlcnNpb246OTkuMC4wCnZrMU5zTTltWGt3dEQ2VU8zQ09QcXJ2U2RKZXltdlIvSVQ1M2tncEFqQ2FrTXVXSUs4NzNXV0Nma3RDTXlxcS9WUUpYYzhaVlJFcXh4L2pPdFMxZUJnPT0K",
-      "url": "https://github.com/mrgodhani/sortwren/releases/download/v99.0.0/Sortwren_99.0.0_universal.app.tar.gz"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRYnZSeGtUN2NvZkc4SFkyUS9BWHJFaFhMdENVSjVISk1pZEZ5RjYxcElLZjZxdEphSEhUQnhoUGx4Q3R0SVV5VGx2UktCcUFFQzlpUnNsbTc0ME9STUVPTUZRMk5UQmdVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4ODMzNjQ4CWZpbGU6RGVza3Bvc3RfOTkuMC4wX3VuaXZlcnNhbC5hcHAudGFyLmd6CXZlcnNpb246OTkuMC4wClNOaTdzRUFSMGNuU2d2VlB3ZGF3SjZWbnNnK3cyVUJJbDlIdUdCczZ2OE9jdjN1ZWwzRUk4RW14RmtxeXpaSWR6U1lJMHdLNTlVKy9vQmx5M3ZqRkJBPT0K",
+      "url": "https://github.com/mrgodhani/deskpost/releases/download/v99.0.0/Deskpost_99.0.0_universal.app.tar.gz"
     },
     "linux-x86_64-deb": {
       "signature": "",
-      "url": "https://github.com/mrgodhani/sortwren/releases/download/v99.0.0/Sortwren_99.0.0_amd64.deb"
+      "url": "https://github.com/mrgodhani/deskpost/releases/download/v99.0.0/Deskpost_99.0.0_amd64.deb"
     }
   }
 }

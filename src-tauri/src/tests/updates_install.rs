@@ -9,8 +9,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use deskpost_core::model::{UpdateOffer, UpdatePlace, UpdateStatus};
 use serde_json::json;
-use sortwren_core::model::{UpdateOffer, UpdatePlace, UpdateStatus};
 use tauri::Config;
 use tauri::test::{MockRuntime, mock_app, mock_builder, mock_context, noop_assets};
 use tauri_plugin_updater::Error;
@@ -23,8 +23,8 @@ use crate::updates::install::{ARCHIVE, Installer, Plugin};
 use crate::updates::request::{Limits, Release, client, fetch};
 use crate::updates::{Event, Updates};
 
-pub const SIGNED: &[u8] = include_bytes!("updates/Sortwren_99.0.0_universal.app.tar.gz");
-const SIGNATURE: &str = include_str!("updates/Sortwren_99.0.0_universal.app.tar.gz.sig");
+pub const SIGNED: &[u8] = include_bytes!("updates/Deskpost_99.0.0_universal.app.tar.gz");
+const SIGNATURE: &str = include_str!("updates/Deskpost_99.0.0_universal.app.tar.gz.sig");
 pub const KEY: &str = include_str!("updates/test-key.pub");
 /// A real key, but another one.
 const OTHER_KEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEM1QzFBMzg5MzFDRUI3RDgKUldUWXQ4NHhpYVBCeGM1c0FVUFVEaW5JK20rUERZNkhCQ08vQm5QR2FzZXJSZnN5SE9TZ3JTUUoK";
@@ -63,7 +63,7 @@ impl Installer for StandIn {
 
 /// An app in a folder of its own, which only says "old".
 pub fn old_app(folder: &Path) -> PathBuf {
-    let program = folder.join("Sortwren.app/Contents/MacOS/sortwren");
+    let program = folder.join("Deskpost.app/Contents/MacOS/deskpost");
     fs::create_dir_all(program.parent().unwrap()).unwrap();
     fs::write(&program, "old").unwrap();
     program
@@ -94,7 +94,7 @@ pub struct Mac {
     site: Site,
 }
 
-/// Sortwren 0.1.0 on a Mac, and a site that has a feed and what comes after it.
+/// Deskpost 0.1.0 on a Mac, and a site that has a feed and what comes after it.
 pub async fn mac(installer: impl Installer + 'static, feed: &str, then: Vec<Reply>) -> Mac {
     let site = Site::new(|releases| {
         let mut replies = vec![found(feed.replace(RELEASES, releases))];
@@ -231,7 +231,7 @@ async fn the_archive_is_fetched_like_the_feed_and_the_check_does_not_wait() {
         mac.site.paths(),
         [
             "/a/b/releases/latest/download/latest.json",
-            "/a/b/releases/download/v99.0.0/Sortwren_99.0.0_universal.app.tar.gz",
+            "/a/b/releases/download/v99.0.0/Deskpost_99.0.0_universal.app.tar.gz",
             "/elsewhere",
         ]
     );
@@ -245,7 +245,7 @@ async fn the_archive_is_fetched_like_the_feed_and_the_check_does_not_wait() {
         names.sort_unstable();
         assert_eq!(
             names,
-            ["accept: application/octet-stream", "user-agent: Sortwren"]
+            ["accept: application/octet-stream", "user-agent: Deskpost"]
         );
     }
 
@@ -397,7 +397,7 @@ async fn it_looks_again_right_before_an_install() {
 async fn an_app_that_was_changed_on_the_disk_is_never_replaced() {
     let folder = tempfile::tempdir().unwrap();
     let program = old_app(folder.path());
-    let app = folder.path().join("Sortwren.app");
+    let app = folder.path().join("Deskpost.app");
     let mac = mac(plugin(program.clone(), KEY), RECORDED, vec![found(SIGNED)]).await;
     assert_eq!(mac.check().await, ready());
     // Kept, so that the new file cannot get the same number.
@@ -414,7 +414,7 @@ async fn an_app_that_was_changed_on_the_disk_is_never_replaced() {
 fn an_app_that_is_gone_or_cannot_be_read_was_not_replaced() {
     let folder = tempfile::tempdir().unwrap();
     let program = old_app(folder.path());
-    let app = folder.path().join("Sortwren.app");
+    let app = folder.path().join("Deskpost.app");
     let start = || Plugin::new(mock_app().handle().clone(), program.clone());
     let running = start();
     assert_eq!(running.obstacle(), None);
@@ -480,7 +480,7 @@ fn a_folder_of_someone_else_is_fine_if_it_can_be_written_to() {
     assert_eq!(fs::metadata(folder).unwrap().uid(), 0);
     let own = tempfile::Builder::new().suffix(".app").tempdir_in(folder);
     let own = own.unwrap();
-    let program = own.path().join("Contents/MacOS/sortwren");
+    let program = own.path().join("Contents/MacOS/deskpost");
     fs::create_dir_all(program.parent().unwrap()).unwrap();
     fs::write(&program, "old").unwrap();
     let app = mock_app().handle().clone();
@@ -524,7 +524,7 @@ fn an_app_that_macos_would_not_let_go_is_not_replaced() {
     let folder = tempfile::tempdir().unwrap();
     let program = old_app(folder.path());
     let plugin = Plugin::new(mock_app().handle().clone(), program);
-    let app = folder.path().join("Sortwren.app");
+    let app = folder.path().join("Deskpost.app");
     let no_list = ["chmod", "-N"];
     for (lock, undo, path) in [
         (
@@ -590,7 +590,7 @@ fn obstacle_on(image: &[&str], attach: &[&str]) -> Option<UpdateOffer> {
     hdiutil(&[&["attach"], attach, &mount].concat());
     let program = folder
         .path()
-        .join("volume/Sortwren.app/Contents/MacOS/sortwren");
+        .join("volume/Deskpost.app/Contents/MacOS/deskpost");
     let app = mock_app().handle().clone();
     let obstacle = Plugin::new(app, program).obstacle();
     hdiutil(&["detach", "-force", "volume"]);

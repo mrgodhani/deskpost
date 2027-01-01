@@ -30,7 +30,7 @@ const STATES = {
   notGenuine: { type: 'notGenuine' },
   notInstalled: { type: 'notInstalled', version, ready: true, oldApp: null },
   /** The old app is not in its place either, so trying again cannot work. */
-  notPutBack: { type: 'notInstalled', version, ready: false, oldApp: '/private/tmp/Sortwren' },
+  notPutBack: { type: 'notInstalled', version, ready: false, oldApp: '/private/tmp/Deskpost' },
   /** Found at this start. After `openMail`, it also says that this was on quit. */
   notInstalledOnQuit: { type: 'notInstalled', version, ready: false, oldApp: null },
   microsoftStore: { type: 'unchecked' },
@@ -39,7 +39,7 @@ const STATES = {
   /** Whether to check automatically has not been answered, on a Mac and with a `.deb`. */
   question: { type: 'unchecked' },
   questionDeb: { type: 'unchecked' },
-  /** Says after `openMail` that Sortwren was just updated. */
+  /** Says after `openMail` that Deskpost was just updated. */
   updated: { type: 'unchecked' },
 } satisfies Record<string, T.UpdateStatus>
 
@@ -84,7 +84,7 @@ export function createUpdates(start: SampleUpdate = 'unchecked', pace: number, m
   const step = () => (pace ? new Promise((done) => setTimeout(done, pace)) : null)
   const allowed = () => {
     if (place !== 'mac' && place !== 'deb')
-      fail('updates_elsewhere', 'This copy of Sortwren does not look for updates itself.')
+      fail('updates_elsewhere', 'This copy of Deskpost does not look for updates itself.')
   }
   const isReady = () => status.type === 'ready' || (status.type === 'notInstalled' && status.ready)
 

@@ -1,5 +1,5 @@
 // Runs the Mac scripts with the real Tauri and Apple's real tools, but without a
-// certificate. A small program takes the place of Sortwren's, and all of it happens
+// certificate. A small program takes the place of Deskpost's, and all of it happens
 // in a temporary folder. Needs a Mac, Cargo, and the packages:
 //   pnpm install --frozen-lockfile --ignore-scripts
 //   node --test .github/scripts/macos-tools.test.mjs
@@ -63,7 +63,7 @@ function stubProject(t) {
 
 /** What the app that Tauri packed says about its version. */
 const packedVersion = ({ path, real }) => {
-  const plist = path(`${RELEASE}/bundle/macos/Sortwren.app/Contents/Info.plist`)
+  const plist = path(`${RELEASE}/bundle/macos/Deskpost.app/Contents/Info.plist`)
   return real('plutil', '-extract', 'CFBundleShortVersionString', 'raw', plist).trim()
 }
 
@@ -82,7 +82,7 @@ test('packs, archives and checks a stub, and refuses it as a signed app', { skip
   passes(run('macos-check.mjs', { args: [unsigned] }))
 
   copyFileSync(path(unsigned), path(image))
-  const packed = path(`${RELEASE}/bundle/macos/Sortwren.app`)
+  const packed = path(`${RELEASE}/bundle/macos/Deskpost.app`)
   // Tauri packed the helper beside the program, and both can start.
   assert.deepEqual(readdirSync(join(packed, 'Contents/MacOS')).toSorted(), PROGRAMS)
   for (const name of PROGRAMS) {
@@ -134,7 +134,7 @@ test('packs a rehearsal with the version of its own configuration', { skip }, (t
   const stub = stubProject(t)
   stub.write('rehearsal.json', '{"version":"99.0.1"}')
   passes(stub.run('macos-bundle.mjs', { args: ['--config', 'rehearsal.json'] }))
-  assert.deepEqual(readdirSync(stub.path('out')), ['Sortwren_99.0.1_universal-unsigned.dmg'])
+  assert.deepEqual(readdirSync(stub.path('out')), ['Deskpost_99.0.1_universal-unsigned.dmg'])
   assert.equal(packedVersion(stub), '99.0.1')
 })
 

@@ -8,10 +8,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use common::*;
+use deskpost_core::model::*;
+use deskpost_core::{FileKey, Store};
 use rusqlite::Connection;
 use serde_json::{Value, json};
-use sortwren_core::model::*;
-use sortwren_core::{FileKey, Store};
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 

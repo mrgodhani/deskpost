@@ -1,9 +1,9 @@
 mod common;
 
 use common::*;
-use sortwren_core::Store;
-use sortwren_core::model::RemoteChange::{Expunge, MoveTo, SetSeen};
-use sortwren_core::model::*;
+use deskpost_core::Store;
+use deskpost_core::model::RemoteChange::{Expunge, MoveTo, SetSeen};
+use deskpost_core::model::*;
 
 fn to(role: FolderRole) -> RemoteChange {
     MoveTo { role }

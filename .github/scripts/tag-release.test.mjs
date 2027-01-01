@@ -17,7 +17,7 @@ case "$*" in
   *matching-refs*) cat "$project/tags.json" ;;
   *deployment-branch-policies*) echo '{"branch_policies":[{"type":"tag","name":"v*"}]}' ;;
   *environments/*) cat "$project/environment.json" ;;
-  'api repos/{owner}/{repo}') echo '{"private":false}' ;;
+  'api repos/{owner}/{repo}') cat "$project/repository.json" ;;
   'workflow run'*) [ ! -e "$project/busy" ] || { echo 'HTTP 500' >&2; exit 1; } ;;
 esac`
 const GUARDED = {
@@ -44,15 +44,16 @@ function repository(t, { from = '1.1.0', to = '1.2.0', notes = '- Search is fast
   const commit = (version) => {
     write('package.json', JSON.stringify({ version }))
     write('Cargo.toml', `[workspace.package]\nversion = "${version}"\n`)
-    write('Cargo.lock', `[[package]]\nname = "sortwren"\nversion = "${version}"\n`)
+    write('Cargo.lock', `[[package]]\nname = "deskpost"\nversion = "${version}"\n`)
     write('CHANGELOG.md', `# Changelog\n\n## ${version}\n\n${notes}\n`)
     git('add', 'package.json', 'Cargo.toml', 'Cargo.lock', 'CHANGELOG.md')
     git('commit', '--quiet', '--allow-empty', '-m', `chore: ${version}`)
     return git('rev-parse', 'HEAD')
   }
-  write('src-tauri/tauri.conf.json', '{"productName":"Sortwren","bundle":{"publisher":"A"}}')
+  write('src-tauri/tauri.conf.json', '{"productName":"Deskpost","bundle":{"publisher":"A"}}')
   write('tags.json', '[]')
   write('environment.json', JSON.stringify(GUARDED))
+  write('repository.json', '{"private":false,"full_name":"mrgodhani/deskpost"}')
   git('init', '--quiet')
   const before = commit(from)
   const head = commit(to)
@@ -118,6 +119,15 @@ test('makes no tag when the release could not be built, and names every reason',
       .every((line) => /^::(error|warning)::/.test(line)),
     stderr,
   )
+  assert.deepEqual(repo.changes(), [])
+})
+
+test('makes no tag in a repository where the app does not look for updates', (t) => {
+  const repo = repository(t)
+  repo.write('repository.json', '{"private":false,"full_name":"mrgodhani/other"}')
+  const { status, stderr } = repo.start()
+  assert.equal(status, 1)
+  assert.match(stderr, /expects its releases at \S+\/deskpost, and this is \S+\/other\./)
   assert.deepEqual(repo.changes(), [])
 })
 

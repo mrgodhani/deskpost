@@ -363,7 +363,7 @@ describe('agents in the sample mailbox', () => {
     expect(await api.agentsState()).toEqual({
       offered: true,
       allowed: false,
-      helper: '/Applications/Sortwren.app/Contents/MacOS/sortwren-mcp',
+      helper: '/Applications/Deskpost.app/Contents/MacOS/deskpost-mcp',
       refused: 0,
       listening: false,
       notListening: null,
@@ -379,7 +379,7 @@ describe('agents in the sample mailbox', () => {
   it('gives a new agent a key once and no access to any account', async () => {
     const api = createSampleBackend()
     const { agent, key } = await api.addAgent('  Claude Code ')
-    expect(key).toMatch(/^sortwren_agent_[0-9a-f]{64}$/)
+    expect(key).toMatch(/^deskpost_agent_[0-9a-f]{64}$/)
     expect(await api.agents()).toEqual([
       {
         ...agent,
@@ -392,7 +392,7 @@ describe('agents in the sample mailbox', () => {
     ])
     expect(JSON.stringify(await api.agents())).not.toContain(key)
     const next = await api.renewAgentKey(agent.id)
-    expect(next).toMatch(/^sortwren_agent_[0-9a-f]{64}$/)
+    expect(next).toMatch(/^deskpost_agent_[0-9a-f]{64}$/)
     expect(next).not.toBe(key)
     expect((await api.addAgent('Codex')).key).not.toBe(next)
   })

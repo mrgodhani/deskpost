@@ -8,7 +8,7 @@
 
 use std::fmt::Write;
 
-use sortwren_core::model::{Address, AiTask, Millis};
+use deskpost_core::model::{Address, AiTask, Millis};
 
 use crate::redact::Redactor;
 use crate::unseen::visible;
@@ -265,7 +265,7 @@ const fn closing(task: AiTask) -> &'static str {
 /// Short keys keep the real category ids out of the request.
 pub(crate) fn keyed_categories(
     context: &AskContext,
-) -> impl Iterator<Item = (String, &sortwren_core::model::Category)> {
+) -> impl Iterator<Item = (String, &deskpost_core::model::Category)> {
     context
         .categories
         .iter()

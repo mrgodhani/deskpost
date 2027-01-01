@@ -3,10 +3,10 @@
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use deskpost_core::model::{Address, IncomingAttachment, Millis};
 use mail_parser::{
     AddressList, DateTime, HeaderForm, MessageParser, MessagePart, MessageRef, PartKind, PartRole,
 };
-use sortwren_core::model::{Address, IncomingAttachment, Millis};
 
 use crate::authres::{Verifier, one_click_is_authentic};
 
@@ -20,7 +20,7 @@ const MAX_REFERENCES: usize = 200;
 const MAX_FILENAME_CHARS: usize = 150;
 const DAY_MS: Millis = 86_400_000;
 
-const TOO_LARGE: &str = "This message is too large to download in full. Sortwren kept the start of its text and left out the attachments. Open it on your mail provider's website to see everything.";
+const TOO_LARGE: &str = "This message is too large to download in full. Deskpost kept the start of its text and left out the attachments. Open it on your mail provider's website to see everything.";
 
 /// A message taken apart. The HTML is raw and must be sanitised before it is
 /// shown.
@@ -430,7 +430,7 @@ fn cut(text: &str, max_bytes: usize) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sortwren_core::model::{MailProvider, ServerConfig, TlsMode};
+    use deskpost_core::model::{MailProvider, ServerConfig, TlsMode};
 
     fn address(name: Option<&str>, email: &str) -> Address {
         Address {

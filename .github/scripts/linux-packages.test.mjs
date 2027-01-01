@@ -16,8 +16,8 @@ const script = fileURLToPath(new URL('../../packaging/linux/clean-deb.sh', impor
 // A Mac has no dpkg-deb. CI runs these tests on Ubuntu, as the release runs the script.
 const skip = spawnSync('dpkg-deb', ['--version']).status !== 0 && 'needs dpkg-deb'
 
-const PLUGIN = 'usr/lib/Sortwren/gstreamer-1.0/libgsttauriasset.so'
-const CONTROL = `Package: sortwren
+const PLUGIN = 'usr/lib/Deskpost/gstreamer-1.0/libgsttauriasset.so'
+const CONTROL = `Package: deskpost
 Version: 1.2.0
 Architecture: amd64
 Maintainer: Example
@@ -26,12 +26,12 @@ Description: Mail
 `
 /** What Tauri puts into the .deb, each with its mode. */
 const TAURI = {
-  'usr/bin/sortwren': ['the app', 0o755],
-  'usr/bin/sortwren-mcp': ['the helper', 0o755],
+  'usr/bin/deskpost': ['the app', 0o755],
+  'usr/bin/deskpost-mcp': ['the helper', 0o755],
   [PLUGIN]: ['a media plugin', 0o644],
-  'usr/share/applications/Sortwren.desktop': ['[Desktop Entry]\n', 0o644],
-  'usr/share/doc/sortwren/copyright': ['Licences of other software\n', 0o644],
-  'usr/share/icons/hicolor/32x32/apps/sortwren.png': ['a picture', 0o644],
+  'usr/share/applications/Deskpost.desktop': ['[Desktop Entry]\n', 0o644],
+  'usr/share/doc/deskpost/copyright': ['Licences of other software\n', 0o644],
+  'usr/share/icons/hicolor/32x32/apps/deskpost.png': ['a picture', 0o644],
 }
 
 const sh = (command, args, options = {}) => {
@@ -41,7 +41,7 @@ const sh = (command, args, options = {}) => {
 
 /** Makes a package from `files`, cleans it, and lists what is in it afterwards. */
 function cleaned(t, files, env = {}) {
-  const folder = mkdtempSync(join(tmpdir(), 'sortwren-deb-'))
+  const folder = mkdtempSync(join(tmpdir(), 'deskpost-deb-'))
   t.after(() => rmSync(folder, { recursive: true, force: true }))
   const root = join(folder, 'root')
   const put = (path, text, mode) => {
@@ -51,7 +51,7 @@ function cleaned(t, files, env = {}) {
   }
   put('DEBIAN/control', CONTROL, 0o644)
   for (const [path, [text, mode]] of Object.entries(files)) put(path, text, mode)
-  const deb = join(folder, 'sortwren.deb')
+  const deb = join(folder, 'deskpost.deb')
   const build = sh('dpkg-deb', ['--root-owner-group', '--build', root, deb])
   assert.equal(build.status, 0, build.log)
   const before = readFileSync(deb)
@@ -72,7 +72,7 @@ function cleaned(t, files, env = {}) {
 test('the .deb keeps the app and the helper, and loses only the media plugin', { skip }, (t) => {
   const { status, log, inside, field, sums, unchanged } = cleaned(t, TAURI)
   assert.equal(status, 0, log)
-  assert.match(log, /sortwren\.deb is ready\.$/m)
+  assert.match(log, /deskpost\.deb is ready\.$/m)
   assert.equal(unchanged, false)
   const expected = Object.keys(TAURI).filter((path) => path !== PLUGIN)
   assert.deepEqual(Object.keys(inside).toSorted(), expected.toSorted())
@@ -98,7 +98,7 @@ test('stops at a package without one of the two programs, and names it', { skip 
     delete files[`usr/bin/${program}`]
     const { status, log, unchanged } = cleaned(t, files)
     assert.equal(status, 1, program)
-    assert.match(log, new RegExp(`sortwren\\.deb has no usr/bin/${program}\\. See packaging/`))
+    assert.match(log, new RegExp(`deskpost\\.deb has no usr/bin/${program}\\. See packaging/`))
     assert.equal(unchanged, true, 'a package that was refused stays as it was')
   }
 })
@@ -108,13 +108,13 @@ test('stops at a program that cannot start, or that others can change', { skip }
     const files = { ...TAURI, [`usr/bin/${HELPER}`]: ['the helper', mode] }
     const { status, log, unchanged } = cleaned(t, files)
     assert.equal(status, 1, mode.toString(8))
-    assert.match(log, /usr\/bin\/sortwren-mcp in \S+ is not a program that everyone can start/)
+    assert.match(log, /usr\/bin\/deskpost-mcp in \S+ is not a program that everyone can start/)
     assert.equal(unchanged, true)
   }
 })
 
 test('still stops at any file that nobody has reviewed, and names each', { skip }, (t) => {
-  const strangers = ['usr/bin/sortwren-mcp2', 'usr/bin/other', 'usr/lib/Sortwren/libmore.so']
+  const strangers = ['usr/bin/deskpost-mcp2', 'usr/bin/other', 'usr/lib/Deskpost/libmore.so']
   for (const stranger of strangers) {
     const { status, log, unchanged } = cleaned(t, { ...TAURI, [stranger]: ['more', 0o755] })
     assert.equal(status, 1, stranger)
@@ -133,9 +133,9 @@ test(
     delete noPlugin[PLUGIN]
     assert.match(cleaned(t, noPlugin).log, /^Tauri's media plugin is not at /)
     const noList = { ...TAURI }
-    delete noList['usr/share/doc/sortwren/copyright']
+    delete noList['usr/share/doc/deskpost/copyright']
     assert.match(cleaned(t, noList).log, /has no list of licences\./)
-    const wrong = { ...TAURI, 'usr/share/doc/sortwren/copyright': ['MIT\n', 0o644] }
+    const wrong = { ...TAURI, 'usr/share/doc/deskpost/copyright': ['MIT\n', 0o644] }
     assert.match(cleaned(t, wrong).log, /is not the right file\./)
     assert.match(cleaned(t, noPlugin, { CI: 'true' }).log, /^::error::Tauri's media plugin/)
   },
@@ -160,21 +160,23 @@ test('the release cleans the .deb before anything else takes it', () => {
 test('the snap takes only the app from the .deb, so it has no helper', () => {
   const pack = read('packaging/linux/pack-snap.sh')
   const taken = [...pack.matchAll(/"\$work\/deb\/([^"]+)"/g)].map(([, path]) => path)
-  assert.deepEqual(taken, ['usr/bin/sortwren', 'usr/share/doc/sortwren/copyright'])
+  assert.deepEqual(taken, ['usr/bin/deskpost', 'usr/share/doc/deskpost/copyright'])
   // Nothing copies a folder of the .deb as a whole.
   assert.doesNotMatch(pack, /cp |rsync|\$work\/deb\/?"? "\$root/)
   assert.match(pack, /^"\$here\/check-snap\.sh" "\$file"$/m)
 
   const check = read('packaging/linux/check-snap.sh')
   const [, reviewed] = /^files='([^']+)'$/m.exec(check)
+  // It is compared as one text with a sorted list, so a new name can need a new place.
+  assert.deepEqual(reviewed.split('\n'), reviewed.split('\n').toSorted())
   assert.deepEqual(
     reviewed.split('\n').filter((path) => path.startsWith('usr/bin/')),
-    ['usr/bin/sortwren'],
+    ['usr/bin/deskpost'],
   )
   assert.match(check, /^\[ "\$found" = "\$files" \] \|\| stop /m)
   // One app entry, and no other command that a person or an agent could start.
   assert.deepEqual(check.match(/\bapps: \S+ command: .*$/gm), [
-    'apps: sortwren: command: usr/bin/sortwren',
+    'apps: deskpost: command: usr/bin/deskpost',
   ])
   for (const file of ['pack-snap.sh', 'check-snap.sh', 'try-snap.sh', 'snap/snap.yaml']) {
     assert.doesNotMatch(read(`packaging/linux/${file}`), /mcp/i, file)
@@ -185,17 +187,17 @@ test('the MSIX takes only the app, so the Store package has no helper', () => {
   const pack = read('packaging/windows/pack-msix.ps1')
   const copied = pack.match(/^.*\bCopy-Item\b.*$/gm).map((line) => line.trim())
   assert.deepEqual(copied, [
-    "Copy-Item $Executable (Join-Path $layout 'sortwren.exe')",
+    "Copy-Item $Executable (Join-Path $layout 'deskpost.exe')",
     'Copy-Item (Join-Path $icons "$icon.png") $assets',
   ])
-  assert.match(pack, /\$Executable = Join-Path \$root 'target\/release\/sortwren\.exe'/)
+  assert.match(pack, /\$Executable = Join-Path \$root 'target\/release\/deskpost\.exe'/)
   const manifest = read('packaging/windows/AppxManifest.template.xml')
   for (const [name, text] of Object.entries({ pack, manifest })) {
     assert.doesNotMatch(text, /mcp/i, name)
   }
   // An alias would let an agent start a program of the package by name.
   assert.doesNotMatch(manifest, /ExecutionAlias/i)
-  assert.deepEqual(manifest.match(/Executable="[^"]*"/g), ['Executable="sortwren.exe"'])
+  assert.deepEqual(manifest.match(/Executable="[^"]*"/g), ['Executable="deskpost.exe"'])
 })
 
 test('docs/release.md has the hand checks for the helper and for each agent with a command', () => {
@@ -204,8 +206,8 @@ test('docs/release.md has the hand checks for the helper and for each agent with
   assert.ok(checks, 'no part "Agent access" under the smoke test')
   const byHand = checks.split(/^## /m)[0]
   for (const path of [
-    '/Applications/Sortwren.app/Contents/MacOS/sortwren-mcp',
-    '/usr/bin/sortwren-mcp',
+    '/Applications/Deskpost.app/Contents/MacOS/deskpost-mcp',
+    '/usr/bin/deskpost-mcp',
   ]) {
     assert.ok(byHand.includes(path), path)
   }

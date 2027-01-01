@@ -2,8 +2,8 @@
 
 use std::time::Duration;
 
-use sortwren_core::model::*;
-use sortwren_mail::testing::{Script, Step, TestCert, serve, step};
+use deskpost_core::model::*;
+use deskpost_mail::testing::{Script, Step, TestCert, serve, step};
 
 use super::{App, account, app, draft};
 use crate::state::{lock, now};

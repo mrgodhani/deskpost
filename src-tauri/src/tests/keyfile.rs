@@ -4,8 +4,8 @@ use std::path::Path;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 
+use deskpost_core::model::*;
 use oo7::Secret as Bytes;
-use sortwren_core::model::*;
 
 use super::account;
 use crate::keyfile::{KeyFile, beside};

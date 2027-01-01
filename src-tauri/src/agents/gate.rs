@@ -14,8 +14,8 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 
+use deskpost_core::model::{AgentId, AgentKey, AgentRefused, AgentStop, AppError};
 use serde_json::{Map, Value};
-use sortwren_core::model::{AgentId, AgentKey, AgentRefused, AgentStop, AppError};
 use tokio::sync::{OwnedMutexGuard, OwnedSemaphorePermit, watch};
 
 use super::tools::{Offer, Wrong, given};
@@ -67,11 +67,11 @@ pub(crate) enum Refused {
 fn again(stop: AgentStop, work: &str, doing: &str) -> String {
     match stop {
         AgentStop::Until { at } => format!(
-            "This agent has {work} as much as Sortwren allows in 10 minutes. {doing} is possible again at {}.",
+            "This agent has {work} as much as Deskpost allows in 10 minutes. {doing} is possible again at {}.",
             given::time(at)
         ),
         AgentStop::Review => {
-            "Sortwren has stopped this agent until the person has opened the list of what agents did, in Settings, Agents.".into()
+            "Deskpost has stopped this agent until the person has opened the list of what agents did, in Settings, Agents.".into()
         }
     }
 }
@@ -80,12 +80,12 @@ impl Refused {
     pub(crate) fn text(self) -> String {
         let fixed = match self {
             Self::NotOpen => {
-                "Sortwren is not open, or agent access is off in Settings, Agents. Open Sortwren, check the setting, then ask again."
+                "Deskpost is not open, or agent access is off in Settings, Agents. Open Deskpost, check the setting, then ask again."
             }
             Self::NoKey | Self::NoAccess => {
-                "This agent has no access. The person can check Settings, Agents in Sortwren."
+                "This agent has no access. The person can check Settings, Agents in Deskpost."
             }
-            Self::Damaged => "Sortwren has a problem with its mail file. Open Sortwren.",
+            Self::Damaged => "Deskpost has a problem with its mail file. Open Deskpost.",
             // One text for an id that names nothing, whatever the reason.
             Self::Id
             | Self::Read(AgentRefused::Conversation)
@@ -94,18 +94,18 @@ impl Refused {
                 "No conversation with this id is available to this agent."
             }
             Self::Busy => {
-                "Sortwren is still answering earlier calls of this agent. Wait for their answers, then ask again."
+                "Deskpost is still answering earlier calls of this agent. Wait for their answers, then ask again."
             }
             Self::Full => {
-                "Too many agents are connected to Sortwren. Close one that is not in use, then ask again."
+                "Too many agents are connected to Deskpost. Close one that is not in use, then ask again."
             }
             Self::NoAccount => {
-                "This agent may not read mail in any account. The person can change that in Settings, Agents in Sortwren."
+                "This agent may not read mail in any account. The person can change that in Settings, Agents in Deskpost."
             }
             Self::Argument(wrong) => wrong.text(),
             // An account that does not exist is answered the same.
             Self::Search(AgentRefused::Access) => {
-                "This agent may not read mail in this account. `accounts` lists those it may use. The person can change that in Settings, Agents in Sortwren."
+                "This agent may not read mail in this account. `accounts` lists those it may use. The person can change that in Settings, Agents in Deskpost."
             }
             Self::Search(AgentRefused::QueryTooLong) => {
                 "This search is too long. A search takes at most 24 words of at most 100 characters each, and 4,096 characters in all. Nothing was searched."
@@ -120,7 +120,7 @@ impl Refused {
                 "A change takes 1 to 50 conversations. Nothing was changed."
             }
             Self::Change(AgentRefused::Access) => {
-                "This agent may read these conversations but not change them, in at least one of their accounts. `accounts` lists what it may do in each. The person can change that in Settings, Agents in Sortwren."
+                "This agent may read these conversations but not change them, in at least one of their accounts. `accounts` lists what it may do in each. The person can change that in Settings, Agents in Deskpost."
             }
             Self::Change(AgentRefused::Category) => Wrong::Category.text(),
             Self::Change(AgentRefused::SnoozePassed) => {
@@ -139,7 +139,7 @@ impl Refused {
                 "This agent made no change with this id that can be taken back."
             }
             Self::Undo(AgentRefused::Access) => {
-                "This agent may no longer change mail in an account of that change. The person can change that in Settings, Agents in Sortwren."
+                "This agent may no longer change mail in an account of that change. The person can change that in Settings, Agents in Deskpost."
             }
             Self::Undo(AgentRefused::TooOld) => {
                 "A change can be taken back for 24 hours. This one is older."
@@ -149,7 +149,7 @@ impl Refused {
             }
             // An account that does not exist is answered the same.
             Self::Draft(AgentRefused::Access) => {
-                "This agent may not write drafts in this account. `accounts` lists what it may do in each. The person can change that in Settings, Agents in Sortwren."
+                "This agent may not write drafts in this account. `accounts` lists what it may do in each. The person can change that in Settings, Agents in Deskpost."
             }
             // Said only of a conversation the agent may read.
             Self::Draft(AgentRefused::OtherAccount) => {
@@ -164,14 +164,14 @@ impl Refused {
             }
             Self::Draft(AgentRefused::ReplyFields)
             | Self::ChangeDraft(AgentRefused::ReplyFields) => {
-                "`to`, `cc` and `subject` are for a new message only. Sortwren works out who a reply goes to and its subject."
+                "`to`, `cc` and `subject` are for a new message only. Deskpost works out who a reply goes to and its subject."
             }
             // Writing and changing count as one.
             Self::Draft(AgentRefused::Stopped(stop))
             | Self::ChangeDraft(AgentRefused::Stopped(stop)) => {
                 return match stop {
                     AgentStop::Until { at } => format!(
-                        "This agent has written or changed as many drafts as Sortwren allows in 10 minutes. The next is possible at {}.",
+                        "This agent has written or changed as many drafts as Deskpost allows in 10 minutes. The next is possible at {}.",
                         given::time(at)
                     ),
                     AgentStop::Review => again(stop, "", ""),
@@ -183,7 +183,7 @@ impl Refused {
                 "This agent wrote no draft with this id that it can change."
             }
             Self::ChangeDraft(AgentRefused::Access) => {
-                "This agent may no longer write drafts in the account of this draft. The person can change that in Settings, Agents in Sortwren."
+                "This agent may no longer write drafts in the account of this draft. The person can change that in Settings, Agents in Deskpost."
             }
             Self::ChangeDraft(AgentRefused::Opened) => "The person has opened this draft.",
             Self::ChangeDraft(AgentRefused::DraftChanged) => {
@@ -200,7 +200,7 @@ impl Refused {
             | Self::Undo(_)
             | Self::Draft(_)
             | Self::ChangeDraft(_) => {
-                "Sortwren could not do this. Ask again. If it goes on, the person can open Sortwren to see why."
+                "Deskpost could not do this. Ask again. If it goes on, the person can open Deskpost to see why."
             }
         };
         fixed.to_owned()
@@ -241,7 +241,7 @@ impl Kind {
         format!("{}_{mark}_{own}", self.word())
     }
 
-    /// Sortwren's own id in one an agent sent, if it is of this kind and of
+    /// Deskpost's own id in one an agent sent, if it is of this kind and of
     /// this mailbox.
     pub(crate) fn own<'a>(self, mark: &str, id: &'a str) -> Option<&'a str> {
         let rest = id.strip_prefix(self.word())?.strip_prefix('_')?;
@@ -249,7 +249,7 @@ impl Kind {
     }
 }
 
-/// The mark an id carries: what stands between its kind and Sortwren's own
+/// The mark an id carries: what stands between its kind and Deskpost's own
 /// id.
 fn mark_of(id: &str) -> Option<&str> {
     let mut parts = id.splitn(3, '_');
@@ -409,7 +409,7 @@ impl Gate {
     }
 
     /// How many connections and calls were refused for want of a valid key
-    /// since Sortwren started.
+    /// since Deskpost started.
     pub(crate) fn refused_without_key(&self) -> u32 {
         self.without_key.load(Ordering::SeqCst)
     }

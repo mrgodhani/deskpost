@@ -35,14 +35,14 @@ version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 
 [[package]]
-name = "sortwren"
+name = "deskpost"
 version = "${app}"
 dependencies = [
- "sortwren-core",
+ "deskpost-core",
 ]
 
 [[package]]
-name = "sortwren-core"
+name = "deskpost-core"
 version = "${core}"
 `
 const input = (overrides = {}) => ({
@@ -50,7 +50,7 @@ const input = (overrides = {}) => ({
   packageJson: '{"version":"1.2.0"}',
   cargoToml:
     '[workspace]\nmembers = []\n\n[workspace.package]\nedition = "2024"\nversion = "1.2.0"\n',
-  tauriConfig: '{"productName":"Sortwren","bundle":{"publisher":"Example Ltd"}}',
+  tauriConfig: '{"productName":"Deskpost","bundle":{"publisher":"Example Ltd"}}',
   cargoLock: lock(),
   changelog: '# Changelog\n\n## 1.2.0\n\n- Search is faster\n',
   teamId: 'ABCDE12345',
@@ -97,8 +97,8 @@ test('does not take a dependency version for the workspace version', () => {
 })
 
 test('rejects a missing, placeholder or product-name publisher', () => {
-  for (const publisher of ['""', '"REPLACE ME: legal publisher name"', '"Sortwren"']) {
-    const tauriConfig = `{"productName":"Sortwren","bundle":{"publisher":${publisher}}}`
+  for (const publisher of ['""', '"REPLACE ME: legal publisher name"', '"Deskpost"']) {
+    const tauriConfig = `{"productName":"Deskpost","bundle":{"publisher":${publisher}}}`
     assert.equal(problems(input({ tauriConfig })).length, 1, publisher)
   }
 })
@@ -106,7 +106,7 @@ test('rejects a missing, placeholder or product-name publisher', () => {
 test('names each of our packages with another version in Cargo.lock', () => {
   const [found, ...others] = problems(input({ cargoLock: lock('1.2.0', '1.1.0') }))
   assert.deepEqual(others, [])
-  assert.match(found, /sortwren-core in Cargo\.lock has version 1\.1\.0/)
+  assert.match(found, /deskpost-core in Cargo\.lock has version 1\.1\.0/)
   assert.match(problems(input({ cargoLock: 'version = 4\n' }))[0], /none of our packages/)
 })
 
@@ -146,7 +146,7 @@ function copy(t, wanted) {
   const versions = {
     'package.json': /("version": ")[^"]+/,
     'Cargo.toml': /(^\[workspace\.package\]$[^[]*?^version = ")[^"]+/m,
-    'Cargo.lock': /(^name = "sortwren[\w-]*"\nversion = ")[^"]+/gm,
+    'Cargo.lock': /(^name = "deskpost[\w-]*"\nversion = ")[^"]+/gm,
   }
   for (const [path, pattern] of Object.entries(versions)) {
     const text = readFileSync(join(root, path), 'utf8')

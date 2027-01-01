@@ -8,13 +8,13 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::Duration;
 
-use imap_proto::{
-    AttributeValue, Capability, MailboxDatum, NameAttribute, Response, ResponseCode, Status,
-};
-use sortwren_core::FOLDER_CHANGED_TEXT;
-use sortwren_core::model::{
+use deskpost_core::FOLDER_CHANGED_TEXT;
+use deskpost_core::model::{
     AppError, FlagState, FolderRole, IncomingMessage, Millis, RemoteChange, RemoteOp, Secret,
     TlsMode,
+};
+use imap_proto::{
+    AttributeValue, Capability, MailboxDatum, NameAttribute, Response, ResponseCode, Status,
 };
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
 use tokio::time::{Instant, sleep, timeout, timeout_at};
@@ -1066,7 +1066,7 @@ async fn sign_in(
 /// address if that fails. Everyone else gets the username as given.
 fn login_names(host: &str, username: &str) -> Vec<String> {
     let mut names = Vec::new();
-    if crate::presets::provider_for_host(host) == Some(sortwren_core::model::MailProvider::Icloud)
+    if crate::presets::provider_for_host(host) == Some(deskpost_core::model::MailProvider::Icloud)
         && let Some((local, "icloud.com" | "me.com" | "mac.com")) = username.rsplit_once('@')
     {
         names.push(local.to_owned());

@@ -1,5 +1,5 @@
 [package]
-name = "sortwren-mail"
+name = "deskpost-mail"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,7 +11,7 @@ publish.workspace = true
 testing = ["dep:rcgen"]
 
 [dependencies]
-sortwren-core.workspace = true
+deskpost-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio = { workspace = true, features = ["fs"] }

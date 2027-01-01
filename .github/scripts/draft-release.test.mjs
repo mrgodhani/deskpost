@@ -58,15 +58,15 @@ save()
 `
 
 const unsigned = [
-  'Sortwren_1.2.0-rc.1_universal-unsigned.dmg',
-  'Sortwren_1.2.0-rc.1_amd64.deb',
-  'Sortwren-licences.txt',
+  'Deskpost_1.2.0-rc.1_universal-unsigned.dmg',
+  'Deskpost_1.2.0-rc.1_amd64.deb',
+  'Deskpost-licences.txt',
 ]
 const stable = [
-  'Sortwren_1.2.0_universal.dmg',
-  'Sortwren_1.2.0_universal.app.tar.gz',
-  'Sortwren_1.2.0_amd64.deb',
-  'Sortwren-licences.txt',
+  'Deskpost_1.2.0_universal.dmg',
+  'Deskpost_1.2.0_universal.app.tar.gz',
+  'Deskpost_1.2.0_amd64.deb',
+  'Deskpost-licences.txt',
   'latest.json',
 ]
 
@@ -118,7 +118,7 @@ test('a first run makes the draft with title, notes and checked files', async (t
   assert.ok(create.includes('--verify-tag'))
   assert.equal(other.name, 'Old title')
   assert.equal(made.draft, true)
-  assert.equal(made.name, 'Sortwren 1.2.0')
+  assert.equal(made.name, 'Deskpost 1.2.0')
   assert.equal(made.body, '- Zebras are faster\n')
   assert.equal(made.prerelease, false)
   assert.deepEqual(names(made), [...stable, 'SHA256SUMS'].sort())
@@ -135,7 +135,7 @@ test('marks a pre-release, and warns in the title when it is unsigned', async (t
   assert.deepEqual(await run(), [])
   const [made] = state().releases
   assert.equal(made.prerelease, true)
-  assert.equal(made.name, 'Sortwren 1.2.0-rc.1 (unsigned, do not publish)')
+  assert.equal(made.name, 'Deskpost 1.2.0-rc.1 (unsigned, do not publish)')
 })
 
 test('a second run replaces files, title and notes, and removes other files', async (t) => {
@@ -149,7 +149,7 @@ test('a second run replaces files, title and notes, and removes other files', as
   const { releases } = state()
   assert.equal(releases.length, 1)
   assert.equal(releases[0].draft, true)
-  assert.equal(releases[0].name, 'Sortwren 1.2.0')
+  assert.equal(releases[0].name, 'Deskpost 1.2.0')
   assert.equal(releases[0].body, '- Zebras are faster\n')
   assert.equal(releases[0].prerelease, false)
   assert.deepEqual(names(releases[0]), [...stable, 'SHA256SUMS'].sort())
@@ -214,12 +214,12 @@ test('as a program, keeps the notes out of arguments and the log', (t) => {
   const good = start('v1.2.0')
   assert.equal(good.stderr, '')
   assert.equal(good.status, 0)
-  assert.equal(good.stdout, 'Sortwren 1.2.0 is a draft with 6 files.\n')
+  assert.equal(good.stdout, 'Deskpost 1.2.0 is a draft with 6 files.\n')
   assert.doesNotMatch(JSON.stringify(state().calls), /Zebra/)
 
   const bad = start('v1.3.0')
   assert.equal(bad.status, 1)
-  assert.match(bad.stderr, /^::error::Sortwren_1\.3\.0_universal\.dmg is missing/)
+  assert.match(bad.stderr, /^::error::Deskpost_1\.3\.0_universal\.dmg is missing/)
   assert.doesNotMatch(bad.stdout + bad.stderr, /Zebra/)
   assert.ok(existsSync(notesFile))
 })

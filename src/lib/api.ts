@@ -77,7 +77,7 @@ export interface Backend {
   /** Whether this build offers agent access, the switch, and where the helper is. */
   agentsState(): Promise<T.AgentsState>
   /**
-   * The switch "Allow agents to connect". On, Sortwren listens for agents on this computer; off,
+   * The switch "Allow agents to connect". On, Deskpost listens for agents on this computer; off,
    * every connection ends at once. Fails with `agents_not_offered` where the build has no agent
    * access.
    */
@@ -127,7 +127,7 @@ export interface Backend {
    *    save the open draft, take no more input and make the second call within 30 seconds. If
    *    that cannot be done, call `cancelRestart`. `ended`: the user ended it, so there is
    *    nothing to say.
-   * 2. With `true`. If it works, Sortwren restarts and there is no answer. `again`: a message
+   * 2. With `true`. If it works, Deskpost restarts and there is no answer. `again`: a message
    *    came late, so take input again and start over with the first call.
    *
    * An error ends the restart and says why. Show it, and take input again. One with the code
@@ -162,7 +162,7 @@ export interface BackendEvents {
   /** An agent wrote or changed a draft. */
   'drafts-changed': null
   /**
-   * An agent that was never used has reached Sortwren, with its id: the command the user ran
+   * An agent that was never used has reached Deskpost, with its id: the command the user ran
    * works.
    */
   'agent-contact': number

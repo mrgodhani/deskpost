@@ -56,7 +56,7 @@ own after a change to how or when the store writes.
 
 ### Sync
 
-Counted, not timed, against a scripted mail server: `cargo test -p sortwren sync`.
+Counted, not timed, against a scripted mail server: `cargo test -p deskpost sync`.
 
 | What | Budget | Why |
 |---|---|---|
@@ -67,7 +67,7 @@ Counted, not timed, against a scripted mail server: `cargo test -p sortwren sync
 
 ### Agent access
 
-Counted, not timed: `cargo test -p sortwren agents`.
+Counted, not timed: `cargo test -p deskpost agents`.
 
 | What | Budget | Why |
 |---|---|---|
@@ -75,11 +75,11 @@ Counted, not timed: `cargo test -p sortwren agents`.
 
 ## Not covered
 
-- **Lighthouse and web vitals.** They need a page at an address. Sortwren is a desktop app, and
+- **Lighthouse and web vitals.** They need a page at an address. Deskpost is a desktop app, and
   `pnpm dev` serves unbundled code with sample mail, so its numbers would say nothing about the app.
 - **Replacing details for an agent.** A page of 50 search results and a conversation of 40,000
   characters, outside the database, so the window does not wait for it. Timed without a limit by
-  `cargo test --release -p sortwren-ai --test performance -- --nocapture`: 15 to 34 ms for the page
+  `cargo test --release -p deskpost-ai --test performance -- --nocapture`: 15 to 34 ms for the page
   and 2 to 10 ms for the conversation on 2026-12-29. The budget is the owner's to set.
 - **Erase everything.** About 16 seconds for 1.9 GB of mail. Making it faster is a decision about
   privacy, not only about speed.

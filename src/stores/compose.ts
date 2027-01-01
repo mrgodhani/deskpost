@@ -297,7 +297,7 @@ export const useCompose = defineStore('compose', () => {
 
   /**
    * Before a restart, once nothing takes input any more: waits for a Send and saves the open
-   * message. Says why Sortwren must not restart, or null when nothing would be lost.
+   * message. Says why Deskpost must not restart, or null when nothing would be lost.
    */
   async function settle(): Promise<string | null> {
     if (sending.value && !(await queued)) return 'your message could not be sent'

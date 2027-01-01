@@ -2,10 +2,10 @@
 //!
 //! First three lines of JSON, one after the other:
 //!
-//! 1. Sortwren says its version: `{"sortwren":"1.2.3"}`. A helper of another
+//! 1. Deskpost says its version: `{"deskpost":"1.2.3"}`. A helper of another
 //!    version sends nothing more.
-//! 2. The helper says its agent's key: `{"key":"sortwren_agent_…"}`.
-//! 3. Sortwren says `{"welcome":true}`, or `{"refused":"…"}` with the words
+//! 2. The helper says its agent's key: `{"key":"deskpost_agent_…"}`.
+//! 3. Deskpost says `{"welcome":true}`, or `{"refused":"…"}` with the words
 //!    for the agent, and then closes.
 //!
 //! An error of the protocol says nothing back of what the client sent: see
@@ -20,6 +20,7 @@
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
+use deskpost_core::model::{AgentId, AgentKey};
 use rmcp::model::{
     CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, CustomRequest,
     CustomResult, ErrorCode, Implementation, JsonRpcMessage, ListToolsResult,
@@ -31,7 +32,6 @@ use rmcp::transport::async_rw::AsyncRwTransport;
 use rmcp::{ErrorData, RoleServer, ServerHandler, ServiceExt};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use sortwren_core::model::{AgentId, AgentKey};
 use tokio::io::{
     AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader, ReadHalf,
     WriteHalf,
@@ -51,7 +51,7 @@ pub(crate) const KEY_WAIT: Duration = Duration::from_secs(5);
 const KEY_LINE: u64 = 256;
 
 /// The longest line a connection may send, in bytes. It is the longest the
-/// helper passes on (`LONGEST_LINE` in `bin/sortwren-mcp.rs`). A longer one
+/// helper passes on (`LONGEST_LINE` in `bin/deskpost-mcp.rs`). A longer one
 /// is not kept: its request gets an error of the protocol.
 pub(crate) const LONGEST_LINE: usize = 4 << 20;
 
@@ -89,7 +89,7 @@ where
 {
     let (read, mut write) = tokio::io::split(stream);
     let mut read = BufReader::new(read);
-    say(&mut write, &json!({ "sortwren": VERSION })).await?;
+    say(&mut write, &json!({ "deskpost": VERSION })).await?;
     let mut line = String::new();
     let mut first = (&mut read).take(KEY_LINE);
     let heard = tokio::time::timeout(KEY_WAIT, first.read_line(&mut line)).await;
@@ -191,7 +191,7 @@ where
 /// What carries the lines of a connection, with one change: an error that
 /// leaves has no `data`. The library puts there what it could not read, in
 /// the words of the client: arguments that are no object, a version it does
-/// not know. Every error of Sortwren's own is a fixed text without `data`.
+/// not know. Every error of Deskpost's own is a fixed text without `data`.
 /// Only the list of the versions that are supported stays, which a client
 /// needs to choose one, and which is the library's own.
 struct Plain<T>(T);
@@ -287,7 +287,7 @@ fn in_words(refused: Refused) -> CallToolResult {
 }
 
 /// Damage is noted without an event, so a call is what finds it. The agent
-/// is told, and then nothing listens until the person has opened Sortwren
+/// is told, and then nothing listens until the person has opened Deskpost
 /// and the file was looked at.
 fn leave_if_damaged(core: Arc<Core>, refused: Option<Refused>) {
     if refused == Some(Refused::Damaged) {
@@ -310,7 +310,7 @@ fn tool(offer: &Offer) -> Tool {
 impl ServerHandler for Session {
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
-            .with_server_info(Implementation::new("sortwren", VERSION))
+            .with_server_info(Implementation::new("deskpost", VERSION))
             .with_instructions(tools::instructions())
     }
 
@@ -335,7 +335,7 @@ impl ServerHandler for Session {
     ) -> Result<CallToolResponse, ErrorData> {
         let Some(offer) = tools::offer(&request.name) else {
             return Err(ErrorData::invalid_params(
-                "Sortwren has no such tool.",
+                "Deskpost has no such tool.",
                 None,
             ));
         };
@@ -358,7 +358,7 @@ impl ServerHandler for Session {
         _: CustomRequest,
         _: RequestContext<RoleServer>,
     ) -> Result<CustomResult, ErrorData> {
-        let none = "Sortwren has no such method.";
+        let none = "Deskpost has no such method.";
         Err(ErrorData::new(ErrorCode::METHOD_NOT_FOUND, none, None))
     }
 }

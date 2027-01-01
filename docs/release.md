@@ -1,4 +1,4 @@
-# Releasing Sortwren
+# Releasing Deskpost
 
 Merging the pull request of a release makes its version tag, and the tag builds a draft release in GitHub Actions. Nothing is public until you publish the draft. External facts below were checked on 26 December 2026.
 
@@ -12,7 +12,7 @@ For a normal release, once GitHub is set up. Each step is explained under "Make 
 4. **Approve twice** under Actions: `release` signs the Mac app, `update-key` signs the update. The result is a draft that only you can see.
 5. **Test the draft.** Read the AI providers' training terms again, check the files and do the smoke test.
 6. **Publish** the draft as the latest release, then run `pnpm release:published v1.2.0`.
-7. **Try the update** on a Mac that has the previous release.
+7. **Try the update** on a Mac that has the previous release. Not for the first release as Deskpost, see "The first release as Deskpost".
 
 What ends up in the notes depends on the title of each pull request:
 
@@ -38,13 +38,13 @@ When something goes wrong:
 
 | Platform               | File                                      | Needs                                               |
 | ---------------------- | ----------------------------------------- | --------------------------------------------------- |
-| macOS 13.3 or later    | `Sortwren_<version>_universal.dmg`        | Developer ID certificate and notarisation           |
-| macOS, for updates     | `Sortwren_<version>_universal.app.tar.gz` | The same, and the update key. It holds the same app |
-| Windows 11, Store only | `Sortwren_<version>.0_x64.msix`           | Partner Center identity, and version 1.0.0 or later |
+| macOS 13.3 or later    | `Deskpost_<version>_universal.dmg`        | Developer ID certificate and notarisation           |
+| macOS, for updates     | `Deskpost_<version>_universal.app.tar.gz` | The same, and the update key. It holds the same app |
+| Windows 11, Store only | `Deskpost_<version>.0_x64.msix`           | Partner Center identity, and version 1.0.0 or later |
 | Linux (Debian, Ubuntu) | `.deb`                                    | Nothing                                             |
-| Linux, Snap Store only | `sortwren_<version>_amd64.snap`           | Ubuntu account and the name `sortwren`              |
+| Linux, Snap Store only | `deskpost_<version>_amd64.snap`           | Ubuntu account and the name `deskpost`              |
 | macOS and `.deb`       | `latest.json`, which announces an update  | The update key. Only in a stable release            |
-| All, to read           | `Sortwren-licences.txt`                   | Nothing. See "Licences of other software"           |
+| All, to read           | `Deskpost-licences.txt`                   | Nothing. See "Licences of other software"           |
 
 Not built, since 28 December 2026:
 
@@ -55,18 +55,19 @@ So there is no Windows package before 1.0.0 and none for Windows 10. Both instal
 
 macOS 13.3 is the minimum because it is the first version whose built-in WebKit matches Safari 16.4, which the styles need. Updating Safari on an older macOS does not guarantee that other apps get the newer WebKit.
 
-**Agent access** needs a second program, the helper `sortwren-mcp`, which an agent starts. Two packages carry it: the Mac app, as `Contents/MacOS/sortwren-mcp`, and the `.deb`, as `/usr/bin/sortwren-mcp`. The snap and the MSIX do not carry it, and Sortwren does not listen for agents there. Settings › Agents says so in one line. The snap would need a reviewed new permission and a second app entry, the MSIX an execution alias, and neither has been tried.
+**Agent access** needs a second program, the helper `deskpost-mcp`, which an agent starts. Two packages carry it: the Mac app, as `Contents/MacOS/deskpost-mcp`, and the `.deb`, as `/usr/bin/deskpost-mcp`. The snap and the MSIX do not carry it, and Deskpost does not listen for agents there. Settings › Agents says so in one line. The snap would need a reviewed new permission and a second app entry, the MSIX an execution alias, and neither has been tried.
 
 ## What only the owner can do
 
-- [x] **Publisher name.** `bundle.publisher` in `src-tauri/tauri.conf.json` is "Meet Godhani", exactly the name in the Apple certificate, so that all systems show the same one. macOS shows the name in the certificate and does not read this value. It must differ from "Sortwren", or the Store rejects it. The release workflow checks that.
+- [x] **Publisher name.** `bundle.publisher` in `src-tauri/tauri.conf.json` is "Meet Godhani", exactly the name in the Apple certificate, so that all systems show the same one. macOS shows the name in the certificate and does not read this value. It must differ from "Deskpost", or the Store rejects it. The release workflow checks that.
 - [ ] **Privacy policy.** A lawyer has reviewed `docs/privacy.md`. Host it at a public HTTPS address. The Microsoft Store needs the link.
 - [ ] **Apple.** Join the Apple Developer Program (US$99 a year). The Account Holder must create the Developer ID Application certificate.
-- [ ] **Partner Center.** Open an account at <https://storedeveloper.microsoft.com>. There is no registration fee. An individual account cannot be changed to a company account later. Microsoft directs freelancers and developers distributing in the course of a trade to a company account. Reserve the name "Sortwren".
+- [ ] **Partner Center.** Open an account at <https://storedeveloper.microsoft.com>. There is no registration fee. An individual account cannot be changed to a company account later. Microsoft directs freelancers and developers distributing in the course of a trade to a company account. Reserve the name "Deskpost".
 - [ ] **Legal reading of the Gemini terms.** They allow only paid services for users in the EEA, Switzerland and the UK, describe the API as "not for consumer use", and bar apps likely to be used by under-18s. Whether that covers an app where each user brings a key is not stated. The app asks each user to confirm billing, their age and use for work, and treats private mail as consumer use. Ask whether that reading is right.
 - [ ] **The providers' training terms.** Read them again before each release, as they change: the pages linked in `crates/ai/src/describe.rs`. If a condition changes, a migration has to ask everyone again.
 - [ ] **Microsoft's runtime.** The Windows program contains Microsoft's C runtime. The Visual Studio 2026 terms for it ask for no notice. They do ask that users agree to terms that protect it as much as Microsoft's own, and that you cover claims against Microsoft over your app. Ask the lawyer whether the Store's standard terms for users are enough.
-- [x] **Public repository.** <https://github.com/mrgodhani/sortwren> is public since 28 December 2026, with a new history. About links to it. The approval gate below needs it to be public.
+- [x] **Public repository.** It is public since 28 December 2026, with a new history, until now under the name `sortwren`. About links to it. The approval gate below needs it to be public.
+- [ ] **New name of the repository.** Before the first release as Deskpost, rename it on GitHub from `sortwren` to `deskpost`, and check that <https://github.com/mrgodhani/deskpost> opens. Set the variable `SUPPORT_EMAIL` to support@deskpost.email. Then run `git remote set-url origin` with the new address on your computer. Never make a new repository with the old name: GitHub would stop leading the old links to the new one.
 - [ ] **Updates.** Before `v0.1.0`: make the update key, do the rehearsal, and put the changed privacy pages on the website. In that order, see "The update key" and "Rehearsal of an update".
 - [ ] **Download site.** Still undecided in `PRODUCT.md`. The app is free and under the MIT licence (`LICENSE`).
 
@@ -85,7 +86,7 @@ With it, no signing secret is used before you approve the run, and a version tag
 3. Put secrets only into these environments, never into the repository. `release` gets the Apple secrets, and `update-key` gets the update key. Both are described below.
 4. Under Settings > Rules > Rulesets, add a **tag** ruleset for `v*` that restricts updates and deletions, with no bypass. It must not restrict creations: the job `release` in CI makes the tag after a merge, and GitHub's own token cannot bypass a ruleset here. So whoever can merge to `main` can start a release, and so could a workflow that may write. Neither can sign without your approval.
 
-The job `check` stops a stable tag if the repository is private, or if an environment that the workflow uses is missing, has no reviewer or allows more than `v*` tags. For a pre-release it only warns. It also warns if administrators can bypass the approval. It does not look at the ruleset. It catches a forgotten setting, not an attacker: the reviewer and the ruleset are the real protection.
+The job `check` stops a stable tag if the repository is private or is not the one where the app looks for updates, or if an environment that the workflow uses is missing, has no reviewer or allows more than `v*` tags. For a pre-release it only warns. It also warns if administrators can bypass the approval. It does not look at the ruleset. It catches a forgotten setting, not an attacker: the reviewer and the ruleset are the real protection.
 
 ### Secrets
 
@@ -116,41 +117,41 @@ The run stops if the `.p12` holds two certificates or none, and lists them with 
 
 To make the key, open Users and Access > Integrations > App Store Connect API > Team Keys and generate one with the role Developer. An individual key does not work here.
 
-The app and its helper program, `sortwren-mcp`, are compiled on a machine without any secret. GitHub then asks for your approval, and a second machine packs both into the app, signs it, sends it to Apple and checks the finished files. Most answers take minutes, but the first can take hours. If the run stops because Apple took too long, choose "Re-run failed jobs" later. That signs again but does not compile again. It works for 7 days, as long as GitHub keeps the two compiled programs.
+The app and its helper program, `deskpost-mcp`, are compiled on a machine without any secret. GitHub then asks for your approval, and a second machine packs both into the app, signs it, sends it to Apple and checks the finished files. Most answers take minutes, but the first can take hours. If the run stops because Apple took too long, choose "Re-run failed jobs" later. That signs again but does not compile again. It works for 7 days, as long as GitHub keeps the two compiled programs.
 
 ### The update key
 
-A Mac installs an update only if it is signed with this key. It is not the Apple certificate. If you lose it, no installed copy can ever update itself again. Make it once:
+A Mac installs an update only if it is signed with this key. It is not the Apple certificate. If you lose it, no installed copy can ever update itself again. The key in use was made while the app was called Sortwren, so your copies may be named `sortwren-update.key`. Renaming the app does not change the key. Make it once:
 
 1. Turn off the network, then run this in the project folder. It asks twice for a new password:
 
    ```sh
-   pnpm tauri signer generate -w ~/sortwren-update.key
+   pnpm tauri signer generate -w ~/deskpost-update.key
    ```
 
-2. Copy the file `sortwren-update.key` to two USB sticks that you keep apart. Store the password in two other places. Never keep the file and the password together. Then turn the network on again.
+2. Copy the file `deskpost-update.key` to two USB sticks that you keep apart. Store the password in two other places. Never keep the file and the password together. Then turn the network on again.
 3. Test the second copy with a text file. `YOUR-STICK` is the name of that stick. Never use an app for this, because installed copies accept every app that was signed with the key.
 
    ```sh
    brew install minisign
    echo test > ~/key-test.txt
-   pnpm tauri signer sign -f /Volumes/YOUR-STICK/sortwren-update.key ~/key-test.txt
+   pnpm tauri signer sign -f /Volumes/YOUR-STICK/deskpost-update.key ~/key-test.txt
    openssl base64 -d -A -in ~/key-test.txt.sig -out ~/key-test.txt.minisig
-   openssl base64 -d -A -in ~/sortwren-update.key.pub -out ~/key-test.pub
+   openssl base64 -d -A -in ~/deskpost-update.key.pub -out ~/key-test.pub
    minisign -Vm ~/key-test.txt -p ~/key-test.pub
    ```
 
    The last line has to say "Signature and comment signature verified". A warning about a missing app version is right here.
 
-4. Put the text of `sortwren-update.key.pub` into `plugins.updater.pubkey` in `src-tauri/tauri.conf.json`, with a pull request. This half is public.
+4. Put the text of `deskpost-update.key.pub` into `plugins.updater.pubkey` in `src-tauri/tauri.conf.json`, with a pull request. This half is public.
 5. Add two secrets to the environment `update-key`: `TAURI_SIGNING_PRIVATE_KEY` is the text of the key file, and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` its password. The second command asks for it.
 
    ```sh
-   gh secret set TAURI_SIGNING_PRIVATE_KEY --env update-key < ~/sortwren-update.key
+   gh secret set TAURI_SIGNING_PRIVATE_KEY --env update-key < ~/deskpost-update.key
    gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD --env update-key
    ```
 
-6. Delete what is left on the Mac: `rm ~/sortwren-update.key* ~/key-test*`
+6. Delete what is left on the Mac: `rm ~/deskpost-update.key* ~/key-test*`
 
 If the key is lost or somebody else has it, see "Rollback".
 
@@ -173,6 +174,8 @@ Under Settings > General > Pull Requests, allow only squash merging, with "Pull 
 A tag such as `v1.2.0` is a stable release. A tag with a suffix, such as `v1.2.0-rc.1`, is a pre-release, to try everything except updates. The app never learns of a pre-release.
 
 The first release is `v0.1.0`, without a pre-release before it. Do the rehearsal first, as a copy that cannot update itself cannot be repaired.
+
+**The first release as Deskpost** counts as a first release too. The releases up to 0.1.1 are Sortwren, another app for the system: it does not update to Deskpost, and Deskpost does not open its mail. So leave out what needs a previous release: the installation over it in step 5, step 9 and point 10 of the smoke test. The rehearsal takes their place. Once it is published, mark 0.1.0 and 0.1.1 as pre-releases, so that no address for the latest release can lead to Sortwren.
 
 1. On `main` with CI green, run one command. `gh` has to be signed in.
 
@@ -200,7 +203,7 @@ The first release is `v0.1.0`, without a pre-release before it. Do the rehearsal
    - `store-msix`, from 1.0.0 on: submit it in Partner Center with "Don't publish this submission until I select Publish now", and wait for certification. Windows installs it only after Microsoft has signed it. When there is no package, the run says why.
 7. Open the draft on GitHub, tick "Set as the latest release" and click **Publish release**. Never publish a file named `-unsigned`. After this you can change only the title, the notes and the pre-release and latest marks. A wrong or missing file needs a new version.
 8. Run `pnpm release:published v1.2.0`. It checks what a visitor gets. If it fails, stop and see "Rollback".
-9. Right after that, open Settings > About on the Mac with the previous release and choose **Check for updates**, then **Restart to update**. The new version opens with its mail. With the previous `.deb`, the same check offers the download page. For the first release, both only say that Sortwren is up to date.
+9. Right after that, open Settings > About on the Mac with the previous release and choose **Check for updates**, then **Restart to update**. The new version opens with its mail. With the previous `.deb`, the same check offers the download page. For the first release, both only say that Deskpost is up to date.
 10. From 1.0.0 on, release the snap to `stable` and click **Publish now** in Partner Center.
 
 GitHub goes first, because one click stops it. The stores install a new version without asking.
@@ -216,8 +219,8 @@ On a Mac the app installs new versions itself. With the `.deb` it only says that
 ```sh
 rustup target add aarch64-apple-darwin x86_64-apple-darwin
 pnpm tauri build --target universal-apple-darwin --no-bundle
-lipo -create target/aarch64-apple-darwin/release/sortwren-mcp target/x86_64-apple-darwin/release/sortwren-mcp \
-  -output target/universal-apple-darwin/release/sortwren-mcp
+lipo -create target/aarch64-apple-darwin/release/deskpost-mcp target/x86_64-apple-darwin/release/deskpost-mcp \
+  -output target/universal-apple-darwin/release/deskpost-mcp
 ```
 
 Tauri joins only the app for both kinds of Mac, so the second command joins the helper.
@@ -236,7 +239,7 @@ node .github/scripts/macos-check.mjs out/*
 
 Leave `APPLE_CERTIFICATE` and `APPLE_CERTIFICATE_PASSWORD` unset, so that the certificate comes from your keychain. Use the hash because `codesign` stops when two certificates have the same name. Without any Apple variable, the same scripts make and check an `-unsigned` image.
 
-The app has two programs in `Contents/MacOS`: `sortwren`, and the helper `sortwren-mcp` beside it. The two commands above make both, and `macos-bundle.mjs` stops before Tauri if one is missing. `macos-check.mjs` checks the helper like the program: that it is there and can start, that it is built for both kinds of Mac, and, in a signed app, that it has the same team, the hardened runtime, a secure timestamp and no entitlements. It stops at any other file in `Contents/MacOS`.
+The app has two programs in `Contents/MacOS`: `deskpost`, and the helper `deskpost-mcp` beside it. The two commands above make both, and `macos-bundle.mjs` stops before Tauri if one is missing. `macos-check.mjs` checks the helper like the program: that it is there and can start, that it is built for both kinds of Mac, and, in a signed app, that it has the same team, the hardened runtime, a secure timestamp and no entitlements. It stops at any other file in `Contents/MacOS`.
 
 `macos-bundle.mjs` lets Tauri sign the app and the helper with the hardened runtime, notarise and staple it, and put it into a signed disk image. The script then notarises and staples that image too. When macOS is too busy to make the image, it runs Tauri again, twice at most, and the app is then signed and notarised again. `macos-check.mjs` opens the finished files again, and only its result counts: Tauri can report success although stapling failed. No entitlements are needed: the app is not sandboxed and is not built for the Mac App Store.
 
@@ -247,7 +250,7 @@ pnpm tauri build --no-bundle
 ./packaging/windows/pack-msix.ps1   # reads the MSIX_ variables
 ```
 
-The build also makes `sortwren-mcp.exe`. The script copies only `sortwren.exe`, so the MSIX has no helper.
+The build also makes `deskpost-mcp.exe`. The script copies only `deskpost.exe`, so the MSIX has no helper.
 
 Without NASM the build stops, because OpenSSL would otherwise encrypt slowly. Git Bash has a Perl of its own that lacks modules, so set `OPENSSL_SRC_PERL` to the path of Strawberry Perl when you build there.
 
@@ -259,20 +262,20 @@ pnpm tauri build --bundles deb
 packaging/linux/clean-deb.sh target/release/bundle/deb/*.deb
 ```
 
-The script takes out a media plugin that Tauri adds to every `.deb`. Sortwren plays no media, and Tauri uses the plugin only for apps that turn on its asset protocol. It expects two programs, `usr/bin/sortwren` and the helper `usr/bin/sortwren-mcp`, each one that everyone can start and only root can change, and it stops at any other file that nobody has reviewed. Tauri packs every program of the package, so a third one stops the release here and in `macos-check.mjs` until somebody has looked at it. The package is not signed. `SHA256SUMS` covers download errors, not a compromised release page.
+The script takes out a media plugin that Tauri adds to every `.deb`. Deskpost plays no media, and Tauri uses the plugin only for apps that turn on its asset protocol. It expects two programs, `usr/bin/deskpost` and the helper `usr/bin/deskpost-mcp`, each one that everyone can start and only root can change, and it stops at any other file that nobody has reviewed. Tauri packs every program of the package, so a third one stops the release here and in `macos-check.mjs` until somebody has looked at it. The package is not signed. `SHA256SUMS` covers download errors, not a compromised release page.
 
 The snap is made from the `.deb`, so both have the same program:
 
 ```sh
 packaging/linux/pack-snap.sh target/release/bundle/deb/*.deb .
-sudo snap install --dangerous ./sortwren_*.snap
+sudo snap install --dangerous ./deskpost_*.snap
 ```
 
-It holds only Sortwren's own files, and of the two programs in the `.deb` only the app: `pack-snap.sh` copies `usr/bin/sortwren` and the list of licences, and `check-snap.sh` stops at a snap with any other file. GTK and WebKit come from Canonical's snap `gnome-46-2404`, a shared download of about 650 MB that many systems already have. `check-snap.sh` stops at any file or permission that nobody has reviewed. Do not add `password-manager-service`: it opens the passwords of every app. The release workflow also installs the snap on a virtual screen, opens the mailbox twice with an update in between, and looks into a snapshot (`try-snap.sh`).
+It holds only Deskpost's own files, and of the two programs in the `.deb` only the app: `pack-snap.sh` copies `usr/bin/deskpost` and the list of licences, and `check-snap.sh` stops at a snap with any other file. GTK and WebKit come from Canonical's snap `gnome-46-2404`, a shared download of about 650 MB that many systems already have. `check-snap.sh` stops at any file or permission that nobody has reviewed. Do not add `password-manager-service`: it opens the passwords of every app. The release workflow also installs the snap on a virtual screen, opens the mailbox twice with an update in between, and looks into a snapshot (`try-snap.sh`).
 
 ## Rehearsal of an update
 
-Do this before `v0.1.0`, and again when the updater, its plugin, the update key or the signing changes. You build two versions, 0.0.1 and 0.0.2, that know only a test key and a temporary repository. Never use the real update key here.
+Do this before `v0.1.0`, and again when the updater, its plugin, its address, the name or identifier of the app, the update key or the signing changes. So do it before the first release as Deskpost too. You build two versions, 0.0.1 and 0.0.2, that know only a test key and a temporary repository. Never use the real update key here.
 
 **Never open one of them in your own account on the Mac.** They use the same folder and the same keychain entries as the real app.
 
@@ -290,14 +293,14 @@ Do this before `v0.1.0`, and again when the updater, its plugin, the update key 
 3. Make the test key, a configuration for each version, and the temporary repository:
 
    ```sh
-   mkdir ~/sortwren-rehearsal
-   pnpm tauri signer generate -w ~/sortwren-rehearsal/test.key -p ''
+   mkdir ~/deskpost-rehearsal
+   pnpm tauri signer generate -w ~/deskpost-rehearsal/test.key -p ''
    for version in 0.0.1 0.0.2; do
      printf '{ "version": "%s", "plugins": { "updater": { "endpoints": ["%s"], "pubkey": "%s" } } }\n' \
-       $version https://github.com/mrgodhani/sortwren-rehearsal/releases/latest/download/latest.json \
-       "$(cat ~/sortwren-rehearsal/test.key.pub)" > ~/sortwren-rehearsal/$version.json
+       $version https://github.com/mrgodhani/deskpost-rehearsal/releases/latest/download/latest.json \
+       "$(cat ~/deskpost-rehearsal/test.key.pub)" > ~/deskpost-rehearsal/$version.json
    done
-   gh repo create sortwren-rehearsal --public --add-readme
+   gh repo create deskpost-rehearsal --public --add-readme
    ```
 
 ### 2. Build both versions
@@ -318,18 +321,18 @@ export APPLE_SIGNING_IDENTITY=... APPLE_API_ISSUER=... APPLE_API_KEY=... APPLE_A
 1. First window: compile 0.0.1, and join the helper as in "Build by hand".
 
    ```sh
-   pnpm tauri build --target universal-apple-darwin --no-bundle --config ~/sortwren-rehearsal/0.0.1.json
-   lipo -create target/aarch64-apple-darwin/release/sortwren-mcp target/x86_64-apple-darwin/release/sortwren-mcp \
-     -output target/universal-apple-darwin/release/sortwren-mcp
+   pnpm tauri build --target universal-apple-darwin --no-bundle --config ~/deskpost-rehearsal/0.0.1.json
+   lipo -create target/aarch64-apple-darwin/release/deskpost-mcp target/x86_64-apple-darwin/release/deskpost-mcp \
+     -output target/universal-apple-darwin/release/deskpost-mcp
    ```
 
 2. Second window: pack, sign and check it. The first line tells the scripts the version.
 
    ```sh
    export GITHUB_REF_TYPE=tag GITHUB_REF_NAME=v0.0.1
-   node .github/scripts/macos-bundle.mjs --config ~/sortwren-rehearsal/0.0.1.json
+   node .github/scripts/macos-bundle.mjs --config ~/deskpost-rehearsal/0.0.1.json
    node .github/scripts/macos-archive.mjs
-   APPLE_TEAM_ID=... node .github/scripts/macos-check.mjs out/Sortwren_0.0.1_*
+   APPLE_TEAM_ID=... node .github/scripts/macos-check.mjs out/Deskpost_0.0.1_*
    ```
 
 3. Give 0.0.2 a change to the mail database, so that you also see what an older version does with newer mail. Never commit it.
@@ -349,50 +352,50 @@ export APPLE_SIGNING_IDENTITY=... APPLE_API_ISSUER=... APPLE_API_KEY=... APPLE_A
 5. Sign the update with the test key and write its feed:
 
    ```sh
-   pnpm tauri signer sign -f ~/sortwren-rehearsal/test.key -p '' --app-version 0.0.2 out/Sortwren_0.0.2_universal.app.tar.gz
-   node .github/scripts/feed.mjs v0.0.2 out --config ~/sortwren-rehearsal/0.0.2.json
+   pnpm tauri signer sign -f ~/deskpost-rehearsal/test.key -p '' --app-version 0.0.2 out/Deskpost_0.0.2_universal.app.tar.gz
+   node .github/scripts/feed.mjs v0.0.2 out --config ~/deskpost-rehearsal/0.0.2.json
    ```
 
 6. Make two false updates, which the app has to refuse. `changed` has an altered archive, `other` a signature from another key:
 
    ```sh
-   mkdir ~/sortwren-rehearsal/changed ~/sortwren-rehearsal/other
-   cp out/Sortwren_0.0.2_universal.app.tar.gz ~/sortwren-rehearsal/changed
-   cp out/Sortwren_0.0.2_universal.app.tar.gz ~/sortwren-rehearsal/other
-   echo x >> ~/sortwren-rehearsal/changed/Sortwren_0.0.2_universal.app.tar.gz
-   pnpm tauri signer generate -w ~/sortwren-rehearsal/other.key -p ''
-   pnpm tauri signer sign -f ~/sortwren-rehearsal/other.key -p '' --app-version 0.0.2 ~/sortwren-rehearsal/other/Sortwren_0.0.2_universal.app.tar.gz
-   jq --rawfile other ~/sortwren-rehearsal/other/Sortwren_0.0.2_universal.app.tar.gz.sig \
+   mkdir ~/deskpost-rehearsal/changed ~/deskpost-rehearsal/other
+   cp out/Deskpost_0.0.2_universal.app.tar.gz ~/deskpost-rehearsal/changed
+   cp out/Deskpost_0.0.2_universal.app.tar.gz ~/deskpost-rehearsal/other
+   echo x >> ~/deskpost-rehearsal/changed/Deskpost_0.0.2_universal.app.tar.gz
+   pnpm tauri signer generate -w ~/deskpost-rehearsal/other.key -p ''
+   pnpm tauri signer sign -f ~/deskpost-rehearsal/other.key -p '' --app-version 0.0.2 ~/deskpost-rehearsal/other/Deskpost_0.0.2_universal.app.tar.gz
+   jq --rawfile other ~/deskpost-rehearsal/other/Deskpost_0.0.2_universal.app.tar.gz.sig \
      '.platforms[].signature |= if . == "" then . else $other end' \
-     out/latest.json > ~/sortwren-rehearsal/other/latest.json
+     out/latest.json > ~/deskpost-rehearsal/other/latest.json
    ```
 
 7. Publish 0.0.1, and 0.0.2 with the altered archive. The first line is for every `gh` command in this window:
 
    ```sh
-   export GH_REPO=mrgodhani/sortwren-rehearsal
-   gh release create v0.0.1 --title 0.0.1 --notes Rehearsal out/Sortwren_0.0.1_*
+   export GH_REPO=mrgodhani/deskpost-rehearsal
+   gh release create v0.0.1 --title 0.0.1 --notes Rehearsal out/Deskpost_0.0.1_*
    gh release create v0.0.2 --title 0.0.2 --notes Rehearsal \
-     out/Sortwren_0.0.2_universal.dmg out/latest.json ~/sortwren-rehearsal/changed/*
+     out/Deskpost_0.0.2_universal.dmg out/latest.json ~/deskpost-rehearsal/changed/*
    ```
 
 ### 3. Try it on the Mac
 
 Switch to the second user.
 
-1. Download the disk image of 0.0.1 with Safari from <https://github.com/mrgodhani/sortwren-rehearsal/releases/tag/v0.0.1>. Drag Sortwren to Applications.
+1. Download the disk image of 0.0.1 with Safari from <https://github.com/mrgodhani/deskpost-rehearsal/releases/tag/v0.0.1>. Drag Deskpost to Applications.
 2. Add an account with synthetic mail. Answer the question about updates with "Only when I ask".
 3. Quit, then keep a copy of the mail:
 
    ```sh
-   cp -R ~/"Library/Application Support/app.sortwren.desktop" ~/before
+   cp -R ~/"Library/Application Support/app.deskpost.desktop" ~/before
    ```
 
 **"Go back"** below means: quit, drag 0.0.1 from the disk image to Applications again, and put the copy back:
 
 ```sh
-rm -r ~/"Library/Application Support/app.sortwren.desktop"
-cp -R ~/before ~/"Library/Application Support/app.sortwren.desktop"
+rm -r ~/"Library/Application Support/app.deskpost.desktop"
+cp -R ~/before ~/"Library/Application Support/app.deskpost.desktop"
 ```
 
 **"Check"** means Settings > About > **Check for updates**. No try may ask for the password of the Mac.
@@ -401,7 +404,7 @@ cp -R ~/before ~/"Library/Application Support/app.sortwren.desktop"
 - [ ] **Another key.** Run this in the second window, then check. The answer is the same.
 
   ```sh
-  gh release upload v0.0.2 --clobber out/Sortwren_0.0.2_universal.app.tar.gz ~/sortwren-rehearsal/other/latest.json
+  gh release upload v0.0.2 --clobber out/Deskpost_0.0.2_universal.app.tar.gz ~/deskpost-rehearsal/other/latest.json
   ```
 
 - [ ] **Proxy.** Publish the right feed, start a small proxy, and set it for the whole Mac. In your own account:
@@ -424,10 +427,10 @@ cp -R ~/before ~/"Library/Application Support/app.sortwren.desktop"
 
 - [ ] **Restart.** Send a message, open a new draft and write a line, and choose **Restart to update** while "Undo" is still there. The undo time is not shorter, and the message arrives once. Then 0.0.2 opens by itself, in front of other windows, and says that it was updated. The draft, the account, the mail, the password and the settings are there.
 - [ ] **Newer mail.** Quit, and drag only 0.0.1 back, without the copy of the mail. The app says that a newer version made the mail. Its button **Check for updates** leads to 0.0.2, and the mail opens.
-- [ ] **Quit.** Go back and check. When 0.0.2 is ready, quit. Sortwren stays closed. Open it: it is 0.0.2.
+- [ ] **Quit.** Go back and check. When 0.0.2 is ready, quit. Deskpost stays closed. Open it: it is 0.0.2.
 - [ ] **Shut down.** Go back and check. When 0.0.2 is ready, shut down the Mac. Afterwards 0.0.1 or 0.0.2 opens with its mail.
-- [ ] **From the disk image.** Go back, but open Sortwren inside the disk image. Check. It offers only **Download**.
-- [ ] **From Downloads.** Quit. Download `Sortwren_0.0.1_universal.app.tar.gz` with Safari, unpack it with a double-click, and open Sortwren in Downloads. Check. It offers only **Download**.
+- [ ] **From the disk image.** Go back, but open Deskpost inside the disk image. Check. It offers only **Download**.
+- [ ] **From Downloads.** Quit. Download `Deskpost_0.0.1_universal.app.tar.gz` with Safari, unpack it with a double-click, and open Deskpost in Downloads. Check. It offers only **Download**.
 - [ ] **Without administrator rights.** Quit. In your own account, turn off "Allow this user to administer this computer" for the second user, and restart the Mac. Open 0.0.1 in Applications as that user and check. It offers only **Download**.
 - [ ] **Other Macs.** Repeat "Restart" and "Quit" on Intel and on another macOS, as far as you have them. Write down in the pull request what you could not try.
 
@@ -442,18 +445,18 @@ packaging/linux/pack-snap.sh target/release/bundle/deb/*_0.0.1_*.deb .
 ```
 
 - [ ] Install the `.deb` and check. Version 0.0.2 is available, and **Download** opens its page in the browser.
-- [ ] Remove it, then run `sudo snap install --dangerous ./sortwren_0.0.1_*.snap`. Settings > About says that the Snap Store keeps Sortwren up to date, and has no button to check.
+- [ ] Remove it, then run `sudo snap install --dangerous ./deskpost_0.0.1_*.snap`. Settings > About says that the Snap Store keeps Deskpost up to date, and has no button to check.
 
 ### 5. Clean up
 
-1. On GitHub, delete the repository `sortwren-rehearsal` in its settings.
-2. Delete the second user with its home folder, and Sortwren in Applications. A test build must not stay anywhere, as it trusts the test key.
-3. Delete the test keys and the files, and close both terminal windows: `rm -r ~/sortwren-rehearsal out`
-4. If you use Sortwren yourself, install the published version again.
+1. On GitHub, delete the repository `deskpost-rehearsal` in its settings.
+2. Delete the second user with its home folder, and Deskpost in Applications. A test build must not stay anywhere, as it trusts the test key.
+3. Delete the test keys and the files, and close both terminal windows: `rm -r ~/deskpost-rehearsal out`
+4. If you use Deskpost yourself, install the published version again.
 
 ## Licences of other software
 
-Every build carries the licence notices of the software in it. `pnpm notices` makes the list in `licences/`, and each release build runs it first. It reads what Cargo and pnpm put into the app, copies the authors' own texts, and adds what `scripts/licences/choices.json` says by hand. The app shows the list under About, the `.deb` has it as `/usr/share/doc/sortwren/copyright`, and each release has it as a text file.
+Every build carries the licence notices of the software in it. `pnpm notices` makes the list in `licences/`, and each release build runs it first. It reads what Cargo and pnpm put into the app, copies the authors' own texts, and adds what `scripts/licences/choices.json` says by hand. The app shows the list under About, the `.deb` has it as `/usr/share/doc/deskpost/copyright`, and each release has it as a text file.
 
 CI runs it on every pull request. It stops and names the package when somebody has to look:
 
@@ -476,10 +479,10 @@ The Store takes the MSIX, signs and hosts it, and installs updates. It accepts n
 
 What packaging changes:
 
-- **Credentials.** The app runs with full trust, outside an app container, so it uses the ordinary Windows Credential Manager. Microsoft documents that uninstalling removes redirected files and registry entries. It does not say that credentials are removed, so assume they stay. Users should choose "Erase everything on this computer" in Sortwren before uninstalling. Removing accounts is not enough: it deletes their passwords, not AI keys or the key to the database.
+- **Credentials.** The app runs with full trust, outside an app container, so it uses the ordinary Windows Credential Manager. Microsoft documents that uninstalling removes redirected files and registry entries. It does not say that credentials are removed, so assume they stay. Users should choose "Erase everything on this computer" in Deskpost before uninstalling. Removing accounts is not enough: it deletes their passwords, not AI keys or the key to the database.
 - **Mail database.** Windows redirects new files under `AppData` to a private folder for the package and **deletes it on uninstall**. That includes drafts and mail that has not been sent. The key to the database may stay in Credential Manager, where it still opens a backup copy of the file. After "Erase everything" the key that stays belongs to an empty file.
-- **Notifications.** The notification plugin identifies the app by `app.sortwren.desktop`, while a packaged app has its own identity. Notifications may not appear.
-- **`runFullTrust`** is a restricted capability. Partner Center asks why it is needed: Sortwren is a Win32 desktop app that opens mail server connections and uses Credential Manager.
+- **Notifications.** The notification plugin identifies the app by `app.deskpost.desktop`, while a packaged app has its own identity. Notifications may not appear.
+- **`runFullTrust`** is a restricted capability. Partner Center asks why it is needed: Deskpost is a Win32 desktop app that opens mail server connections and uses Credential Manager.
 
 To test without a certificate, turn on Developer Mode, run the script, then:
 
@@ -493,9 +496,9 @@ Check that a password and the key to the mail survive a restart, notifications a
 
 The Store package has no agent access: it has no helper, and the app in it does not listen. So nothing that an agent does applies to the answers in Partner Center, and they stay as the checklist below has them. Read them again before each submission all the same, for these reasons:
 
-- The privacy policy is one page for every version, and since agent access it has the part "AI agents on your computer". It says that Sortwren for Windows does not have agent access yet. Check that the page at the address in the form still says so.
+- The privacy policy is one page for every version, and since agent access it has the part "AI agents on your computer". It says that Deskpost for Windows does not have agent access yet. Check that the page at the address in the form still says so.
 - Do not name agent access in the listing, the screenshots or the certification notes of the Store. Policy 10.1 asks that they are accurate for this package.
-- The answers on personal information and on generative AI are about Sortwren's own AI, with its preview and its consent. An agent reads mail without a preview and passes it to a company that Sortwren does not know. On the day the MSIX gets the helper, the answers for 10.5.1, 10.5.2, 10.5.3 and 11.16 are no longer complete. Write them again, and ask the lawyer, before that package is submitted.
+- The answers on personal information and on generative AI are about Deskpost's own AI, with its preview and its consent. An agent reads mail without a preview and passes it to a company that Deskpost does not know. On the day the MSIX gets the helper, the answers for 10.5.1, 10.5.2, 10.5.3 and 11.16 are no longer complete. Write them again, and ask the lawyer, before that package is submitted.
 
 ### Submission checklist
 
@@ -520,7 +523,7 @@ Policy numbers refer to [Microsoft Store Policies](https://learn.microsoft.com/e
 Once:
 
 1. Read the Store's terms, also for rules about apps written with AI.
-2. Register the name `sortwren` at <https://snapcraft.io/register-snap>. A person at Canonical may check it. The name cannot be changed later.
+2. Register the name `deskpost` at <https://snapcraft.io/register-snap>. A person at Canonical may check it. The name cannot be changed later.
 3. Enter the description, the screenshots with sample data, the licence MIT, the contact and the privacy policy address. Say first that an email account is needed, and that AI features need a key from another provider. Do not name agent access: the snap does not have it.
 
 For each release:
@@ -528,15 +531,15 @@ For each release:
 1. Upload to the test channel. `snapcraft login` asks for your Ubuntu account. On a Mac, `brew install snapcraft` gives you the command.
 
    ```sh
-   snapcraft upload --release=edge sortwren_<version>_amd64.snap
+   snapcraft upload --release=edge deskpost_<version>_amd64.snap
    ```
 
-   The first upload may wait for a reviewer because of the name on the session bus. The answer: it is `app.sortwren.desktop.SingleInstance`, and a second start uses it to bring the first window forward.
+   The first upload may wait for a reviewer because of the name on the session bus. The answer: it is `app.deskpost.desktop.SingleInstance`, and a second start uses it to bring the first window forward.
 
-2. Install it from there with `sudo snap install --edge sortwren`, and run the smoke test on Ubuntu with GNOME and on a system with KDE.
-3. Release the same revision to `stable`, from 1.0.0 on: `snapcraft release sortwren <revision> stable`.
+2. Install it from there with `sudo snap install --edge deskpost`, and run the smoke test on Ubuntu with GNOME and on a system with KDE.
+3. Release the same revision to `stable`, from 1.0.0 on: `snapcraft release deskpost <revision> stable`.
 
-**Never tell people to run `snap revert`, and do not release an older revision again, if the database changed in between.** The mail is in `~/snap/sortwren/common`, which does not go back with the program, and an older program may not open it. Release a newer version instead.
+**Never tell people to run `snap revert`, and do not release an older revision again, if the database changed in between.** The mail is in `~/snap/deskpost/common`, which does not go back with the program, and an older program may not open it. Release a newer version instead.
 
 ## Smoke test
 
@@ -551,15 +554,15 @@ Use the downloaded release file on a clean machine, with a test account that hol
 7. Go offline. Synced mail still opens and search still works. Reconnect. Queued changes reach the server.
 8. Add an AI key. Nothing can be sent until its conditions are confirmed. Ask for a summary. The preview names the provider and shows the text, and nothing is sent before you confirm. The AI log lists the request.
 9. Receive mail in the background. A notification appears.
-10. Install over the previous version. Accounts, mail and settings are kept.
+10. Install over the previous version, if there is one as Deskpost. Accounts, mail and settings are kept.
 11. Remove the account. Its password is gone from the system's credential store.
 12. Quit, and open `mail.db` in a text editor or an SQLite viewer. No word of the test mail is in it, and the viewer cannot open it.
 13. Copy `mail.db` into the data folder of another computer and open the app there. It says that the key is missing. Start over. The mailbox is empty, and the copy is still in the folder with the date in its name.
-14. Erase everything. The credential store has one entry left for Sortwren. It begins with `database:`, and it is not the one from before.
+14. Erase everything. The credential store has one entry left for Deskpost. It begins with `database:`, and it is not the one from before.
 
 Also, for the snap:
 
-1. `snap connections sortwren` shows no `password-manager-service`, `home` or `removable-media`.
+1. `snap connections deskpost` shows no `password-manager-service`, `home` or `removable-media`.
 2. Lock the keyring and open the app. It asks for the keyring's password, or says what to do. After unlocking, the mail is there.
 3. Restart the computer. The mail opens and the account connects.
 4. Save an attachment to a USB stick, and attach a file from it. The message names the file.
@@ -573,41 +576,41 @@ In steps 11 and 14 above, the snap has no entries in the credential store. They 
 
 For the Mac app and the `.deb`, by hand before each release. No program does these: they need a notarised app and real agents, which send what they read to their companies. Use the test account with synthetic mail only.
 
-The helper from a notarised app. Use a Mac that never ran a development build of Sortwren and has no Rust and no Xcode, so that nothing has told macOS to trust code of yours. Install from the downloaded disk image into Applications, then:
+The helper from a notarised app. Use a Mac that never ran a development build of Deskpost and has no Rust and no Xcode, so that nothing has told macOS to trust code of yours. Install from the downloaded disk image into Applications, then:
 
 ```sh
-/Applications/Sortwren.app/Contents/MacOS/sortwren-mcp --version
-codesign --verify --strict -vv /Applications/Sortwren.app/Contents/MacOS/sortwren-mcp
-codesign -dvv /Applications/Sortwren.app/Contents/MacOS/sortwren-mcp
+/Applications/Deskpost.app/Contents/MacOS/deskpost-mcp --version
+codesign --verify --strict -vv /Applications/Deskpost.app/Contents/MacOS/deskpost-mcp
+codesign -dvv /Applications/Deskpost.app/Contents/MacOS/deskpost-mcp
 ```
 
 1. The first command prints the version of the release, and macOS shows no warning and no dialog. Run it once from Terminal and once as an agent starts it, in step 4.
-2. The second says "valid on disk" and "satisfies its Designated Requirement". The third names your team, the same as for `Contents/MacOS/sortwren`, with `flags=0x10000(runtime)` and a `Timestamp`.
-3. On Linux, after installing the `.deb`: `sortwren-mcp --version` prints the same version, and `dpkg -L sortwren` lists `/usr/bin/sortwren-mcp`.
+2. The second says "valid on disk" and "satisfies its Designated Requirement". The third names your team, the same as for `Contents/MacOS/deskpost`, with `flags=0x10000(runtime)` and a `Timestamp`.
+3. On Linux, after installing the `.deb`: `deskpost-mcp --version` prints the same version, and `dpkg -L deskpost` lists `/usr/bin/deskpost-mcp`.
 
 The three agents, on the Mac and on Linux, each in its current version: Claude Code, Codex and Cursor. Before you start, check that each still has the name that Settings › Agents shows for it, and that its way to add an MCP server is still the one the command or the settings block uses.
 
-4. Turn on "Allow agents to connect". Add the agent, copy the command or the block, and run it. The page says "The agent reached Sortwren". The command names the helper inside the installed app, `/Applications/Sortwren.app/Contents/MacOS/sortwren-mcp` or `/usr/bin/sortwren-mcp`.
+4. Turn on "Allow agents to connect". Add the agent, copy the command or the block, and run it. The page says "The agent reached Deskpost". The command names the helper inside the installed app, `/Applications/Deskpost.app/Contents/MacOS/deskpost-mcp` or `/usr/bin/deskpost-mcp`.
 5. Before it has an account, ask the agent to search the mail. It gets no mail. Give it "Read, organise and draft" in the test account. The consent dialog appears once.
 6. Ask for one search and one read. The answer has the synthetic mail, and the list "What agents did" has both entries.
 7. Ask for one change, such as archiving a conversation. The line at the foot of the sidebar reports it. Open the list with "Review" and choose Undo. The conversation is back, and the server shows the same state.
 8. Ask for one draft. It is in Drafts with "By" and the agent's name, the composer shows "Written by" with the name, and nothing was sent. Ask the agent to send it. It cannot.
-9. Quit Sortwren and ask the agent again. It says that Sortwren is not open, and Sortwren does not start. Open Sortwren. The next call works without restarting the agent.
+9. Quit Deskpost and ask the agent again. It says that Deskpost is not open, and Deskpost does not start. Open Deskpost. The next call works without restarting the agent.
 10. Pause the agent, then remove it. Each stops its next call at once.
 
-Also, for the two store packages, once per release: Settings › Agents shows the one line that agent access is not available in this version, `unsquashfs -l sortwren_*.snap` lists no `sortwren-mcp`, and the folder `layout` of the MSIX has no `sortwren-mcp.exe`.
+Also, for the two store packages, once per release: Settings › Agents shows the one line that agent access is not available in this version, `unsquashfs -l deskpost_*.snap` lists no `deskpost-mcp`, and the folder `layout` of the MSIX has no `deskpost-mcp.exe`.
 
 ## Rollback
 
 Installed copies cannot be recalled, so the fix is always a newer version.
 
-1. **Stop new installs.** On GitHub, edit the release and mark it as a pre-release. <https://github.com/mrgodhani/sortwren/releases/latest> then leads to the release before it. Check that. Installed copies are then no longer offered the bad version either. The first release has none before it: the address then leads to the list of releases, where people can still download the bad one. In that case delete the release, or put a warning at the top of its notes until the fix is out. Its version number stays used either way. Do not go on in the stores. If they have the version already, submit the previous package again in Partner Center, or make the product unavailable. For the snap, see "Snap Store". None of this changes what people already have.
+1. **Stop new installs.** On GitHub, edit the release and mark it as a pre-release. <https://github.com/mrgodhani/deskpost/releases/latest> then leads to the release before it. Check that. Installed copies are then no longer offered the bad version either. The first release, and the first as Deskpost once those of Sortwren are marked as pre-releases, has none before it: the address then leads to the list of releases, where people can still download the bad one. In that case delete the release, or put a warning at the top of its notes until the fix is out. Its version number stays used either way. Do not go on in the stores. If they have the version already, submit the previous package again in Partner Center, or make the product unavailable. For the snap, see "Snap Store". None of this changes what people already have.
 2. **Do not tell people to reinstall an older version** if the bad release changed the database. An older app may not open a newer one. Check the number of `MIGRATIONS` in both versions first. A build from before the database was encrypted cannot open it at all.
 3. **Release a fix.** Revert the change on `main` and make a release with a higher version. The Store only updates to a higher version. Never move a tag or use its number again.
-4. **Do not tell people to delete Sortwren's entries** from their credential store. One of them is the key to their mail, and nobody can restore it.
+4. **Do not tell people to delete Deskpost's entries** from their credential store. One of them is the key to their mail, and nobody can restore it.
 5. **If a credential leaked**, it matters which one:
    - **The API key:** revoke it at once in App Store Connect, only that one, and set a new one. Released apps are not affected.
-   - **The update key:** whoever has it and can also publish on GitHub can put any program on every Mac with Sortwren. Secure the GitHub account first: a new password, and no unknown sessions, tokens or keys. Then the key has to change. Do not just put a new one into the app, because installed copies accept only the old one. It takes one more release that is signed with the old key and contains the new one, and changes to the release scripts first.
+   - **The update key:** whoever has it and can also publish on GitHub can put any program on every Mac with Deskpost. Secure the GitHub account first: a new password, and no unknown sessions, tokens or keys. Then the key has to change. Do not just put a new one into the app, because installed copies accept only the old one. It takes one more release that is signed with the old key and contains the new one, and changes to the release scripts first.
    - **The certificate:** do not revoke it yourself. Ask Apple first, at <product-security@apple.com>. Apps signed with a revoked certificate can no longer be installed, and may no longer open where they are installed.
 6. **If the update key is lost** with all its copies, the job `feed` stops, and no installed copy can update itself any more. Before the next release, change `feed.mjs` and the job in a pull request, so that `latest.json` has an empty signature for the Mac. Installed copies then offer the download page.
 7. Say what failed, what is safe and what to do next in the release notes.

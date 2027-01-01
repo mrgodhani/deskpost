@@ -5,10 +5,10 @@
 use std::sync::OnceLock;
 use std::time::{Duration, SystemTime};
 
+use deskpost_core::model::{AiProvider, AppError, Secret};
 use reqwest::header::{CONTENT_TYPE, HeaderMap, HeaderName, HeaderValue, RETRY_AFTER};
 use reqwest::{Client, StatusCode, redirect};
 use serde_json::Value;
-use sortwren_core::model::{AiProvider, AppError, Secret};
 
 use crate::describe;
 use crate::wire;
@@ -94,7 +94,7 @@ impl Failure {
             ),
             Self::NoRoute => fixed(
                 "ai_no_private_route",
-                format!("{name} has no service for this model that meets Sortwren's privacy rules. Choose another model in Settings, or try again later."),
+                format!("{name} has no service for this model that meets Deskpost's privacy rules. Choose another model in Settings, or try again later."),
             ),
             Self::Refused => fixed(
                 "ai_refused",
@@ -102,7 +102,7 @@ impl Failure {
             ),
             Self::Truncated => fixed(
                 "ai_truncated",
-                format!("The answer from {name} was cut off, so Sortwren did not use it. Try again, or choose another model in Settings."),
+                format!("The answer from {name} was cut off, so Deskpost did not use it. Try again, or choose another model in Settings."),
             ),
             Self::TooLong => fixed(
                 "ai_too_long",
@@ -110,7 +110,7 @@ impl Failure {
             ),
             Self::ModelMissing if provider == AiProvider::Openrouter => fixed(
                 "ai_model_unavailable",
-                "OpenRouter does not offer this model under Sortwren's privacy rules and your account's settings. Choose another model in Settings.".to_string(),
+                "OpenRouter does not offer this model under Deskpost's privacy rules and your account's settings. Choose another model in Settings.".to_string(),
             ),
             Self::ModelMissing => fixed(
                 "ai_model_unavailable",
@@ -130,7 +130,7 @@ impl Failure {
             ),
             Self::Offline => passing(
                 "ai_offline",
-                format!("Sortwren could not connect to {host}, so nothing was sent. Check your internet connection and any firewall, then try again."),
+                format!("Deskpost could not connect to {host}, so nothing was sent. Check your internet connection and any firewall, then try again."),
             ),
             Self::Interrupted => passing(
                 "ai_interrupted",
@@ -138,7 +138,7 @@ impl Failure {
             ),
             Self::Redirected => fixed(
                 "ai_redirected",
-                format!("{host} tried to send the request to another address, so Sortwren stopped. Check whether your network needs you to sign in, then try again."),
+                format!("{host} tried to send the request to another address, so Deskpost stopped. Check whether your network needs you to sign in, then try again."),
             ),
             Self::ProviderFault => passing(
                 "ai_provider_fault",
@@ -146,11 +146,11 @@ impl Failure {
             ),
             Self::BadResponse => passing(
                 "ai_bad_response",
-                format!("Sortwren could not read the answer from {name}, so it did not use it. Try again, or choose another model in Settings."),
+                format!("Deskpost could not read the answer from {name}, so it did not use it. Try again, or choose another model in Settings."),
             ),
             Self::Setup => fixed(
                 "ai_setup",
-                "Sortwren could not set up a secure connection, so nothing was sent. Restart Sortwren, then try again.".to_string(),
+                "Deskpost could not set up a secure connection, so nothing was sent. Restart Deskpost, then try again.".to_string(),
             ),
         }
     }

@@ -19,7 +19,7 @@ const open = defineModel<boolean>('open', { default: false })
     :from="from"
     label="Snooze until"
     action="Snooze"
-    note="Returns while Sortwren is open, or the next time you open it."
+    note="Returns while Deskpost is open, or the next time you open it."
     @pick="mail.apply({ type: 'snooze', until: $event }, { ids: of })"
   >
     <template v-if="$slots.default" #default="t"><slot v-bind="t" /></template>
