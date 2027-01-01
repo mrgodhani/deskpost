@@ -4330,7 +4330,7 @@ dependencies = [
 
 [[package]]
 name = "sortwren"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "getrandom 0.4.4",
  "keyring",
@@ -4362,7 +4362,7 @@ dependencies = [
 
 [[package]]
 name = "sortwren-ai"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "getrandom 0.4.4",
  "httpdate",
@@ -4376,7 +4376,7 @@ dependencies = [
 
 [[package]]
 name = "sortwren-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "ammonia",
  "getrandom 0.4.4",
@@ -4390,7 +4390,7 @@ dependencies = [
 
 [[package]]
 name = "sortwren-mail"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "async-imap",
  "base64 0.23.1",
