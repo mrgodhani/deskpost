@@ -11,7 +11,7 @@ const openPage = (url: string) => useBackend().openExternal(url).catch(ui.report
 </script>
 
 <template>
-  <p class="max-w-[62ch] text-ink-2">
+  <p class="max-w-[56ch] text-ink-2">
     {{ preset.instructions }}
     <button
       v-if="preset.helpUrl"

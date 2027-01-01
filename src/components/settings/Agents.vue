@@ -150,7 +150,7 @@ async function removed() {
 
 <template>
   <div v-if="problem">
-    <p class="max-w-[68ch] text-ink-2" role="alert">
+    <p class="max-w-[56ch] text-ink-2" role="alert">
       Agent access could not be loaded. {{ problem }}
     </p>
     <Btn class="mt-3" @click="first">Try again</Btn>
@@ -186,7 +186,7 @@ async function removed() {
           @update:model-value="$event ? (turningOn = true) : allow(false)"
         />
       </Row>
-      <p v-if="state.allowed && !state.listening" class="mt-3 max-w-[68ch] text-warn">
+      <p v-if="state.allowed && !state.listening" class="mt-3 max-w-[56ch] text-warn">
         Deskpost is not waiting for agents right now, so none can connect.
         {{ state.notListening }}
       </p>
@@ -203,7 +203,7 @@ async function removed() {
           </li>
         </ul>
       </Fold>
-      <p class="mt-3 flex max-w-[68ch] gap-2 text-ink-2">
+      <p class="mt-3 flex max-w-[56ch] gap-2 text-ink-2">
         <Info class="mt-0.75 size-4 shrink-0 text-ink-3" aria-hidden="true" />Deskpost also holds
         back sign-in mail and replaces card numbers and the like where it recognises them. It can
         miss some, and there is no preview.
@@ -233,7 +233,7 @@ async function removed() {
           ><Plus aria-hidden="true" />Add an agent</Btn
         ></template
       >
-      <p v-if="!state.helper" class="mb-3 max-w-[68ch] text-warn">
+      <p v-if="!state.helper" class="mb-3 max-w-[56ch] text-warn">
         Deskpost cannot find its helper program, deskpost-mcp. Install Deskpost again to add an
         agent or make a new key.
       </p>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { nextTick, onMounted, ref } from 'vue'
 import { AI_LOG_PAGE, toAppError, useBackend } from '@/lib/api'
 import { fileSize, fullDate } from '@/lib/format'
 import type { AiLogEntry, AiTask, DataInfo } from '@/lib/types'
@@ -52,13 +52,25 @@ async function older() {
   }
 }
 
+const ANCHOR = 'sent-to-ai'
+const clearing = ref(false)
+const said = ref('')
 async function clear() {
+  busy.value = true
   try {
     await useBackend().clearAiLog()
     log.value = []
     more.value = false
+    open.value = null
+    clearing.value = false
+    said.value = 'The list is cleared.'
+    await nextTick()
+    // The button that asked went with the list.
+    document.getElementById(ANCHOR)?.focus()
   } catch (error) {
     ui.reportError(error)
+  } finally {
+    busy.value = false
   }
 }
 async function erase() {
@@ -99,10 +111,12 @@ const reload = () => location.reload()
   </Section>
 
   <Section
+    :anchor="ANCHOR"
     title="What was sent to AI"
     note="Every request of Deskpost’s own AI that carried mail or asked for a new message, with its full text. Stored only on this computer, until you clear this list or remove the account. What agents read is listed under Agents."
   >
-    <template #action><Btn v-if="log.length" @click="clear">Clear list</Btn></template>
+    <template #action><Btn v-if="log.length" @click="clearing = true">Clear list</Btn></template>
+    <p class="sr-only" role="status">{{ said }}</p>
     <ul v-if="log.length" class="border-t border-line">
       <li v-for="e in log" :key="e.id" class="border-b border-line">
         <button
@@ -149,6 +163,21 @@ const reload = () => location.reload()
     >
   </Section>
 
+  <Modal
+    v-if="clearing"
+    title="Clear the list of what was sent to AI?"
+    :busy="busy"
+    @close="clearing = false"
+  >
+    <p class="px-5 pt-2 text-ink-2">
+      This removes every entry, with the text that was sent, from this computer. It takes nothing
+      back from a provider, and your mail stays as it is. This cannot be undone.
+    </p>
+    <div class="flex flex-wrap justify-end gap-2 p-5">
+      <Btn :disabled="busy" @click="clearing = false">Keep the list</Btn
+      ><Btn variant="danger" :loading="busy" @click="clear">Clear list</Btn>
+    </div>
+  </Modal>
   <Modal v-if="left" title="Not everything could be erased" @close="reload">
     <p class="px-5 pt-2 text-ink-2">{{ left }}</p>
     <div class="flex justify-end p-5"><Btn variant="primary" @click="reload">Continue</Btn></div>

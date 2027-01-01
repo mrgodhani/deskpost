@@ -11,6 +11,7 @@ import {
   readMailto,
   participants,
   relative,
+  sentence,
 } from '@/lib/format'
 import { localInput, snoozeChoices } from '@/lib/snooze'
 
@@ -32,6 +33,13 @@ describe('dates', () => {
     expect(relative(now - 5 * 60_000, now)).toBe('5 min ago')
     expect(relative(now - 3 * 3_600_000, now)).toBe('3 h ago')
     expect(relative(now - 30 * 3_600_000, now)).toBe('Yesterday')
+  })
+})
+
+describe('sentences', () => {
+  it('end in one stop, also after a time that has its own', () => {
+    expect(sentence('Snoozed until 17:50')).toBe('Snoozed until 17:50.')
+    expect(sentence('Snoozed until 5:50 p.m.')).toBe('Snoozed until 5:50 p.m.')
   })
 })
 

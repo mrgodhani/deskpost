@@ -14,6 +14,7 @@ import {
   elsewhere,
   fill,
   held,
+  leave,
   press,
   region,
   settle,
@@ -321,9 +322,56 @@ describe('deleting for good', () => {
     expect(dialog()!.textContent).toContain('2 conversations will be removed')
     api.threads = threads
     await click('Delete for good', dialog()!)
-    expect(dialog()).toBeNull()
     expect(text()).toContain('Nothing was deleted.')
     expect(await Promise.all(ids.map(remains))).toEqual([true, true])
+    // It asks again, about the one that is still there.
+    expect(dialog()!.textContent).toContain('1 conversation will be removed')
+    await click('Delete for good', dialog()!)
+    expect(dialog()).toBeNull()
+    expect(await Promise.all(ids.map(remains))).toEqual([true, false])
+  })
+  it('stays until the mail is deleted, and then closes before the lists are loaded', async () => {
+    const { api, mail, ids, remains } = await trash(2)
+    const deleting = held(api.apply)
+    const loading = held(api.threads)
+    mail.toggle(ids[0]!)
+    await settle()
+    await ask()
+    api.apply = deleting.call
+    await click('Delete for good', dialog()!)
+    const button = control('Delete for good', dialog()!)
+    expect(button.attributes('aria-busy')).toBe('true')
+    await click('Keep', dialog()!)
+    await leave(dialog()!)
+    expect(dialog()!.getAttribute('closedby')).toBe('none')
+    // A sync in the meantime neither closes it nor says that the mail has gone.
+    await mail.refresh()
+    await settle()
+    expect(dialog()!.textContent).toContain('1 conversation will be removed')
+    expect(deleting.call).toHaveBeenCalledTimes(1)
+    api.threads = loading.call
+    await deleting.go()
+    expect(dialog()).toBeNull()
+    await loading.go()
+    expect(await remains(ids[0]!)).toBe(false)
+    expect(text()).toContain('Conversation deleted for good')
+    expect(text()).not.toContain('no longer in Trash')
+  })
+  it('still asks when the deletion failed, and can try again', async () => {
+    const { api, mail, ids, remains } = await trash(1)
+    const apply = api.apply
+    mail.toggle(ids[0]!)
+    await settle()
+    await ask()
+    api.apply = () => Promise.reject(offline)
+    await click('Delete for good', dialog()!)
+    expect(text()).toContain('You are offline.')
+    const again = control('Delete for good', dialog()!)
+    expect(again.attributes('disabled')).toBeUndefined()
+    api.apply = apply
+    await click('Delete for good', dialog()!)
+    expect(dialog()).toBeNull()
+    expect(await remains(ids[0]!)).toBe(false)
   })
   it('keeps asking about mail that only a filter hides', async () => {
     const { api, mail, ids } = await trash(1)

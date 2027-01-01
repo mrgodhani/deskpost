@@ -113,10 +113,10 @@ async function make() {
               />
             </div>
           </div>
-          <p v-if="problem" :id="`${id}-problem`" class="mt-2 text-danger" role="alert">
+          <p v-if="problem" :id="`${id}-problem`" class="mt-2 text-sm text-danger" role="alert">
             {{ problem }}
           </p>
-          <p v-else :id="`${id}-hint`" class="mt-2 max-w-[62ch] text-ink-3">
+          <p v-else :id="`${id}-hint`" class="mt-2 max-w-[56ch] text-ink-3">
             The name is how Deskpost lists what this agent did. A new agent has no access to any
             account.
           </p>
@@ -146,12 +146,12 @@ async function make() {
       </Step>
       <Step :n="3">
         <h3 class="font-medium" :class="!made && 'text-ink-3'">Start the agent</h3>
-        <p v-if="made && !reached" class="mt-1 max-w-[68ch] text-ink-2">
+        <p v-if="made && !reached" class="mt-1 max-w-[56ch] text-ink-2">
           Start {{ made.agent.name }}, or start it again if it is running, and ask it which mail
           accounts it can use.
         </p>
         <!-- There from the start, so that what comes into it is read out. -->
-        <div role="status" class="max-w-[68ch]" :class="made && 'mt-1'">
+        <div role="status" class="max-w-[56ch]" :class="made && 'mt-1'">
           <template v-if="reached">
             <p class="font-medium">The agent reached Deskpost</p>
             <p class="text-ink-2">

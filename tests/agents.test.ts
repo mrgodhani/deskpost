@@ -1,5 +1,5 @@
 import { flushPromises } from '@vue/test-utils'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { Backend } from '@/lib/api'
 import { AGENT, type SampleAgent } from '@/lib/sample/agent'
 import { createSampleBackend } from '@/lib/sample/backend'
@@ -690,9 +690,17 @@ describe('Settings, Agents', () => {
       const { changes, minutes } = AGENT.limits
       expect(pageText()).toMatch(
         new RegExp(
-          `Changes limited until \\d\\d?:\\d\\d( [AP]M)?\\. It changed more than ${changes - 50} conversations in ${minutes} minutes, close to the limit of ${changes}\\. It can still read\\. Review what it did below\\.`,
+          `Changes limited until \\d\\d?:\\d\\d(\\s[AP]M|\\s[ap]\\.m)?\\. It changed more than ${changes - 50} conversations in ${minutes} minutes, close to the limit of ${changes}\\. It can still read\\. Review what it did below\\.`,
         ),
       )
+    })
+
+    it('ends the sentence once where the time itself ends in a stop', async () => {
+      const time = vi.spyOn(Date.prototype, 'toLocaleTimeString').mockReturnValue('5:50 p.m.')
+      onTestFinished(() => time.mockRestore())
+      await agentsPage('paused')
+      await click(/^Claude Code/, page())
+      expect(pageText()).toContain('Changes limited until 5:50 p.m. It changed more than')
     })
 
     it('lets go of the pause when its time has come, without being asked', async () => {

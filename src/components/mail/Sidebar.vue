@@ -115,7 +115,7 @@ const row =
     <div class="flex gap-1.5 px-3 pb-3">
       <button
         type="button"
-        class="flex h-8 flex-1 items-center gap-2 rounded-md bg-accent px-2.5 font-medium whitespace-nowrap text-on-accent transition-colors hover:bg-accent-hover"
+        class="flex h-8 flex-1 items-center gap-2 rounded-md bg-accent px-2.5 font-medium whitespace-nowrap text-on-accent transition-colors hover:bg-accent-hover forced-colors:border"
         @click="compose.create()"
       >
         <SquarePen class="size-4" :stroke-width="1.75" aria-hidden="true" />

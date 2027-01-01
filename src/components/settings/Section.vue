@@ -19,7 +19,7 @@ defineProps<{
         >
           {{ title }}
         </h2>
-        <p v-if="note" class="mt-0.5 max-w-[68ch] text-pretty text-ink-3">{{ note }}</p>
+        <p v-if="note" class="mt-0.5 max-w-[56ch] text-pretty text-ink-3">{{ note }}</p>
       </div>
       <slot name="action" />
     </div>

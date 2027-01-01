@@ -8,7 +8,7 @@ defineProps<{ label: string; note?: string }>()
   >
     <div class="min-w-48 flex-1">
       <p class="font-medium">{{ label }}</p>
-      <p v-if="note" class="max-w-[62ch] text-pretty text-ink-3">{{ note }}</p>
+      <p v-if="note" class="max-w-[56ch] text-pretty text-ink-3">{{ note }}</p>
     </div>
     <slot />
   </div>

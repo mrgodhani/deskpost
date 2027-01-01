@@ -326,7 +326,7 @@ Eight colours a user can give a category: **violet**, **blue**, **teal**, **gree
 
 **Interface Font:** Inter Variable, self-hosted (with ui-sans-serif, system-ui, sans-serif)
 
-One family does everything. Inter is neutral at small sizes and holds up in long messages, so hierarchy comes from weight and ink before it comes from size. Seven sizes cover the app, from 12px to 28px, and only two of them are larger than 17px.
+One family does everything, except the command or settings block that connects an agent, which is in the system's monospaced font at 13px. Inter is neutral at small sizes and holds up in long messages, so hierarchy comes from weight and ink before it comes from size. Seven sizes cover the app, from 12px to 28px, and only two of them are larger than 17px.
 
 ### Hierarchy
 
@@ -335,9 +335,9 @@ One family does everything. Inter is neutral at small sizes and holds up in long
 - **Title** (600, 17px on 24px): the list title, dialog titles and the add-account steps. The titles of the list, Drafts and Outbox also take -0.025em.
 - **Section** (600, 15px on 24px): settings section headings.
 - **Reading** (400, 15px, 1.625): plain-text messages, the composer and AI answers. AI answers are held to 72ch. A message sits in a 72ch box that includes its side padding, so its lines are shorter.
-- **Body** (400, 14px on 22px): the default for everything else. Notes and form help in settings are this size in third ink, held to 62ch or 68ch.
+- **Body** (400, 14px on 22px): the default for everything else. Notes and form help in settings are this size, mostly in third ink, and all held to 56ch. A `ch` is the width of a 0, which is wider than most letters, so that is a line of fewer than 80 characters.
 - **Label** (500, 14px on 22px): buttons, field labels, setting names and the current sidebar item.
-- **Meta** (400, 13px on 20px): times, list previews, counts, sidebar group headings (500), field errors, and small notes in the AI panel and composer.
+- **Meta** (400, 13px on 20px): times, list previews (in a wide list they are Body, like the subject beside them), counts, sidebar group headings (500), field errors, and small notes in the AI panel and composer.
 - **Micro** (400, 12px): key caps and the size line on a received attachment. Nothing the user must read to act is this small.
 
 ### Named Rules
@@ -412,7 +412,7 @@ Corners are gently rounded and grow with the size of the object.
 - **6px:** the standard control. Buttons, fields, menu items, sidebar items, chips, notices.
 - **8px:** small floating surfaces and the HTML mail frame. Menus, toasts, suggestions.
 - **12px:** large floating surfaces. Dialogs and the floating composer.
-- **Full:** category dots, sender avatars, switches, the step numbers when connecting an account and the ground of the mark on the Mailboxes button, and nothing else.
+- **Full:** category dots, sender avatars, switches, the step numbers when connecting an account or adding an agent, and the ground of the mark on the Mailboxes button, and nothing else.
 
 Columns, list rows and the toolbar are square and run edge to edge. All borders are 1px, except the empty dot for unsorted mail, which is a 1.5px ring.
 
@@ -483,7 +483,7 @@ Desk Grey with 30px items: a 16px icon or a category dot, the name, and a count 
 
 **An update** gets one line at the foot, above the time of the last check, only while there is something to do about it: it is ready, it can be downloaded, or the restart waits for a message. 13px, the words in second ink and one text button in full ink, underlined and at weight 500. It is not violet, because New message is. The button goes below the words when the column is narrow. Nothing opens and the focus does not move. Changes are read out from one place in the window, also in Settings and while the sidebar is closed. A check by hand is read out in full, but not each step of a download. An automatic one is silent until it has found something, as it comes every 6 hours. So is an install that failed in an earlier run, as it is found at each start.
 
-**What agents did** may get a second line of the same form, after the update line when both are due: one total of what agents read and changed since the list was last opened ("Claude Code read 14 and changed 12 conversations"), counted up in place, with "Review" as its text button. It has no dismiss and goes when the list has been opened. It is read out once, when it appears. While agent access is on, the words "Agents allowed" stand on a line of their own under the time of the last check, in third ink and without a dot: an agent that is attached is no good news to show in green, and nothing here pulses, counts or raises a toast.
+**What agents did** may get a second line of the same form, after the update line when both are due: one total of what agents read and changed since the list was last opened ("Claude Code read 14 and changed 12 conversations"), counted up in place, with "Review" as its text button. It has no dismiss and goes when the list has been opened. It is read out once, when it appears. While every agent waits for a review, the line starts with "Agents are stopped until you review what they did", also when there is no total, and that is read out when it begins. While agent access is on, the words "Agents allowed" follow the time of the last check ("Checked 2 min ago. Agents allowed") and go on to the next line where the column is narrow, in third ink and without a dot: an agent that is attached is no good news to show in green, and nothing here pulses, counts or raises a toast.
 
 **The Mailboxes button** stands in for the sidebar when that is not beside the mail. While something waits at the foot of the sidebar it carries a mark, a 12px exclamation mark in a circle, in the colour of the icon, at the top right on a round of Paper. Its name, and so its tooltip, then says what: "Mailboxes, sync problem", and in the same way "update ready", "update available", "restart waiting", "what agents did" or "agents stopped". It gives no count, as that goes up while an agent works.
 
@@ -514,7 +514,7 @@ Three lines in a fixed 83px: sender and time, subject, then preview and category
 
 In a wide list it is one line of 44px: sender and count, subject and then preview in third ink, category name, attachment, favourite, time. Compact density leaves out the preview, for 36px. Every part keeps its place when a row has none of it, so the columns line up. When rows change their height, the first one in view stays the first, unless the row with the focus, or else the open one, would leave the view. The list then scrolls just far enough to keep that one, as it does when it gets lower itself.
 
-- **Keyboard:** the list is one tab stop: the row that last had the focus, or the one opened since. Up and Down open the row above or below, and the focus goes with the open conversation. While selecting they only move the focus, and so do Ctrl or ⌘ with Up and Down at any time, so that nothing is marked as read on the way. J and K open the next and previous one, as the buttons do. Where the list and the conversation take turns, J, K, Up and Down only move the focus in the list, and Enter opens. In the conversation J and K go to the next and previous one.
+- **Keyboard:** Tab reaches one row, and then its checkbox: the row that last had the focus, or the one opened since. Up and Down open the row above or below, and the focus goes with the open conversation. While selecting they only move the focus, and so do Ctrl or ⌘ with Up and Down at any time, so that nothing is marked as read on the way. J and K open the next and previous one, as the buttons do. Where the list and the conversation take turns, J, K, Up and Down only move the focus in the list, and Enter opens. In the conversation J and K go to the next and previous one.
 - **Selecting:** the checkbox is drawn at 18px and pressed at 24px. X selects the row with the focus, or the open conversation when the focus is not in the list. While selecting, Space does the same for a row, and a click or Enter opens it, or selects it too where the two take turns. Actions are never for a row that only has the focus.
 - **Several at once:** Shift with a click selects everything from the row last selected or let go to this one. Without one, it starts at the open row, or else at the row with the focus. Shift with Up or Down selects the row and the next one. Both only add, and open nothing. ⌘A or Ctrl+A selects all that is loaded, when the focus is on a row or in the selection bar; elsewhere the key is left to the system.
 - **Dot to checkbox:** a checkbox takes the place of the category dot when the pointer is over the row, when the checkbox itself has keyboard focus, and in every row while selecting. The text does not shift.
@@ -529,6 +529,10 @@ In a wide list it is one line of 44px: sender and count, subject and then previe
 ### Reason line
 
 The line under every subject: the category dot, then a plain sentence such as "In **Clients** because you have written to this sender 14 times". The category name is a button that opens the category menu. If mail is unsorted, the dot is an empty ring and the line offers "Choose a category". This is how the interface shows its reasoning, so it is never hidden behind a tooltip.
+
+### Message
+
+A hairline divides the messages of a conversation. Unread ones and the last are open; the others show one line of preview. The sender's name, at weight 600, opens and closes a message, unless it is the only one. The address and the time are in third ink, and the line "to ..." unfolds all addresses. Attachments are 44px buttons with a firm line. Under the last message is the reply row: a button that looks like a field and says who the reply goes to, Reply all when there is more than one recipient, and Forward.
 
 ### Draft with AI
 
@@ -583,7 +587,7 @@ Lifted paper with 8px corners and the pop shadow, an optional action in violet i
 
 ### Connecting an account
 
-One column, at most three pages, the same on first run and in Settings. Each page has one heading, one primary action and Back, and pages change at once.
+One column, at most three pages, the same on first run and in Settings. Each page has one heading and Back, except that the first page of first run has no Back. The address and password pages have one primary action; on the provider page, choosing a row goes on. Pages change at once.
 
 - **Address:** one field, Continue and, as a ghost, Choose a provider. On first run the logo and the headline stand above it and three facts below it. An Outlook.com, Hotmail, Live or MSN address goes no further than this page, which says why.
 - **Provider:** only when the address does not tell it, or when asked for. After an address that did not tell it, a line above the list says: "Companies often use Google. Mailboxes at Microsoft 365 cannot be connected. If you are not sure, ask whoever set up your email." Rows of 48px with the initial, the name and, in third ink, what it takes to connect. No logos here.
@@ -599,6 +603,8 @@ Details that few people need fold in place, behind a line of weight 500 in secon
 
 A section can have one button to the right of its heading, such as "Clear list". A row has its name and note on the left and, on the right, one control or a plain value in second ink. A rule is different: its switch comes first, and its category and Delete are on the right. Accounts, AI providers, agents, and the requests listed under Privacy and data and under "What agents did" open in place, below their own row. A row of such a list may carry one ghost button beside the control that opens it, as Undo does in "What agents did": a sibling of that control, never inside it, in second ink and not violet, since a page of them would be a page of violet. Its name says what it acts on ("Undo: archived 12 conversations"), and when it can no longer run, words take its place.
 
+Adding an agent opens in place between two hairlines, with the numbered steps of Connecting an account; the heading of a step that is not reached yet is in third ink. The command or settings block stands on Tray with 6px corners, with Copy below it. Other text that is quoted exactly, such as a request, a path or a link, has the same ground and size, in Inter.
+
 About starts with the logo and the version. The section Updates comes next, so that it is in view when a check opens the page: what is known in a few sentences, and up to two buttons under them. If Deskpost was replaced on the disk while it runs, the sentences say to quit it and open it again. There is no button then, and no line in the sidebar, as a download would not help. The switch for automatic checks is a row below. When a button goes because it was pressed, the focus stays with the sentences. A store that updates Deskpost is named there, without a button or a switch. A few lines in second ink and three rows follow, each with a secondary button: Deskpost's licence, the source code, and the licences of other software. A row that opens the browser says so in its note.
 
 ### Empty, loading and failed states
@@ -612,6 +618,8 @@ If the mail cannot be opened, one screen fills the window. Its text is longer, s
 ### Request review
 
 The panel shown before every AI request the user starts. (Automatic AI sorting, which is off by default, asks once per account in a dialog and lists its requests under Privacy and data instead. An agent the person added sends no request of Deskpost's, so nothing is reviewed before it reads: what it searched for, read and changed is listed afterwards under Settings, Agents.) It rises from the bottom of the reading pane under a firm line, to at most 62% of its height. Unless the pane is beside the list, a request may take all of it below the toolbar, so that what is removed, the cost and how long it is kept show without scrolling where they fit. In a window narrower than 680px its sides are 16px. It lists, as a ruled table, where the request goes, the model, what it contains, what was removed, the estimated cost and what the provider keeps. The full text is one click away, from a button beside Send, and opens above that bar. A reminder that the request may contain other people's information stands directly above the Send button, in the bar that stays in view. It is ordinary text, because an alarm shown every time is soon ignored. It uses the same type, rules and buttons as the rest of the app.
+
+The answer takes the place of the request. Under it are at most one primary button that uses it, such as "Edit as a reply" or "Move to Clients", then Copy for text, and a ghost button to ask again. Nothing is used before that is pressed. A 13px line in third ink always follows: "AI can be wrong. Check it before you rely on it.", with a link to report the answer.
 
 ## Do's and Don'ts
 

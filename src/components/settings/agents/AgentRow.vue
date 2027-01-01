@@ -2,7 +2,7 @@
 import { ChevronDown } from '@lucide/vue'
 import { computed, nextTick, ref, useId, watch } from 'vue'
 import { useBackend } from '@/lib/api'
-import { plural } from '@/lib/format'
+import { plural, sentence } from '@/lib/format'
 import type { Account, AgentLevel, AgentStatus } from '@/lib/types'
 import { useMail } from '@/stores/mail'
 import { useUi } from '@/stores/ui'
@@ -203,21 +203,21 @@ async function remove() {
     </button>
 
     <div v-if="open" :id="`${id}-panel`" class="px-1 pb-5">
-      <p v-if="agent.workStopped" class="mb-3 max-w-[68ch] text-ink-2">
+      <p v-if="agent.workStopped" class="mb-3 max-w-[56ch] text-ink-2">
         <span class="text-warn">Stopped until you review.</span>
         More than {{ MOST.listed.toLocaleString() }} entries are new since you last opened the list
         below. Until you open it, no agent can search, read, change or draft.
       </p>
-      <p v-else-if="until" class="mb-3 max-w-[68ch] text-ink-2">
+      <p v-else-if="until" class="mb-3 max-w-[56ch] text-ink-2">
         <span class="text-warn"
           >Changes limited until
-          <time class="tabular" :datetime="until.iso">{{ until.text }}</time>.</span
+          <time class="tabular" :datetime="until.iso">{{ sentence(until.text) }}</time></span
         >
         It changed more than {{ (MOST.changes - MOST.call).toLocaleString() }} conversations in
         {{ MOST.minutes }} minutes, close to the limit of {{ MOST.changes.toLocaleString() }}. It
         can still read. Review what it did below.
       </p>
-      <p v-else-if="stop" class="mb-3 max-w-[68ch] text-ink-2">
+      <p v-else-if="stop" class="mb-3 max-w-[56ch] text-ink-2">
         <span class="text-warn">Changes limited until you review.</span>
         It changed more than {{ (MOST.beforeReview - MOST.call).toLocaleString() }} conversations
         since you last opened the list below, close to the limit of
@@ -225,7 +225,7 @@ async function remove() {
       </p>
       <p
         v-if="agent.lastUsedAt === null && !agent.inUse && !fresh"
-        class="mb-3 max-w-[68ch] text-ink-2"
+        class="mb-3 max-w-[56ch] text-ink-2"
       >
         Never used. To finish, run its command in a terminal, or put its settings block in the
         agent’s settings file.
@@ -262,7 +262,7 @@ async function remove() {
         >
           <div class="min-w-48 flex-1">
             <p class="truncate font-medium" :title="a.email">{{ a.email }}</p>
-            <p class="max-w-[62ch] text-ink-3">{{ LEVELS[RANK[levelIn(a.id)]]!.means }}</p>
+            <p class="max-w-[56ch] text-ink-3">{{ LEVELS[RANK[levelIn(a.id)]]!.means }}</p>
           </div>
           <select
             class="field w-56! max-w-full"
