@@ -18,11 +18,13 @@ Solo professionals (founders, freelancers, consultants) and privacy-first indivi
 
 ## Product Purpose
 
-Deskpost is a desktop mail app that sorts, reads and answers mail from every connected account on the user's own machine. It succeeds when a heavy inbox can be cleared quickly and the user can always say what Deskpost sent where, and which agent read and changed what. Where the company behind an agent sent mail on, Deskpost cannot say, and no text may suggest that it can.
+Deskpost is a desktop mail app that reads, answers and sorts mail from every connected account on the user's own machine. It succeeds when a heavy inbox can be cleared quickly and the user can always say what Deskpost sent where, and which agent read and changed what. Where the company behind an agent sent mail on, Deskpost cannot say, and no text may suggest that it can.
 
 ## Positioning
 
-Private sorting. Deskpost works with Gmail, iCloud, Yahoo, AOL, Fastmail, Proton, Zoho, GMX and other providers that let mail apps sign in with a password over IMAP and SMTP. It keeps mail in a database on the user's computer, explains why each message was sorted where it was, and sends its own AI requests straight from that computer to the provider the user chose, under the user's own key. An AI agent that the user added on the same computer can search, read and organise mail and write drafts, and never send. There is no Deskpost server in the path. Outlook.com and Microsoft 365 mailboxes cannot be connected.
+A mail app first, not a sorter (owner's decision, 1 January 2027). The name alone does not say "mail app", so the line beside it has to: _Your email in one app, on your own computer._ Sorting with a reason is what sets Deskpost apart, and every text says it after that.
+
+Deskpost works with Gmail, iCloud, Yahoo, AOL, Fastmail, Proton, Zoho, GMX and other providers that let mail apps sign in with a password over IMAP and SMTP. It keeps mail in a database on the user's computer, explains why each message was sorted where it was, and sends its own AI requests straight from that computer to the provider the user chose, under the user's own key. An AI agent that the user added on the same computer can search, read and organise mail and write drafts, and never send. There is no Deskpost server in the path. Outlook.com and Microsoft 365 mailboxes cannot be connected.
 
 The combination is the claim. Its parts are not unique, so never write "the only local-first" or "the only BYOK" mail app, or "the only" about agent access (Hyperbox checked 2026-12-29, the other two on 26 December 2026):
 
@@ -70,7 +72,8 @@ Undecided: distribution outside the Microsoft Store.
 
 ## Brand Commitments
 
-- Name: Deskpost. The brand identity is to be created as part of the first build.
+- Name: Deskpost (owner's decision, 1 January 2027). Up to version 0.1.1 it was Sortwren. It is a clean break: no old name is kept, nothing is carried over, and old copies get no updates.
+- Logo: "Folded D" (owner's choice, 1 January 2027), a D whose left side folds in like the flap of an envelope. `brand/README.md` has the files and the rules.
 - The user chose the category standard look (clean neutral three-column mail layout, one violet accent) and wants it to look as professional as Linear and Notion. Convention is the commitment: execute it at full quality, without quirks.
 - Required by the user: a robust action toolbar when viewing a message, full dark mode, and a settings page for email accounts by provider and AI by provider.
 

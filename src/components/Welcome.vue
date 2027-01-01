@@ -28,7 +28,7 @@ const facts = [
         <template #before="{ titleId }">
           <Logo :size="34" />
           <h1 :id="titleId" class="mt-7 text-[1.75rem] leading-tight font-semibold tracking-tight">
-            All your email, sorted on your own computer
+            Your email in one app, on your own computer
           </h1>
         </template>
         <template #after>

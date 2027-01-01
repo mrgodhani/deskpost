@@ -68,7 +68,8 @@ node --test --experimental-test-coverage --test-coverage-lines=80 .github/script
   - Gate, protocol and tools compile only under `cfg(any(unix, test))`; nothing listens on Windows or in the store packages.
   - No text says that sign-in mail or sensitive details are never handed over, what an agent's company does with mail, or "the only".
 - The provider privacy controls of Deskpost's own AI are constants, and so are an agent's limits (`AGENT_LIMITS`). Do not turn them into settings.
-- An update is installed only with a signature from our key that names its version. Nothing is checked automatically before the user agreed. A change to the updater, its plugin, key or signing needs a new rehearsal (`docs/release.md`).
+- The names that people's data and updates hang on never change: the identifier, `SERVICE` in `vault.rs`, the update address, the helper `deskpost-mcp`, its variable and the start of an agent's key. `tests/names.test.ts` has them. The app was called Sortwren up to 0.1.1, and nothing reads its data.
+- An update is installed only with a signature from our key that names its version. Nothing is checked automatically before the user agreed. A change to the updater, its plugin, address, key or signing needs a new rehearsal (`docs/release.md`).
 - TLS is always verified. Only `Loopback`, for a mail bridge on the same computer, relaxes the certificate check.
 - Add only libraries under permissive licences, such as MIT, Apache-2.0, BSD or ISC. No copyleft (GPL, LGPL, AGPL, MPL and the like), and none that limit use, such as non-commercial or source-available terms. Check the licence, also of what a library brings along, before you add it. `pnpm notices` stops at any other licence in the app; never accept one there without asking the owner. The few exceptions, with their reasons, are in `choices.json` as `also`.
 

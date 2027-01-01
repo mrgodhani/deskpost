@@ -160,8 +160,9 @@ function recordDatabase(root, git, tag) {
   try {
     git('worktree', 'add', '--detach', code, `refs/tags/${tag}`)
     const test = [
-      '-p',
-      'deskpost-core',
+      // By its folder: the package had another name up to 0.1.1.
+      '--manifest-path',
+      'crates/core/Cargo.toml',
       '--test',
       'released',
       'record',

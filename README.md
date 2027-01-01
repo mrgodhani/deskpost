@@ -9,11 +9,11 @@
   </picture>
 </a>
 
-<h3>Mail that sorts itself, on your computer.</h3>
+<h3>Your email in one app, on your own computer.</h3>
 
 <p>
 A free, open-source mail app for macOS and Linux.<br>
-It says why each message is where it is, and shows you each request of its own AI before it is sent.
+It sorts your inbox and says why, and shows you each request of its own AI before it is sent.
 </p>
 
 <p>
@@ -46,6 +46,8 @@ It says why each message is where it is, and shows you each request of its own A
 
 > [!NOTE]
 > Deskpost is new, and its first version is out for Mac, Debian and Ubuntu. [Download it](#download), or [try the interface](#try-it) in a browser first. There is no version for Windows yet.
+>
+> Up to version 0.1.1 it was called Sortwren. Deskpost is installed as a new app: Sortwren does not update to it, and it does not take over mail or settings from Sortwren.
 
 ## Download
 
@@ -62,6 +64,8 @@ On a Mac, Deskpost can install new versions itself, and asks once whether it may
 
 ## What it does
 
+**Does what a mail app should.** Several accounts in one inbox, search, drafts, favourites, snooze, scheduled sending, a delay to call a message back, one-click unsubscribe, blocked remote images, and light and dark themes.
+
 **Sorts your inbox, and says why.** Rules on your computer put mail into categories such as Clients, Money and Travel. Each sorted message gives its reason: _In Clients because you have written to this sender 14 times_. Your own choice always comes first.
 
 **Keeps mail with you.** Synced mail is in an encrypted SQLite database on your computer, where you can read and search it offline. There is no Deskpost server.
@@ -71,8 +75,6 @@ On a Mac, Deskpost can install new versions itself, and asks once whether it may
 **Lets your AI agent help, within limits.** An agent on the same computer, such as Claude Code, Codex or Cursor, can search, read and organise your mail and write drafts, once you turn agent access on, add the agent and give it an account. It cannot send mail. It reads without a preview, and what it reads goes to the company behind the agent, under that company's terms. What it searched for, read and changed is listed, and you can undo a change for 24 hours. Agent access is in the Mac app and the `.deb`.
 
 **Keeps your hands on the keyboard.** Every common action has a key, <kbd>⌘</kbd> <kbd>K</kbd> or <kbd>Ctrl</kbd> <kbd>K</kbd> finds the rest, and <kbd>Z</kbd> undoes.
-
-**Has the everyday things too.** Several accounts in one inbox, favourites, snooze, scheduled sending, a delay to call a message back, one-click unsubscribe, blocked remote images, and light and dark themes.
 
 ## See a request of Deskpost's own AI before it is sent
 

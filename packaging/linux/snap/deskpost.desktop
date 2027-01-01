@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Deskpost
-Comment=Private sorting for all your email
+Comment=Your email in one app, on your own computer
 Exec=deskpost
 Icon=${SNAP}/meta/gui/icon.png
 Terminal=false

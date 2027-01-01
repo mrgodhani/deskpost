@@ -120,7 +120,7 @@ The app and its helper program, `deskpost-mcp`, are compiled on a machine withou
 
 ### The update key
 
-A Mac installs an update only if it is signed with this key. It is not the Apple certificate. If you lose it, no installed copy can ever update itself again. Make it once:
+A Mac installs an update only if it is signed with this key. It is not the Apple certificate. If you lose it, no installed copy can ever update itself again. The key in use was made while the app was called Sortwren, so your copies may be named `sortwren-update.key`. Renaming the app does not change the key. Make it once:
 
 1. Turn off the network, then run this in the project folder. It asks twice for a new password:
 
@@ -272,7 +272,7 @@ It holds only Deskpost's own files, and of the two programs in the `.deb` only t
 
 ## Rehearsal of an update
 
-Do this before `v0.1.0`, and again when the updater, its plugin, the update key or the signing changes. You build two versions, 0.0.1 and 0.0.2, that know only a test key and a temporary repository. Never use the real update key here.
+Do this before `v0.1.0`, and again when the updater, its plugin, its address, the name or identifier of the app, the update key or the signing changes. So do it before the first release as Deskpost too. You build two versions, 0.0.1 and 0.0.2, that know only a test key and a temporary repository. Never use the real update key here.
 
 **Never open one of them in your own account on the Mac.** They use the same folder and the same keychain entries as the real app.
 

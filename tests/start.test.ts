@@ -149,7 +149,7 @@ describe('mail that cannot be opened', () => {
     expect(startOver).toHaveBeenCalledOnce()
     expect(openMail).toHaveBeenCalledOnce()
     // The first run, with the focus where an address goes.
-    expect(title()).toBe('All your email, sorted on your own computer')
+    expect(title()).toBe('Your email in one app, on your own computer')
     expect(document.querySelector('dialog')).toBeNull()
   })
 

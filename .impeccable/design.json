@@ -227,7 +227,7 @@
       },
       "accent": {
         "role": "primary",
-        "displayName": "Wren Violet",
+        "displayName": "Deskpost Violet",
         "canonical": "#5b5fc7",
         "cssVariable": "--accent",
         "theme": "light",
@@ -244,7 +244,7 @@
       },
       "accent-hover": {
         "role": "primary",
-        "displayName": "Wren Violet, pressed darker",
+        "displayName": "Deskpost Violet, pressed darker",
         "canonical": "#4d51b6",
         "cssVariable": "--accent-hover",
         "theme": "light",
@@ -261,7 +261,7 @@
       },
       "accent-ink": {
         "role": "primary",
-        "displayName": "Wren Violet Ink",
+        "displayName": "Deskpost Violet Ink",
         "canonical": "#4a4eb8",
         "cssVariable": "--accent-text",
         "theme": "light",
@@ -788,7 +788,7 @@
       },
       "accent-dark": {
         "role": "primary",
-        "displayName": "Wren Violet (dark)",
+        "displayName": "Deskpost Violet (dark)",
         "canonical": "#6266d4",
         "cssVariable": "--accent",
         "theme": "dark",
@@ -805,7 +805,7 @@
       },
       "accent-hover-dark": {
         "role": "primary",
-        "displayName": "Wren Violet, pressed darker (dark)",
+        "displayName": "Deskpost Violet, pressed darker (dark)",
         "canonical": "#575bc8",
         "cssVariable": "--accent-hover",
         "theme": "dark",
@@ -822,7 +822,7 @@
       },
       "accent-ink-dark": {
         "role": "primary",
-        "displayName": "Wren Violet Ink (dark)",
+        "displayName": "Deskpost Violet Ink (dark)",
         "canonical": "#b1b4f8",
         "cssVariable": "--accent-text",
         "theme": "dark",
@@ -1409,7 +1409,7 @@
     "donts": [
       "Don't use decorative shadows. The pop shadow is only for menus, dialogs, toasts, tooltips, suggestions, the floating composer, and the sidebar when it opens over the mail.",
       "Don't use gradients, glows, glass or background blur anywhere in the interface.",
-      "Don't use Wren Violet for decoration, headings, unread marks or category labels.",
+      "Don't use Deskpost Violet for decoration, headings, unread marks or category labels.",
       "Don't show a category by colour alone.",
       "Don't put raw hex values in components.",
       "Don't make a solid red button. Actions that cannot be undone and lose something real use the danger variant and a dialog that explains the result. Actions that can be undone happen at once.",

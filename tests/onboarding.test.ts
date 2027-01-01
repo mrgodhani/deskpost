@@ -62,7 +62,7 @@ const none = (name: string | RegExp) => expect(() => control(name)).toThrow()
 describe('the address', () => {
   it('is the first thing asked for, with the focus in its field', async () => {
     await open()
-    expect(heading()).toBe('All your email, sorted on your own computer')
+    expect(heading()).toBe('Your email in one app, on your own computer')
     expect(focused()).toBe(control('Email address').element)
     expect(text()).toContain("Used on this computer to find your provider's settings.")
     expect(text()).toContain('There is no Deskpost server.')
@@ -82,7 +82,7 @@ describe('the address', () => {
     await settle()
     await click('Add account')
     expect(focused()).toBe(control('Email address').element)
-    expect(text()).not.toContain('All your email, sorted on your own computer')
+    expect(text()).not.toContain('Your email in one app, on your own computer')
     await click('Back')
     expect(focused()).toBe(control('Add account').element)
   })

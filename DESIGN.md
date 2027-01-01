@@ -280,9 +280,9 @@ Cool greys with a slight blue cast carry the light theme, and midnight blue carr
 
 ### Primary
 
-- **Wren Violet** (`accent`, #5b5fc7 light, #6266d4 dark): the fill of the main action, a switch that is on, a ticked checkbox (with an `accent-ink` edge, which keeps 3:1 on Violet Wash in dark), and the outline of a focused field. The brand mark in the sidebar uses it in light and `accent-ink` in dark.
-- **Wren Violet, pressed darker** (`accent-hover`, #4d51b6 light, #575bc8 dark): hover on a violet fill. It goes darker in both themes so the white label stays readable.
-- **Wren Violet Ink** (`accent-ink`, #4a4eb8 light, #b1b4f8 dark): violet as text. Inline actions such as "Load images" and "Undo", links, the tick in a menu, and the global focus ring. It is also the line under a field without a box while you type in it, and a line between the panes that is dragged or has focus.
+- **Deskpost Violet** (`accent`, #5b5fc7 light, #6266d4 dark): the fill of the main action, a switch that is on, a ticked checkbox (with an `accent-ink` edge, which keeps 3:1 on Violet Wash in dark), and the outline of a focused field. The brand mark has two colours of its own: `mark` (#5b5fc7 light, #f1f2ff dark) and, for the side that folds in, `mark-fold` (#a7abf0 light, #8d92ea dark).
+- **Deskpost Violet, pressed darker** (`accent-hover`, #4d51b6 light, #575bc8 dark): hover on a violet fill. It goes darker in both themes so the white label stays readable.
+- **Deskpost Violet Ink** (`accent-ink`, #4a4eb8 light, #b1b4f8 dark): violet as text. Inline actions such as "Load images" and "Undo", links, the tick in a menu, and the global focus ring. It is also the line under a field without a box while you type in it, and a line between the panes that is dragged or has focus.
 - **Violet Wash** (`selected` and `accent-soft`, #ececfa light, #262959 dark): the background of a selected conversation, of the open one while nothing is selected, the focused menu item, the selection bar, the active Ask AI button and the sample-mailbox banner.
 
 ### Neutral
@@ -308,7 +308,7 @@ Cool greys with a slight blue cast carry the light theme, and midnight blue carr
 
 ### Category dots
 
-Eight colours a user can give a category: **violet**, **blue**, **teal**, **green**, **amber**, **orange**, **rose** and **slate**. They appear only as dots. Each keeps at least 3:1 against the sidebar, the list and a selected row in both themes. The one near miss is amber on the current sidebar item in light (2.98:1), where the name beside it does the work. The category violet (#6a5fd0) is a separate token from Wren Violet; do not swap one for the other.
+Eight colours a user can give a category: **violet**, **blue**, **teal**, **green**, **amber**, **orange**, **rose** and **slate**. They appear only as dots. Each keeps at least 3:1 against the sidebar, the list and a selected row in both themes. The one near miss is amber on the current sidebar item in light (2.98:1), where the name beside it does the work. The category violet (#6a5fd0) is a separate token from Deskpost Violet; do not swap one for the other.
 
 ### Named Rules
 
@@ -420,7 +420,7 @@ Icons are Lucide outlines at 16px by default, 14px for small inline ones and 12p
 
 Plain, compact and predictable: 32px tall with 6px corners, 12px sides, a 14px label at weight 500 and an optional 16px icon in front. The first screen of first run uses the same buttons at 36px.
 
-- **Primary:** Wren Violet fill with white text. Hover darkens it. At most one in any group of buttons.
+- **Primary:** Deskpost Violet fill with white text. Hover darkens it. At most one in any group of buttons.
 - **Secondary:** Paper with a firm line and full ink. Hover and press step through `hover` and `active`. This is the default.
 - **Ghost:** no fill or border, second ink. For the quieter choice beside another button.
 - **Danger:** looks like a secondary button with a red label. The border turns red and the fill turns `danger-soft` on hover. It is never solid red; the dialog's words carry the warning.
@@ -459,14 +459,14 @@ One tooltip serves the main window: 28px tall, 6px corners, 13px text at weight 
 
 - **Style:** 32px tall, Paper, a 1px field line, 6px corners, 10px sides. Text areas share the look at a set number of rows.
 - **Hover:** the border steps up to third ink, which raises its contrast in both themes.
-- **Focus:** a 2px Wren Violet outline takes the place of the border, so nothing moves.
+- **Focus:** a 2px Deskpost Violet outline takes the place of the border, so nothing moves.
 - **Error:** a `danger` border, with the reason in words underneath.
 - **Disabled:** Tray fill and third ink.
 - **Labels:** a form field has a visible label above it, weight 500, and its placeholder is only an example or a hint. Fields grouped on one line (server settings, the rule builder), search and one-line prompts carry an accessible name instead. A control in a settings row is labelled by the row. In the composer, To, Cc and Subject sit on ruled lines with no box.
 
 ### Switches and segmented controls
 
-- **Switch:** 36 by 20px. Off is a field line with a grey knob on `active`; on is solid Wren Violet with a white knob. The knob slides for 150ms.
+- **Switch:** 36 by 20px. Off is a field line with a grey knob on `active`; on is solid Deskpost Violet with a white knob. The knob slides for 150ms.
 - **Segmented control:** two or three choices on a Tray track with 2px padding. The chosen one is lifted paper with full ink. It is neutral, because it shows a setting and not a selection to act on.
 
 ### Progress bar
@@ -626,7 +626,7 @@ The panel shown before every AI request the user starts. (Automatic AI sorting, 
 
 - **Don't** use decorative shadows. The pop shadow is only for menus, dialogs, toasts, tooltips, suggestions, the floating composer, and the sidebar when it opens over the mail.
 - **Don't** use gradients, glows, glass or background blur anywhere in the interface.
-- **Don't** use Wren Violet for decoration, headings, unread marks or category labels.
+- **Don't** use Deskpost Violet for decoration, headings, unread marks or category labels.
 - **Don't** show a category by colour alone.
 - **Don't** put raw hex values in components.
 - **Don't** make a solid red button. Actions that cannot be undone and lose something real use the danger variant and a dialog that explains the result. Actions that can be undone happen at once.

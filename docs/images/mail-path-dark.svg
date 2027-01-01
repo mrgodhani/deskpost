@@ -5,9 +5,9 @@
 <rect x="1" y="1" width="508" height="500" rx="16" fill="#0a0f1e" stroke="#313b5a"/>
 <text x="24" y="33" class="h">Your computer</text>
 <rect x="289" y="52" width="196" height="252" rx="12" fill="#262959" stroke="#b1b4f8"/>
-<svg x="355" y="122" width="64" height="64" viewBox="0 0 64 64" fill="#b1b4f8"><path d="M2.500 29.800 11 25.200A13.500 13.500 0 0 1 37.200 28.500V31H60A23 23 0 0 1 37 54H31A22 22 0 0 1 9 32v-1.200z"/><rect x="40" y="20" width="5.600" height="8" rx="1.300"/><rect x="47.200" y="14" width="5.600" height="14" rx="1.300"/><rect x="54.400" y="8" width="5.600" height="20" rx="1.300"/></svg>
+<svg x="355" y="122" width="64" height="64" viewBox="0 0 64 64"><path fill="#8d92ea" d="M9 9A3 3 0 0 1 9.88 6.88L32 32 9.88 57.12A3 3 0 0 1 9 55Z"/><path fill="#f1f2ff" d="M9.88 6.88A3 3 0 0 1 12 6H32A26 26 0 0 1 32 58H12A3 3 0 0 1 9.88 57.12L30 32Z"/></svg>
 <text x="387" y="216" text-anchor="middle" class="t">Deskpost</text>
-<text x="387" y="238" text-anchor="middle" class="s">Sorts, reads, answers</text>
+<text x="387" y="238" text-anchor="middle" class="s">Reads, answers, sorts</text>
 <rect x="24" y="52" width="208" height="112" rx="10" fill="#131a2f" stroke="#313b5a" />
 <text x="44" y="103.0" class="t">Mail database</text><text x="44" y="125.0" class="s">Encrypted</text>
 <rect x="24" y="192" width="208" height="112" rx="10" fill="#131a2f" stroke="#313b5a" />

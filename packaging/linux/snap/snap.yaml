@@ -2,9 +2,9 @@
 name: deskpost
 version: '@VERSION@'
 title: Deskpost
-summary: Private sorting for all your email
+summary: Your email in one app, on your own computer
 description: |
-  Deskpost is a desktop mail app that sorts, reads and answers mail. It works with Gmail, iCloud, Yahoo, AOL, Fastmail, Proton, Zoho, GMX and other providers that let mail apps sign in with a password over IMAP and SMTP. Outlook.com and Microsoft 365 mailboxes cannot be connected.
+  Deskpost is a desktop mail app that reads, answers and sorts mail. It works with Gmail, iCloud, Yahoo, AOL, Fastmail, Proton, Zoho, GMX and other providers that let mail apps sign in with a password over IMAP and SMTP. Outlook.com and Microsoft 365 mailboxes cannot be connected.
 
   Mail is kept in an encrypted database on your computer. AI is optional and uses your own provider key.
 license: MIT

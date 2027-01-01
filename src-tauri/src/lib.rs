@@ -240,12 +240,22 @@ fn core<R: Runtime>(app: &AppHandle<R>) -> Option<Arc<Core>> {
 }
 
 fn data_folder(app: &App) -> Result<PathBuf, tauri::Error> {
-    // Lets a developer run against throwaway data. Not in released builds.
     #[cfg(debug_assertions)]
-    if let Some(folder) = std::env::var_os("DESKPOST_DATA_DIR") {
-        return Ok(folder.into());
+    if let Some(folder) = throwaway_folder(|name| std::env::var_os(name)) {
+        return Ok(folder);
     }
     app.path().app_local_data_dir()
+}
+
+/// Lets a developer run against throwaway data. Not in released builds.
+#[cfg(debug_assertions)]
+fn throwaway_folder(set: impl Fn(&str) -> Option<std::ffi::OsString>) -> Option<PathBuf> {
+    // A script with the name of before would otherwise open the real mailbox.
+    assert!(
+        set("SORTWREN_DATA_DIR").is_none(),
+        "SORTWREN_DATA_DIR is called DESKPOST_DATA_DIR now"
+    );
+    set("DESKPOST_DATA_DIR").map(PathBuf::from)
 }
 
 /// Built here, not from the configuration, because only code can catch links.

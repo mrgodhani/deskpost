@@ -6,7 +6,7 @@ There is no way back after an update has changed someone's database. So each sta
 
 ```sh
 git switch --detach v1.2.0
-cargo test -p deskpost-core --test released record -- --exact --ignored
+cargo test --manifest-path crates/core/Cargo.toml --test released record -- --exact --ignored
 ```
 
 Both files are new, so they stay when you switch to a branch from `main`. Commit them there. The tests stop at the next version if they are missing.

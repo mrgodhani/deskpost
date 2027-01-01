@@ -2,7 +2,7 @@
 
 Last updated 1 January 2027
 
-This policy covers Deskpost, a free and open-source mail app, and its website, deskpost.email. Meet Godhani, an individual in Canada, publishes both and is the person responsible for personal information. "I" means Meet Godhani.
+This policy covers Deskpost, a free and open-source mail app, and its website, deskpost.email. Up to version 0.1.1 the app was called Sortwren. Meet Godhani, an individual in Canada, publishes both and is the person responsible for personal information. "I" means Meet Godhani.
 
 For questions and requests about privacy, write to [support@deskpost.email](mailto:support@deskpost.email).
 

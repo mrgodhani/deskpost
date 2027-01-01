@@ -1238,7 +1238,7 @@ describe('the question whether to check automatically', () => {
     const accounts = vi.fn<Backend['accounts']>().mockResolvedValueOnce([])
     accounts.mockResolvedValue(await createSampleBackend().accounts())
     const { app } = await start({ accounts }, { update: 'question' })
-    expect(text()).toContain('All your email, sorted on your own computer')
+    expect(text()).toContain('Your email in one app, on your own computer')
     expect(dialog()).toBeNull()
     app.findComponent(Welcome).vm.$emit('done')
     await settle()

@@ -14,7 +14,7 @@
   <Properties>
     <DisplayName>Deskpost</DisplayName>
     <PublisherDisplayName>{{PublisherDisplayName}}</PublisherDisplayName>
-    <Description>Private sorting for all your email</Description>
+    <Description>Your email in one app, on your own computer</Description>
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>
   <Resources>
@@ -35,7 +35,7 @@
       uap10:TrustLevel="mediumIL">
       <uap:VisualElements
         DisplayName="Deskpost"
-        Description="Private sorting for all your email"
+        Description="Your email in one app, on your own computer"
         BackgroundColor="transparent"
         Square150x150Logo="Assets\Square150x150Logo.png"
         Square44x44Logo="Assets\Square44x44Logo.png">

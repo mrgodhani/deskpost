@@ -991,7 +991,7 @@ describe('writing', () => {
 describe('starting', () => {
   it('welcomes a new person, and offers them nothing but their own mail', async () => {
     await start({}, { empty: true })
-    expect(text()).toContain('All your email, sorted on your own computer')
+    expect(text()).toContain('Your email in one app, on your own computer')
     expect(text()).not.toMatch(/sample|look around/i)
     expect(control('Email address')).toBeTruthy()
     expect(control('Continue')).toBeTruthy()
@@ -1015,7 +1015,7 @@ describe('starting', () => {
     expect(text()).toContain('Deskpost could not open your mail')
     api.accounts = async () => []
     await click('Try again')
-    expect(text()).toContain('All your email, sorted on your own computer')
+    expect(text()).toContain('Your email in one app, on your own computer')
   })
   it('shows the real address before opening a link', async () => {
     const openExternal = vi.fn(async () => {})
