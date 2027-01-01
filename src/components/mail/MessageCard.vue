@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Download, FileText, Image as ImageIcon, Paperclip, Reply } from '@lucide/vue'
+import { ChevronDown, Download, FileText, Image as ImageIcon, Paperclip, Reply } from '@lucide/vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useBackend } from '@/lib/api'
 import { fileSize, fullDate, initials, listDate, personName } from '@/lib/format'
@@ -65,6 +65,16 @@ const replyTo = computed(() =>
     .filter((email) => email.toLowerCase() !== props.message.from.email.toLowerCase())
     .join(', '),
 )
+/** As in the list, where the paperclip has no words of its own either. */
+const spoken = computed(() =>
+  [
+    personName(props.message.from),
+    listDate(props.message.date),
+    !props.expanded && files.value.length && 'has attachments',
+  ]
+    .filter(Boolean)
+    .join(', '),
+)
 /** One line. Laying out the whole text of every collapsed message freezes a long conversation. */
 const preview = computed(() => props.message.text.trimStart().slice(0, 500))
 const showHtml = computed(() => props.message.hasHtml && !plain.value && !failed.value)
@@ -104,7 +114,23 @@ async function save(file: Attachment) {
     :class="expanded && showHtml ? 'flex min-h-105 flex-1 flex-col' : ''"
     :aria-label="`Message from ${personName(message.from)}`"
   >
-    <header class="flex items-start gap-3 px-8 py-4">
+    <!--
+      The whole header opens and closes the message. What has a use of its own lies above that
+      button (`relative`). The fill shows where a click opens or closes.
+    -->
+    <header
+      class="relative flex flex-wrap items-start gap-x-3 px-8 pt-4 transition-colors has-[[data-toggle]:hover]:bg-hover"
+      :class="expanded ? 'mb-2 pb-2' : 'pb-4'"
+    >
+      <button
+        v-if="!only"
+        type="button"
+        data-toggle
+        class="absolute inset-0 outline-offset-[-2px]"
+        :aria-expanded="expanded"
+        :aria-label="spoken"
+        @click="emit('toggle')"
+      />
       <span
         class="grid size-8 shrink-0 place-items-center rounded-full bg-active text-sm font-semibold text-ink-2"
         aria-hidden="true"
@@ -112,21 +138,21 @@ async function save(file: Attachment) {
       >
       <div class="min-w-0 flex-1">
         <div class="flex items-baseline gap-2">
-          <component
-            :is="only ? 'span' : 'button'"
-            class="truncate text-left font-semibold"
-            :aria-expanded="only ? undefined : expanded"
-            @click="!only && emit('toggle')"
-            >{{ personName(message.from) }}</component
+          <!-- However long the name is, it leaves room for the address, which tells who it really is. -->
+          <span
+            class="shrink-0 truncate font-semibold"
+            :class="message.from.name ? 'max-w-2/3' : 'max-w-full'"
+            :aria-hidden="only ? undefined : true"
+            >{{ personName(message.from) }}</span
           >
-          <span class="selectable truncate text-sm text-ink-3">{{
+          <span class="truncate text-sm text-ink-3" :class="expanded && 'selectable relative'">{{
             message.from.name ? message.from.email : ''
           }}</span>
         </div>
         <button
           v-if="expanded"
           type="button"
-          class="max-w-full truncate text-sm text-ink-3 hover:text-ink"
+          class="relative -my-0.5 max-w-full truncate py-0.5 text-sm text-ink-3 hover:text-ink"
           :aria-expanded="details"
           @click="details = !details"
         >
@@ -134,44 +160,59 @@ async function save(file: Attachment) {
           }}{{ message.cc.length ? `, cc ${message.cc.map(personName).join(', ')}` : '' }}
         </button>
         <p v-else class="truncate text-ink-3">{{ preview }}</p>
-        <dl
-          v-if="expanded && details"
-          class="selectable mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm"
-        >
-          <dt class="text-ink-3">From</dt>
-          <dd class="break-all">{{ message.from.email }}</dd>
-          <template v-if="replyTo"
-            ><dt class="text-ink-3">Reply to</dt>
-            <dd class="break-all">{{ replyTo }}</dd></template
-          >
-          <dt class="text-ink-3">To</dt>
-          <dd class="break-all">{{ message.to.map((a) => a.email).join(', ') }}</dd>
-          <template v-if="message.cc.length"
-            ><dt class="text-ink-3">Cc</dt>
-            <dd class="break-all">{{ message.cc.map((a) => a.email).join(', ') }}</dd></template
-          >
-          <dt class="text-ink-3">Date</dt>
-          <dd>{{ fullDate(message.date) }}</dd>
-        </dl>
       </div>
       <Paperclip
         v-if="!expanded && files.length"
         class="mt-1 size-3.5 text-ink-3"
         aria-hidden="true"
       />
-      <time
-        class="mt-0.5 shrink-0 text-sm text-ink-3"
-        :datetime="new Date(message.date).toISOString()"
-        :title="fullDate(message.date)"
-        >{{ listDate(message.date) }}</time
-      >
+      <!--
+        It appears where a closed header takes clicks, so the second of a double click that opens
+        the message must not start a reply.
+      -->
       <IconBtn
         v-if="expanded && !only"
         :icon="Reply"
         label="Reply to this message"
-        class="-mt-1"
-        @click="compose.respond('reply', message)"
+        class="relative -mt-1"
+        @click="(event: MouseEvent) => event.detail < 2 && compose.respond('reply', message)"
       />
+      <!-- Above the button for its tooltip, so it passes the click on. -->
+      <time
+        :data-toggle="only ? undefined : ''"
+        :aria-hidden="only ? undefined : true"
+        class="relative mt-0.5 shrink-0 text-sm text-ink-3"
+        :datetime="new Date(message.date).toISOString()"
+        :title="fullDate(message.date)"
+        v-on="only ? {} : { click: () => emit('toggle') }"
+        >{{ listDate(message.date) }}</time
+      >
+      <!-- Turning lifts it above the button, where it would take the click. -->
+      <ChevronDown
+        v-if="!only"
+        class="pointer-events-none mt-1 size-4 shrink-0 text-ink-3 transition-transform"
+        :class="expanded && 'rotate-180'"
+        aria-hidden="true"
+      />
+      <dl
+        v-if="expanded && details"
+        class="selectable relative mt-2 grid basis-full grid-cols-[auto_1fr] gap-x-4 gap-y-1 pl-11 text-sm [overflow-wrap:anywhere]"
+      >
+        <dt class="text-ink-3">From</dt>
+        <dd>{{ message.from.email }}</dd>
+        <template v-if="replyTo"
+          ><dt class="text-ink-3">Reply to</dt>
+          <dd>{{ replyTo }}</dd></template
+        >
+        <dt class="text-ink-3">To</dt>
+        <dd>{{ message.to.map((a) => a.email).join(', ') }}</dd>
+        <template v-if="message.cc.length"
+          ><dt class="text-ink-3">Cc</dt>
+          <dd>{{ message.cc.map((a) => a.email).join(', ') }}</dd></template
+        >
+        <dt class="text-ink-3">Date</dt>
+        <dd>{{ fullDate(message.date) }}</dd>
+      </dl>
     </header>
 
     <template v-if="expanded">
