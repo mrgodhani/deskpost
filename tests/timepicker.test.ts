@@ -50,19 +50,23 @@ describe('days', () => {
     }
   })
 
-  it('starts the week as the region does, also in an older engine', () => {
+  it('starts the week as the region does', () => {
     expect([firstWeekday('en-CA'), firstWeekday('en-GB'), firstWeekday('ar-EG')]).toEqual([0, 1, 6])
-    const proto = Intl.Locale.prototype as { getWeekInfo?: unknown }
-    const method = proto.getWeekInfo
-    try {
-      proto.getWeekInfo = undefined
-      vi.spyOn(Intl.Locale.prototype as never, 'weekInfo' as never, 'get').mockReturnValue({
-        firstDay: 1,
-      } as never)
-      expect(firstWeekday('en-GB')).toBe(1)
-    } finally {
-      proto.getWeekInfo = method
+  })
+
+  // Engines have one of the two, or both, and so does Node. So each is made here.
+  it.each([
+    ['a newer engine', { getWeekInfo: () => ({ firstDay: 1 }), weekInfo: undefined }, 1],
+    ['an older engine', { getWeekInfo: undefined, weekInfo: { firstDay: 1 } }, 1],
+    ['one that does not know', { getWeekInfo: undefined, weekInfo: undefined }, 0],
+  ])('finds the start of the week in %s', (_what, has, first) => {
+    class Locale {
+      constructor() {
+        Object.assign(this, has)
+      }
     }
+    vi.spyOn(Intl, 'Locale').mockImplementation(Locale as never)
+    expect(firstWeekday('en-GB')).toBe(first)
   })
 })
 
