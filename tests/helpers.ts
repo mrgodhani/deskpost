@@ -10,6 +10,7 @@ import '@/components/settings/About.vue'
 import '@/components/settings/AddAccount.vue'
 import '@/components/settings/Agents.vue'
 import '@/components/settings/AiProviders.vue'
+import '@/components/ui/Calendar.vue'
 import { setBackend, type Backend, type BackendEvents } from '@/lib/api'
 import { createSampleBackend, type SampleOptions } from '@/lib/sample/backend'
 import type { ThreadAction } from '@/lib/types'
@@ -106,6 +107,22 @@ export async function click(name: string | RegExp, scope?: Element) {
 
 export async function fill(name: string | RegExp, value: string) {
   await control(name).setValue(value)
+  await settle()
+}
+
+/** Chooses a day and a time in the menu of Snooze or Send later. Its button is still to press. */
+export async function setTime(ms: number, scope: Element = document.body) {
+  const time = new Date(ms)
+  const day = time.toLocaleDateString([], {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  })
+  if (!scope.querySelector(`[aria-label="${day}"]`)) await click('Next month', scope)
+  await click(day, scope)
+  // Two digits for the hour, as 3 alone is the afternoon in some regions.
+  await control('Time', scope).setValue(time.toTimeString().slice(0, 5))
   await settle()
 }
 

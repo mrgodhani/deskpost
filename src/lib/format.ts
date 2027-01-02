@@ -26,6 +26,15 @@ export function fullDate(ms: number): string {
   })
 }
 
+/** Without the year, where that is clear. */
+export const shortDate = (ms: number): string =>
+  new Date(ms).toLocaleString([], {
+    day: 'numeric',
+    month: 'short',
+    hour: 'numeric',
+    minute: '2-digit',
+  })
+
 /** Ends a sentence. Some languages write a time as "5:50 p.m.", which then needs no second stop. */
 export const sentence = (text: string): string => (text.endsWith('.') ? text : `${text}.`)
 

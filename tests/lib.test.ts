@@ -13,7 +13,7 @@ import {
   relative,
   sentence,
 } from '@/lib/format'
-import { localInput, snoozeChoices } from '@/lib/snooze'
+import { snoozeChoices } from '@/lib/snooze'
 
 const at = (y: number, m: number, d: number, h = 12) => new Date(y, m - 1, d, h).getTime()
 
@@ -101,9 +101,6 @@ describe('snooze choices', () => {
   })
   it('drops this evening late in the day', () => {
     expect(snoozeChoices(at(2026, 12, 16, 17)).map((c) => c.label)).not.toContain('This evening')
-  })
-  it('writes local time for the date field', () => {
-    expect(localInput(at(2026, 12, 16, 9))).toBe('2026-12-16T09:00')
   })
 })
 

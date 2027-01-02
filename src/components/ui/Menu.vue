@@ -12,6 +12,8 @@ const props = withDefaults(
     label: string
     align?: 'start' | 'end'
     width?: number
+    /** With room for this width, the form stands beside the items. They keep the width above. */
+    wide?: number
     /** Opens here, without a button. It then closes when anything under it moves. */
     from?: MenuPoint
   }>(),
@@ -28,14 +30,17 @@ const framed = computed(() => !!slots.footer)
 /** Around the button. Without one it is hidden, so it makes no gap between its neighbours. */
 const anchor = ref<HTMLElement>()
 const panel = ref<HTMLElement>()
-const at = ref({ left: 0, top: 0, max: 400 })
+const at = ref({ left: 0, top: 0, max: 400, width: props.width })
+const beside = computed(() => at.value.width !== props.width)
+
+const widthNow = () => (props.wide && props.wide <= innerWidth - 16 ? props.wide : props.width)
 
 const items = () => [
   ...(panel.value?.querySelectorAll<HTMLElement>('[role^=menuitem]:not(:disabled)') ?? []),
 ]
 const fields = () => [
   ...(panel.value?.querySelectorAll<HTMLElement>(
-    '[data-menu-footer] :is(input, button, select, textarea):not(:disabled)',
+    '[data-menu-footer] :is(input, button, select, textarea):not(:disabled, [tabindex="-1"])',
   ) ?? []),
 ]
 
@@ -48,21 +53,24 @@ function placeAt({ x, y }: MenuPoint) {
   const height = Math.min((panel.value?.scrollHeight ?? 0) + 2, max)
   const fit = (point: number, size: number, room: number) =>
     Math.max(8, Math.min(room - size - 8, point + size > room - 8 ? point - size : point))
-  at.value = { left: fit(x, props.width, innerWidth), top: fit(y, height, innerHeight), max }
+  const width = widthNow()
+  at.value = { left: fit(x, width, innerWidth), top: fit(y, height, innerHeight), max, width }
 }
 
 function place() {
   if (props.from) return placeAt(props.from)
   const r = anchor.value?.getBoundingClientRect()
   if (!r) return
-  const left = props.align === 'end' ? r.right - props.width : r.left
+  const width = widthNow()
+  const left = props.align === 'end' ? r.right - width : r.left
   const height = panel.value?.scrollHeight ?? 0
   const above = r.bottom + 6 + height > innerHeight - 8 && r.top > innerHeight - r.bottom
   const max = (above ? r.top : innerHeight - r.bottom) - 14
   at.value = {
-    left: Math.max(8, Math.min(innerWidth - props.width - 8, left)),
+    left: Math.max(8, Math.min(innerWidth - width - 8, left)),
     top: above ? r.top - 6 - Math.min(height, max) : r.bottom + 6,
     max,
+    width,
   }
 }
 
@@ -197,21 +205,26 @@ onBeforeUnmount(() => {
         :style="{
           left: `${at.left}px`,
           top: `${at.top}px`,
-          width: `${width}px`,
+          width: `${at.width}px`,
           maxHeight: `${at.max}px`,
         }"
         @keydown="keys"
         @click="clicked"
         @contextmenu.prevent.stop
       >
-        <template v-if="framed">
+        <!-- The items are as wide as alone: without the padding and the border of the panel. -->
+        <div
+          v-if="framed"
+          :class="beside ? 'grid' : ''"
+          :style="beside ? { gridTemplateColumns: `${width - 10}px minmax(0, 1fr)` } : undefined"
+        >
           <div role="menu" :aria-label="label">
             <slot />
           </div>
-          <div data-menu-footer>
-            <slot name="footer" />
+          <div data-menu-footer :class="beside ? 'contents' : ''">
+            <slot name="footer" :beside="beside" />
           </div>
-        </template>
+        </div>
         <slot v-else />
       </div>
     </Teleport>
