@@ -1,13 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
-import { localInput } from '@/lib/snooze'
 import { useActions } from '@/stores/actions'
 import { useAi } from '@/stores/ai'
 import { useCompose } from '@/stores/compose'
 import { useMail } from '@/stores/mail'
 import { useSettings } from '@/stores/settings'
 import { useUi } from '@/stores/ui'
-import { click, control, elsewhere, press, region, settle, start, text } from './helpers'
+import { click, control, elsewhere, press, region, setTime, settle, start, text } from './helpers'
 
 const DAY = 86_400_000
 
@@ -574,7 +573,7 @@ describe('a menu', () => {
     await settle()
     await press('h')
     const until = new Date(Date.now() + 2 * DAY).setSeconds(0, 0)
-    await control('Choose a date and time').setValue(localInput(until))
+    await setTime(until)
     const apply = vi.spyOn(api, 'apply')
     region('Snooze until').querySelector('form')!.dispatchEvent(new Event('submit'))
     await settle()

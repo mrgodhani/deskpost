@@ -1,10 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Backend } from '@/lib/api'
-import { localInput } from '@/lib/snooze'
 import { useCompose } from '@/stores/compose'
 import { useMail } from '@/stores/mail'
 import { useSettings } from '@/stores/settings'
-import { click, control, elsewhere, region, press, settle, start } from './helpers'
+import { click, control, elsewhere, region, press, setTime, settle, start } from './helpers'
 
 /** Which system it is, so that one file can test both. */
 const system = vi.hoisted(() => ({ mac: false }))
@@ -673,16 +672,13 @@ describe('the menu of several conversations, and what it leads to', () => {
     await rightClick(button(id))
     await choose('Snooze')
     const form = region('Snooze until')
-    const field = control('Choose a date and time', form)
-    ;(field.element as HTMLElement).focus()
-    const value = localInput(Date.now() + 2 * DAY)
-    await field.setValue(value)
+    const until = new Date(Date.now() + 2 * DAY).setSeconds(0, 0)
+    await setTime(until, form)
     const apply = vi.spyOn(api, 'apply')
     const submit = control('Snooze', form).element as HTMLElement
     submit.focus()
     submit.click()
     await settle()
-    const until = new Date(value).getTime()
     expect(apply.mock.calls).toEqual([[[id], { type: 'snooze', until }]])
     expect(menus()).toHaveLength(0)
     await placed()

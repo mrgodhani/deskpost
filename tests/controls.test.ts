@@ -10,7 +10,7 @@ import Modal from '@/components/ui/Modal.vue'
 import { useCompose } from '@/stores/compose'
 import { useMail } from '@/stores/mail'
 import { useSettings } from '@/stores/settings'
-import { click, control, fill, press, region, settle, start, text } from './helpers'
+import { click, control, fill, press, region, setTime, settle, start, text } from './helpers'
 
 const rows = () => [...document.querySelectorAll('li[aria-posinset]')]
 const row = (subject: string) => rows().find((r) => r.textContent!.includes(subject))!
@@ -247,14 +247,17 @@ describe('menus and hints', () => {
     await press('j')
     const id = mail.openId
     await press('h')
-    const field = control('Choose a date and time')
-    await field.setValue('2001-01-01T09:00')
-    field.element.closest('form')!.dispatchEvent(new Event('submit', { cancelable: true }))
-    await settle()
+    const submit = async () => {
+      region('Choose a date and time').dispatchEvent(new Event('submit', { cancelable: true }))
+      await settle()
+    }
+    // The start of today has always passed.
+    await setTime(new Date().setHours(0, 0, 0, 0))
+    await submit()
     expect(mail.openId).toBe(id)
-    await field.setValue('2099-01-01T09:00')
-    field.element.closest('form')!.dispatchEvent(new Event('submit', { cancelable: true }))
-    await settle()
+    expect(region('Choose a date and time').textContent).toContain('has passed')
+    await setTime(Date.now() + 2 * 86_400_000)
+    await submit()
     expect(mail.threads.some((t) => t.id === id)).toBe(false)
   })
 })
@@ -557,11 +560,9 @@ describe('a menu at a point', () => {
       attachTo: document.body,
     })
     await settle()
-    expect(panel('Snooze until')!.style.left).toBe(`${990 - 272}px`)
-    const field = control('Choose a date and time')
-    ;(field.element as HTMLElement).focus()
-    await field.setValue('2099-01-01T09:00')
-    field.element.closest('form')!.dispatchEvent(new Event('submit', { cancelable: true }))
+    expect(panel('Snooze until')!.style.left).toBe(`${990 - 540}px`)
+    await setTime(Date.now() + 2 * 86_400_000)
+    region('Choose a date and time').dispatchEvent(new Event('submit', { cancelable: true }))
     await settle()
     expect(times.emitted('pick')).toHaveLength(1)
     expect(panel('Snooze until')).toBeNull()

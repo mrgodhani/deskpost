@@ -26,9 +26,3 @@ export function snoozeChoices(now = Date.now()): SnoozeChoice[] {
 
 export const choiceTime = (ms: number): string =>
   new Date(ms).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })
-
-/** Value for <input type="datetime-local"> in the user's own time zone. */
-export function localInput(ms: number): string {
-  const d = new Date(ms)
-  return new Date(ms - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
-}

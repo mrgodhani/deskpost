@@ -544,7 +544,13 @@ The composer shows a bar above its footer, outside the part that scrolls: "Writt
 
 ### Menus
 
-Lifted paper with 8px corners, 4px padding and the pop shadow. Items are at least 32px tall. Hover and keyboard focus both use Violet Wash, and the focus ring is drawn 2px inside the item. The current choice has a violet tick. A menu opens 6px from its button and flips above when there is no room. A menu with a form under it (Snooze, Send later, Category) is a small dialog: arrows move between the choices and Tab reaches the form. A menu acts on what it was opened for, even if part of that leaves the list, and closes when all of it has. On a menu, a right click does nothing.
+Lifted paper with 8px corners, 4px padding and the pop shadow. Items are at least 32px tall. Hover and keyboard focus both use Violet Wash, and the focus ring is drawn 2px inside the item. The current choice has a violet tick. A menu opens 6px from its button and flips above when there is no room. A menu with a form (under it for Category, beside it for Snooze and Send later) is a small dialog: arrows move between the choices and Tab reaches the form. A menu acts on what it was opened for, even if part of that leaves the list, and closes when all of it has. On a menu, a right click does nothing.
+
+**Choosing a time** (Snooze and Send later) is a menu of 540px: the quick choices at the left, as wide as in a menu of their own, with the note at their foot, then a hairline and a month at the right. In a window with no room for that it is 272px wide and the month goes under the choices. No part of it is the system's own date field.
+
+- **The month:** always six weeks, so the menu keeps its size. Days are 32px tall with 6px corners. The chosen day is solid Deskpost Violet, today is at weight 600 with a short line under it, days of the months around it are third ink, and past days are dimmed and cannot be chosen. The week starts on the day it does in the user's region.
+- **The time:** a field to type in, which takes "9", "9:30", "3 pm" or "15:00". Up and Down go to the next quarter of an hour. Until the user sets it, it is nine in the morning, or the next full hour on a day when that is over. Under it, one line says in full what the button will pick, or in `danger` why it cannot.
+- **Keyboard:** all days are one tab stop. The arrows choose as they move, Home and End go to the ends of the week, Page Up and Page Down to another month, with Shift to another year. It opens at tomorrow.
 
 **The row menu** opens at the pointer, or under the row when a key opened it. Where there is no room to the right or below, it opens to the left or above, and it always stays 8px inside the window. Scrolling, resizing or a click elsewhere closes it, and the focus goes back to the row.
 
